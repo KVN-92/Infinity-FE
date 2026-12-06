@@ -152,7 +152,8 @@ data class InfinityUiState(
     val diagnosticLogs: List<DiagnosticLogEntry> = emptyList(),
     val isBackgroundDownloadActive: Boolean = false,
     val detailRomVerification: RomVerificationReport? = null,
-    val isVerifyingDetailRom: Boolean = false
+    val isVerifyingDetailRom: Boolean = false,
+    val isHydrated: Boolean = false
 ) {
     val isDualScreenActive: Boolean
         get() = settings.screenMode == ScreenMode.AUTO_DUAL && topology.hasDualDisplays
@@ -598,12 +599,16 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             diagnosticLogs = ops.diagnosticLogs,
             isBackgroundDownloadActive = remote.isBackgroundWorkerActive || activeDownloadsCount > 0,
             detailRomVerification = verifyPair.first,
-            isVerifyingDetailRom = verifyPair.second
+            isVerifyingDetailRom = verifyPair.second,
+            isHydrated = true
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = InfinityUiState()
+        initialValue = InfinityUiState(
+            topology = container.displayTopologyManager.topology.value,
+            coordinator = container.dualScreenCoordinator.state.value
+        )
     )
 
     // Side effect: update dynamic accent color whenever selected game/console or accent setting changes
@@ -2149,6 +2154,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun requestReopenSecondaryScreen() {
+        container.displayTopologyManager.refresh()
         coordinator.requestReopenSecondary()
     }
 

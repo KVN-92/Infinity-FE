@@ -11,8 +11,10 @@ import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -27,6 +29,10 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -35,6 +41,8 @@ import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
+import com.infinityfe.app.display.resolveTargetSecondaryDisplay
+import com.infinityfe.app.display.shouldAutoLaunchSecondaryDisplay
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -49,6 +57,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
 
@@ -66,6 +75,17 @@ class MainActivity : ComponentActivity() {
     private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
     private var pendingArtworkTarget: Pair<Long, String>? = null
+    private var isMainResumed by mutableStateOf(false)
+    private var resumeNonce by mutableIntStateOf(0)
+
+    private fun currentDisplayId(): Int = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay?.displayId
+        }
+    }.getOrNull() ?: Display.DEFAULT_DISPLAY
 
     private val pickRomRootLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -202,23 +222,59 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Manage SecondaryDisplayActivity launch safely without stealing focus when user dismissed it
+            LaunchedEffect(isMainResumed, uiState.isDualScreenActive) {
+                if (isMainResumed && uiState.isDualScreenActive) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+
+            var consecutiveLaunchAttempts by remember { mutableIntStateOf(0) }
+            LaunchedEffect(resumeNonce, coord.reopenSecondaryNonce, coord.secondaryActivityAlive) {
+                if (coord.secondaryActivityAlive || resumeNonce > 0 || coord.reopenSecondaryNonce > 0) {
+                    consecutiveLaunchAttempts = 0
+                }
+            }
+
+            val hostDisplayId = currentDisplayId()
+            val targetSecondary = resolveTargetSecondaryDisplay(uiState.topology, hostDisplayId)
+
+            // Manage SecondaryDisplayActivity launch safely without stealing focus when user dismissed it or external picker is active
             LaunchedEffect(
+                isMainResumed,
+                resumeNonce,
+                uiState.isHydrated,
                 uiState.isDualScreenActive,
-                uiState.topology.secondaryDisplay?.id,
+                targetSecondary?.id,
+                targetSecondary?.isOn,
                 coord.secondarySuppressedForSession,
                 coord.userDismissedSecondary,
+                coord.secondaryExternalActivityOpen,
+                coord.secondaryActivityAlive,
                 coord.reopenSecondaryNonce,
                 coord.activeSession?.gameId
             ) {
-                val secDisplay = uiState.topology.secondaryDisplay
-                if (uiState.isDualScreenActive &&
-                    secDisplay != null &&
-                    !coord.secondarySuppressedForSession &&
-                    !coord.userDismissedSecondary &&
-                    !coord.secondaryActivityAlive
+                if (shouldAutoLaunchSecondaryDisplay(
+                        isHostResumed = isMainResumed,
+                        isHydrated = uiState.isHydrated,
+                        isDualScreenActive = uiState.isDualScreenActive,
+                        targetDisplay = targetSecondary,
+                        coord = coord
+                    ) && targetSecondary != null && consecutiveLaunchAttempts < 3
                 ) {
-                    SecondaryDisplayActivity.launchOnDisplay(this@MainActivity, secDisplay.id)
+                    if (consecutiveLaunchAttempts > 0) {
+                        delay(350L)
+                    }
+                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                        consecutiveLaunchAttempts++
+                        SecondaryDisplayActivity.launchOnDisplay(
+                            context = this@MainActivity,
+                            displayId = targetSecondary.id,
+                            hostDisplayId = hostDisplayId,
+                            diagnostics = appContainer.diagnosticsLogStore
+                        )
+                    }
                 }
             }
 
@@ -263,11 +319,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isMainResumed = true
+        resumeNonce++
         appContainer.displayTopologyManager.refresh()
         viewModel.endActiveSession()
         lifecycleScope.launch {
             appContainer.refreshInstalledPackagesAndApps()
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isMainResumed = false
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

@@ -19,7 +19,8 @@ data class DisplayDescriptor(
     val refreshRateHz: Float,
     val densityDpi: Int,
     val isDefault: Boolean,
-    val isPresentation: Boolean
+    val isPresentation: Boolean,
+    val isOn: Boolean = true
 ) {
     val landscapeWidthPx: Int
         get() = maxOf(widthPx, heightPx)
@@ -62,7 +63,18 @@ fun resolveSecondaryDisplay(
         val preferred = nonDefault.firstOrNull { it.id == preferredDisplayId }
         if (preferred != null) return preferred
     }
-    return nonDefault.firstOrNull()
+    return nonDefault.firstOrNull { it.isOn } ?: nonDefault.firstOrNull()
+}
+
+fun resolveTargetSecondaryDisplay(
+    topology: DisplayTopology,
+    hostDisplayId: Int
+): DisplayDescriptor? {
+    if (topology.allDisplays.size < 2) return null
+    val preferred = topology.secondaryDisplay
+    if (preferred != null && preferred.id != hostDisplayId) return preferred
+    val others = topology.allDisplays.filter { it.id != hostDisplayId }
+    return others.firstOrNull { it.isOn } ?: others.firstOrNull()
 }
 
 class DisplayTopologyManager(private val context: Context) {
@@ -124,7 +136,8 @@ class DisplayTopologyManager(private val context: Context) {
                 refreshRateHz = refresh,
                 densityDpi = dpi,
                 isDefault = display.displayId == Display.DEFAULT_DISPLAY,
-                isPresentation = (display.flags and Display.FLAG_PRESENTATION) != 0
+                isPresentation = (display.flags and Display.FLAG_PRESENTATION) != 0,
+                isOn = display.state != Display.STATE_OFF
             )
         }
 

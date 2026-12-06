@@ -1,6 +1,7 @@
 package com.infinityfe.app
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
@@ -10,8 +11,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -30,9 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.infinityfe.app.diagnostics.DiagnosticsLogStore
+import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
+import com.infinityfe.app.display.shouldSecondaryActivityFinish
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -65,6 +71,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val pickRomRootLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             persistUriPermission(uri)
             viewModel.setRomRootAndScan(null, uri.toString())
@@ -74,6 +81,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val pickMediaRootLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             persistUriPermission(uri)
             viewModel.setMediaRoot(null, uri.toString())
@@ -83,6 +91,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val pickPlatformFolderLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         val platformId = pendingPlatformFolderTarget
         pendingPlatformFolderTarget = null
         if (uri != null && platformId != null) {
@@ -94,6 +103,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val pickCustomArtworkLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         val target = pendingArtworkTarget
         pendingArtworkTarget = null
         if (uri != null && target != null) {
@@ -107,6 +117,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val exportBackupLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             viewModel.exportBackupToUri(uri)
         }
@@ -115,6 +126,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val importBackupLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             viewModel.importBackupFromUri(uri)
         }
@@ -123,10 +135,20 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val exportDiagnosticsLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             viewModel.exportDiagnosticsLogToUri(uri)
         }
     }
+
+    private fun currentDisplayId(): Int? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay?.displayId
+        }
+    }.getOrNull()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -134,7 +156,30 @@ class SecondaryDisplayActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
         )
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveLandscapeSystemBars(window)
+
+        val actualDisplayId = currentDisplayId()
+        val requestedTargetId = intent?.getIntExtra(EXTRA_TARGET_DISPLAY_ID, Display.INVALID_DISPLAY) ?: Display.INVALID_DISPLAY
+        val requestedHostId = intent?.getIntExtra(EXTRA_HOST_DISPLAY_ID, Display.INVALID_DISPLAY) ?: Display.INVALID_DISPLAY
+        appContainer.diagnosticsLogStore.info(
+            category = LogCategory.SYSTEM,
+            tag = "DualScreen",
+            message = "SecondaryDisplayActivity.onCreate actual=$actualDisplayId target=$requestedTargetId host=$requestedHostId"
+        )
+        if (requestedHostId != Display.INVALID_DISPLAY && actualDisplayId != null && actualDisplayId == requestedHostId) {
+            appContainer.diagnosticsLogStore.warn(
+                category = LogCategory.SYSTEM,
+                tag = "DualScreen",
+                message = "SecondaryDisplayActivity landed on host display $actualDisplayId instead of $requestedTargetId; closing to avoid covering primary UI"
+            )
+            appContainer.dualScreenCoordinator.markUserDismissedSecondary(true)
+            appContainer.dualScreenCoordinator.postStatus("Secondary display opened on primary screen; check Display Diagnostics")
+            finish()
+            return
+        }
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -149,20 +194,40 @@ class SecondaryDisplayActivity : ComponentActivity() {
         })
 
         val callbacks = ActivityCallbacks(
-            onPickRomRootTree = { pickRomRootLauncher.launch(null) },
-            onPickMediaRootTree = { pickMediaRootLauncher.launch(null) },
+            onPickRomRootTree = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                pickRomRootLauncher.launch(null)
+            },
+            onPickMediaRootTree = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                pickMediaRootLauncher.launch(null)
+            },
             onPickPlatformFolder = { platformId ->
                 pendingPlatformFolderTarget = platformId
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 pickPlatformFolderLauncher.launch(null)
             },
             onPickCustomArtwork = { gameId, kind ->
                 pendingArtworkTarget = gameId to kind
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 pickCustomArtworkLauncher.launch(arrayOf("image/*"))
             },
-            onRequestAllFilesAccess = { requestAllFilesPermission() },
-            onExportBackup = { exportBackupLauncher.launch("infinity-fe-backup.json") },
-            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-            onExportDiagnosticsLog = { exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt") }
+            onRequestAllFilesAccess = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                requestAllFilesPermission()
+            },
+            onExportBackup = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                exportBackupLauncher.launch("infinity-fe-backup.json")
+            },
+            onImportBackup = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            onExportDiagnosticsLog = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt")
+            }
         )
 
         setContent {
@@ -181,10 +246,19 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 }
             }
 
-            // Close cleanly if secondary display disconnects or user disables dual-screen mode
-            LaunchedEffect(uiState.isDualScreenActive, uiState.topology.secondaryDisplay?.id) {
-                if (!uiState.isDualScreenActive || uiState.topology.secondaryDisplay == null) {
+            // Close cleanly if secondary display disconnects or user disables dual-screen mode after hydration
+            LaunchedEffect(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays) {
+                if (shouldSecondaryActivityFinish(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays)) {
                     finish()
+                }
+            }
+
+            // Keep bottom OLED active unless companion blackout dim curtain is engaged
+            LaunchedEffect(coord.isCompanionBlackout) {
+                if (coord.isCompanionBlackout) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
 
@@ -233,6 +307,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyImmersiveLandscapeSystemBars(window)
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -245,9 +327,26 @@ class SecondaryDisplayActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryAlive(true)
     }
 
+    override fun onResume() {
+        super.onResume()
+        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        applyImmersiveLandscapeSystemBars(window)
+    }
+
     override fun onStop() {
         super.onStop()
-        appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+        if (!isChangingConfigurations) {
+            appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (!isChangingConfigurations) {
+            appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+            appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        }
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -402,18 +501,50 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     companion object {
-        fun launchOnDisplay(context: Context, displayId: Int): Boolean {
+        const val EXTRA_TARGET_DISPLAY_ID = "com.infinityfe.app.extra.TARGET_DISPLAY_ID"
+        const val EXTRA_HOST_DISPLAY_ID = "com.infinityfe.app.extra.HOST_DISPLAY_ID"
+
+        fun launchOnDisplay(
+            context: Context,
+            displayId: Int,
+            hostDisplayId: Int = Display.DEFAULT_DISPLAY,
+            diagnostics: DiagnosticsLogStore? = null
+        ): Boolean {
             return try {
                 val intent = Intent(context, SecondaryDisplayActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                    addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    putExtra(EXTRA_TARGET_DISPLAY_ID, displayId)
+                    putExtra(EXTRA_HOST_DISPLAY_ID, hostDisplayId)
+                }
+                val am = context.getSystemService(ActivityManager::class.java)
+                val allowed = runCatching {
+                    am?.isActivityStartAllowedOnDisplay(context, displayId, intent) ?: true
+                }.getOrDefault(true)
+                if (!allowed) {
+                    diagnostics?.warn(
+                        category = LogCategory.SYSTEM,
+                        tag = "DualScreen",
+                        message = "ActivityManager reported display $displayId may restrict activity launches (attempting anyway)"
+                    )
                 }
                 val options = ActivityOptions.makeBasic()
                     .setLaunchDisplayId(displayId)
                     .toBundle()
                 context.startActivity(intent, options)
+                diagnostics?.info(
+                    category = LogCategory.SYSTEM,
+                    tag = "DualScreen",
+                    message = "Launched SecondaryDisplayActivity on display $displayId (host=$hostDisplayId)"
+                )
                 true
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                diagnostics?.error(
+                    category = LogCategory.SYSTEM,
+                    tag = "DualScreen",
+                    message = "Failed to launch SecondaryDisplayActivity on display $displayId: ${t.message ?: t.javaClass.simpleName}"
+                )
                 false
             }
         }

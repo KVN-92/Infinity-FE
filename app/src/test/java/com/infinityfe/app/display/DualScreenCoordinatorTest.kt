@@ -522,4 +522,97 @@ class DualScreenCoordinatorTest {
         )
         assertEquals("Verify ROM", detailPrompts.first().label)
     }
+
+    @Test
+    fun resolveTargetSecondaryDisplayHandlesPrimaryOrSwappedHostAndPowerState() {
+        val top = DisplayDescriptor(0, "Built-in Top", 1920, 1080, 120f, 369, isDefault = true, isPresentation = false, isOn = true)
+        val bottom = DisplayDescriptor(4, "Screen-2", 1240, 1080, 120f, 369, isDefault = false, isPresentation = true, isOn = true)
+        val offExternal = DisplayDescriptor(5, "HDMI", 1920, 1080, 60f, 320, isDefault = false, isPresentation = true, isOn = false)
+
+        val singleTopology = DisplayTopology(allDisplays = listOf(top), primaryDisplay = top, secondaryDisplay = null)
+        assertNull(resolveTargetSecondaryDisplay(singleTopology, hostDisplayId = 0))
+
+        val dualTopology = DisplayTopology(allDisplays = listOf(top, bottom), primaryDisplay = top, secondaryDisplay = bottom)
+        assertEquals(bottom, resolveTargetSecondaryDisplay(dualTopology, hostDisplayId = 0))
+        // If host is running on display 4, target flips cleanly to display 0 instead of covering host
+        assertEquals(top, resolveTargetSecondaryDisplay(dualTopology, hostDisplayId = 4))
+
+        // Prefers active ON non-default display over an OFF secondary display
+        assertEquals(bottom, resolveSecondaryDisplay(listOf(top, offExternal, bottom), preferredDisplayId = null))
+    }
+
+    @Test
+    fun secondaryLaunchAndFinishGuardsPreventFrame1RaceAndRespectFlags() {
+        val bottomOn = DisplayDescriptor(4, "Screen-2", 1240, 1080, 120f, 369, isDefault = false, isPresentation = true, isOn = true)
+        val bottomOff = bottomOn.copy(isOn = false)
+
+        // Frame 1 unhydrated state must NEVER trigger self-finish on SecondaryDisplayActivity
+        assertFalse(shouldSecondaryActivityFinish(isHydrated = false, isDualScreenActive = false, hasDualDisplays = false))
+        assertFalse(shouldSecondaryActivityFinish(isHydrated = true, isDualScreenActive = true, hasDualDisplays = true))
+        assertTrue(shouldSecondaryActivityFinish(isHydrated = true, isDualScreenActive = false, hasDualDisplays = true))
+        assertTrue(shouldSecondaryActivityFinish(isHydrated = true, isDualScreenActive = true, hasDualDisplays = false))
+
+        val coordinator = DualScreenCoordinator()
+        assertFalse(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = true,
+                isHydrated = false,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
+        assertTrue(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
+        assertFalse(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = false,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
+        assertFalse(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOff,
+                coord = coordinator.state.value
+            )
+        )
+
+        coordinator.setSecondaryExternalActivityOpen(true)
+        assertFalse(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
+
+        coordinator.markUserDismissedSecondary(true)
+        coordinator.requestReopenSecondary()
+        assertFalse(coordinator.state.value.userDismissedSecondary)
+        assertFalse(coordinator.state.value.secondaryExternalActivityOpen)
+        assertTrue(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
+    }
 }

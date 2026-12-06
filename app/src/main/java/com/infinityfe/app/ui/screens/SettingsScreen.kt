@@ -1106,7 +1106,8 @@ fun SettingsSubcategoryDetailPane(
                                         )
                                         Text(
                                             text = "${d.landscapeWidthPx}×${d.landscapeHeightPx} (${d.aspectLabel}) @ ${d.refreshRateHz.toInt()}Hz • ${d.densityDpi}dpi" +
-                                                if (d.isPresentation) " • FLAG_PRESENTATION" else "",
+                                                (if (d.isPresentation) " • FLAG_PRESENTATION" else "") +
+                                                if (d.isOn) " • ON" else " • OFF",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = InfinityColors.TextSecondary
                                         )
@@ -1127,6 +1128,20 @@ fun SettingsSubcategoryDetailPane(
                             }
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (uiState.coordinator.secondaryActivityAlive) {
+                            "Bottom Screen Status: Active"
+                        } else {
+                            "Bottom Screen Status: Inactive"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (uiState.coordinator.secondaryActivityAlive) {
+                            InfinityColors.Success
+                        } else {
+                            InfinityColors.Warning
+                        }
+                    )
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val autoFocused = focusScope.item("disp_auto_2nd", 1000) {

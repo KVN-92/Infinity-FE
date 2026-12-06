@@ -123,6 +123,7 @@ data class DualScreenUiState(
     val secondaryActivityAlive: Boolean = false,
     val secondarySuppressedForSession: Boolean = false,
     val userDismissedSecondary: Boolean = false,
+    val secondaryExternalActivityOpen: Boolean = false,
     val reopenSecondaryNonce: Int = 0,
     val dynamicAccentColorArgb: Long = 0xFF38BDF8L,
     val statusMessage: String? = null
@@ -676,10 +677,15 @@ class DualScreenCoordinator(
         _state.update { it.copy(userDismissedSecondary = dismissed) }
     }
 
+    fun setSecondaryExternalActivityOpen(open: Boolean) {
+        _state.update { it.copy(secondaryExternalActivityOpen = open) }
+    }
+
     fun requestReopenSecondary() {
         _state.update {
             it.copy(
                 userDismissedSecondary = false,
+                secondaryExternalActivityOpen = false,
                 reopenSecondaryNonce = it.reopenSecondaryNonce + 1
             )
         }
@@ -696,4 +702,31 @@ class DualScreenCoordinator(
     fun clearStatus() {
         _state.update { it.copy(statusMessage = null) }
     }
+}
+
+fun shouldAutoLaunchSecondaryDisplay(
+    isHostResumed: Boolean,
+    isHydrated: Boolean,
+    isDualScreenActive: Boolean,
+    targetDisplay: DisplayDescriptor?,
+    coord: DualScreenUiState
+): Boolean {
+    return isHostResumed &&
+        isHydrated &&
+        isDualScreenActive &&
+        targetDisplay != null &&
+        targetDisplay.isOn &&
+        !coord.secondarySuppressedForSession &&
+        !coord.userDismissedSecondary &&
+        !coord.secondaryExternalActivityOpen &&
+        !coord.secondaryActivityAlive
+}
+
+fun shouldSecondaryActivityFinish(
+    isHydrated: Boolean,
+    isDualScreenActive: Boolean,
+    hasDualDisplays: Boolean
+): Boolean {
+    if (!isHydrated) return false
+    return !isDualScreenActive || !hasDualDisplays
 }

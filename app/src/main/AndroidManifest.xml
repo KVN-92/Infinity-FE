@@ -92,13 +92,14 @@
 
         <activity
             android:name=".SecondaryDisplayActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
+            android:excludeFromRecents="true"
             android:exported="false"
             android:label="@string/secondary_display_title"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:screenOrientation="sensorLandscape"
-            android:taskAffinity="com.infinityfe.app.secondary"
+            android:taskAffinity="${applicationId}.secondary"
             android:theme="@style/Theme.InfinityFE" />
 
         <provider
