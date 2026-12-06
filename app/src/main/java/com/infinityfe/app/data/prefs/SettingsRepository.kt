@@ -1,0 +1,188 @@
+package com.infinityfe.app.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "infinity_settings")
+
+enum class ScreenMode {
+    AUTO_DUAL,
+    FORCE_SINGLE,
+    SPLIT_PREVIEW
+}
+
+enum class DualScreenPreset {
+    SHOWCASE_TOP_DECK_BOTTOM,
+    LIBRARY_TOP_DETAILS_BOTTOM
+}
+
+enum class ButtonGlyphStyle {
+    XBOX,
+    NINTENDO
+}
+
+data class AppSettings(
+    val romRootPath: String? = null,
+    val romRootTreeUri: String? = null,
+    val screenMode: ScreenMode = ScreenMode.AUTO_DUAL,
+    val dualScreenPreset: DualScreenPreset = DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM,
+    val isScreenSwapped: Boolean = false,
+    val preferredSecondaryDisplayId: Int? = null,
+    val companionEnabled: Boolean = true,
+    val autoYieldDualScreenEmulators: Boolean = true,
+    val buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    val dynamicAccentEnabled: Boolean = true,
+    val fixedAccentHex: String = "#38BDF8",
+    val autoImportLocalMedia: Boolean = true,
+    val steamGridDbApiKey: String = "",
+    val screenScraperUser: String = "",
+    val screenScraperPassword: String = "",
+    val homeLauncherEnabled: Boolean = false,
+    val deckCompactListMode: Boolean = false,
+    val showHiddenGames: Boolean = false,
+    val companionDimOled: Boolean = false
+)
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val ROM_ROOT_PATH = stringPreferencesKey("rom_root_path")
+        val ROM_ROOT_TREE_URI = stringPreferencesKey("rom_root_tree_uri")
+        val SCREEN_MODE = stringPreferencesKey("screen_mode")
+        val DUAL_SCREEN_PRESET = stringPreferencesKey("dual_screen_preset")
+        val IS_SCREEN_SWAPPED = booleanPreferencesKey("is_screen_swapped")
+        val PREFERRED_SECONDARY_DISPLAY_ID = intPreferencesKey("preferred_secondary_display_id")
+        val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
+        val AUTO_YIELD_DUAL_SCREEN_EMULATORS = booleanPreferencesKey("auto_yield_dual_screen_emulators")
+        val BUTTON_GLYPH_STYLE = stringPreferencesKey("button_glyph_style")
+        val DYNAMIC_ACCENT_ENABLED = booleanPreferencesKey("dynamic_accent_enabled")
+        val FIXED_ACCENT_HEX = stringPreferencesKey("fixed_accent_hex")
+        val AUTO_IMPORT_LOCAL_MEDIA = booleanPreferencesKey("auto_import_local_media")
+        val STEAM_GRID_DB_KEY = stringPreferencesKey("steam_grid_db_key")
+        val SCREEN_SCRAPER_USER = stringPreferencesKey("screen_scraper_user")
+        val SCREEN_SCRAPER_PASS = stringPreferencesKey("screen_scraper_pass")
+        val HOME_LAUNCHER_ENABLED = booleanPreferencesKey("home_launcher_enabled")
+        val DECK_COMPACT_LIST_MODE = booleanPreferencesKey("deck_compact_list_mode")
+        val SHOW_HIDDEN_GAMES = booleanPreferencesKey("show_hidden_games")
+        val COMPANION_DIM_OLED = booleanPreferencesKey("companion_dim_oled")
+    }
+
+    val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        AppSettings(
+            romRootPath = prefs[Keys.ROM_ROOT_PATH],
+            romRootTreeUri = prefs[Keys.ROM_ROOT_TREE_URI],
+            screenMode = prefs[Keys.SCREEN_MODE]?.let {
+                runCatching { ScreenMode.valueOf(it) }.getOrNull()
+            } ?: ScreenMode.AUTO_DUAL,
+            dualScreenPreset = prefs[Keys.DUAL_SCREEN_PRESET]?.let {
+                runCatching { DualScreenPreset.valueOf(it) }.getOrNull()
+            } ?: DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM,
+            isScreenSwapped = prefs[Keys.IS_SCREEN_SWAPPED] ?: false,
+            preferredSecondaryDisplayId = prefs[Keys.PREFERRED_SECONDARY_DISPLAY_ID]?.takeIf { it >= 0 },
+            companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true,
+            autoYieldDualScreenEmulators = prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] ?: true,
+            buttonGlyphStyle = prefs[Keys.BUTTON_GLYPH_STYLE]?.let {
+                runCatching { ButtonGlyphStyle.valueOf(it) }.getOrNull()
+            } ?: ButtonGlyphStyle.XBOX,
+            dynamicAccentEnabled = prefs[Keys.DYNAMIC_ACCENT_ENABLED] ?: true,
+            fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX] ?: "#38BDF8",
+            autoImportLocalMedia = prefs[Keys.AUTO_IMPORT_LOCAL_MEDIA] ?: true,
+            steamGridDbApiKey = prefs[Keys.STEAM_GRID_DB_KEY] ?: "",
+            screenScraperUser = prefs[Keys.SCREEN_SCRAPER_USER] ?: "",
+            screenScraperPassword = prefs[Keys.SCREEN_SCRAPER_PASS] ?: "",
+            homeLauncherEnabled = prefs[Keys.HOME_LAUNCHER_ENABLED] ?: false,
+            deckCompactListMode = prefs[Keys.DECK_COMPACT_LIST_MODE] ?: false,
+            showHiddenGames = prefs[Keys.SHOW_HIDDEN_GAMES] ?: false,
+            companionDimOled = prefs[Keys.COMPANION_DIM_OLED] ?: false
+        )
+    }
+
+    suspend fun setRomRoot(path: String?, treeUri: String?) {
+        context.dataStore.edit { prefs ->
+            if (path != null) prefs[Keys.ROM_ROOT_PATH] = path else prefs.remove(Keys.ROM_ROOT_PATH)
+            if (treeUri != null) prefs[Keys.ROM_ROOT_TREE_URI] = treeUri else prefs.remove(Keys.ROM_ROOT_TREE_URI)
+        }
+    }
+
+    suspend fun setScreenMode(mode: ScreenMode) {
+        context.dataStore.edit { it[Keys.SCREEN_MODE] = mode.name }
+    }
+
+    suspend fun setDualScreenPreset(preset: DualScreenPreset) {
+        context.dataStore.edit { it[Keys.DUAL_SCREEN_PRESET] = preset.name }
+    }
+
+    suspend fun setScreenSwapped(swapped: Boolean) {
+        context.dataStore.edit { it[Keys.IS_SCREEN_SWAPPED] = swapped }
+    }
+
+    suspend fun setPreferredSecondaryDisplayId(displayId: Int?) {
+        context.dataStore.edit { prefs ->
+            if (displayId == null) {
+                prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)
+            } else {
+                prefs[Keys.PREFERRED_SECONDARY_DISPLAY_ID] = displayId
+            }
+        }
+    }
+
+    suspend fun setCompanionEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COMPANION_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoYieldDualScreenEmulators(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = enabled }
+    }
+
+    suspend fun setButtonGlyphStyle(style: ButtonGlyphStyle) {
+        context.dataStore.edit { it[Keys.BUTTON_GLYPH_STYLE] = style.name }
+    }
+
+    suspend fun setDynamicAccentEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.DYNAMIC_ACCENT_ENABLED] = enabled }
+    }
+
+    suspend fun setFixedAccentHex(hex: String) {
+        context.dataStore.edit { it[Keys.FIXED_ACCENT_HEX] = hex }
+    }
+
+    suspend fun setAutoImportLocalMedia(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_IMPORT_LOCAL_MEDIA] = enabled }
+    }
+
+    suspend fun setScraperCredentials(
+        steamGridDbKey: String,
+        screenScraperUser: String,
+        screenScraperPassword: String
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.STEAM_GRID_DB_KEY] = steamGridDbKey.trim()
+            prefs[Keys.SCREEN_SCRAPER_USER] = screenScraperUser.trim()
+            prefs[Keys.SCREEN_SCRAPER_PASS] = screenScraperPassword
+        }
+    }
+
+    suspend fun setHomeLauncherEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HOME_LAUNCHER_ENABLED] = enabled }
+    }
+
+    suspend fun setDeckCompactListMode(compact: Boolean) {
+        context.dataStore.edit { it[Keys.DECK_COMPACT_LIST_MODE] = compact }
+    }
+
+    suspend fun setShowHiddenGames(show: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_HIDDEN_GAMES] = show }
+    }
+
+    suspend fun setCompanionDimOled(dim: Boolean) {
+        context.dataStore.edit { it[Keys.COMPANION_DIM_OLED] = dim }
+    }
+}

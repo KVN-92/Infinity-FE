@@ -1,0 +1,179 @@
+package com.infinityfe.app.scanner
+
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
+import java.io.File
+import java.io.StringReader
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
+
+data class GamelistEntry(
+    val fileKey: String,
+    val title: String? = null,
+    val synopsis: String? = null,
+    val coverPath: String? = null,
+    val heroPath: String? = null,
+    val marqueePath: String? = null,
+    val screenshotPath: String? = null,
+    val developer: String? = null,
+    val publisher: String? = null,
+    val releaseDate: String? = null,
+    val genre: String? = null,
+    val players: String? = null,
+    val rating: Float? = null
+)
+
+object LocalMediaImporter {
+
+    private val imageExtensions = listOf("png", "jpg", "jpeg", "webp")
+
+    fun parseGamelistXml(xmlContent: String, baseDirPath: String? = null): Map<String, GamelistEntry> {
+        if (xmlContent.isBlank()) return emptyMap()
+        return runCatching {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                isXIncludeAware = false
+                isExpandEntityReferences = false
+            }
+            val builder = factory.newDocumentBuilder()
+            val document = builder.parse(InputSource(StringReader(xmlContent)))
+            val gameNodes = document.getElementsByTagName("game")
+            val result = LinkedHashMap<String, GamelistEntry>()
+
+            for (i in 0 until gameNodes.length) {
+                val element = gameNodes.item(i) as? Element ?: continue
+                val rawPath = element.firstChildText("path") ?: continue
+                val fileName = rawPath.substringAfterLast('/').substringAfterLast('\\').trim()
+                if (fileName.isEmpty()) continue
+
+                val entry = GamelistEntry(
+                    fileKey = fileName.lowercase(),
+                    title = element.firstChildText("name"),
+                    synopsis = element.firstChildText("desc"),
+                    coverPath = resolveRelativeMedia(element.firstChildText("thumbnail") ?: element.firstChildText("image"), baseDirPath),
+                    heroPath = resolveRelativeMedia(element.firstChildText("fanart"), baseDirPath),
+                    marqueePath = resolveRelativeMedia(element.firstChildText("marquee"), baseDirPath),
+                    screenshotPath = resolveRelativeMedia(element.firstChildText("image"), baseDirPath),
+                    developer = element.firstChildText("developer"),
+                    publisher = element.firstChildText("publisher"),
+                    releaseDate = normalizeEsDate(element.firstChildText("releasedate")),
+                    genre = element.firstChildText("genre"),
+                    players = element.firstChildText("players"),
+                    rating = element.firstChildText("rating")?.toFloatOrNull()?.coerceIn(0f, 1f)
+                )
+                result[entry.fileKey] = entry
+                val stem = fileName.substringBeforeLast('.').lowercase()
+                if (stem.isNotEmpty() && stem !in result) {
+                    result[stem] = entry
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    data class LocalDiscoveredArt(
+        val coverPath: String? = null,
+        val heroPath: String? = null,
+        val logoPath: String? = null,
+        val screenshotPath: String? = null
+    )
+
+    fun discoverLocalArtwork(
+        romDir: File?,
+        romRootDir: File?,
+        platformFolderAliases: List<String>,
+        stem: String
+    ): LocalDiscoveredArt {
+        var cover: String? = null
+        var hero: String? = null
+        var logo: String? = null
+        var screenshot: String? = null
+
+        val candidateDirs = buildList<File> {
+            if (romDir != null) {
+                add(romDir)
+            }
+            if (romRootDir != null) {
+                add(romRootDir)
+                romRootDir.parentFile?.let { add(it) }
+            }
+        }
+
+        // Check ES-DE downloaded_media/<platform>/...
+        for (base in candidateDirs) {
+            val esDeMediaRoots = listOf(
+                File(base, "ES-DE/downloaded_media"),
+                File(base, "downloaded_media")
+            )
+            for (mediaRoot in esDeMediaRoots) {
+                if (!mediaRoot.isDirectory) continue
+                for (alias in platformFolderAliases) {
+                    val platformMedia = File(mediaRoot, alias)
+                    if (!platformMedia.isDirectory) continue
+                    cover = cover ?: findImageInSubdirs(platformMedia, listOf("covers", "box2dfront", "3dboxes", "miximages"), stem)
+                    hero = hero ?: findImageInSubdirs(platformMedia, listOf("fanart", "titlescreens"), stem)
+                    logo = logo ?: findImageInSubdirs(platformMedia, listOf("marquees", "wheels"), stem)
+                    screenshot = screenshot ?: findImageInSubdirs(platformMedia, listOf("screenshots"), stem)
+                }
+            }
+        }
+
+        // Check local media folders inside romDir (Daijisho / Pegasus / simple layout)
+        if (romDir != null && romDir.isDirectory) {
+            cover = cover ?: findImageInSubdirs(romDir, listOf("covers", "boxart", "media/covers", "media/boxart", "images"), stem)
+            hero = hero ?: findImageInSubdirs(romDir, listOf("fanart", "hero", "media/fanart"), stem)
+            logo = logo ?: findImageInSubdirs(romDir, listOf("marquees", "logo", "media/marquees"), stem)
+            screenshot = screenshot ?: findImageInSubdirs(romDir, listOf("screenshots", "snaps", "media/screenshots"), stem)
+        }
+
+        return LocalDiscoveredArt(
+            coverPath = cover,
+            heroPath = hero,
+            logoPath = logo,
+            screenshotPath = screenshot
+        )
+    }
+
+    private fun findImageInSubdirs(root: File, subdirs: List<String>, stem: String): String? {
+        for (sub in subdirs) {
+            val dir = File(root, sub)
+            if (!dir.isDirectory) continue
+            for (ext in imageExtensions) {
+                val file = File(dir, "$stem.$ext")
+                if (file.isFile && file.length() > 0L) {
+                    return file.absolutePath
+                }
+            }
+        }
+        return null
+    }
+
+    private fun resolveRelativeMedia(raw: String?, baseDirPath: String?): String? {
+        val cleaned = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val file = if (cleaned.startsWith("/")) {
+            File(cleaned)
+        } else if (baseDirPath != null) {
+            File(baseDirPath, cleaned.removePrefix("./"))
+        } else {
+            return cleaned
+        }
+        return if (file.exists()) file.absolutePath else null
+    }
+
+    private fun normalizeEsDate(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val digits = raw.takeWhile { it.isDigit() }
+        return if (digits.length >= 8) {
+            "${digits.substring(0, 4)}-${digits.substring(4, 6)}-${digits.substring(6, 8)}"
+        } else {
+            raw.trim()
+        }
+    }
+
+    private fun Element.firstChildText(tag: String): String? {
+        val list = getElementsByTagName(tag)
+        if (list.length == 0) return null
+        return list.item(0)?.textContent?.trim()?.takeIf { it.isNotEmpty() }
+    }
+}

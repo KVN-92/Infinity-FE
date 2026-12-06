@@ -1,0 +1,260 @@
+package com.infinityfe.app.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PlatformDao {
+    @Query(
+        """
+        SELECT p.*, COUNT(CASE WHEN g.isHidden = 0 THEN g.id ELSE NULL END) AS gameCount
+        FROM platforms p
+        LEFT JOIN games g ON p.id = g.platformId
+        GROUP BY p.id
+        ORDER BY p.sortOrder ASC
+        """
+    )
+    fun observePlatformsWithCount(): Flow<List<PlatformWithCount>>
+
+    @Query("SELECT * FROM platforms ORDER BY sortOrder ASC")
+    suspend fun getAllPlatforms(): List<PlatformEntity>
+
+    @Query("SELECT * FROM platforms WHERE id = :platformId LIMIT 1")
+    suspend fun getPlatformById(platformId: String): PlatformEntity?
+
+    @Query("SELECT COUNT(*) FROM platforms")
+    suspend fun countPlatforms(): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPlatformsIfMissing(platforms: List<PlatformEntity>)
+
+    @Query("UPDATE platforms SET defaultEmulatorId = :emulatorId WHERE id = :platformId")
+    suspend fun updateDefaultEmulator(platformId: String, emulatorId: String?)
+
+    @Query("UPDATE platforms SET customFolderPath = :folderPath, customTreeUri = :treeUri WHERE id = :platformId")
+    suspend fun updateCustomFolder(platformId: String, folderPath: String?, treeUri: String?)
+}
+
+@Dao
+interface GameDao {
+    @Query("SELECT * FROM games WHERE isHidden = 0 ORDER BY sortTitle ASC")
+    fun observeAllVisibleGames(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games ORDER BY sortTitle ASC")
+    fun observeAllGamesIncludingHidden(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE platformId = :platformId AND isHidden = 0 ORDER BY sortTitle ASC")
+    fun observeGamesByPlatform(platformId: String): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE isFavorite = 1 AND isHidden = 0 ORDER BY sortTitle ASC")
+    fun observeFavoriteGames(): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE lastPlayedAt > 0 AND isHidden = 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
+    fun observeRecentGames(limit: Int = 50): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE playtimeSeconds > 0 AND isHidden = 0 ORDER BY playtimeSeconds DESC LIMIT :limit")
+    fun observeMostPlayedGames(limit: Int = 50): Flow<List<GameEntity>>
+
+    @Query(
+        """
+        SELECT g.* FROM games g
+        INNER JOIN game_collection_cross_ref ref ON g.id = ref.gameId
+        WHERE ref.collectionId = :collectionId AND g.isHidden = 0
+        ORDER BY g.sortTitle ASC
+        """
+    )
+    fun observeGamesInCollection(collectionId: Long): Flow<List<GameEntity>>
+
+    @Query("SELECT * FROM games WHERE id = :gameId LIMIT 1")
+    fun observeGameById(gameId: Long): Flow<GameEntity?>
+
+    @Query("SELECT * FROM games WHERE id = :gameId LIMIT 1")
+    suspend fun getGameById(gameId: Long): GameEntity?
+
+    @Query("SELECT * FROM games WHERE uniqueKey = :uniqueKey LIMIT 1")
+    suspend fun getGameByUniqueKey(uniqueKey: String): GameEntity?
+
+    @Query("SELECT * FROM games WHERE platformId = :platformId")
+    suspend fun getGamesByPlatform(platformId: String): List<GameEntity>
+
+    @Query("SELECT * FROM games")
+    suspend fun getAllGames(): List<GameEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGame(game: GameEntity): Long
+
+    @Update
+    suspend fun updateGame(game: GameEntity)
+
+    @Query("UPDATE games SET isFavorite = :favorite WHERE id = :gameId")
+    suspend fun setFavorite(gameId: Long, favorite: Boolean)
+
+    @Query("UPDATE games SET isHidden = :hidden WHERE id = :gameId")
+    suspend fun setHidden(gameId: Long, hidden: Boolean)
+
+    @Query("UPDATE games SET notes = :notes WHERE id = :gameId")
+    suspend fun updateNotes(gameId: Long, notes: String)
+
+    @Query("UPDATE games SET emulatorOverrideId = :emulatorId WHERE id = :gameId")
+    suspend fun setEmulatorOverride(gameId: Long, emulatorId: String?)
+
+    @Query(
+        """
+        UPDATE games
+        SET coverArtPath = COALESCE(:coverPath, coverArtPath),
+            heroArtPath = COALESCE(:heroPath, heroArtPath),
+            logoPath = COALESCE(:logoPath, logoPath),
+            screenshotPath = COALESCE(:screenshotPath, screenshotPath)
+        WHERE id = :gameId
+        """
+    )
+    suspend fun updateArtworkPaths(
+        gameId: Long,
+        coverPath: String? = null,
+        heroPath: String? = null,
+        logoPath: String? = null,
+        screenshotPath: String? = null
+    )
+
+    @Query(
+        """
+        UPDATE games
+        SET synopsis = COALESCE(:synopsis, synopsis),
+            developer = COALESCE(:developer, developer),
+            publisher = COALESCE(:publisher, publisher),
+            releaseDate = COALESCE(:releaseDate, releaseDate),
+            genre = COALESCE(:genre, genre),
+            players = COALESCE(:players, players),
+            rating = COALESCE(:rating, rating)
+        WHERE id = :gameId
+        """
+    )
+    suspend fun updateMetadata(
+        gameId: Long,
+        synopsis: String?,
+        developer: String?,
+        publisher: String?,
+        releaseDate: String?,
+        genre: String?,
+        players: String?,
+        rating: Float?
+    )
+
+    @Query(
+        """
+        UPDATE games
+        SET launchCount = launchCount + 1,
+            lastPlayedAt = :launchedAt
+        WHERE id = :gameId
+        """
+    )
+    suspend fun recordLaunch(gameId: Long, launchedAt: Long)
+
+    @Query("UPDATE games SET playtimeSeconds = playtimeSeconds + :deltaSeconds WHERE id = :gameId")
+    suspend fun addPlaytime(gameId: Long, deltaSeconds: Long)
+
+    @Query("DELETE FROM games WHERE isDemo = 1")
+    suspend fun deleteDemoGames()
+
+    @Query("DELETE FROM games WHERE platformId = :platformId AND isDemo = 0 AND uniqueKey NOT IN (:activeUniqueKeys)")
+    suspend fun deleteMissingForPlatform(platformId: String, activeUniqueKeys: List<String>)
+
+    @Query("DELETE FROM games WHERE platformId = :platformId AND isDemo = 0")
+    suspend fun deleteAllNonDemoForPlatform(platformId: String)
+
+    @Transaction
+    suspend fun upsertScannedGame(scanned: GameEntity): Long {
+        val existing = getGameByUniqueKey(scanned.uniqueKey)
+        return if (existing == null) {
+            insertGame(scanned)
+        } else {
+            val merged = existing.copy(
+                platformId = scanned.platformId,
+                title = existing.title.ifBlank { scanned.title },
+                sortTitle = existing.sortTitle.ifBlank { scanned.sortTitle },
+                romPath = scanned.romPath ?: existing.romPath,
+                romUri = scanned.romUri ?: existing.romUri,
+                fileName = scanned.fileName,
+                region = existing.region ?: scanned.region,
+                revision = existing.revision ?: scanned.revision,
+                coverArtPath = existing.coverArtPath ?: scanned.coverArtPath,
+                heroArtPath = existing.heroArtPath ?: scanned.heroArtPath,
+                logoPath = existing.logoPath ?: scanned.logoPath,
+                screenshotPath = existing.screenshotPath ?: scanned.screenshotPath,
+                synopsis = existing.synopsis ?: scanned.synopsis,
+                developer = existing.developer ?: scanned.developer,
+                publisher = existing.publisher ?: scanned.publisher,
+                releaseDate = existing.releaseDate ?: scanned.releaseDate,
+                genre = existing.genre ?: scanned.genre,
+                players = existing.players ?: scanned.players,
+                rating = existing.rating ?: scanned.rating
+            )
+            updateGame(merged)
+            existing.id
+        }
+    }
+}
+
+@Dao
+interface CollectionDao {
+    @Query(
+        """
+        SELECT c.*, COUNT(ref.gameId) AS gameCount
+        FROM collections c
+        LEFT JOIN game_collection_cross_ref ref ON c.id = ref.collectionId
+        GROUP BY c.id
+        ORDER BY c.name ASC
+        """
+    )
+    fun observeCollectionsWithCount(): Flow<List<CollectionWithCount>>
+
+    @Query("SELECT collectionId FROM game_collection_cross_ref WHERE gameId = :gameId")
+    fun observeCollectionIdsForGame(gameId: Long): Flow<List<Long>>
+
+    @Insert
+    suspend fun insertCollection(collection: CollectionEntity): Long
+
+    @Query("UPDATE collections SET name = :name, description = :description WHERE id = :collectionId")
+    suspend fun updateCollection(collectionId: Long, name: String, description: String)
+
+    @Query("DELETE FROM collections WHERE id = :collectionId")
+    suspend fun deleteCollection(collectionId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addGameToCollection(crossRef: GameCollectionCrossRef)
+
+    @Query("DELETE FROM game_collection_cross_ref WHERE collectionId = :collectionId AND gameId = :gameId")
+    suspend fun removeGameFromCollection(collectionId: Long, gameId: Long)
+}
+
+@Dao
+interface CustomEmulatorDao {
+    @Query("SELECT * FROM custom_emulators ORDER BY name ASC")
+    fun observeAll(): Flow<List<CustomEmulatorEntity>>
+
+    @Query("SELECT * FROM custom_emulators ORDER BY name ASC")
+    suspend fun getAll(): List<CustomEmulatorEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(emulator: CustomEmulatorEntity)
+
+    @Query("DELETE FROM custom_emulators WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface AppPreferenceDao {
+    @Query("SELECT * FROM app_preferences")
+    fun observeAll(): Flow<List<AppPreferenceEntity>>
+
+    @Query("SELECT * FROM app_preferences WHERE packageName = :packageName LIMIT 1")
+    suspend fun getByPackage(packageName: String): AppPreferenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(pref: AppPreferenceEntity)
+}

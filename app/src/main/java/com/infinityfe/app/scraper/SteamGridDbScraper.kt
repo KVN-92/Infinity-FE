@@ -1,0 +1,86 @@
+package com.infinityfe.app.scraper
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+
+class SteamGridDbScraper(
+    private val client: OkHttpClient,
+    private val json: Json = Json { ignoreUnknownKeys = true }
+) {
+
+    fun scrape(queryTitle: String, apiKey: String): ScrapeResult? {
+        if (apiKey.isBlank() || queryTitle.isBlank()) return null
+
+        val encoded = URLEncoder.encode(queryTitle.trim(), StandardCharsets.UTF_8.name())
+            .replace("+", "%20")
+        val searchBody = executeGet(
+            "https://www.steamgriddb.com/api/v2/search/autocomplete/$encoded",
+            apiKey
+        ) ?: return null
+
+        val gameId = runCatching {
+            val root = json.parseToJsonElement(searchBody).jsonObject
+            if (root["success"]?.jsonPrimitive?.booleanOrNull != true) return null
+            val data = root["data"]?.jsonArray ?: return null
+            data.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.intOrNull
+        }.getOrNull() ?: return null
+
+        val coverUrl = fetchFirstAssetUrl(
+            "https://www.steamgriddb.com/api/v2/grids/game/$gameId?dimensions=600x900,342x482",
+            apiKey
+        ) ?: fetchFirstAssetUrl(
+            "https://www.steamgriddb.com/api/v2/grids/game/$gameId",
+            apiKey
+        )
+        val heroUrl = fetchFirstAssetUrl(
+            "https://www.steamgriddb.com/api/v2/heroes/game/$gameId",
+            apiKey
+        )
+        val logoUrl = fetchFirstAssetUrl(
+            "https://www.steamgriddb.com/api/v2/logos/game/$gameId",
+            apiKey
+        )
+
+        if (coverUrl == null && heroUrl == null && logoUrl == null) return null
+        return ScrapeResult(
+            coverUrl = coverUrl,
+            heroUrl = heroUrl,
+            logoUrl = logoUrl,
+            sourceLabel = "SteamGridDB"
+        )
+    }
+
+    private fun fetchFirstAssetUrl(url: String, apiKey: String): String? {
+        val body = executeGet(url, apiKey) ?: return null
+        return runCatching {
+            val root = json.parseToJsonElement(body).jsonObject
+            if (root["success"]?.jsonPrimitive?.booleanOrNull != true) return null
+            val data = root["data"]?.jsonArray ?: return null
+            data.firstOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+        }.getOrNull()
+    }
+
+    private fun executeGet(url: String, apiKey: String): String? {
+        val req = Request.Builder()
+            .url(url)
+            .header("Authorization", "Bearer ${apiKey.trim()}")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        return runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.string()
+            }
+        }.getOrNull()
+    }
+}

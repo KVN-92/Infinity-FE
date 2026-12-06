@@ -1,0 +1,313 @@
+package com.infinityfe.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.Thermostat
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.infinityfe.app.display.ActiveGameSession
+import com.infinityfe.app.display.DeviceTelemetry
+import com.infinityfe.app.ui.components.artworkModel
+import com.infinityfe.app.ui.components.formatDurationTimer
+import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.LocalAccentColor
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+@Composable
+fun InGameCompanionScreen(
+    session: ActiveGameSession,
+    telemetry: DeviceTelemetry,
+    isBlackout: Boolean,
+    onToggleBlackout: () -> Unit,
+    onSaveNotes: (Long, String) -> Unit,
+    onEndSession: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentColor.current
+    var elapsedSec by remember(session.gameId, session.startedAtMs) {
+        mutableLongStateOf(((System.currentTimeMillis() - session.startedAtMs).coerceAtLeast(0L)) / 1000L)
+    }
+
+    LaunchedEffect(session.gameId, session.startedAtMs) {
+        while (true) {
+            elapsedSec = ((System.currentTimeMillis() - session.startedAtMs).coerceAtLeast(0L)) / 1000L
+            delay(1000L)
+        }
+    }
+
+    if (isBlackout) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(InfinityColors.OledBlack)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { onToggleBlackout() })
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = telemetry.clockText.ifBlank { formatDurationTimer(elapsedSec) },
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = InfinityColors.TextMuted.copy(alpha = 0.45f)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "OLED Blackout • Double-tap to wake companion",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InfinityColors.TextMuted.copy(alpha = 0.35f)
+                )
+            }
+        }
+        return
+    }
+
+    var notesDraft by remember(session.gameId, session.notes) { mutableStateOf(session.notes) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(InfinityColors.OledBlack)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Companion Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accent.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = formatDurationTimer(elapsedSec),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "IN-GAME COMPANION",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = InfinityColors.TextSecondary
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = onToggleBlackout) {
+                    Icon(Icons.Rounded.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("OLED Dim")
+                }
+                Button(
+                    onClick = onEndSession,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = InfinityColors.SurfaceCard,
+                        contentColor = InfinityColors.TextPrimary
+                    )
+                ) {
+                    Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("End")
+                }
+            }
+        }
+
+        // Active Game Card
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = InfinityColors.SurfaceObsidian,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val art = artworkModel(session.coverArtPath ?: session.heroArtPath)
+                if (art != null) {
+                    AsyncImage(
+                        model = art,
+                        contentDescription = session.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(72.dp)
+                            .aspectRatio(0.72f)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = session.platformName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = session.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Running on ${session.emulatorName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextSecondary
+                    )
+                }
+            }
+        }
+
+        // Live Telemetry Strip
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TelemetryTile(
+                icon = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                label = "Battery",
+                value = "${telemetry.batteryPercent}%",
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryTile(
+                icon = Icons.Rounded.Thermostat,
+                label = "Temp",
+                value = if (telemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius) else "—",
+                modifier = Modifier.weight(1f)
+            )
+            TelemetryTile(
+                icon = Icons.Rounded.Memory,
+                label = "RAM Used",
+                value = if (telemetry.ramTotalMb > 0L) "${telemetry.ramUsedMb / 1024} / ${telemetry.ramTotalMb / 1024} GB" else "—",
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Editable Notes / Guide Pad
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Game Notes & Guide",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = InfinityColors.TextPrimary
+                )
+                if (notesDraft != session.notes) {
+                    Button(
+                        onClick = { onSaveNotes(session.gameId, notesDraft) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = InfinityColors.OledBlack
+                        )
+                    ) {
+                        Text("Save", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = notesDraft,
+                onValueChange = { notesDraft = it },
+                placeholder = { Text("Keep boss strats, puzzle codes, or walkthrough notes handy while playing...") },
+                minLines = 4,
+                maxLines = 10,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentColor.current
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = InfinityColors.SurfaceObsidian,
+        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Column {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
+                Text(value, style = MaterialTheme.typography.labelLarge, color = InfinityColors.TextPrimary)
+            }
+        }
+    }
+}

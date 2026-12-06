@@ -1,0 +1,132 @@
+package com.infinityfe.app.display
+
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.util.DisplayMetrics
+import android.view.Display
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+
+data class DisplayDescriptor(
+    val id: Int,
+    val name: String,
+    val widthPx: Int,
+    val heightPx: Int,
+    val refreshRateHz: Float,
+    val densityDpi: Int,
+    val isDefault: Boolean,
+    val isPresentation: Boolean
+) {
+    val aspectLabel: String
+        get() {
+            if (heightPx <= 0) return ""
+            val ratio = widthPx.toFloat() / heightPx.toFloat()
+            return when {
+                ratio > 1.7f -> "16:9"
+                ratio in 1.1f..1.25f -> "1.15:1"
+                ratio in 1.3f..1.4f -> "4:3"
+                else -> String.format(Locale.US, "%.2f:1", ratio)
+            }
+        }
+}
+
+data class DisplayTopology(
+    val allDisplays: List<DisplayDescriptor> = emptyList(),
+    val primaryDisplay: DisplayDescriptor? = null,
+    val secondaryDisplay: DisplayDescriptor? = null
+) {
+    val hasDualDisplays: Boolean
+        get() = secondaryDisplay != null
+}
+
+fun resolveSecondaryDisplay(
+    displays: List<DisplayDescriptor>,
+    preferredDisplayId: Int?
+): DisplayDescriptor? {
+    val nonDefault = displays.filter { !it.isDefault }
+    if (nonDefault.isEmpty()) return null
+    if (preferredDisplayId != null) {
+        val preferred = nonDefault.firstOrNull { it.id == preferredDisplayId }
+        if (preferred != null) return preferred
+    }
+    return nonDefault.firstOrNull()
+}
+
+class DisplayTopologyManager(private val context: Context) {
+
+    private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var preferredSecondaryId: Int? = null
+
+    private val _topology = MutableStateFlow(buildTopology())
+    val topology: StateFlow<DisplayTopology> = _topology.asStateFlow()
+
+    private val listener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = refresh()
+        override fun onDisplayRemoved(displayId: Int) = refresh()
+        override fun onDisplayChanged(displayId: Int) = refresh()
+    }
+
+    init {
+        displayManager.registerDisplayListener(listener, mainHandler)
+        refresh()
+    }
+
+    fun setPreferredSecondaryDisplayId(displayId: Int?) {
+        preferredSecondaryId = displayId
+        refresh()
+    }
+
+    fun refresh() {
+        _topology.value = buildTopology()
+    }
+
+    fun isDisplayActive(displayId: Int): Boolean {
+        return displayManager.getDisplay(displayId)?.state != Display.STATE_OFF &&
+            displayManager.getDisplay(displayId) != null
+    }
+
+    private fun buildTopology(): DisplayTopology {
+        val rawDisplays = displayManager.displays.orEmpty()
+        val descriptors = rawDisplays.map { display ->
+            val mode = display.mode
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            display.getRealMetrics(metrics)
+            val width = mode?.physicalWidth?.takeIf { it > 0 } ?: metrics.widthPixels
+            val height = mode?.physicalHeight?.takeIf { it > 0 } ?: metrics.heightPixels
+            val refresh = mode?.refreshRate ?: display.refreshRate
+            val dpi = metrics.densityDpi.takeIf { it > 0 }
+                ?: runCatching {
+                    context.createDisplayContext(display).resources.displayMetrics.densityDpi
+                }.getOrDefault(DisplayMetrics.DENSITY_DEFAULT)
+
+            DisplayDescriptor(
+                id = display.displayId,
+                name = display.name ?: "Display ${display.displayId}",
+                widthPx = width,
+                heightPx = height,
+                refreshRateHz = refresh,
+                densityDpi = dpi,
+                isDefault = display.displayId == Display.DEFAULT_DISPLAY,
+                isPresentation = (display.flags and Display.FLAG_PRESENTATION) != 0
+            )
+        }
+
+        val primary = descriptors.firstOrNull { it.isDefault } ?: descriptors.firstOrNull()
+        val secondary = resolveSecondaryDisplay(descriptors, preferredSecondaryId)
+        return DisplayTopology(
+            allDisplays = descriptors,
+            primaryDisplay = primary,
+            secondaryDisplay = secondary
+        )
+    }
+
+    fun release() {
+        runCatching { displayManager.unregisterDisplayListener(listener) }
+    }
+}

@@ -1,0 +1,328 @@
+package com.infinityfe.app.emulator
+
+import android.app.ActivityOptions
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.content.FileProvider
+import com.infinityfe.app.data.db.CustomEmulatorEntity
+import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.db.PlatformEntity
+import java.io.File
+
+data class ResolvedEmulator(
+    val profile: EmulatorProfile,
+    val installedPackageName: String?,
+    val isInstalled: Boolean
+)
+
+class EmulatorLauncher {
+
+    fun queryInstalledPackages(context: Context): Set<String> {
+        val pm = context.packageManager
+        val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledPackages(0)
+        }
+        return packages.mapNotNull { it.packageName }.toSet()
+    }
+
+    fun resolveInstalledPackage(
+        profile: EmulatorProfile,
+        installedPackages: Set<String>
+    ): String? {
+        return profile.allCandidatePackages().firstOrNull { it in installedPackages }
+    }
+
+    fun resolveEmulatorForGame(
+        game: GameEntity,
+        platform: PlatformEntity,
+        customEmulators: List<CustomEmulatorEntity>,
+        installedPackages: Set<String>
+    ): ResolvedEmulator? {
+        val overrideProfile = EmulatorCatalog.findById(game.emulatorOverrideId, customEmulators)
+        if (overrideProfile != null) {
+            val installedPkg = resolveInstalledPackage(overrideProfile, installedPackages)
+            return ResolvedEmulator(
+                profile = overrideProfile,
+                installedPackageName = installedPkg,
+                isInstalled = installedPkg != null
+            )
+        }
+
+        val defaultProfile = EmulatorCatalog.findById(platform.defaultEmulatorId, customEmulators)
+        if (defaultProfile != null) {
+            val installedPkg = resolveInstalledPackage(defaultProfile, installedPackages)
+            if (installedPkg != null) {
+                return ResolvedEmulator(
+                    profile = defaultProfile,
+                    installedPackageName = installedPkg,
+                    isInstalled = true
+                )
+            }
+        }
+
+        val compatible = EmulatorCatalog.profilesForPlatform(platform.id, customEmulators)
+        for (candidate in compatible) {
+            val installedPkg = resolveInstalledPackage(candidate, installedPackages)
+            if (installedPkg != null) {
+                return ResolvedEmulator(
+                    profile = candidate,
+                    installedPackageName = installedPkg,
+                    isInstalled = true
+                )
+            }
+        }
+
+        val fallback = defaultProfile ?: compatible.firstOrNull() ?: return null
+        return ResolvedEmulator(
+            profile = fallback,
+            installedPackageName = null,
+            isInstalled = false
+        )
+    }
+
+    fun buildLaunchSpec(
+        romPath: String?,
+        romUri: String?,
+        profile: EmulatorProfile,
+        resolvedPackageName: String = profile.packageName,
+        contentUriResolver: (String) -> String? = { null },
+        targetDisplayId: Int? = null
+    ): LaunchSpec {
+        val extras = LinkedHashMap<String, String>()
+        var dataUri: String? = null
+        var grantUri = false
+
+        when (profile.uriMode) {
+            LaunchUriMode.RETROARCH_CORE -> {
+                val romValue = romPath?.takeIf { it.isNotBlank() } ?: romUri.orEmpty()
+                if (romValue.isNotBlank()) {
+                    extras["ROM"] = romValue
+                }
+                val rawCore = profile.corePath.orEmpty()
+                val adjustedCore = if (rawCore.contains("/com.retroarch.aarch64/") &&
+                    resolvedPackageName != "com.retroarch.aarch64"
+                ) {
+                    rawCore.replace("/com.retroarch.aarch64/", "/$resolvedPackageName/")
+                } else {
+                    rawCore
+                }
+                if (adjustedCore.isNotBlank()) {
+                    extras["LIBRETRO"] = adjustedCore
+                }
+                if (romValue.startsWith("content://")) {
+                    dataUri = romValue
+                    grantUri = true
+                }
+            }
+
+            LaunchUriMode.CONTENT_URI_DATA -> {
+                val resolvedContent = when {
+                    !romUri.isNullOrBlank() -> romUri
+                    !romPath.isNullOrBlank() -> contentUriResolver(romPath) ?: "file://$romPath"
+                    else -> null
+                }
+                dataUri = resolvedContent
+                grantUri = resolvedContent?.startsWith("content://") == true
+            }
+
+            LaunchUriMode.POSIX_PATH_EXTRA -> {
+                val key = profile.pathExtraKey ?: "AutoStartFile"
+                val pathValue = romPath?.takeIf { it.isNotBlank() } ?: romUri.orEmpty()
+                if (pathValue.isNotBlank()) {
+                    extras[key] = pathValue
+                }
+                if (!romUri.isNullOrBlank() && romUri.startsWith("content://")) {
+                    dataUri = romUri
+                    grantUri = true
+                }
+            }
+
+            LaunchUriMode.URI_STRING_EXTRA -> {
+                val key = profile.pathExtraKey ?: "GAME_PATH"
+                val resolvedValue = when {
+                    !romUri.isNullOrBlank() -> romUri
+                    !romPath.isNullOrBlank() -> contentUriResolver(romPath) ?: "file://$romPath"
+                    else -> null
+                }
+                if (!resolvedValue.isNullOrBlank()) {
+                    extras[key] = resolvedValue
+                    dataUri = resolvedValue
+                    grantUri = resolvedValue.startsWith("content://")
+                }
+            }
+        }
+
+        return LaunchSpec(
+            packageName = resolvedPackageName,
+            activityName = profile.activityName,
+            action = profile.action,
+            dataUri = dataUri,
+            mimeType = profile.mimeType,
+            extras = extras,
+            grantReadUriPermission = grantUri,
+            targetDisplayId = targetDisplayId
+        )
+    }
+
+    fun launchGame(
+        context: Context,
+        game: GameEntity,
+        platform: PlatformEntity,
+        customEmulators: List<CustomEmulatorEntity>,
+        targetDisplayId: Int? = null
+    ): LaunchResult {
+        if (game.isDemo && game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank()) {
+            return LaunchResult.Failure("Sample demo entry has no ROM file. Scan your ROM folder in Settings.")
+        }
+
+        val installed = queryInstalledPackages(context)
+        val resolved = resolveEmulatorForGame(game, platform, customEmulators, installed)
+            ?: return LaunchResult.Failure("No emulator configured for ${platform.displayName}.")
+
+        val targetPkg = resolved.installedPackageName
+        if (!resolved.isInstalled || targetPkg == null) {
+            return LaunchResult.Failure(
+                reason = "${resolved.profile.name} is not installed (${resolved.profile.packageName}).",
+                missingPackage = resolved.profile.packageName
+            )
+        }
+
+        val spec = buildLaunchSpec(
+            romPath = game.romPath,
+            romUri = game.romUri,
+            profile = resolved.profile,
+            resolvedPackageName = targetPkg,
+            contentUriResolver = { path -> createFileProviderUri(context, path) },
+            targetDisplayId = targetDisplayId
+        )
+
+        val intent = buildAndroidIntent(spec)
+        if (spec.grantReadUriPermission && spec.dataUri != null) {
+            runCatching {
+                context.grantUriPermission(
+                    spec.packageName,
+                    Uri.parse(spec.dataUri),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+
+        return try {
+            val options = if (targetDisplayId != null) {
+                ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
+            } else {
+                null
+            }
+            context.startActivity(intent, options)
+            LaunchResult.Success(
+                emulatorName = resolved.profile.name,
+                emulatorUsesDualScreen = resolved.profile.usesDualScreen,
+                targetDisplayId = targetDisplayId
+            )
+        } catch (t: Throwable) {
+            // Fallback to launcher intent if explicit activity class differs in a fork
+            val fallbackIntent = context.packageManager.getLaunchIntentForPackage(targetPkg)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                spec.dataUri?.let { setDataAndType(Uri.parse(it), spec.mimeType) }
+                spec.extras.forEach { (k, v) -> putExtra(k, v) }
+                if (spec.grantReadUriPermission) {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            if (fallbackIntent != null) {
+                try {
+                    val options = if (targetDisplayId != null) {
+                        ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
+                    } else {
+                        null
+                    }
+                    context.startActivity(fallbackIntent, options)
+                    return LaunchResult.Success(
+                        emulatorName = resolved.profile.name,
+                        emulatorUsesDualScreen = resolved.profile.usesDualScreen,
+                        targetDisplayId = targetDisplayId
+                    )
+                } catch (_: Throwable) {
+                    // Fall through to failure
+                }
+            }
+            LaunchResult.Failure("Failed to launch ${resolved.profile.name}: ${t.localizedMessage ?: t.javaClass.simpleName}")
+        }
+    }
+
+    fun launchAndroidApp(
+        context: Context,
+        packageName: String,
+        targetDisplayId: Int? = null
+    ): Boolean {
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (targetDisplayId != null) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+        }
+        return try {
+            val options = if (targetDisplayId != null) {
+                ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
+            } else {
+                null
+            }
+            context.startActivity(intent, options)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun buildAndroidIntent(spec: LaunchSpec): Intent {
+        return Intent(spec.action).apply {
+            if (spec.activityName.isNotBlank()) {
+                val resolvedActivity = if (spec.activityName.startsWith(".")) {
+                    spec.packageName + spec.activityName
+                } else {
+                    spec.activityName
+                }
+                component = ComponentName(spec.packageName, resolvedActivity)
+            } else {
+                setPackage(spec.packageName)
+            }
+
+            if (spec.dataUri != null) {
+                val parsed = Uri.parse(spec.dataUri)
+                if (spec.mimeType != null) {
+                    setDataAndType(parsed, spec.mimeType)
+                } else {
+                    data = parsed
+                }
+            }
+
+            spec.extras.forEach { (key, value) ->
+                putExtra(key, value)
+            }
+
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (spec.grantReadUriPermission) {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+    }
+
+    private fun createFileProviderUri(context: Context, path: String): String? {
+        val file = File(path)
+        if (!file.exists()) return null
+        return runCatching {
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            ).toString()
+        }.getOrNull()
+    }
+}
