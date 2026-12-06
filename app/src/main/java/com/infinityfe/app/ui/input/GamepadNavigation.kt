@@ -115,18 +115,28 @@ fun handleSettingsGamepadAction(
 }
 
 object GamepadKeyMapper {
-    fun mapKeyEvent(event: KeyEvent): GamepadAction? {
+    fun mapKeyEvent(
+        event: KeyEvent,
+        swapConfirmBack: Boolean = false
+    ): GamepadAction? {
         if (event.action != KeyEvent.ACTION_DOWN) return null
-        return when (event.keyCode) {
+        return mapKeyCode(event.keyCode, swapConfirmBack)
+    }
+
+    fun mapKeyCode(
+        keyCode: Int,
+        swapConfirmBack: Boolean = false
+    ): GamepadAction? {
+        return when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> GamepadAction.UP
             KeyEvent.KEYCODE_DPAD_DOWN -> GamepadAction.DOWN
             KeyEvent.KEYCODE_DPAD_LEFT -> GamepadAction.LEFT
             KeyEvent.KEYCODE_DPAD_RIGHT -> GamepadAction.RIGHT
-            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_BUTTON_A -> if (swapConfirmBack) GamepadAction.BACK else GamepadAction.CONFIRM
             KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER,
             KeyEvent.KEYCODE_NUMPAD_ENTER -> GamepadAction.CONFIRM
-            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_BUTTON_B -> if (swapConfirmBack) GamepadAction.CONFIRM else GamepadAction.BACK
             KeyEvent.KEYCODE_BACK,
             KeyEvent.KEYCODE_ESCAPE -> GamepadAction.BACK
             KeyEvent.KEYCODE_BUTTON_X -> GamepadAction.FAVORITE
@@ -163,11 +173,25 @@ object GamepadKeyMapper {
 }
 
 class AnalogStickRepeater(
-    private val threshold: Float = 0.55f,
+    private var threshold: Float = 0.55f,
     private val repeatIntervalMs: Long = 180L,
     private val triggerReleaseThreshold: Float = 0.25f,
     private val triggerDedupWindowMs: Long = 250L
 ) {
+    init {
+        threshold = threshold.coerceIn(MIN_DEADZONE, MAX_DEADZONE)
+    }
+
+    fun setDeadzone(deadzone: Float) {
+        threshold = deadzone.coerceIn(MIN_DEADZONE, MAX_DEADZONE)
+    }
+
+    fun currentDeadzone(): Float = threshold
+
+    companion object {
+        const val MIN_DEADZONE = 0.20f
+        const val MAX_DEADZONE = 0.85f
+    }
     private var lastAction: GamepadAction? = null
     private var lastTriggerMs: Long = 0L
     private var leftTriggerPressed: Boolean = false

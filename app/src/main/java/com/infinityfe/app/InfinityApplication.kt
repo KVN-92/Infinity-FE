@@ -9,5 +9,6 @@ class InfinityApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.diagnosticsLogStore.installCrashHandler()
     }
 }

@@ -161,4 +161,39 @@ class GamepadNavigationTest {
         assertEquals(listOf("second-v2", "third"), calls)
         assertFalse(registry.activate(5))
     }
+
+    @Test
+    fun mapKeyCodeSwapsABWithoutAlteringSystemKeys() {
+        assertEquals(GamepadAction.CONFIRM, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_BUTTON_A, swapConfirmBack = false))
+        assertEquals(GamepadAction.BACK, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_BUTTON_B, swapConfirmBack = false))
+
+        assertEquals(GamepadAction.BACK, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_BUTTON_A, swapConfirmBack = true))
+        assertEquals(GamepadAction.CONFIRM, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_BUTTON_B, swapConfirmBack = true))
+
+        // Android system BACK, ENTER, and DPAD_CENTER must remain unchanged regardless of swap setting
+        assertEquals(GamepadAction.BACK, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_BACK, swapConfirmBack = true))
+        assertEquals(GamepadAction.CONFIRM, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_ENTER, swapConfirmBack = true))
+        assertEquals(GamepadAction.CONFIRM, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_DPAD_CENTER, swapConfirmBack = true))
+    }
+
+    @Test
+    fun analogStickRepeaterSetDeadzoneClampsAndUpdatesThreshold() {
+        val repeater = AnalogStickRepeater()
+        assertEquals(0.55f, repeater.currentDeadzone(), 0.0001f)
+
+        repeater.setDeadzone(0.05f)
+        assertEquals(AnalogStickRepeater.MIN_DEADZONE, repeater.currentDeadzone(), 0.0001f)
+
+        repeater.setDeadzone(0.99f)
+        assertEquals(AnalogStickRepeater.MAX_DEADZONE, repeater.currentDeadzone(), 0.0001f)
+
+        repeater.setDeadzone(0.75f)
+        assertNull(repeater.evaluateAxes(0.60f, 0f, 0f, 0f, 0f, 0f, nowMs = 100L))
+        assertEquals(GamepadAction.RIGHT, repeater.evaluateAxes(0.80f, 0f, 0f, 0f, 0f, 0f, nowMs = 200L))
+
+        // Center stick, tighten deadzone to 0.35f, and confirm moderate tilt activates
+        assertNull(repeater.evaluateAxes(0f, 0f, 0f, 0f, 0f, 0f, nowMs = 300L))
+        repeater.setDeadzone(0.35f)
+        assertEquals(GamepadAction.RIGHT, repeater.evaluateAxes(0.42f, 0f, 0f, 0f, 0f, 0f, nowMs = 400L))
+    }
 }

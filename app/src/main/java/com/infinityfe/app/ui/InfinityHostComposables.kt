@@ -56,7 +56,10 @@ data class ActivityCallbacks(
     val onPickMediaRootTree: () -> Unit,
     val onPickPlatformFolder: (String) -> Unit,
     val onPickCustomArtwork: (Long, String) -> Unit,
-    val onRequestAllFilesAccess: () -> Unit
+    val onRequestAllFilesAccess: () -> Unit,
+    val onExportBackup: () -> Unit,
+    val onImportBackup: () -> Unit,
+    val onExportDiagnosticsLog: () -> Unit
 )
 
 @Composable
@@ -540,7 +543,9 @@ fun rememberSettingsActions(
             onClearMediaRoot = viewModel::clearMediaRoot,
             onPickPlatformFolder = callbacks.onPickPlatformFolder,
             onRequestAllFilesAccess = callbacks.onRequestAllFilesAccess,
-            onTriggerScan = viewModel::triggerLibraryScan,
+            onTriggerScan = { viewModel.triggerLibraryScan() },
+            onTriggerFullRescan = viewModel::triggerFullLibraryRescan,
+            onCancelScan = viewModel::cancelLibraryScan,
             onSetUseSortedConsolesFolder = viewModel::setUseSortedConsolesFolder,
             onSetScreenMode = viewModel::setScreenMode,
             onSetDualScreenPreset = viewModel::setDualScreenPreset,
@@ -565,6 +570,9 @@ fun rememberSettingsActions(
             onDeleteAppFolder = viewModel::deleteAppFolder,
             onSetAppInFolder = viewModel::setAppInFolder,
             onSetButtonGlyphStyle = viewModel::setButtonGlyphStyle,
+            onSetSwapConfirmBackButtons = viewModel::setSwapConfirmBackButtons,
+            onSetHapticFeedbackEnabled = viewModel::setHapticFeedbackEnabled,
+            onSetAnalogDeadzone = viewModel::setAnalogDeadzone,
             onSetDynamicAccentEnabled = viewModel::setDynamicAccentEnabled,
             onSetFixedAccentHex = viewModel::setFixedAccentHex,
             onSetShowHiddenGames = viewModel::setShowHiddenGames,
@@ -576,6 +584,10 @@ fun rememberSettingsActions(
             onSetRommAutoScrapeAfterDownload = viewModel::setRommAutoScrapeAfterDownload,
             onLoginRa = viewModel::loginRetroAchievements,
             onLogoutRa = viewModel::logoutRetroAchievements,
+            onExportBackup = callbacks.onExportBackup,
+            onImportBackup = callbacks.onImportBackup,
+            onExportDiagnosticsLog = callbacks.onExportDiagnosticsLog,
+            onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
             onTouchInput = viewModel::onTouchInput
         )
     }
@@ -633,6 +645,25 @@ fun GameDetailHostModal(
         onToggleCollection = { colId, member -> viewModel.toggleGameInCollection(colId, detailGame.id, member) },
         onCreateCollection = { name -> viewModel.createCollection(name) },
         onScrapeGame = { query -> viewModel.scrapeSingleGame(detailGame.id, query) },
-        onPickCustomArtwork = { kind -> callbacks.onPickCustomArtwork(detailGame.id, kind) }
+        onPickCustomArtwork = { kind -> callbacks.onPickCustomArtwork(detailGame.id, kind) },
+        romVerification = uiState.detailRomVerification,
+        isVerifyingRom = uiState.isVerifyingDetailRom,
+        onVerifyRom = viewModel::verifyDetailGameRom
+    )
+}
+
+@Composable
+fun LaunchFallbackHostModal(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val fallback = uiState.coordinator.launchFallback ?: return
+    com.infinityfe.app.ui.components.LaunchFallbackDialog(
+        fallback = fallback,
+        focusIndex = uiState.coordinator.launchFallbackFocusIndex,
+        isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
+        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+        onExecuteAction = viewModel::executeLaunchFallbackAction,
+        onDismiss = viewModel::dismissLaunchFallback
     )
 }

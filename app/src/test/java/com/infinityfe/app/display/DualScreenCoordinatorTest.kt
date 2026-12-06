@@ -1,6 +1,10 @@
 package com.infinityfe.app.display
 
 import com.infinityfe.app.data.catalog.DefaultPlatforms
+import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.emulator.EmulatorCatalog
+import com.infinityfe.app.emulator.LaunchFailureKind
+import com.infinityfe.app.session.PlaytimePolicy
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import org.junit.Assert.assertEquals
@@ -396,5 +400,126 @@ class DualScreenCoordinatorTest {
         val dlPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertTrue(dlPrompts.any { it.key == "LT/RT" && it.label == "Pages" })
         assertFalse(dlPrompts.any { it.key == "B" })
+    }
+
+    @Test
+    fun pauseResumeAndHeartbeatComputeAccuratePlaytimeAndClampUnattendedGaps() {
+        var wallMs = 1_000_000L
+        var elapsedMs = 50_000L
+        val coordinator = DualScreenCoordinator(
+            wallClockMs = { wallMs },
+            elapsedClockMs = { elapsedMs }
+        )
+
+        coordinator.startGameSession(
+            gameId = 42L,
+            title = "Chrono Trigger",
+            platformId = "snes",
+            platformName = "Super Nintendo",
+            coverArtPath = null,
+            heroArtPath = null,
+            notes = "",
+            emulatorName = "Snes9x",
+            emulatorUsesDualScreen = false,
+            companionEnabled = true,
+            autoYieldDualScreenEmulators = true
+        )
+
+        elapsedMs += 20_000L
+        wallMs += 20_000L
+        val beat = coordinator.recordActiveSessionHeartbeat()
+        assertEquals(20L, beat?.accumulatedActiveSeconds)
+
+        elapsedMs += 10_000L
+        wallMs += 10_000L
+        val paused = coordinator.toggleActiveSessionPaused()
+        assertTrue(paused?.isPaused == true)
+        assertEquals(30L, paused?.accumulatedActiveSeconds)
+
+        // Idle time while paused must not accumulate
+        elapsedMs += 120_000L
+        wallMs += 120_000L
+        assertEquals(30L, coordinator.state.value.activeSession?.currentActiveSeconds(elapsedMs, wallMs))
+
+        val resumed = coordinator.toggleActiveSessionPaused()
+        assertFalse(resumed?.isPaused ?: true)
+
+        elapsedMs += 15_000L
+        wallMs += 15_000L
+        val completed = coordinator.endGameSession()
+        assertEquals(45L, completed?.elapsedSeconds)
+
+        // Second session with > 4h runaway gap clamps at MAX_UNATTENDED_GAP_SECONDS
+        coordinator.startGameSession(
+            gameId = 43L,
+            title = "EarthBound",
+            platformId = "snes",
+            platformName = "Super Nintendo",
+            coverArtPath = null,
+            heroArtPath = null,
+            notes = "",
+            emulatorName = "Snes9x",
+            emulatorUsesDualScreen = false,
+            companionEnabled = true,
+            autoYieldDualScreenEmulators = true
+        )
+        elapsedMs += 20_000L * 1000L
+        wallMs += 20_000L * 1000L
+        val clampedCompleted = coordinator.endGameSession()
+        assertEquals(PlaytimePolicy.MAX_UNATTENDED_GAP_SECONDS, clampedCompleted?.elapsedSeconds)
+    }
+
+    @Test
+    fun launchFallbackStateNavigationAndVerifyPromptsWorkAsExpected() {
+        val coordinator = DualScreenCoordinator()
+        val fallback = LaunchFallbackState(
+            gameId = 77L,
+            gameTitle = "Castlevania",
+            platformId = "nds",
+            platformName = "Nintendo DS",
+            failureKind = LaunchFailureKind.EMULATOR_NOT_INSTALLED,
+            failureReason = "melonDS missing",
+            missingPackage = "me.magnum.melonds"
+        )
+
+        coordinator.openLaunchFallback(fallback)
+        assertNotNull(coordinator.state.value.launchFallback)
+        assertEquals(0, coordinator.state.value.launchFallbackFocusIndex)
+
+        coordinator.moveLaunchFallbackFocus(1, 3)
+        assertEquals(1, coordinator.state.value.launchFallbackFocusIndex)
+        coordinator.moveLaunchFallbackFocus(-2, 3)
+        assertEquals(2, coordinator.state.value.launchFallbackFocusIndex)
+
+        val fallbackPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertEquals("Select", fallbackPrompts.first().label)
+        assertTrue(fallbackPrompts.any { it.key == "B" && it.label == "Dismiss" })
+
+        coordinator.closeLaunchFallback()
+        assertNull(coordinator.state.value.launchFallback)
+        assertEquals(0, coordinator.state.value.launchFallbackFocusIndex)
+
+        val ndsGame = GameEntity(
+            id = 77L,
+            platformId = "nds",
+            uniqueKey = "nds|castlevania.nds",
+            title = "Castlevania",
+            sortTitle = "castlevania",
+            fileName = "castlevania.nds"
+        )
+        val compatCount = EmulatorCatalog.profilesForPlatform("nds", emptyList()).size
+        val verifySlot = 2 + compatCount
+        coordinator.openDetailModal(77L)
+        coordinator.moveDetailModalFocus(verifySlot, 3 + compatCount)
+
+        val detailPrompts = contextButtonPromptsFor(
+            uiState = InfinityUiState(
+                coordinator = coordinator.state.value,
+                allGames = listOf(ndsGame),
+                detailGame = ndsGame
+            ),
+            inDetailModal = true
+        )
+        assertEquals("Verify ROM", detailPrompts.first().label)
     }
 }

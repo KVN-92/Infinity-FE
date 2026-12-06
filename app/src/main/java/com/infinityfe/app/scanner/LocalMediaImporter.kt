@@ -79,6 +79,108 @@ object LocalMediaImporter {
         val screenshotPath: String? = null
     )
 
+    data class PosixMediaIndex(
+        val covers: Map<String, String> = emptyMap(),
+        val heroes: Map<String, String> = emptyMap(),
+        val logos: Map<String, String> = emptyMap(),
+        val screenshots: Map<String, String> = emptyMap()
+    ) {
+        fun lookup(stem: String): LocalDiscoveredArt {
+            val key = stem.lowercase()
+            return LocalDiscoveredArt(
+                coverPath = covers[key],
+                heroPath = heroes[key],
+                logoPath = logos[key],
+                screenshotPath = screenshots[key]
+            )
+        }
+    }
+
+    fun buildPosixMediaIndex(
+        romDir: File?,
+        romRootDir: File?,
+        platformFolderAliases: List<String>,
+        mediaRootDir: File? = null
+    ): PosixMediaIndex {
+        val covers = LinkedHashMap<String, String>()
+        val heroes = LinkedHashMap<String, String>()
+        val logos = LinkedHashMap<String, String>()
+        val screenshots = LinkedHashMap<String, String>()
+
+        fun indexSubdirs(root: File, subdirs: List<String>, target: MutableMap<String, String>) {
+            for (sub in subdirs) {
+                val dir = File(root, sub)
+                if (!dir.isDirectory) continue
+                val children = dir.listFiles() ?: continue
+                val perDirBest = HashMap<String, Pair<Int, String>>()
+                for (file in children) {
+                    if (!file.isFile || file.length() <= 0L) continue
+                    val name = file.name
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    val priority = imageExtensions.indexOf(ext)
+                    if (priority < 0) continue
+                    val stem = name.substringBeforeLast('.').lowercase()
+                    if (stem.isEmpty()) continue
+                    val current = perDirBest[stem]
+                    if (current == null || priority < current.first) {
+                        perDirBest[stem] = priority to file.absolutePath
+                    }
+                }
+                perDirBest.forEach { (stem, pair) ->
+                    target.putIfAbsent(stem, pair.second)
+                }
+            }
+        }
+
+        val esDeMediaRoots = ArrayList<File>()
+        if (mediaRootDir != null && mediaRootDir.isDirectory) {
+            esDeMediaRoots += mediaRootDir
+            esDeMediaRoots += File(mediaRootDir, "downloaded_media")
+            esDeMediaRoots += File(mediaRootDir, "ES-DE/downloaded_media")
+        }
+
+        val candidateDirs = buildList<File> {
+            if (romDir != null) {
+                add(romDir)
+            }
+            if (romRootDir != null) {
+                add(romRootDir)
+                romRootDir.parentFile?.let { add(it) }
+            }
+        }
+
+        for (base in candidateDirs) {
+            esDeMediaRoots += File(base, "ES-DE/downloaded_media")
+            esDeMediaRoots += File(base, "downloaded_media")
+        }
+
+        for (mediaRoot in esDeMediaRoots.distinctBy { it.absolutePath }) {
+            if (!mediaRoot.isDirectory) continue
+            for (alias in platformFolderAliases) {
+                val platformMedia = File(mediaRoot, alias)
+                if (!platformMedia.isDirectory) continue
+                indexSubdirs(platformMedia, listOf("covers", "box2dfront", "3dboxes", "miximages"), covers)
+                indexSubdirs(platformMedia, listOf("fanart", "titlescreens"), heroes)
+                indexSubdirs(platformMedia, listOf("marquees", "wheels"), logos)
+                indexSubdirs(platformMedia, listOf("screenshots"), screenshots)
+            }
+        }
+
+        if (romDir != null && romDir.isDirectory) {
+            indexSubdirs(romDir, listOf("covers", "boxart", "media/covers", "media/boxart", "images"), covers)
+            indexSubdirs(romDir, listOf("fanart", "hero", "media/fanart"), heroes)
+            indexSubdirs(romDir, listOf("marquees", "logo", "media/marquees"), logos)
+            indexSubdirs(romDir, listOf("screenshots", "snaps", "media/screenshots"), screenshots)
+        }
+
+        return PosixMediaIndex(
+            covers = covers,
+            heroes = heroes,
+            logos = logos,
+            screenshots = screenshots
+        )
+    }
+
     fun discoverLocalArtwork(
         romDir: File?,
         romRootDir: File?,

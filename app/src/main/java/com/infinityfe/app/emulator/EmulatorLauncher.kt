@@ -11,6 +11,8 @@ import androidx.core.content.FileProvider
 import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
+import com.infinityfe.app.diagnostics.DiagnosticsLogStore
+import com.infinityfe.app.diagnostics.LogCategory
 import java.io.File
 
 data class ResolvedEmulator(
@@ -19,7 +21,9 @@ data class ResolvedEmulator(
     val isInstalled: Boolean
 )
 
-class EmulatorLauncher {
+class EmulatorLauncher(
+    private val diagnostics: DiagnosticsLogStore? = null
+) {
 
     fun queryInstalledPackages(context: Context): Set<String> {
         val pm = context.packageManager
@@ -176,21 +180,69 @@ class EmulatorLauncher {
         game: GameEntity,
         platform: PlatformEntity,
         customEmulators: List<CustomEmulatorEntity>,
-        targetDisplayId: Int? = null
+        targetDisplayId: Int? = null,
+        explicitProfileOverride: EmulatorProfile? = null
     ): LaunchResult {
         if (game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank()) {
-            return LaunchResult.Failure("No ROM file or URI found for ${game.title}. Rescan your ROM folder in Settings.")
+            val msg = "No ROM file or URI found for ${game.title}. Rescan your ROM folder in Settings."
+            diagnostics?.warn(LogCategory.LAUNCH, "LaunchRejected", msg)
+            return LaunchResult.Failure(
+                reason = msg,
+                kind = LaunchFailureKind.MISSING_ROM
+            )
+        }
+
+        val romAccess = RomVerifier.checkQuickAccess(context, game)
+        if (!romAccess.isAccessible) {
+            val failureKind = when (romAccess.status) {
+                RomAccessStatus.MISSING, RomAccessStatus.EMPTY -> LaunchFailureKind.MISSING_ROM
+                RomAccessStatus.UNREADABLE -> LaunchFailureKind.ROM_UNREADABLE
+                RomAccessStatus.ACCESSIBLE -> LaunchFailureKind.INTENT_REJECTED
+            }
+            diagnostics?.warn(
+                category = LogCategory.LAUNCH,
+                tag = "RomVerifyFailed",
+                message = romAccess.message,
+                details = "game=${game.title}, status=${romAccess.status}"
+            )
+            return LaunchResult.Failure(
+                reason = romAccess.message,
+                kind = failureKind
+            )
         }
 
         val installed = queryInstalledPackages(context)
-        val resolved = resolveEmulatorForGame(game, platform, customEmulators, installed)
-            ?: return LaunchResult.Failure("No emulator configured for ${platform.displayName}.")
+        val resolved = if (explicitProfileOverride != null) {
+            val matchedPkg = when {
+                explicitProfileOverride.packageName in installed -> explicitProfileOverride.packageName
+                else -> explicitProfileOverride.packageAliases.firstOrNull { it in installed }
+            }
+            ResolvedEmulator(
+                profile = explicitProfileOverride,
+                installedPackageName = matchedPkg,
+                isInstalled = matchedPkg != null
+            )
+        } else {
+            resolveEmulatorForGame(game, platform, customEmulators, installed)
+        }
+
+        if (resolved == null) {
+            val msg = "No emulator configured for ${platform.displayName}."
+            diagnostics?.warn(LogCategory.LAUNCH, "LaunchRejected", msg)
+            return LaunchResult.Failure(
+                reason = msg,
+                kind = LaunchFailureKind.NO_EMULATOR_CONFIGURED
+            )
+        }
 
         val targetPkg = resolved.installedPackageName
         if (!resolved.isInstalled || targetPkg == null) {
+            val msg = "${resolved.profile.name} is not installed (${resolved.profile.packageName})."
+            diagnostics?.warn(LogCategory.LAUNCH, "LaunchRejected", msg)
             return LaunchResult.Failure(
-                reason = "${resolved.profile.name} is not installed (${resolved.profile.packageName}).",
-                missingPackage = resolved.profile.packageName
+                reason = msg,
+                missingPackage = resolved.profile.packageName,
+                kind = LaunchFailureKind.EMULATOR_NOT_INSTALLED
             )
         }
 
@@ -221,10 +273,17 @@ class EmulatorLauncher {
                 null
             }
             context.startActivity(intent, options)
+            diagnostics?.info(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorLaunch",
+                message = "Launched '${game.title}' via ${resolved.profile.name}",
+                details = "pkg=${spec.packageName}, action=${spec.action}, display=$targetDisplayId"
+            )
             LaunchResult.Success(
                 emulatorName = resolved.profile.name,
                 emulatorUsesDualScreen = resolved.profile.usesDualScreen,
-                targetDisplayId = targetDisplayId
+                targetDisplayId = targetDisplayId,
+                packageName = spec.packageName
             )
         } catch (t: Throwable) {
             // Fallback to launcher intent if explicit activity class differs in a fork
@@ -244,16 +303,91 @@ class EmulatorLauncher {
                         null
                     }
                     context.startActivity(fallbackIntent, options)
+                    diagnostics?.info(
+                        category = LogCategory.LAUNCH,
+                        tag = "EmulatorLaunch",
+                        message = "Launched '${game.title}' via ${resolved.profile.name} (fallback)",
+                        details = "pkg=${spec.packageName}, primaryError=${t.javaClass.simpleName}, display=$targetDisplayId"
+                    )
                     return LaunchResult.Success(
                         emulatorName = resolved.profile.name,
                         emulatorUsesDualScreen = resolved.profile.usesDualScreen,
-                        targetDisplayId = targetDisplayId
+                        targetDisplayId = targetDisplayId,
+                        packageName = spec.packageName
                     )
                 } catch (_: Throwable) {
                     // Fall through to failure
                 }
             }
-            LaunchResult.Failure("Failed to launch ${resolved.profile.name}: ${t.localizedMessage ?: t.javaClass.simpleName}")
+            val errMsg = "Failed to launch ${resolved.profile.name}: ${t.localizedMessage ?: t.javaClass.simpleName}"
+            diagnostics?.error(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorLaunch",
+                message = errMsg,
+                details = "game=${game.title}, pkg=${spec.packageName}, action=${spec.action}"
+            )
+            LaunchResult.Failure(
+                reason = errMsg,
+                missingPackage = spec.packageName,
+                kind = LaunchFailureKind.INTENT_REJECTED
+            )
+        }
+    }
+
+    fun buildFallbackCandidates(
+        platform: PlatformEntity,
+        customEmulators: List<CustomEmulatorEntity>,
+        installedPackages: Set<String>,
+        excludeProfileId: String? = null
+    ): List<ResolvedEmulator> {
+        val compatible = EmulatorCatalog.profilesForPlatform(platform.id, customEmulators)
+            .filter { excludeProfileId == null || it.id != excludeProfileId }
+        val resolved = compatible.map { profile ->
+            val matchedPkg = when {
+                profile.packageName in installedPackages -> profile.packageName
+                else -> profile.packageAliases.firstOrNull { it in installedPackages }
+            }
+            ResolvedEmulator(
+                profile = profile,
+                installedPackageName = matchedPkg,
+                isInstalled = matchedPkg != null
+            )
+        }
+        return resolved.sortedWith(
+            compareByDescending<ResolvedEmulator> { it.isInstalled }
+                .thenByDescending { it.profile.id == platform.defaultEmulatorId }
+                .thenByDescending { it.profile.usesDualScreen == platform.usesDualScreenByDefault }
+        )
+    }
+
+    fun openStoreOrWebForPackage(context: Context, packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launchedMarket = runCatching {
+            context.startActivity(marketIntent)
+            true
+        }.getOrDefault(false)
+        if (launchedMarket) return true
+
+        val webIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(webIntent)
+            true
+        }.getOrElse { err ->
+            diagnostics?.warn(
+                category = LogCategory.LAUNCH,
+                tag = "StoreFallback",
+                message = "Could not open Play Store or web link for $packageName",
+                details = err.message.orEmpty()
+            )
+            false
         }
     }
 

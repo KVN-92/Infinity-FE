@@ -123,6 +123,10 @@ enum class SettingsSubcategory(
         label = "Scanning & Visibility",
         description = "Sorted Consoles folder view, library scans, compact deck, and hidden games"
     ),
+    BACKUP_RESTORE(
+        label = "Backup & Restore",
+        description = "Export or import non-secret settings, collections, favorites, and custom emulators"
+    ),
 
     // Display & Dual-Screen
     DISPLAY_DIAGNOSTICS(
@@ -136,6 +140,10 @@ enum class SettingsSubcategory(
     IN_GAME_COMPANION(
         label = "In-Game Companion",
         description = "Bottom companion overlay, dual-screen emulator auto-yield, and OLED blackout"
+    ),
+    DIAGNOSTICS_LOGS(
+        label = "Diagnostics & Logs",
+        description = "Inspect crash, launch, scan, and sync events or export diagnostic logs"
     ),
 
     // Accounts & Services
@@ -188,20 +196,22 @@ enum class SettingsCategory(
 ) {
     LIBRARY_STORAGE(
         label = "Library & Storage",
-        description = "ROM & Scraped Media directories, permissions, console folders, and layout",
+        description = "ROM & Scraped Media directories, permissions, console folders, and backups",
         subcategories = listOf(
             SettingsSubcategory.STORAGE_PERMISSIONS_ROOT,
             SettingsSubcategory.PLATFORM_FOLDERS,
-            SettingsSubcategory.LIBRARY_SCANNING_VISIBILITY
+            SettingsSubcategory.LIBRARY_SCANNING_VISIBILITY,
+            SettingsSubcategory.BACKUP_RESTORE
         )
     ),
     DISPLAY_DUAL_SCREEN(
         label = "Display & Dual-Screen",
-        description = "AYN Thor Max display topology, layout presets, and in-game companion",
+        description = "AYN Thor Max display topology, layout presets, companion, and logs",
         subcategories = listOf(
             SettingsSubcategory.DISPLAY_DIAGNOSTICS,
             SettingsSubcategory.DUAL_SCREEN_LAYOUT,
-            SettingsSubcategory.IN_GAME_COMPANION
+            SettingsSubcategory.IN_GAME_COMPANION,
+            SettingsSubcategory.DIAGNOSTICS_LOGS
         )
     ),
     ACCOUNTS_SERVICES(

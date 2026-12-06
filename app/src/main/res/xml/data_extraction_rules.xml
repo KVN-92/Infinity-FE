@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/infinity_credentials.preferences_pb" />
+        <exclude domain="file" path="diagnostics/" />
+        <exclude domain="file" path="session/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/infinity_credentials.preferences_pb" />
+        <exclude domain="file" path="diagnostics/" />
+        <exclude domain="file" path="session/" />
+    </device-transfer>
+</data-extraction-rules>

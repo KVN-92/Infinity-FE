@@ -1,10 +1,13 @@
 package com.infinityfe.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
@@ -35,6 +38,7 @@ import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
+import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.SplitPreviewHost
 import com.infinityfe.app.ui.SingleScreenRootHost
 import com.infinityfe.app.ui.TopRoleContent
@@ -105,6 +109,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackupToUri(uri)
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupFromUri(uri)
+        }
+    }
+
+    private val exportDiagnosticsLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportDiagnosticsLogToUri(uri)
+        }
+    }
+
+    private var hasRequestedNotificationPermission = false
+
+    private val requestNotificationsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Notification delivery is optional; transfers still run cleanly either way */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.BLACK),
@@ -130,7 +164,10 @@ class MainActivity : ComponentActivity() {
                 pendingArtworkTarget = gameId to kind
                 pickCustomArtworkLauncher.launch(arrayOf("image/*"))
             },
-            onRequestAllFilesAccess = { requestAllFilesPermission() }
+            onRequestAllFilesAccess = { requestAllFilesPermission() },
+            onExportBackup = { exportBackupLauncher.launch("infinity-fe-backup.json") },
+            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            onExportDiagnosticsLog = { exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt") }
         )
 
         setContent {
@@ -138,6 +175,22 @@ class MainActivity : ComponentActivity() {
             val coord = uiState.coordinator
             val focusManager = LocalFocusManager.current
             val keyboardController = LocalSoftwareKeyboardController.current
+
+            LaunchedEffect(uiState.activeActivityCount) {
+                if (uiState.activeActivityCount > 0 &&
+                    !hasRequestedNotificationPermission &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        hasRequestedNotificationPermission = true
+                        requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
 
             DisposableEffect(focusManager, keyboardController) {
                 clearFocusAndKeyboard = {
@@ -194,6 +247,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         GameDetailHostModal(uiState, viewModel, callbacks)
+                        LaunchFallbackHostModal(uiState, viewModel)
                     }
                 }
             }
@@ -239,7 +293,12 @@ class MainActivity : ComponentActivity() {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
         }
-        val action = GamepadKeyMapper.mapKeyEvent(event) ?: return false
+        val settings = viewModel.uiState.value.settings
+        analogRepeater.setDeadzone(settings.analogDeadzone)
+        val action = GamepadKeyMapper.mapKeyEvent(
+            event = event,
+            swapConfirmBack = settings.swapConfirmBackButtons
+        ) ?: return false
         if (!shouldConsumeGamepadAction(event, action)) return false
         if (event.repeatCount > 0 && !action.allowsKeyRepeat) return true
         if ((action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) &&
@@ -251,16 +310,24 @@ class MainActivity : ComponentActivity() {
             clearFocusAndKeyboard?.invoke()
         }
         val handled = viewModel.handleGamepadAction(action, currentGridColumns())
+        if (handled && settings.hapticFeedbackEnabled) {
+            performControllerHaptic(action)
+        }
         return handled || isAlwaysConsumedControllerKey(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val settings = viewModel.uiState.value.settings
+        analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = analogRepeater.onMotionEvent(event)
         if (action != null) {
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
                 clearFocusAndKeyboard?.invoke()
                 if (viewModel.handleGamepadAction(action, currentGridColumns())) {
+                    if (settings.hapticFeedbackEnabled) {
+                        performControllerHaptic(action)
+                    }
                     return true
                 }
             }
@@ -268,11 +335,23 @@ class MainActivity : ComponentActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    private fun performControllerHaptic(action: GamepadAction) {
+        val constant = when (action) {
+            GamepadAction.CONFIRM,
+            GamepadAction.BACK,
+            GamepadAction.FAVORITE,
+            GamepadAction.DETAILS -> android.view.HapticFeedbackConstants.CONTEXT_CLICK
+            else -> android.view.HapticFeedbackConstants.CLOCK_TICK
+        }
+        window?.decorView?.performHapticFeedback(constant)
+    }
+
     private fun shouldConsumeGamepadAction(event: KeyEvent, action: GamepadAction): Boolean {
         if (KeyEvent.isGamepadButton(event.keyCode)) return true
         if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
-        return state.detailGame != null && action == GamepadAction.CONFIRM
+        val inFocusModal = state.detailGame != null || state.coordinator.launchFallback != null
+        return inFocusModal && action == GamepadAction.CONFIRM
     }
 
     private fun isAlwaysConsumedControllerKey(event: KeyEvent): Boolean {

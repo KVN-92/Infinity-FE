@@ -1,10 +1,13 @@
 package com.infinityfe.app
 
 import android.content.Context
+import com.infinityfe.app.data.backup.BackupManager
 import com.infinityfe.app.data.db.InfinityDatabase
 import com.infinityfe.app.data.prefs.SettingsRepository
 import com.infinityfe.app.data.repository.AndroidAppsRepository
 import com.infinityfe.app.data.repository.LibraryRepository
+import com.infinityfe.app.diagnostics.DiagnosticsLogStore
+import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.DeviceTelemetryMonitor
 import com.infinityfe.app.display.DisplayTopologyManager
 import com.infinityfe.app.display.DualScreenCoordinator
@@ -17,6 +20,7 @@ import com.infinityfe.app.romm.RommClient
 import com.infinityfe.app.romm.RommRepository
 import com.infinityfe.app.scanner.RomScanner
 import com.infinityfe.app.scraper.MetadataScraperManager
+import com.infinityfe.app.session.PlaytimeSessionTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +36,7 @@ class AppContainer(val appContext: Context) {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    val diagnosticsLogStore = DiagnosticsLogStore(appContext)
     val database = InfinityDatabase.build(appContext)
     val settingsRepository = SettingsRepository(appContext)
     val libraryRepository = LibraryRepository(
@@ -47,22 +52,29 @@ class AppContainer(val appContext: Context) {
     )
     val displayTopologyManager = DisplayTopologyManager(appContext)
     val dualScreenCoordinator = DualScreenCoordinator()
+    val playtimeSessionTracker = PlaytimeSessionTracker(appContext)
     val deviceTelemetryMonitor = DeviceTelemetryMonitor(appContext)
     val homeLauncherManager = HomeLauncherManager(appContext)
-    val emulatorLauncher = EmulatorLauncher()
+    val emulatorLauncher = EmulatorLauncher(diagnostics = diagnosticsLogStore)
     val romScanner = RomScanner(
         context = appContext,
         platformDao = database.platformDao(),
-        gameDao = database.gameDao()
+        gameDao = database.gameDao(),
+        diagnostics = diagnosticsLogStore
     )
+    val backgroundWorkScheduler: com.infinityfe.app.workers.BackgroundWorkScheduler =
+        com.infinityfe.app.workers.WorkManagerBackgroundScheduler(appContext)
     val metadataScraperManager = MetadataScraperManager(
         context = appContext,
-        gameDao = database.gameDao()
+        gameDao = database.gameDao(),
+        diagnostics = diagnosticsLogStore,
+        workScheduler = backgroundWorkScheduler
     )
     val rommClient = RommClient()
     val rommRepository = RommRepository(
         client = rommClient,
-        settingsRepository = settingsRepository
+        settingsRepository = settingsRepository,
+        diagnostics = diagnosticsLogStore
     )
     val romDownloadManager = RomDownloadManager(
         context = appContext,
@@ -70,13 +82,29 @@ class AppContainer(val appContext: Context) {
         gameDao = database.gameDao(),
         platformDao = database.platformDao(),
         rommClient = rommClient,
-        metadataScraperManager = metadataScraperManager
+        metadataScraperManager = metadataScraperManager,
+        diagnostics = diagnosticsLogStore,
+        workScheduler = backgroundWorkScheduler,
+        settingsFlow = settingsRepository.settingsFlow
     )
     val raClient = RetroAchievementsClient()
     val raRepository = RetroAchievementsRepository(
         client = raClient,
         plannedAchievementDao = database.plannedAchievementDao(),
-        settingsRepository = settingsRepository
+        settingsRepository = settingsRepository,
+        diagnostics = diagnosticsLogStore
+    )
+    val backupManager = BackupManager(
+        settingsRepository = settingsRepository,
+        platformDao = database.platformDao(),
+        gameDao = database.gameDao(),
+        collectionDao = database.collectionDao(),
+        customEmulatorDao = database.customEmulatorDao(),
+        appPreferenceDao = database.appPreferenceDao(),
+        appFolderDao = database.appFolderDao(),
+        plannedAchievementDao = database.plannedAchievementDao(),
+        diagnostics = diagnosticsLogStore,
+        appVersionName = BuildConfig.VERSION_NAME
     )
 
     private val _installedPackages = MutableStateFlow<Set<String>>(emptySet())
@@ -85,9 +113,29 @@ class AppContainer(val appContext: Context) {
     init {
         appScope.launch {
             libraryRepository.ensureSeeded()
+            val recovered = runCatching { playtimeSessionTracker.recoverOrphanedSession() }.getOrNull()
+            if (recovered != null) {
+                libraryRepository.addPlaytime(recovered.gameId, recovered.elapsedSeconds)
+                diagnosticsLogStore.info(
+                    category = LogCategory.SYSTEM,
+                    tag = "PlaytimeRecovery",
+                    message = "Recovered ${recovered.elapsedSeconds}s playtime for '${recovered.title}'" +
+                        if (recovered.wasClamped) " (clamped at 4h max)" else ""
+                )
+            }
             refreshInstalledPackagesAndApps()
         }
         appScope.launch {
+            val migrated = runCatching {
+                settingsRepository.migrateLegacyPlaintextSecretsIfNeeded()
+            }.getOrDefault(0)
+            if (migrated > 0) {
+                diagnosticsLogStore.info(
+                    category = LogCategory.SECURITY,
+                    tag = "VaultMigration",
+                    message = "Migrated $migrated legacy secret field(s) to Keystore-encrypted vault"
+                )
+            }
             val initialSettings = settingsRepository.settingsFlow.first()
             launch { rommRepository.restoreSessionIfConfigured(initialSettings) }
             launch { raRepository.restoreSessionIfConfigured(initialSettings) }

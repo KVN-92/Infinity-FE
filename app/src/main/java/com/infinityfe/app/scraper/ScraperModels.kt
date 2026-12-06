@@ -43,3 +43,25 @@ data class ScrapeProgress(
     val lastMessage: String? = null,
     val items: List<ScrapeJobItem> = emptyList()
 )
+
+object ScrapeBackoffPolicy {
+    const val INTER_GAME_PACING_MS = 250L
+    const val DEFAULT_BASE_DELAY_MS = 1000L
+    const val DEFAULT_MAX_DELAY_MS = 15000L
+
+    fun computeDelayMs(
+        attempt: Int,
+        retryAfterHeader: String? = null,
+        baseDelayMs: Long = DEFAULT_BASE_DELAY_MS,
+        maxDelayMs: Long = DEFAULT_MAX_DELAY_MS
+    ): Long {
+        val cappedMax = maxDelayMs.coerceAtLeast(baseDelayMs)
+        val parsedRetryAfterSec = retryAfterHeader?.trim()?.toLongOrNull()
+        if (parsedRetryAfterSec != null && parsedRetryAfterSec > 0L) {
+            return (parsedRetryAfterSec * 1000L).coerceIn(baseDelayMs, cappedMax)
+        }
+        val exponent = attempt.coerceIn(0, 4)
+        val delay = baseDelayMs.coerceAtLeast(1L) * (1L shl exponent)
+        return delay.coerceAtMost(cappedMax)
+    }
+}

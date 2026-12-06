@@ -217,6 +217,9 @@ interface GameDao {
     @Query("DELETE FROM games WHERE platformId = :platformId AND uniqueKey NOT IN (:activeUniqueKeys)")
     suspend fun deleteMissingForPlatform(platformId: String, activeUniqueKeys: List<String>)
 
+    @Query("DELETE FROM games WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
     @Query("DELETE FROM games WHERE platformId = :platformId")
     suspend fun deleteAllForPlatform(platformId: String)
 
@@ -245,11 +248,18 @@ interface GameDao {
                 releaseDate = existing.releaseDate ?: scanned.releaseDate,
                 genre = existing.genre ?: scanned.genre,
                 players = existing.players ?: scanned.players,
-                rating = existing.rating ?: scanned.rating
+                rating = existing.rating ?: scanned.rating,
+                fileSizeBytes = scanned.fileSizeBytes,
+                fileLastModifiedMs = scanned.fileLastModifiedMs
             )
             updateGame(merged)
             existing.id
         }
+    }
+
+    @Transaction
+    suspend fun upsertScannedGamesBatch(games: List<GameEntity>) {
+        games.forEach { upsertScannedGame(it) }
     }
 }
 
@@ -265,6 +275,12 @@ interface CollectionDao {
         """
     )
     fun observeCollectionsWithCount(): Flow<List<CollectionWithCount>>
+
+    @Query("SELECT * FROM collections ORDER BY name ASC")
+    suspend fun getAllCollections(): List<CollectionEntity>
+
+    @Query("SELECT * FROM game_collection_cross_ref")
+    suspend fun getAllCrossRefs(): List<GameCollectionCrossRef>
 
     @Query("SELECT collectionId FROM game_collection_cross_ref WHERE gameId = :gameId")
     fun observeCollectionIdsForGame(gameId: Long): Flow<List<Long>>
@@ -305,6 +321,9 @@ interface AppPreferenceDao {
     @Query("SELECT * FROM app_preferences")
     fun observeAll(): Flow<List<AppPreferenceEntity>>
 
+    @Query("SELECT * FROM app_preferences")
+    suspend fun getAll(): List<AppPreferenceEntity>
+
     @Query("SELECT * FROM app_preferences WHERE packageName = :packageName LIMIT 1")
     suspend fun getByPackage(packageName: String): AppPreferenceEntity?
 
@@ -317,8 +336,14 @@ interface AppFolderDao {
     @Query("SELECT * FROM app_folders ORDER BY sortOrder ASC, name ASC")
     fun observeAllFolders(): Flow<List<AppFolderEntity>>
 
+    @Query("SELECT * FROM app_folders ORDER BY sortOrder ASC, name ASC")
+    suspend fun getAllFolders(): List<AppFolderEntity>
+
     @Query("SELECT * FROM app_folder_cross_ref")
     fun observeAllCrossRefs(): Flow<List<AppFolderCrossRef>>
+
+    @Query("SELECT * FROM app_folder_cross_ref")
+    suspend fun getAllCrossRefs(): List<AppFolderCrossRef>
 
     @Insert
     suspend fun insertFolder(folder: AppFolderEntity): Long
@@ -344,6 +369,12 @@ interface DownloadDao {
     @Query("SELECT * FROM download_items WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): DownloadItemEntity?
 
+    @Query("SELECT * FROM download_items WHERE status = 'QUEUED' ORDER BY createdAt ASC")
+    suspend fun getQueuedDownloads(): List<DownloadItemEntity>
+
+    @Query("SELECT * FROM download_items WHERE status IN ('QUEUED', 'DOWNLOADING') ORDER BY createdAt ASC")
+    suspend fun getPendingDownloads(): List<DownloadItemEntity>
+
     @Query("SELECT * FROM download_items WHERE rommRomId = :rommRomId AND status IN ('QUEUED', 'DOWNLOADING') LIMIT 1")
     suspend fun getActiveByRomId(rommRomId: Int): DownloadItemEntity?
 
@@ -367,12 +398,18 @@ interface DownloadDao {
 
     @Query("UPDATE download_items SET status = 'FAILED', errorMessage = :errorMessage WHERE status IN ('QUEUED', 'DOWNLOADING')")
     suspend fun resetInterruptedDownloads(errorMessage: String)
+
+    @Query("UPDATE download_items SET status = 'QUEUED', errorMessage = NULL WHERE status = 'DOWNLOADING'")
+    suspend fun requeueInterruptedDownloads()
 }
 
 @Dao
 interface PlannedAchievementDao {
     @Query("SELECT * FROM planned_achievements ORDER BY isCompleted ASC, priority DESC, addedAt ASC")
     fun observeAll(): Flow<List<PlannedAchievementEntity>>
+
+    @Query("SELECT * FROM planned_achievements ORDER BY isCompleted ASC, priority DESC, addedAt ASC")
+    suspend fun getAll(): List<PlannedAchievementEntity>
 
     @Query("SELECT * FROM planned_achievements WHERE gameId = :gameId ORDER BY isCompleted ASC, priority DESC, addedAt ASC")
     fun observeByGame(gameId: Int): Flow<List<PlannedAchievementEntity>>

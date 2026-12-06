@@ -1,5 +1,11 @@
 package com.infinityfe.app.display
 
+import android.os.SystemClock
+import com.infinityfe.app.emulator.LaunchFailureKind
+import com.infinityfe.app.emulator.ResolvedEmulator
+import com.infinityfe.app.emulator.RomVerificationReport
+import com.infinityfe.app.session.PlaytimePolicy
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +27,19 @@ enum class GameSortOrder(val label: String) {
     RELEASE_DATE("Release Date")
 }
 
+data class LaunchFallbackState(
+    val gameId: Long,
+    val gameTitle: String,
+    val platformId: String,
+    val platformName: String,
+    val failureKind: LaunchFailureKind,
+    val failureReason: String,
+    val missingPackage: String? = null,
+    val missingEmulatorName: String? = null,
+    val fallbackCandidates: List<ResolvedEmulator> = emptyList(),
+    val romVerification: RomVerificationReport? = null
+)
+
 data class ActiveGameSession(
     val gameId: Long,
     val title: String,
@@ -31,8 +50,27 @@ data class ActiveGameSession(
     val notes: String,
     val startedAtMs: Long,
     val emulatorName: String,
-    val emulatorUsesDualScreen: Boolean
-)
+    val emulatorUsesDualScreen: Boolean,
+    val startedElapsedMs: Long = startedAtMs,
+    val accumulatedActiveSeconds: Long = 0L,
+    val isPaused: Boolean = false,
+    val lastResumedWallMs: Long = startedAtMs,
+    val lastResumedElapsedMs: Long = startedAtMs
+) {
+    fun currentActiveSeconds(
+        nowElapsedMs: Long,
+        nowWallMs: Long = nowElapsedMs
+    ): Long {
+        return PlaytimePolicy.computeTotalSeconds(
+            accumulatedSeconds = accumulatedActiveSeconds,
+            isPaused = isPaused,
+            lastElapsedMs = lastResumedElapsedMs,
+            nowElapsedMs = nowElapsedMs,
+            lastWallMs = lastResumedWallMs,
+            nowWallMs = nowWallMs
+        ).totalSeconds
+    }
+}
 
 data class CompletedSession(
     val gameId: Long,
@@ -79,6 +117,8 @@ data class DualScreenUiState(
     val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
     val selectedDownloadId: Long? = null,
     val activeSession: ActiveGameSession? = null,
+    val launchFallback: LaunchFallbackState? = null,
+    val launchFallbackFocusIndex: Int = 0,
     val isCompanionBlackout: Boolean = false,
     val secondaryActivityAlive: Boolean = false,
     val secondarySuppressedForSession: Boolean = false,
@@ -88,7 +128,12 @@ data class DualScreenUiState(
     val statusMessage: String? = null
 )
 
-class DualScreenCoordinator {
+class DualScreenCoordinator(
+    private val wallClockMs: () -> Long = { System.currentTimeMillis() },
+    private val elapsedClockMs: () -> Long = {
+        runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+    }
+) {
     private val _state = MutableStateFlow(DualScreenUiState())
     val state: StateFlow<DualScreenUiState> = _state.asStateFlow()
 
@@ -265,6 +310,28 @@ class DualScreenCoordinator {
         _state.update { current ->
             val next = (current.detailModalFocusIndex + delta).mod(itemCount)
             current.copy(detailModalFocusIndex = next)
+        }
+    }
+
+    fun openLaunchFallback(fallback: LaunchFallbackState) {
+        _state.update { current ->
+            current.copy(
+                launchFallback = fallback,
+                launchFallbackFocusIndex = 0,
+                statusMessage = fallback.failureReason
+            )
+        }
+    }
+
+    fun closeLaunchFallback() {
+        _state.update { it.copy(launchFallback = null, launchFallbackFocusIndex = 0) }
+    }
+
+    fun moveLaunchFallbackFocus(delta: Int, itemCount: Int) {
+        if (itemCount <= 0) return
+        _state.update { current ->
+            val next = (current.launchFallbackFocusIndex + delta).mod(itemCount)
+            current.copy(launchFallbackFocusIndex = next)
         }
     }
 
@@ -460,8 +527,10 @@ class DualScreenCoordinator {
         companionEnabled: Boolean,
         autoYieldDualScreenEmulators: Boolean,
         initialBlackout: Boolean = false,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = Long.MIN_VALUE,
+        nowElapsedMs: Long = Long.MIN_VALUE
     ) {
+        val (wall, elapsed) = resolveTimestamps(nowMs, nowElapsedMs)
         val shouldYield = !companionEnabled || (emulatorUsesDualScreen && autoYieldDualScreenEmulators)
         _state.update {
             it.copy(
@@ -473,10 +542,17 @@ class DualScreenCoordinator {
                     coverArtPath = coverArtPath,
                     heroArtPath = heroArtPath,
                     notes = notes,
-                    startedAtMs = nowMs,
+                    startedAtMs = wall,
                     emulatorName = emulatorName,
-                    emulatorUsesDualScreen = emulatorUsesDualScreen
+                    emulatorUsesDualScreen = emulatorUsesDualScreen,
+                    startedElapsedMs = elapsed,
+                    accumulatedActiveSeconds = 0L,
+                    isPaused = false,
+                    lastResumedWallMs = wall,
+                    lastResumedElapsedMs = elapsed
                 ),
+                launchFallback = null,
+                launchFallbackFocusIndex = 0,
                 secondarySuppressedForSession = shouldYield,
                 isCompanionBlackout = initialBlackout,
                 userDismissedSecondary = if (!shouldYield) false else it.userDismissedSecondary
@@ -484,9 +560,85 @@ class DualScreenCoordinator {
         }
     }
 
-    fun endGameSession(nowMs: Long = System.currentTimeMillis()): CompletedSession? {
+    private fun resolveTimestamps(nowMs: Long, nowElapsedMs: Long): Pair<Long, Long> {
+        val resolvedWall = if (nowMs == Long.MIN_VALUE) wallClockMs() else nowMs
+        val resolvedElapsed = when {
+            nowElapsedMs != Long.MIN_VALUE -> nowElapsedMs
+            nowMs != Long.MIN_VALUE -> nowMs
+            else -> {
+                val raw = elapsedClockMs()
+                if (raw > 0L) raw else resolvedWall
+            }
+        }
+        return resolvedWall to resolvedElapsed
+    }
+
+    fun toggleActiveSessionPaused(
+        nowMs: Long = Long.MIN_VALUE,
+        nowElapsedMs: Long = Long.MIN_VALUE
+    ): ActiveGameSession? {
+        val (wall, elapsed) = resolveTimestamps(nowMs, nowElapsedMs)
+        var updated: ActiveGameSession? = null
+        _state.update { current ->
+            val session = current.activeSession ?: return@update current
+            val next = if (session.isPaused) {
+                session.copy(
+                    isPaused = false,
+                    lastResumedWallMs = wall,
+                    lastResumedElapsedMs = elapsed
+                )
+            } else {
+                val activeSoFar = session.currentActiveSeconds(nowElapsedMs = elapsed, nowWallMs = wall)
+                session.copy(
+                    isPaused = true,
+                    accumulatedActiveSeconds = activeSoFar,
+                    lastResumedWallMs = wall,
+                    lastResumedElapsedMs = elapsed
+                )
+            }
+            updated = next
+            current.copy(
+                activeSession = next,
+                statusMessage = if (next.isPaused) "Session paused (${next.title})" else "Session resumed (${next.title})"
+            )
+        }
+        return updated
+    }
+
+    fun recordActiveSessionHeartbeat(
+        nowMs: Long = Long.MIN_VALUE,
+        nowElapsedMs: Long = Long.MIN_VALUE
+    ): ActiveGameSession? {
+        val (wall, elapsed) = resolveTimestamps(nowMs, nowElapsedMs)
+        var updated: ActiveGameSession? = null
+        _state.update { current ->
+            val session = current.activeSession ?: return@update current
+            val next = if (session.isPaused) {
+                session.copy(
+                    lastResumedWallMs = wall,
+                    lastResumedElapsedMs = elapsed
+                )
+            } else {
+                val activeSoFar = session.currentActiveSeconds(nowElapsedMs = elapsed, nowWallMs = wall)
+                session.copy(
+                    accumulatedActiveSeconds = activeSoFar,
+                    lastResumedWallMs = wall,
+                    lastResumedElapsedMs = elapsed
+                )
+            }
+            updated = next
+            current.copy(activeSession = next)
+        }
+        return updated
+    }
+
+    fun endGameSession(
+        nowMs: Long = Long.MIN_VALUE,
+        nowElapsedMs: Long = Long.MIN_VALUE
+    ): CompletedSession? {
         val session = _state.value.activeSession ?: return null
-        val elapsedSeconds = ((nowMs - session.startedAtMs).coerceAtLeast(0L)) / 1000L
+        val (wall, elapsed) = resolveTimestamps(nowMs, nowElapsedMs)
+        val elapsedSeconds = session.currentActiveSeconds(nowElapsedMs = elapsed, nowWallMs = wall)
         _state.update {
             it.copy(
                 activeSession = null,

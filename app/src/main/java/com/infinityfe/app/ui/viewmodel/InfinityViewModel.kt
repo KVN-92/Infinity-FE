@@ -46,15 +46,32 @@ import com.infinityfe.app.retroachievements.RaGameDetail
 import com.infinityfe.app.retroachievements.RaGameFilter
 import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.retroachievements.RaUiState
+import com.infinityfe.app.diagnostics.DiagnosticLogEntry
+import com.infinityfe.app.diagnostics.LogCategory
+import com.infinityfe.app.display.LaunchFallbackState
 import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.romm.RommUiState
 import com.infinityfe.app.scanner.ScanProgress
 import com.infinityfe.app.scraper.ScrapeProgress
+import com.infinityfe.app.emulator.EmulatorProfile
+import com.infinityfe.app.emulator.RomVerificationReport
+import com.infinityfe.app.emulator.RomVerifier
+import com.infinityfe.app.session.PlaytimePolicy
+import com.infinityfe.app.ui.components.DismissFallbackAction
+import com.infinityfe.app.ui.components.FallbackDialogAction
+import com.infinityfe.app.ui.components.LaunchWithProfileAction
+import com.infinityfe.app.ui.components.OpenGameDetailsAction
+import com.infinityfe.app.ui.components.OpenStorageSettingsAction
+import com.infinityfe.app.ui.components.OpenStoreForPackageAction
+import com.infinityfe.app.ui.components.buildFallbackActionItems
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.handleSettingsGamepadAction
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -131,7 +148,11 @@ data class InfinityUiState(
     val rommState: RommUiState = RommUiState(),
     val raState: RaUiState = RaUiState(),
     val downloads: List<DownloadUiEntry> = emptyList(),
-    val activeActivityCount: Int = 0
+    val activeActivityCount: Int = 0,
+    val diagnosticLogs: List<DiagnosticLogEntry> = emptyList(),
+    val isBackgroundDownloadActive: Boolean = false,
+    val detailRomVerification: RomVerificationReport? = null,
+    val isVerifyingDetailRom: Boolean = false
 ) {
     val isDualScreenActive: Boolean
         get() = settings.screenMode == ScreenMode.AUTO_DUAL && topology.hasDualDisplays
@@ -161,13 +182,15 @@ private data class OpsBundle(
     val scanProgress: ScanProgress,
     val scrapeProgress: ScrapeProgress,
     val telemetry: DeviceTelemetry,
-    val collectionGames: List<GameEntity>
+    val collectionGames: List<GameEntity>,
+    val diagnosticLogs: List<DiagnosticLogEntry>
 )
 
 private data class RemoteServicesBundle(
     val rommState: RommUiState,
     val raState: RaUiState,
-    val downloads: List<DownloadUiEntry>
+    val downloads: List<DownloadUiEntry>,
+    val isBackgroundWorkerActive: Boolean
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -238,29 +261,43 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
+    private val _detailRomVerification = MutableStateFlow<RomVerificationReport?>(null)
+    private val _isVerifyingDetailRom = MutableStateFlow(false)
+    private var verifyRomJob: Job? = null
+
+    private val detailVerificationFlow = combine(
+        _detailRomVerification,
+        _isVerifyingDetailRom
+    ) { report, verifying ->
+        report to verifying
+    }
+
     private val opsDataFlow = combine(
         container.romScanner.progress,
         container.metadataScraperManager.progress,
         container.deviceTelemetryMonitor.observeTelemetry(),
-        collectionGamesFlow
-    ) { scan, scrape, telemetry, colGames ->
-        OpsBundle(scan, scrape, telemetry, colGames)
+        collectionGamesFlow,
+        container.diagnosticsLogStore.entries
+    ) { scan, scrape, telemetry, colGames, diagLogs ->
+        OpsBundle(scan, scrape, telemetry, colGames, diagLogs)
     }
 
     private val remoteServicesFlow = combine(
         rommRepo.state,
         raRepo.state,
-        downloadManager.downloads
-    ) { romm, ra, downloads ->
-        RemoteServicesBundle(romm, ra, downloads)
+        downloadManager.downloads,
+        downloadManager.isBackgroundWorkerActive
+    ) { romm, ra, downloads, workerActive ->
+        RemoteServicesBundle(romm, ra, downloads, workerActive)
     }
 
     val uiState: StateFlow<InfinityUiState> = combine(
         baseDataFlow,
         secondaryDataFlow,
         opsDataFlow,
-        remoteServicesFlow
-    ) { base, sec, ops, remote ->
+        remoteServicesFlow,
+        detailVerificationFlow
+    ) { base, sec, ops, remote, verifyPair ->
         val coord = base.coordinator
         val platformsList = base.platforms
         val gamesByPlatform = base.allGames.groupBy { it.platformId }
@@ -557,7 +594,11 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             rommState = remote.rommState,
             raState = remote.raState,
             downloads = remote.downloads,
-            activeActivityCount = activeDownloadsCount + activeScrapeCount
+            activeActivityCount = activeDownloadsCount + activeScrapeCount,
+            diagnosticLogs = ops.diagnosticLogs,
+            isBackgroundDownloadActive = remote.isBackgroundWorkerActive || activeDownloadsCount > 0,
+            detailRomVerification = verifyPair.first,
+            isVerifyingDetailRom = verifyPair.second
         )
     }.stateIn(
         scope = viewModelScope,
@@ -717,6 +758,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 toggleCompanionBlackout()
                 true
             }
+            GamepadAction.FAVORITE -> {
+                toggleActiveSessionPaused()
+                true
+            }
             GamepadAction.BACK -> {
                 endActiveSession()
                 true
@@ -731,11 +776,38 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun handleGamepadAction(action: GamepadAction, gridColumns: Int = 4): Boolean {
         val state = uiState.value
+        val activeFallback = state.coordinator.launchFallback
+        if (activeFallback != null) {
+            val actions = buildFallbackActionItems(activeFallback)
+            val safeCount = actions.size.coerceAtLeast(1)
+            val idx = state.coordinator.launchFallbackFocusIndex.coerceIn(0, safeCount - 1)
+            return when (action) {
+                GamepadAction.UP, GamepadAction.LEFT -> {
+                    coordinator.moveLaunchFallbackFocus(-1, safeCount)
+                    true
+                }
+                GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                    coordinator.moveLaunchFallbackFocus(1, safeCount)
+                    true
+                }
+                GamepadAction.CONFIRM -> {
+                    actions.getOrNull(idx)?.let(::executeLaunchFallbackAction)
+                    true
+                }
+                GamepadAction.BACK -> {
+                    dismissLaunchFallback()
+                    true
+                }
+                else -> true
+            }
+        }
+
         val detailGame = state.detailGame
         if (detailGame != null) {
             val compatible = EmulatorCatalog.profilesForPlatform(detailGame.platformId, state.customEmulators)
-            // Focus slots: 0 = Launch Game, 1 = Platform Default, 2..(1 + compatible.size) = Emulator profiles
-            val focusItemCount = 2 + compatible.size
+            val verifySlotIndex = 2 + compatible.size
+            // Focus slots: 0 = Launch Game, 1 = Platform Default, 2..(1 + compatible.size) = Emulator profiles, verifySlotIndex = Verify ROM Checksums
+            val focusItemCount = 3 + compatible.size
             val idx = state.coordinator.detailModalFocusIndex.coerceIn(0, focusItemCount - 1)
             return when (action) {
                 GamepadAction.UP, GamepadAction.LEFT -> {
@@ -747,9 +819,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     true
                 }
                 GamepadAction.CONFIRM -> {
-                    when (idx) {
-                        0 -> launchGame(detailGame)
-                        1 -> setGameEmulatorOverride(detailGame.id, null)
+                    when {
+                        idx == 0 -> launchGame(detailGame)
+                        idx == 1 -> setGameEmulatorOverride(detailGame.id, null)
+                        idx == verifySlotIndex -> verifyDetailGameRom()
                         else -> setGameEmulatorOverride(detailGame.id, compatible[idx - 2].id)
                     }
                     true
@@ -1268,8 +1341,93 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     fun setFilterRegion(region: String?) = coordinator.setFilterRegion(region)
     fun toggleFilterFavorites() = coordinator.toggleFilterFavorites()
 
-    fun openDetails(gameId: Long) = coordinator.openDetailModal(gameId)
-    fun closeDetails() = coordinator.closeDetailModal()
+    fun openDetails(gameId: Long) {
+        coordinator.openDetailModal(gameId)
+        verifyRomJob?.cancel()
+        _detailRomVerification.value = null
+        _isVerifyingDetailRom.value = false
+        val game = uiState.value.allGames.firstOrNull { it.id == gameId } ?: return
+        verifyRomJob = viewModelScope.launch {
+            val report = withContext(Dispatchers.IO) {
+                RomVerifier.checkQuickAccess(container.appContext, game)
+            }
+            if (uiState.value.coordinator.detailModalGameId == gameId) {
+                _detailRomVerification.value = report
+            }
+        }
+    }
+
+    fun closeDetails() {
+        verifyRomJob?.cancel()
+        verifyRomJob = null
+        _detailRomVerification.value = null
+        _isVerifyingDetailRom.value = false
+        coordinator.closeDetailModal()
+    }
+
+    fun verifyDetailGameRom() {
+        val game = uiState.value.detailGame ?: return
+        if (_isVerifyingDetailRom.value) return
+        verifyRomJob?.cancel()
+        _isVerifyingDetailRom.value = true
+        coordinator.postStatus("Verifying ROM integrity for ${game.title}...")
+        verifyRomJob = viewModelScope.launch {
+            try {
+                val report = withContext(Dispatchers.IO) {
+                    RomVerifier.verifyWithChecksums(container.appContext, game)
+                }
+                if (uiState.value.coordinator.detailModalGameId == game.id) {
+                    _detailRomVerification.value = report
+                }
+                container.diagnosticsLogStore.info(
+                    category = LogCategory.SCAN,
+                    tag = "RomVerify",
+                    message = "${game.title}: ${report.status.label} (${report.message})"
+                )
+                coordinator.postStatus(report.message)
+            } finally {
+                _isVerifyingDetailRom.value = false
+            }
+        }
+    }
+
+    fun dismissLaunchFallback() {
+        coordinator.closeLaunchFallback()
+    }
+
+    fun executeLaunchFallbackAction(action: FallbackDialogAction) {
+        val fallback = uiState.value.coordinator.launchFallback
+        when (action) {
+            is LaunchWithProfileAction -> {
+                val game = uiState.value.allGames.firstOrNull { it.id == (fallback?.gameId ?: -1L) }
+                coordinator.closeLaunchFallback()
+                if (game != null) {
+                    launchGame(game, explicitProfileOverride = action.candidate.profile)
+                }
+            }
+            is OpenStoreForPackageAction -> {
+                val opened = container.emulatorLauncher.openStoreOrWebForPackage(
+                    context = container.appContext,
+                    packageName = action.packageName
+                )
+                if (!opened) {
+                    coordinator.postStatus("Unable to open store listing for ${action.packageName}")
+                }
+            }
+            is OpenStorageSettingsAction -> {
+                coordinator.closeLaunchFallback()
+                coordinator.selectSection(FrontendSection.SETTINGS)
+                coordinator.selectSettingsSubcategory(SettingsSubcategory.STORAGE_PERMISSIONS_ROOT)
+            }
+            is OpenGameDetailsAction -> {
+                coordinator.closeLaunchFallback()
+                openDetails(action.gameId)
+            }
+            is DismissFallbackAction -> {
+                coordinator.closeLaunchFallback()
+            }
+        }
+    }
 
     fun resolveEmulator(game: GameEntity, platform: PlatformEntity): ResolvedEmulator? {
         return container.emulatorLauncher.resolveEmulatorForGame(
@@ -1280,7 +1438,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
-    fun launchGame(game: GameEntity) {
+    fun launchGame(game: GameEntity, explicitProfileOverride: EmulatorProfile? = null) {
         val state = uiState.value
         val platform = state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform ?: return
         val primaryDisplayId = state.topology.primaryDisplay?.id
@@ -1290,13 +1448,23 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             game = game,
             platform = platform,
             customEmulators = state.customEmulators,
-            targetDisplayId = if (state.isDualScreenActive) primaryDisplayId else null
+            targetDisplayId = if (state.isDualScreenActive) primaryDisplayId else null,
+            explicitProfileOverride = explicitProfileOverride
         )
 
         when (result) {
             is LaunchResult.Success -> {
+                coordinator.closeLaunchFallback()
                 viewModelScope.launch {
                     libraryRepo.recordGameLaunch(game.id)
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    container.playtimeSessionTracker.startSession(
+                        gameId = game.id,
+                        title = game.title,
+                        platformId = platform.id,
+                        emulatorName = result.emulatorName
+                    )
                 }
                 coordinator.startGameSession(
                     gameId = game.id,
@@ -1312,17 +1480,59 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     autoYieldDualScreenEmulators = state.settings.autoYieldDualScreenEmulators,
                     initialBlackout = state.settings.companionDimOled
                 )
+                val updatedCoord = coordinator.state.value
+                if (state.isDualScreenActive && !updatedCoord.secondarySuppressedForSession && !updatedCoord.secondaryActivityAlive) {
+                    coordinator.requestReopenSecondary()
+                }
             }
             is LaunchResult.Failure -> {
-                coordinator.postStatus(result.reason)
+                val fallbackCandidates = container.emulatorLauncher.buildFallbackCandidates(
+                    platform = platform,
+                    customEmulators = state.customEmulators,
+                    installedPackages = state.installedPackages,
+                    excludeProfileId = explicitProfileOverride?.id
+                )
+                val compatible = EmulatorCatalog.profilesForPlatform(platform.id, state.customEmulators)
+                val missingName = result.missingPackage?.let { pkg ->
+                    compatible.firstOrNull { pkg in it.allCandidatePackages() }?.name
+                }
+                coordinator.openLaunchFallback(
+                    LaunchFallbackState(
+                        gameId = game.id,
+                        gameTitle = game.title,
+                        platformId = platform.id,
+                        platformName = platform.displayName,
+                        failureKind = result.kind,
+                        failureReason = result.reason,
+                        missingPackage = result.missingPackage,
+                        missingEmulatorName = missingName,
+                        fallbackCandidates = fallbackCandidates,
+                        romVerification = state.detailRomVerification?.takeIf { state.detailGame?.id == game.id }
+                    )
+                )
             }
+        }
+    }
+
+    fun toggleActiveSessionPaused() {
+        val updated = coordinator.toggleActiveSessionPaused() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            container.playtimeSessionTracker.saveSessionSnapshot(updated)
+        }
+    }
+
+    fun recordActiveSessionHeartbeat() {
+        val updated = coordinator.recordActiveSessionHeartbeat() ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            container.playtimeSessionTracker.recordHeartbeat(updated)
         }
     }
 
     fun endActiveSession() {
         val completed = coordinator.endGameSession() ?: return
-        if (completed.elapsedSeconds >= 2L) {
-            viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.playtimeSessionTracker.clearSession()
+            if (PlaytimePolicy.isRecordable(completed.elapsedSeconds)) {
                 libraryRepo.addPlaytime(completed.gameId, completed.elapsedSeconds)
             }
         }
@@ -1430,17 +1640,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun triggerBatchScrape(onlyMissingCover: Boolean) {
         if (uiState.value.scrapeProgress.isScraping) return
-        val job = viewModelScope.launch {
-            val games = libraryRepo.getAllGames().filter { !it.isHidden }
-            val platformsById = uiState.value.platforms.associate { it.platform.id to it.platform }
-            container.metadataScraperManager.scrapeBatch(
-                games = games,
-                platformsById = platformsById,
-                settings = uiState.value.settings,
-                onlyMissingCover = onlyMissingCover
-            )
-        }
-        container.metadataScraperManager.setActiveBatchJob(job)
+        container.metadataScraperManager.enqueueBatchScrape(onlyMissingCover)
+        coordinator.postStatus("Scheduled background media scrape")
     }
 
     fun cancelBatchScrape() {
@@ -1814,7 +2015,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun triggerLibraryScan() {
+    fun triggerLibraryScan(forceFullRescan: Boolean = false) {
         viewModelScope.launch {
             val s = uiState.value.settings
             container.romScanner.scanLibrary(
@@ -1822,9 +2023,18 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 romRootTreeUri = s.romRootTreeUri,
                 autoImportLocalMedia = s.autoImportLocalMedia,
                 mediaRootPath = s.mediaRootPath,
-                mediaRootTreeUri = s.mediaRootTreeUri
+                mediaRootTreeUri = s.mediaRootTreeUri,
+                forceFullRescan = forceFullRescan
             )
         }
+    }
+
+    fun triggerFullLibraryRescan() {
+        triggerLibraryScan(forceFullRescan = true)
+    }
+
+    fun cancelLibraryScan() {
+        container.romScanner.cancelScan()
     }
 
     fun setScreenMode(mode: ScreenMode) {
@@ -1871,6 +2081,18 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setButtonGlyphStyle(style: ButtonGlyphStyle) {
         viewModelScope.launch { settingsRepo.setButtonGlyphStyle(style) }
+    }
+
+    fun setSwapConfirmBackButtons(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setSwapConfirmBackButtons(enabled) }
+    }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setHapticFeedbackEnabled(enabled) }
+    }
+
+    fun setAnalogDeadzone(deadzone: Float) {
+        viewModelScope.launch { settingsRepo.setAnalogDeadzone(deadzone) }
     }
 
     fun setDynamicAccentEnabled(enabled: Boolean) {
@@ -1932,6 +2154,75 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun dismissStatus() {
         coordinator.clearStatus()
+    }
+
+    fun exportBackupToUri(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val jsonText = container.backupManager.exportBackupJson().getOrThrow()
+                withContext(Dispatchers.IO) {
+                    val out = container.appContext.contentResolver.openOutputStream(uri, "wt")
+                        ?: container.appContext.contentResolver.openOutputStream(uri)
+                        ?: error("Unable to open backup destination")
+                    out.use { stream ->
+                        stream.write(jsonText.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    }
+                }
+            }.onSuccess {
+                coordinator.postStatus("Backup exported (no passwords or API keys included)")
+            }.onFailure { err ->
+                coordinator.postStatus("Backup export failed: ${err.localizedMessage ?: err::class.java.simpleName}")
+            }
+        }
+    }
+
+    fun importBackupFromUri(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val rawJson = withContext(Dispatchers.IO) {
+                    val input = container.appContext.contentResolver.openInputStream(uri)
+                        ?: error("Unable to open backup file")
+                    input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                }
+                container.backupManager.importBackupJson(rawJson).getOrThrow()
+            }.onSuccess { summary ->
+                val skippedSuffix = if (summary.missingGamesSkipped > 0) {
+                    " (${summary.missingGamesSkipped} un-scanned skipped)"
+                } else ""
+                coordinator.postStatus(
+                    "Backup restored: ${summary.gameStatesRestored} game states, ${summary.collectionsRestored} collections, ${summary.customEmulatorsRestored} emulators$skippedSuffix"
+                )
+            }.onFailure { err ->
+                coordinator.postStatus("Backup import failed: ${err.localizedMessage ?: err::class.java.simpleName}")
+            }
+        }
+    }
+
+    fun exportDiagnosticsLogToUri(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val plainText = container.diagnosticsLogStore.exportPlainText()
+                withContext(Dispatchers.IO) {
+                    val out = container.appContext.contentResolver.openOutputStream(uri, "wt")
+                        ?: container.appContext.contentResolver.openOutputStream(uri)
+                        ?: error("Unable to open log destination")
+                    out.use { stream ->
+                        stream.write(plainText.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    }
+                }
+            }.onSuccess {
+                coordinator.postStatus("Diagnostics log exported")
+            }.onFailure { err ->
+                coordinator.postStatus("Log export failed: ${err.localizedMessage ?: err::class.java.simpleName}")
+            }
+        }
+    }
+
+    fun clearDiagnosticLogs() {
+        container.diagnosticsLogStore.clear()
+        coordinator.postStatus("Diagnostics log cleared")
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {

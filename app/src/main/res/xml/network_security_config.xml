@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow self-hosted / LAN RomM servers over HTTP while locking down public metadata/API hosts to HTTPS. -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">retroachievements.org</domain>
+        <domain includeSubdomains="true">steamgriddb.com</domain>
+        <domain includeSubdomains="true">screenscraper.fr</domain>
+        <domain includeSubdomains="true">libretro.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+    </domain-config>
+</network-security-config>

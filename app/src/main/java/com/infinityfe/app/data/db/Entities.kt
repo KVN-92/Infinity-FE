@@ -1,5 +1,6 @@
 package com.infinityfe.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -70,7 +71,9 @@ data class GameEntity(
     val releaseDate: String? = null,
     val genre: String? = null,
     val players: String? = null,
-    val rating: Float? = null
+    val rating: Float? = null,
+    @ColumnInfo(defaultValue = "0") val fileSizeBytes: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val fileLastModifiedMs: Long = 0L
 )
 
 @Entity(tableName = "collections")

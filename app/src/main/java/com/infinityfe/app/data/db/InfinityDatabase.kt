@@ -20,8 +20,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadItemEntity::class,
         PlannedAchievementEntity::class
     ],
-    version = 3,
-    exportSchema = false
+    version = 4,
+    exportSchema = true
 )
 abstract class InfinityDatabase : RoomDatabase() {
     abstract fun platformDao(): PlatformDao
@@ -119,15 +119,31 @@ abstract class InfinityDatabase : RoomDatabase() {
             }
         }
 
-        fun build(context: Context): InfinityDatabase {
-            return Room.databaseBuilder(
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `fileSizeBytes` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `fileLastModifiedMs` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        const val CURRENT_SCHEMA_VERSION = 4
+
+        fun allMigrations(): Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
+        fun build(
+            context: Context,
+            allowDestructiveMigration: Boolean = com.infinityfe.app.BuildConfig.DEBUG
+        ): InfinityDatabase {
+            val builder = Room.databaseBuilder(
                 context.applicationContext,
                 InfinityDatabase::class.java,
                 "infinity_fe.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-                .fallbackToDestructiveMigration()
-                .build()
+                .addMigrations(*allMigrations())
+            if (allowDestructiveMigration) {
+                builder.fallbackToDestructiveMigration()
+            }
+            return builder.build()
         }
     }
 }

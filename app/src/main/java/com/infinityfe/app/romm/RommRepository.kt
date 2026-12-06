@@ -3,6 +3,9 @@ package com.infinityfe.app.romm
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.SettingsRepository
+import com.infinityfe.app.diagnostics.DiagnosticsLogStore
+import com.infinityfe.app.diagnostics.LogCategory
+import com.infinityfe.app.security.NetworkPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,7 +13,8 @@ import kotlinx.coroutines.flow.update
 
 class RommRepository(
     private val client: RommClient,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val diagnostics: DiagnosticsLogStore? = null
 ) {
     private val _state = MutableStateFlow(RommUiState())
     val state: StateFlow<RommUiState> = _state.asStateFlow()
@@ -63,6 +67,14 @@ class RommRepository(
         persistConfig: Boolean
     ): Boolean {
         val normalizedUrl = client.normalizeBaseUrl(config.serverUrl)
+        if (NetworkPolicy.isCleartextPublicUrl(normalizedUrl)) {
+            diagnostics?.warn(
+                category = LogCategory.SECURITY,
+                tag = "RommCleartext",
+                message = "RomM server uses HTTP on non-LAN host: ${NetworkPolicy.extractHost(normalizedUrl)}",
+                details = "Consider using HTTPS or VPN/LAN (192.168.x.x / 10.x.x.x / *.local) so credentials aren't sent in cleartext over public networks."
+            )
+        }
         _state.update {
             it.copy(
                 serverUrl = normalizedUrl,
@@ -105,16 +117,27 @@ class RommRepository(
                         errorMessage = null
                     )
                 }
+                diagnostics?.info(
+                    category = LogCategory.ROMM,
+                    tag = "RommAuth",
+                    message = "Connected to RomM at $normalizedUrl (${config.authMode.name})"
+                )
                 refreshPlatforms()
                 true
             },
             onFailure = { err ->
+                val msg = err.localizedMessage ?: "Failed to connect to RomM server"
+                diagnostics?.error(
+                    category = LogCategory.ROMM,
+                    tag = "RommAuth",
+                    message = "RomM connection failed for $normalizedUrl: $msg"
+                )
                 _state.update {
                     it.copy(
                         isConnected = false,
                         isConnecting = false,
                         authHeader = null,
-                        errorMessage = err.localizedMessage ?: "Failed to connect to RomM server"
+                        errorMessage = msg
                     )
                 }
                 false
@@ -126,6 +149,23 @@ class RommRepository(
         activeConfig = null
         settingsRepository.clearRommCredentials()
         _state.value = RommUiState(serverUrl = _state.value.serverUrl)
+    }
+
+    suspend fun ensureAuthHeader(settings: AppSettings): String? {
+        _state.value.authHeader?.takeIf { it.isNotBlank() }?.let { return it }
+        restoreSessionIfConfigured(settings)
+        return _state.value.authHeader
+    }
+
+    suspend fun refreshAuthHeader(): String? {
+        val cfg = activeConfig ?: return null
+        if (cfg.authMode != RommAuthMode.CREDENTIALS || cfg.refreshToken.isBlank()) return null
+        val refreshed = client.refreshAccessToken(cfg.serverUrl, cfg.refreshToken) ?: return null
+        val newHeader = "Bearer ${refreshed.first}"
+        activeConfig = cfg.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+        settingsRepository.setRommTokens(refreshed.first, refreshed.second)
+        _state.update { it.copy(authHeader = newHeader) }
+        return newHeader
     }
 
     suspend fun refreshPlatforms() {

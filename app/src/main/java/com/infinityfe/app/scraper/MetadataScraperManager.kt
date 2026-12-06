@@ -8,10 +8,15 @@ import com.infinityfe.app.data.db.GameDao
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.diagnostics.DiagnosticsLogStore
+import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.scanner.RomNameParser
+import com.infinityfe.app.scraper.ScrapeBackoffPolicy
+import com.infinityfe.app.workers.BackgroundWorkScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +29,9 @@ import java.util.concurrent.TimeUnit
 
 class MetadataScraperManager(
     private val context: Context,
-    private val gameDao: GameDao
+    private val gameDao: GameDao,
+    private val diagnostics: DiagnosticsLogStore? = null,
+    private val workScheduler: BackgroundWorkScheduler? = null
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -45,7 +52,17 @@ class MetadataScraperManager(
         activeBatchJob = job
     }
 
+    fun enqueueBatchScrape(onlyMissingCover: Boolean) {
+        if (_progress.value.isScraping) return
+        _progress.value = _progress.value.copy(
+            isScraping = true,
+            lastMessage = "Scheduled background media scrape..."
+        )
+        workScheduler?.scheduleBatchScrape(onlyMissingCover)
+    }
+
     fun cancelBatch() {
+        workScheduler?.cancelBatchScrape()
         activeBatchJob?.cancel()
         activeBatchJob = null
         val updatedItems = _progress.value.items.map { item ->
@@ -246,7 +263,8 @@ class MetadataScraperManager(
         games: List<GameEntity>,
         platformsById: Map<String, PlatformEntity>,
         settings: AppSettings,
-        onlyMissingCover: Boolean = true
+        onlyMissingCover: Boolean = true,
+        onProgress: (suspend (ScrapeProgress) -> Unit)? = null
     ): ScrapeProgress = withContext(Dispatchers.IO) {
         val targets = if (onlyMissingCover) {
             games.filter { it.coverArtPath.isNullOrBlank() }
@@ -260,6 +278,7 @@ class MetadataScraperManager(
                 lastMessage = "All selected games already have artwork"
             )
             _progress.value = done
+            onProgress?.invoke(done)
             return@withContext done
         }
 
@@ -274,58 +293,106 @@ class MetadataScraperManager(
             )
         }
 
-        _progress.value = ScrapeProgress(
+        val startState = ScrapeProgress(
             isScraping = true,
             total = initialItems.size,
             completed = 0,
             succeeded = 0,
             items = initialItems
         )
+        _progress.value = startState
+        onProgress?.invoke(startState)
 
+        val usesCredentialedApi = settings.steamGridDbApiKey.isNotBlank() ||
+            (settings.screenScraperUser.isNotBlank() && settings.screenScraperPassword.isNotBlank())
         var completed = 0
         var succeeded = 0
-        for (game in targets) {
-            currentCoroutineContext().ensureActive()
-            val platform = platformsById[game.platformId] ?: continue
+        try {
+            for ((index, game) in targets.withIndex()) {
+                currentCoroutineContext().ensureActive()
+                val platform = platformsById[game.platformId] ?: continue
 
-            updateBatchItemStatus(game.id, ScrapeItemStatus.SCRAPING, detail = "Searching providers...")
-            _progress.value = _progress.value.copy(
-                currentTitle = game.title,
-                currentPlatform = platform.displayName,
-                completed = completed,
-                succeeded = succeeded
-            )
+                updateBatchItemStatus(game.id, ScrapeItemStatus.SCRAPING, detail = "Searching providers...")
+                val activeState = _progress.value.copy(
+                    currentTitle = game.title,
+                    currentPlatform = platform.displayName,
+                    completed = completed,
+                    succeeded = succeeded
+                )
+                _progress.value = activeState
+                onProgress?.invoke(activeState)
 
-            val ok = scrapeSingleGame(
-                game = game,
-                platform = platform,
-                settings = settings,
-                trackInProgress = false
-            )
-            completed++
-            if (ok) succeeded++
-            updateBatchItemStatus(
-                gameId = game.id,
-                status = if (ok) ScrapeItemStatus.SUCCEEDED else ScrapeItemStatus.NO_MATCH,
-                detail = if (ok) "Artwork & metadata saved" else "No matching artwork found"
-            )
-            _progress.value = _progress.value.copy(
+                val itemOutcome = runCatching {
+                    scrapeSingleGame(
+                        game = game,
+                        platform = platform,
+                        settings = settings,
+                        trackInProgress = false
+                    )
+                }
+                completed++
+                val ok = itemOutcome.getOrDefault(false)
+                val itemError = itemOutcome.exceptionOrNull()
+                if (itemError is kotlinx.coroutines.CancellationException) {
+                    throw itemError
+                }
+                if (itemError != null) {
+                    diagnostics?.error(
+                        category = LogCategory.SCRAPER,
+                        tag = "ScrapeGame",
+                        message = "Error scraping '${game.title}': ${itemError.localizedMessage ?: itemError::class.java.simpleName}"
+                    )
+                }
+                if (ok) succeeded++
+                updateBatchItemStatus(
+                    gameId = game.id,
+                    status = when {
+                        itemError != null -> ScrapeItemStatus.FAILED
+                        ok -> ScrapeItemStatus.SUCCEEDED
+                        else -> ScrapeItemStatus.NO_MATCH
+                    },
+                    detail = when {
+                        itemError != null -> itemError.localizedMessage ?: "Provider error"
+                        ok -> "Artwork & metadata saved"
+                        else -> "No matching artwork found"
+                    }
+                )
+                val steppedState = _progress.value.copy(
+                    completed = completed,
+                    succeeded = succeeded
+                )
+                _progress.value = steppedState
+                onProgress?.invoke(steppedState)
+
+                if (usesCredentialedApi && index < targets.lastIndex) {
+                    delay(ScrapeBackoffPolicy.INTER_GAME_PACING_MS)
+                }
+            }
+
+            val summaryMsg = "Scraped artwork for $succeeded / ${initialItems.size} games"
+            diagnostics?.info(LogCategory.SCRAPER, "ScrapeBatch", summaryMsg)
+            val finalState = _progress.value.copy(
+                isScraping = false,
+                currentTitle = "",
+                currentPlatform = "",
                 completed = completed,
-                succeeded = succeeded
+                total = initialItems.size,
+                succeeded = succeeded,
+                lastMessage = summaryMsg
             )
+            _progress.value = finalState
+            onProgress?.invoke(finalState)
+            finalState
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            val cancelledState = _progress.value.copy(
+                isScraping = false,
+                currentTitle = "",
+                currentPlatform = "",
+                lastMessage = "Scraping cancelled"
+            )
+            _progress.value = cancelledState
+            throw ce
         }
-
-        val finalState = _progress.value.copy(
-            isScraping = false,
-            currentTitle = "",
-            currentPlatform = "",
-            completed = completed,
-            total = initialItems.size,
-            succeeded = succeeded,
-            lastMessage = "Scraped artwork for $succeeded / ${initialItems.size} games"
-        )
-        _progress.value = finalState
-        finalState
     }
 
     private fun upsertTrackItem(item: ScrapeJobItem) {

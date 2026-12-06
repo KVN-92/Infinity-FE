@@ -47,6 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import android.os.SystemClock
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -75,20 +78,53 @@ fun InGameCompanionScreen(
     onToggleBlackout: () -> Unit,
     onSaveNotes: (Long, String) -> Unit,
     onEndSession: () -> Unit,
+    onTogglePause: () -> Unit = {},
+    onHeartbeat: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
     val isCompact = metrics.isCompactHeight
     val isControllerMode = inputMode == InputMode.CONTROLLER
-    var elapsedSec by remember(session.gameId, session.startedAtMs) {
-        mutableLongStateOf(((System.currentTimeMillis() - session.startedAtMs).coerceAtLeast(0L)) / 1000L)
+    var elapsedSec by remember(
+        session.gameId,
+        session.isPaused,
+        session.accumulatedActiveSeconds,
+        session.lastResumedElapsedMs,
+        session.lastResumedWallMs
+    ) {
+        val wallNow = System.currentTimeMillis()
+        val elapsedNow = runCatching { SystemClock.elapsedRealtime() }
+            .getOrDefault(0L)
+            .let { if (it > 0L) it else wallNow }
+        mutableLongStateOf(
+            session.currentActiveSeconds(nowElapsedMs = elapsedNow, nowWallMs = wallNow)
+        )
     }
 
-    LaunchedEffect(session.gameId, session.startedAtMs) {
+    LaunchedEffect(
+        session.gameId,
+        session.isPaused,
+        session.accumulatedActiveSeconds,
+        session.lastResumedElapsedMs,
+        session.lastResumedWallMs
+    ) {
         while (true) {
-            elapsedSec = ((System.currentTimeMillis() - session.startedAtMs).coerceAtLeast(0L)) / 1000L
+            val wallNow = System.currentTimeMillis()
+            val elapsedNow = runCatching { SystemClock.elapsedRealtime() }
+                .getOrDefault(0L)
+                .let { if (it > 0L) it else wallNow }
+            elapsedSec = session.currentActiveSeconds(nowElapsedMs = elapsedNow, nowWallMs = wallNow)
             delay(1000L)
+        }
+    }
+
+    LaunchedEffect(session.gameId, session.isPaused) {
+        if (!session.isPaused) {
+            while (true) {
+                delay(30_000L)
+                onHeartbeat()
+            }
         }
     }
 
@@ -158,6 +194,22 @@ fun InGameCompanionScreen(
                         )
                     }
                 }
+                if (session.isPaused) {
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = InfinityColors.Warning.copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, InfinityColors.Warning.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = "PAUSED",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.Warning,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "IN-GAME COMPANION",
@@ -168,6 +220,15 @@ fun InGameCompanionScreen(
 
             if (!isControllerMode) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onTogglePause) {
+                        Icon(
+                            imageVector = if (session.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (session.isPaused) "Resume" else "Pause")
+                    }
                     OutlinedButton(onClick = onToggleBlackout) {
                         Icon(Icons.Rounded.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -309,6 +370,7 @@ fun InGameCompanionScreen(
             ButtonPromptBar(
                 prompts = listOf(
                     ButtonPrompt(glyphs.details, "OLED Dim", highlighted = true),
+                    ButtonPrompt(glyphs.favorite, if (session.isPaused) "Resume" else "Pause"),
                     ButtonPrompt("Start", "OLED Dim"),
                     ButtonPrompt(glyphs.back, "End Session")
                 )

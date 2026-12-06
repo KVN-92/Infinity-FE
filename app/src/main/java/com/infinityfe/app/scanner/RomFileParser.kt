@@ -6,6 +6,8 @@ data class ScannedFileEntry(
     val name: String,
     val fullPath: String? = null,
     val uriString: String? = null,
+    val sizeBytes: Long = 0L,
+    val lastModifiedMs: Long = 0L,
     val readText: () -> String? = { null }
 ) {
     val extension: String
@@ -87,6 +89,8 @@ object RomFileParser {
             name = file.name,
             fullPath = file.absolutePath,
             uriString = null,
+            sizeBytes = file.length(),
+            lastModifiedMs = file.lastModified(),
             readText = {
                 if (file.length() <= 512 * 1024L) {
                     runCatching { file.readText() }.getOrNull()

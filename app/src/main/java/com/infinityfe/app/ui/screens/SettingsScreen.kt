@@ -30,16 +30,22 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
@@ -47,8 +53,10 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -96,6 +104,8 @@ import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.diagnostics.LogCategory
+import com.infinityfe.app.diagnostics.LogLevel
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
@@ -108,6 +118,9 @@ import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 data class SettingsActions(
     val onSelectCategory: (SettingsCategory?) -> Unit,
@@ -122,6 +135,8 @@ data class SettingsActions(
     val onPickPlatformFolder: (platformId: String) -> Unit,
     val onRequestAllFilesAccess: () -> Unit,
     val onTriggerScan: () -> Unit,
+    val onTriggerFullRescan: () -> Unit,
+    val onCancelScan: () -> Unit,
     val onSetUseSortedConsolesFolder: (Boolean) -> Unit,
     val onSetScreenMode: (ScreenMode) -> Unit,
     val onSetDualScreenPreset: (DualScreenPreset) -> Unit,
@@ -146,6 +161,9 @@ data class SettingsActions(
     val onDeleteAppFolder: (folderId: Long) -> Unit,
     val onSetAppInFolder: (folderId: Long, packageName: String, member: Boolean) -> Unit,
     val onSetButtonGlyphStyle: (ButtonGlyphStyle) -> Unit,
+    val onSetSwapConfirmBackButtons: (Boolean) -> Unit = {},
+    val onSetHapticFeedbackEnabled: (Boolean) -> Unit = {},
+    val onSetAnalogDeadzone: (Float) -> Unit = {},
     val onSetDynamicAccentEnabled: (Boolean) -> Unit,
     val onSetFixedAccentHex: (String) -> Unit,
     val onSetShowHiddenGames: (Boolean) -> Unit,
@@ -157,6 +175,10 @@ data class SettingsActions(
     val onSetRommAutoScrapeAfterDownload: (Boolean) -> Unit,
     val onLoginRa: (String, String) -> Unit,
     val onLogoutRa: () -> Unit,
+    val onExportBackup: () -> Unit,
+    val onImportBackup: () -> Unit,
+    val onExportDiagnosticsLog: () -> Unit,
+    val onClearDiagnosticLogs: () -> Unit,
     val onTouchInput: () -> Unit
 )
 
@@ -819,30 +841,68 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.LIBRARY_SCANNING_VISIBILITY -> {
                 SettingsCard("Library Scan & Visibility") {
-                    val scanFocused = if (!uiState.scanProgress.isScanning) {
-                        focusScope.item("scan_trigger", 10) { actions.onTriggerScan() }
-                    } else {
-                        false
-                    }
-                    Button(
-                        onClick = actions.onTriggerScan,
-                        enabled = !uiState.scanProgress.isScanning,
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                        modifier = Modifier
-                            .settingsFocusIndicator(scanFocused, accent)
-                            .focusProperties { canFocus = false }
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (uiState.scanProgress.isScanning) "Scanning..." else "Scan All ROM Folders", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val scanFocused = if (!uiState.scanProgress.isScanning) {
+                            focusScope.item("scan_trigger", 10) { actions.onTriggerScan() }
+                        } else {
+                            false
+                        }
+                        Button(
+                            onClick = actions.onTriggerScan,
+                            enabled = !uiState.scanProgress.isScanning,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
+                            modifier = Modifier
+                                .weight(1f)
+                                .settingsFocusIndicator(scanFocused, accent)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (uiState.scanProgress.isScanning) "Scanning..." else "Quick Scan",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (uiState.scanProgress.isScanning) {
+                            val cancelScanFocused = focusScope.item("scan_cancel", 15, actions.onCancelScan)
+                            OutlinedButton(
+                                onClick = actions.onCancelScan,
+                                modifier = Modifier
+                                    .settingsFocusIndicator(cancelScanFocused, accent)
+                                    .focusProperties { canFocus = false }
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Cancel Scan")
+                            }
+                        } else {
+                            val fullScanFocused = focusScope.item("scan_full_rescan", 15, actions.onTriggerFullRescan)
+                            OutlinedButton(
+                                onClick = actions.onTriggerFullRescan,
+                                modifier = Modifier
+                                    .settingsFocusIndicator(fullScanFocused, accent)
+                                    .focusProperties { canFocus = false }
+                            ) {
+                                Text("Full Rescan")
+                            }
+                        }
                     }
 
                     if (uiState.scanProgress.isScanning || !uiState.scanProgress.lastMessage.isNullOrBlank()) {
                         Spacer(Modifier.height(8.dp))
                         if (uiState.scanProgress.isScanning) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            val sp = uiState.scanProgress
+                            if (sp.totalPlatforms > 0) {
+                                LinearProgressIndicator(
+                                    progress = { sp.scannedPlatforms.toFloat() / sp.totalPlatforms.coerceAtLeast(1).toFloat() },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
                             Text(
-                                text = "Scanning ${uiState.scanProgress.currentPlatform} (${uiState.scanProgress.scannedFiles} files)...",
+                                text = "${sp.scannedPlatforms}/${sp.totalPlatforms.coerceAtLeast(1)} platforms • ${sp.scannedFiles} files (${sp.skippedUnchangedGames} unchanged): ${sp.currentPlatform}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = accent
                             )
@@ -885,6 +945,92 @@ fun SettingsSubcategoryDetailPane(
                         checked = uiState.settings.deckCompactListMode,
                         onCheckedChange = actions.onSetDeckCompactListMode,
                         isFocused = compactFocused
+                    )
+                }
+            }
+
+            SettingsSubcategory.BACKUP_RESTORE -> {
+                val platformOverrideCount = uiState.platforms.count {
+                    it.platform.customFolderPath != null || it.platform.defaultEmulatorId != null
+                }
+                SettingsCard("Non-Secret Backup & Restore") {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = InfinityColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Passwords, API keys, and tokens (RomM, RetroAchievements, SteamGridDB, ScreenScraper) stay stored in Android Keystore on this device and are NEVER included in backup files.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Included items: app settings, $platformOverrideCount platform overrides, ${uiState.customEmulators.size} custom emulators, game favorites/notes/playtime/overrides, ${uiState.collections.size} collections, Android app folders/prefs, and ${uiState.raState.plannedAchievements.size} planned achievements.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextPrimary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val exportFocused = focusScope.item("backup_export_btn", 10, actions.onExportBackup)
+                        Button(
+                            onClick = actions.onExportBackup,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
+                            modifier = Modifier
+                                .weight(1f)
+                                .settingsFocusIndicator(exportFocused, accent)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Export Backup JSON", fontWeight = FontWeight.Bold)
+                        }
+                        val importFocused = focusScope.item("backup_import_btn", 20, actions.onImportBackup)
+                        OutlinedButton(
+                            onClick = actions.onImportBackup,
+                            modifier = Modifier
+                                .weight(1f)
+                                .settingsFocusIndicator(importFocused, accent)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Import Backup JSON")
+                        }
+                    }
+                }
+
+                SettingsCard("Credential Vault & Network Policy") {
+                    Text(
+                        text = "• Credentials & Tokens: Encrypted at rest with AES-256-GCM (Android Keystore) in an isolated store excluded from Android cloud backups.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "• Public Services: RetroAchievements, SteamGridDB, ScreenScraper, Libretro, and GitHub strictly require HTTPS.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "• Self-Hosted RomM: Local LAN / private HTTP URLs remain permitted for self-hosted servers.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextSecondary
                     )
                 }
             }
@@ -1103,6 +1249,192 @@ fun SettingsSubcategoryDetailPane(
                         onCheckedChange = actions.onSetCompanionDimOled,
                         isFocused = f2
                     )
+                }
+            }
+
+            SettingsSubcategory.DIAGNOSTICS_LOGS -> {
+                var selectedCategoryFilter by remember { mutableStateOf<LogCategory?>(null) }
+                var expandedLogId by remember { mutableStateOf<String?>(null) }
+                val timeFormatter = remember {
+                    DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
+                }
+                val filteredLogs = remember(uiState.diagnosticLogs, selectedCategoryFilter) {
+                    val base = if (selectedCategoryFilter == null) {
+                        uiState.diagnosticLogs
+                    } else {
+                        uiState.diagnosticLogs.filter { it.category == selectedCategoryFilter }
+                    }
+                    base.take(60)
+                }
+
+                SettingsCard("On-Device Diagnostics & Crash Log") {
+                    Text(
+                        text = "${uiState.diagnosticLogs.size} / 250 local entries stored in app-private storage (secrets redacted; excluded from Android cloud backups).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val exportLogFocused = focusScope.item("diag_export_btn", 10, actions.onExportDiagnosticsLog)
+                        Button(
+                            onClick = actions.onExportDiagnosticsLog,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
+                            modifier = Modifier
+                                .weight(1f)
+                                .settingsFocusIndicator(exportLogFocused, accent)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Export Log (.txt)", fontWeight = FontWeight.Bold)
+                        }
+                        val hasLogs = uiState.diagnosticLogs.isNotEmpty()
+                        val clearLogFocused = if (hasLogs) {
+                            focusScope.item("diag_clear_btn", 20, actions.onClearDiagnosticLogs)
+                        } else {
+                            false
+                        }
+                        OutlinedButton(
+                            onClick = actions.onClearDiagnosticLogs,
+                            enabled = hasLogs,
+                            modifier = Modifier
+                                .weight(1f)
+                                .settingsFocusIndicator(clearLogFocused, accent)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Clear Log")
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+                    Text("Filter by Subsystem", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val allFocused = focusScope.item("diag_filter_all", 30) {
+                            selectedCategoryFilter = null
+                        }
+                        FilterChip(
+                            selected = selectedCategoryFilter == null,
+                            onClick = { selectedCategoryFilter = null },
+                            label = { Text("All (${uiState.diagnosticLogs.size})") },
+                            modifier = Modifier
+                                .settingsFocusIndicator(allFocused, accent)
+                                .focusProperties { canFocus = false }
+                        )
+                        LogCategory.entries.forEachIndexed { idx, cat ->
+                            val chipFocused = focusScope.item("diag_filter_${cat.name}", 40 + idx) {
+                                selectedCategoryFilter = cat
+                            }
+                            FilterChip(
+                                selected = selectedCategoryFilter == cat,
+                                onClick = { selectedCategoryFilter = cat },
+                                label = { Text(cat.displayName) },
+                                modifier = Modifier
+                                    .settingsFocusIndicator(chipFocused, accent)
+                                    .focusProperties { canFocus = false }
+                            )
+                        }
+                    }
+                }
+
+                SettingsCard("Recorded Events (${filteredLogs.size})") {
+                    if (filteredLogs.isEmpty()) {
+                        Text(
+                            text = "No diagnostic events recorded for the selected filter yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InfinityColors.TextMuted
+                        )
+                    } else {
+                        filteredLogs.forEachIndexed { idx, entry ->
+                            val isExpanded = expandedLogId == entry.id
+                            val levelColor = when (entry.level) {
+                                LogLevel.ERROR -> InfinityColors.Danger
+                                LogLevel.WARN -> InfinityColors.Warning
+                                LogLevel.INFO -> accent
+                            }
+                            val levelIcon = when (entry.level) {
+                                LogLevel.ERROR -> Icons.Rounded.Error
+                                LogLevel.WARN -> Icons.Rounded.Warning
+                                LogLevel.INFO -> Icons.Rounded.Info
+                            }
+                            val rowFocused = focusScope.item("diag_entry_${entry.id}", 200 + idx) {
+                                if (entry.details.isNotBlank()) {
+                                    expandedLogId = if (isExpanded) null else entry.id
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (rowFocused) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceElevated,
+                                border = BorderStroke(
+                                    if (rowFocused) 1.5.dp else 1.dp,
+                                    if (rowFocused) accent else InfinityColors.BorderSubtle
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 3.dp)
+                                    .settingsFocusIndicator(rowFocused, accent)
+                                    .focusProperties { canFocus = false }
+                                    .clickable {
+                                        if (entry.details.isNotBlank()) {
+                                            expandedLogId = if (isExpanded) null else entry.id
+                                        }
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = levelIcon,
+                                            contentDescription = entry.level.name,
+                                            tint = levelColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "${entry.category.displayName} • ${entry.tag}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = levelColor,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = timeFormatter.format(Instant.ofEpochMilli(entry.timestampMs)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = InfinityColors.TextMuted
+                                        )
+                                    }
+                                    Text(
+                                        text = entry.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = InfinityColors.TextPrimary
+                                    )
+                                    if (entry.details.isNotBlank()) {
+                                        if (isExpanded) {
+                                            Text(
+                                                text = entry.details,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = InfinityColors.TextSecondary
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "Tap or press A to expand details",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = InfinityColors.TextMuted
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1889,6 +2221,66 @@ fun SettingsSubcategoryDetailPane(
                                 .settingsFocusIndicator(nintendoFocused, accent)
                                 .focusProperties { canFocus = false }
                         )
+                    }
+                }
+
+                SettingsCard("Input Behavior & Feedback") {
+                    val swapAbFocused = focusScope.item("prompts_swap_ab", 30) {
+                        actions.onSetSwapConfirmBackButtons(!uiState.settings.swapConfirmBackButtons)
+                    }
+                    SettingSwitchRow(
+                        title = "Swap Confirm & Back (A ↔ B)",
+                        subtitle = "Flip physical South/East face buttons independently from displayed button prompts",
+                        checked = uiState.settings.swapConfirmBackButtons,
+                        onCheckedChange = actions.onSetSwapConfirmBackButtons,
+                        isFocused = swapAbFocused
+                    )
+
+                    val hapticsFocused = focusScope.item("prompts_haptics", 40) {
+                        actions.onSetHapticFeedbackEnabled(!uiState.settings.hapticFeedbackEnabled)
+                    }
+                    SettingSwitchRow(
+                        title = "Controller Haptic Feedback",
+                        subtitle = "Subtle tactile pulse when navigating lists or confirming actions with a controller",
+                        checked = uiState.settings.hapticFeedbackEnabled,
+                        onCheckedChange = actions.onSetHapticFeedbackEnabled,
+                        isFocused = hapticsFocused
+                    )
+                }
+
+                SettingsCard("Analog Stick Deadzone") {
+                    Text(
+                        text = "Controls how far an analog stick must be pushed before directional navigation triggers (current: ${(uiState.settings.analogDeadzone * 100).toInt()}%).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InfinityColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    val presets = listOf(
+                        0.35f to "35% Tight",
+                        0.45f to "45% Responsive",
+                        0.55f to "55% Balanced",
+                        0.70f to "70% Relaxed"
+                    )
+                    val nearestPreset = presets.minByOrNull { (v, _) ->
+                        kotlin.math.abs(v - uiState.settings.analogDeadzone)
+                    }?.first
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEachIndexed { idx, (value, label) ->
+                            val chipFocused = focusScope.item("deadzone_${(value * 100).toInt()}", 50 + idx * 10) {
+                                actions.onSetAnalogDeadzone(value)
+                            }
+                            FilterChip(
+                                selected = nearestPreset == value,
+                                onClick = { actions.onSetAnalogDeadzone(value) },
+                                label = { Text(label) },
+                                modifier = Modifier
+                                    .settingsFocusIndicator(chipFocused, accent)
+                                    .focusProperties { canFocus = false }
+                            )
+                        }
                     }
                 }
             }

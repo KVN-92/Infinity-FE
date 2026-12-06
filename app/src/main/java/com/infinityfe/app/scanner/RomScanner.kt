@@ -8,7 +8,13 @@ import com.infinityfe.app.data.db.GameDao
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.db.PlatformEntity
+import com.infinityfe.app.diagnostics.DiagnosticsLogStore
+import com.infinityfe.app.diagnostics.LogCategory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,43 +26,90 @@ data class ScanProgress(
     val currentPlatform: String = "",
     val scannedFiles: Int = 0,
     val addedOrUpdatedGames: Int = 0,
+    val scannedPlatforms: Int = 0,
+    val totalPlatforms: Int = 0,
+    val skippedUnchangedGames: Int = 0,
+    val prunedGames: Int = 0,
+    val isIncremental: Boolean = true,
     val lastMessage: String? = null
 )
 
 class RomScanner(
     private val context: Context,
     private val platformDao: PlatformDao,
-    private val gameDao: GameDao
+    private val gameDao: GameDao,
+    private val diagnostics: DiagnosticsLogStore? = null
 ) {
     private val _progress = MutableStateFlow(ScanProgress())
     val progress: StateFlow<ScanProgress> = _progress.asStateFlow()
+
+    @Volatile
+    private var activeScanJob: Job? = null
+
+    fun cancelScan() {
+        val job = activeScanJob
+        activeScanJob = null
+        job?.cancel()
+        if (_progress.value.isScanning) {
+            _progress.value = _progress.value.copy(
+                isScanning = false,
+                currentPlatform = "",
+                lastMessage = "Scan cancelled"
+            )
+            diagnostics?.info(LogCategory.SCAN, "RomScan", "ROM library scan cancelled by user")
+        }
+    }
 
     suspend fun scanLibrary(
         romRootPath: String?,
         romRootTreeUri: String?,
         autoImportLocalMedia: Boolean,
         mediaRootPath: String? = null,
-        mediaRootTreeUri: String? = null
+        mediaRootTreeUri: String? = null,
+        forceFullRescan: Boolean = false,
+        targetPlatformId: String? = null
     ): ScanProgress = withContext(Dispatchers.IO) {
         if (_progress.value.isScanning) {
             return@withContext _progress.value
         }
 
-        val platforms = platformDao.getAllPlatforms()
+        val currentJob = currentCoroutineContext()[Job]
+        activeScanJob = currentJob
+
+        val allPlatforms = platformDao.getAllPlatforms()
+        val targetPlatforms = if (targetPlatformId != null) {
+            allPlatforms.filter { it.id == targetPlatformId }
+        } else {
+            allPlatforms
+        }
         val aliasToPlatform = HashMap<String, PlatformEntity>()
-        platforms.forEach { platform ->
+        targetPlatforms.forEach { platform ->
             platform.folderAliases().forEach { alias ->
                 aliasToPlatform[alias] = platform
             }
             aliasToPlatform[platform.id.lowercase()] = platform
         }
 
-        _progress.value = ScanProgress(isScanning = true, currentPlatform = "Preparing...")
+        _progress.value = ScanProgress(
+            isScanning = true,
+            currentPlatform = "Preparing...",
+            isIncremental = !forceFullRescan
+        )
 
         var totalFiles = 0
         var totalUpserted = 0
+        var skippedUnchanged = 0
+        var scannedPlatformCount = 0
         val scannedPlatformIds = HashSet<String>()
         val activeKeysByPlatform = HashMap<String, MutableList<String>>()
+        val existingCache = HashMap<String, Pair<List<GameEntity>, Map<String, GameEntity>>>()
+
+        suspend fun existingFor(platformId: String): Pair<List<GameEntity>, Map<String, GameEntity>> {
+            return existingCache.getOrPut(platformId) {
+                val list = gameDao.getGamesByPlatform(platformId)
+                list to list.associateBy { it.uniqueKey }
+            }
+        }
 
         fun recordKey(platformId: String, key: String) {
             activeKeysByPlatform.getOrPut(platformId) { mutableListOf() }.add(key)
@@ -65,7 +118,14 @@ class RomScanner(
         try {
             val resolvedRootPath = romRootPath?.takeIf { it.isNotBlank() }
                 ?: romRootTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
-            val rootFile = resolvedRootPath?.let { File(it) }?.takeIf { it.isDirectory && it.canRead() }
+            val rootFile = resolvedRootPath?.let { File(it) }
+                ?.takeIf { it.isDirectory && it.canRead() && it.listFiles() != null }
+
+            val rootDoc = if (rootFile == null && !romRootTreeUri.isNullOrBlank()) {
+                runCatching { DocumentFile.fromTreeUri(context, Uri.parse(romRootTreeUri)) }
+                    .getOrNull()
+                    ?.takeIf { it.isDirectory && it.canRead() }
+            } else null
 
             val resolvedMediaPath = mediaRootPath?.takeIf { it.isNotBlank() }
                 ?: mediaRootTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
@@ -75,186 +135,342 @@ class RomScanner(
                     ?.takeIf { it.isDirectory }
             } else null
 
-            if (rootFile != null) {
-                val subDirs = rootFile.listFiles()?.filter { it.isDirectory && !RomFileParser.isIgnoredDirectory(it.name) }
-                    .orEmpty()
-                for (subDir in subDirs) {
-                    val platform = aliasToPlatform[subDir.name.lowercase()] ?: continue
-                    scannedPlatformIds += platform.id
-                    _progress.value = _progress.value.copy(currentPlatform = platform.displayName)
-                    val entries = collectFilesRecursively(subDir)
-                    val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
-                    val gamelist = if (autoImportLocalMedia) {
-                        loadGamelistForDirectory(subDir, rootFile, mediaRootFile, platform)
-                    } else {
-                        emptyMap()
-                    }
-                    val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
-                        buildSafMediaIndex(mediaRootDoc, platform)
-                    } else null
-                    for (entry in playable) {
-                        totalFiles++
-                        val gameEntity = buildGameEntity(
-                            platform = platform,
-                            entry = entry,
-                            romDir = subDir,
-                            romRootDir = rootFile,
-                            mediaRootDir = mediaRootFile,
-                            safMediaIndex = safMediaIndex,
-                            gamelist = gamelist,
-                            autoImportLocalMedia = autoImportLocalMedia
-                        )
-                        gameDao.upsertScannedGame(gameEntity)
-                        recordKey(platform.id, gameEntity.uniqueKey)
-                        totalUpserted++
-                        _progress.value = _progress.value.copy(
-                            scannedFiles = totalFiles,
-                            addedOrUpdatedGames = totalUpserted
-                        )
-                    }
-                }
-            } else if (!romRootTreeUri.isNullOrBlank()) {
-                val rootDoc = DocumentFile.fromTreeUri(context, Uri.parse(romRootTreeUri))
-                if (rootDoc != null && rootDoc.isDirectory) {
-                    for (subDoc in rootDoc.listFiles()) {
-                        if (!subDoc.isDirectory) continue
-                        val dirName = subDoc.name ?: continue
-                        if (RomFileParser.isIgnoredDirectory(dirName)) continue
-                        val platform = aliasToPlatform[dirName.lowercase()] ?: continue
-                        scannedPlatformIds += platform.id
-                        _progress.value = _progress.value.copy(currentPlatform = platform.displayName)
-
-                        val entries = collectDocumentFilesRecursively(subDoc)
-                        val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
-                        val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
-                            buildSafMediaIndex(mediaRootDoc, platform)
-                        } else null
-                        for (entry in playable) {
-                            totalFiles++
-                            val gameEntity = buildGameEntity(
-                                platform = platform,
-                                entry = entry,
-                                romDir = entry.fullPath?.let { File(it).parentFile },
-                                romRootDir = null,
-                                mediaRootDir = mediaRootFile,
-                                safMediaIndex = safMediaIndex,
-                                gamelist = emptyMap(),
-                                autoImportLocalMedia = autoImportLocalMedia
-                            )
-                            gameDao.upsertScannedGame(gameEntity)
-                            recordKey(platform.id, gameEntity.uniqueKey)
-                            totalUpserted++
-                            _progress.value = _progress.value.copy(
-                                scannedFiles = totalFiles,
-                                addedOrUpdatedGames = totalUpserted
-                            )
-                        }
+            val customPosixDirs = LinkedHashMap<String, File>()
+            val customSafDocs = LinkedHashMap<String, DocumentFile>()
+            for (platform in targetPlatforms) {
+                val customPath = platform.customFolderPath?.takeIf { it.isNotBlank() }
+                    ?: platform.customTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
+                val customDir = customPath?.let { File(it) }
+                    ?.takeIf { it.isDirectory && it.canRead() && it.listFiles() != null }
+                if (customDir != null) {
+                    customPosixDirs[platform.id] = customDir
+                } else if (!platform.customTreeUri.isNullOrBlank()) {
+                    val customDoc = runCatching { DocumentFile.fromTreeUri(context, Uri.parse(platform.customTreeUri)) }
+                        .getOrNull()
+                        ?.takeIf { it.isDirectory && it.canRead() }
+                    if (customDoc != null) {
+                        customSafDocs[platform.id] = customDoc
                     }
                 }
             }
 
-            // Also scan any per-platform custom folders
-            for (platform in platforms) {
-                val customPath = platform.customFolderPath?.takeIf { it.isNotBlank() }
-                    ?: platform.customTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
-                val customDir = customPath?.let { File(it) }?.takeIf { it.isDirectory && it.canRead() }
+            val rootConfigured = !romRootPath.isNullOrBlank() || !romRootTreeUri.isNullOrBlank()
+            if (rootConfigured &&
+                targetPlatformId == null &&
+                rootFile == null &&
+                rootDoc == null &&
+                customPosixDirs.isEmpty() &&
+                customSafDocs.isEmpty()
+            ) {
+                val warnMsg = "ROM folder unavailable — check SD card mount or re-grant access in Settings"
+                diagnostics?.warn(LogCategory.SCAN, "RomScan", warnMsg)
+                val aborted = ScanProgress(
+                    isScanning = false,
+                    currentPlatform = "",
+                    isIncremental = !forceFullRescan,
+                    lastMessage = warnMsg
+                )
+                _progress.value = aborted
+                return@withContext aborted
+            }
 
+            val rootPosixMatched = rootFile?.listFiles()
+                ?.filter { it.isDirectory && !RomFileParser.isIgnoredDirectory(it.name) && it.canRead() }
+                ?.mapNotNull { subDir ->
+                    val platform = aliasToPlatform[subDir.name.lowercase()] ?: return@mapNotNull null
+                    platform to subDir
+                }
+                .orEmpty()
+
+            val rootSafMatched = rootDoc?.listFiles()
+                ?.filter { it.isDirectory }
+                ?.mapNotNull { subDoc ->
+                    val dirName = subDoc.name ?: return@mapNotNull null
+                    if (RomFileParser.isIgnoredDirectory(dirName)) return@mapNotNull null
+                    val platform = aliasToPlatform[dirName.lowercase()] ?: return@mapNotNull null
+                    platform to subDoc
+                }
+                .orEmpty()
+
+            val estimatedTotalPlatforms = (
+                rootPosixMatched.size +
+                    rootSafMatched.size +
+                    customPosixDirs.size +
+                    customSafDocs.size
+                ).coerceAtLeast(1)
+
+            suspend fun processPlatformEntries(
+                platform: PlatformEntity,
+                playable: List<ScannedFileEntry>,
+                romDir: File?,
+                romRootDir: File?,
+                posixMediaIndex: LocalMediaImporter.PosixMediaIndex?,
+                safMediaIndex: SafMediaIndex?,
+                gamelist: Map<String, GamelistEntry>
+            ) {
+                val (_, existingByKey) = existingFor(platform.id)
+                val pendingUpserts = ArrayList<GameEntity>(100)
+
+                for (entry in playable) {
+                    currentCoroutineContext().ensureActive()
+                    totalFiles++
+                    val uniqueKey = "${platform.id}:${entry.fullPath ?: entry.uriString ?: entry.name}"
+                    recordKey(platform.id, uniqueKey)
+
+                    val existing = existingByKey[uniqueKey]
+                    val existingCoverPresent = existing?.coverArtPath?.let { path ->
+                        path.startsWith("content://") || File(path).isFile
+                    } ?: false
+
+                    if (existing != null && IncrementalScanPlanner.isGameUnchanged(
+                            existing = existing,
+                            entry = entry,
+                            forceFullRescan = forceFullRescan,
+                            autoImportLocalMedia = autoImportLocalMedia,
+                            existingCoverStillPresent = existingCoverPresent
+                        )
+                    ) {
+                        skippedUnchanged++
+                    } else {
+                        pendingUpserts += buildGameEntity(
+                            platform = platform,
+                            entry = entry,
+                            uniqueKey = uniqueKey,
+                            posixMediaIndex = posixMediaIndex,
+                            safMediaIndex = safMediaIndex,
+                            gamelist = gamelist
+                        )
+                        totalUpserted++
+                        if (pendingUpserts.size >= 100) {
+                            currentCoroutineContext().ensureActive()
+                            gameDao.upsertScannedGamesBatch(pendingUpserts)
+                            pendingUpserts.clear()
+                        }
+                    }
+
+                    if (totalFiles % 25 == 0) {
+                        _progress.value = _progress.value.copy(
+                            scannedFiles = totalFiles,
+                            addedOrUpdatedGames = totalUpserted,
+                            skippedUnchangedGames = skippedUnchanged
+                        )
+                    }
+                }
+
+                if (pendingUpserts.isNotEmpty()) {
+                    currentCoroutineContext().ensureActive()
+                    gameDao.upsertScannedGamesBatch(pendingUpserts)
+                    pendingUpserts.clear()
+                }
+            }
+
+            // 1. Scan POSIX ROM root platform subfolders
+            for ((platform, subDir) in rootPosixMatched) {
+                currentCoroutineContext().ensureActive()
+                val entries = collectFilesRecursivelyIfReadable(subDir) ?: continue
+                scannedPlatformIds += platform.id
+                scannedPlatformCount++
+                _progress.value = _progress.value.copy(
+                    currentPlatform = platform.displayName,
+                    scannedPlatforms = scannedPlatformCount,
+                    totalPlatforms = estimatedTotalPlatforms,
+                    scannedFiles = totalFiles,
+                    addedOrUpdatedGames = totalUpserted,
+                    skippedUnchangedGames = skippedUnchanged
+                )
+                val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                val gamelist = if (autoImportLocalMedia) {
+                    loadGamelistForDirectory(subDir, rootFile, mediaRootFile, platform)
+                } else {
+                    emptyMap()
+                }
+                val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
+                val posixMediaIndex = if (autoImportLocalMedia) {
+                    LocalMediaImporter.buildPosixMediaIndex(subDir, rootFile, aliases, mediaRootFile)
+                } else null
+                val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                    buildSafMediaIndex(mediaRootDoc, platform)
+                } else null
+
+                processPlatformEntries(
+                    platform = platform,
+                    playable = playable,
+                    romDir = subDir,
+                    romRootDir = rootFile,
+                    posixMediaIndex = posixMediaIndex,
+                    safMediaIndex = safMediaIndex,
+                    gamelist = gamelist
+                )
+            }
+
+            // 2. Scan SAF ROM root platform subfolders (when POSIX root wasn't readable)
+            for ((platform, subDoc) in rootSafMatched) {
+                currentCoroutineContext().ensureActive()
+                if (!subDoc.canRead()) continue
+                scannedPlatformIds += platform.id
+                scannedPlatformCount++
+                _progress.value = _progress.value.copy(
+                    currentPlatform = platform.displayName,
+                    scannedPlatforms = scannedPlatformCount,
+                    totalPlatforms = estimatedTotalPlatforms,
+                    scannedFiles = totalFiles,
+                    addedOrUpdatedGames = totalUpserted,
+                    skippedUnchangedGames = skippedUnchanged
+                )
+                val entries = collectDocumentFilesRecursively(subDoc)
+                val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                    buildSafMediaIndex(mediaRootDoc, platform)
+                } else null
+                val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
+                val posixMediaIndex = if (autoImportLocalMedia && mediaRootFile != null) {
+                    LocalMediaImporter.buildPosixMediaIndex(null, null, aliases, mediaRootFile)
+                } else null
+
+                processPlatformEntries(
+                    platform = platform,
+                    playable = playable,
+                    romDir = null,
+                    romRootDir = null,
+                    posixMediaIndex = posixMediaIndex,
+                    safMediaIndex = safMediaIndex,
+                    gamelist = emptyMap()
+                )
+            }
+
+            // 3. Scan per-platform custom POSIX folders
+            for (platform in targetPlatforms) {
+                currentCoroutineContext().ensureActive()
+                val customDir = customPosixDirs[platform.id]
+                val customDoc = customSafDocs[platform.id]
                 if (customDir != null) {
+                    val entries = collectFilesRecursivelyIfReadable(customDir) ?: continue
                     scannedPlatformIds += platform.id
-                    _progress.value = _progress.value.copy(currentPlatform = platform.displayName)
-                    val entries = collectFilesRecursively(customDir)
+                    scannedPlatformCount++
+                    _progress.value = _progress.value.copy(
+                        currentPlatform = platform.displayName,
+                        scannedPlatforms = scannedPlatformCount,
+                        totalPlatforms = estimatedTotalPlatforms
+                    )
                     val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
                     val gamelist = if (autoImportLocalMedia) {
                         loadGamelistForDirectory(customDir, rootFile, mediaRootFile, platform)
                     } else {
                         emptyMap()
                     }
+                    val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
+                    val posixMediaIndex = if (autoImportLocalMedia) {
+                        LocalMediaImporter.buildPosixMediaIndex(customDir, rootFile, aliases, mediaRootFile)
+                    } else null
                     val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
                         buildSafMediaIndex(mediaRootDoc, platform)
                     } else null
-                    for (entry in playable) {
-                        totalFiles++
-                        val gameEntity = buildGameEntity(
-                            platform = platform,
-                            entry = entry,
-                            romDir = customDir,
-                            romRootDir = rootFile,
-                            mediaRootDir = mediaRootFile,
-                            safMediaIndex = safMediaIndex,
-                            gamelist = gamelist,
-                            autoImportLocalMedia = autoImportLocalMedia
-                        )
-                        gameDao.upsertScannedGame(gameEntity)
-                        recordKey(platform.id, gameEntity.uniqueKey)
-                        totalUpserted++
-                        _progress.value = _progress.value.copy(
-                            scannedFiles = totalFiles,
-                            addedOrUpdatedGames = totalUpserted
-                        )
-                    }
-                } else if (!platform.customTreeUri.isNullOrBlank()) {
-                    val customDoc = DocumentFile.fromTreeUri(context, Uri.parse(platform.customTreeUri))
-                    if (customDoc != null && customDoc.isDirectory) {
-                        scannedPlatformIds += platform.id
-                        _progress.value = _progress.value.copy(currentPlatform = platform.displayName)
-                        val entries = collectDocumentFilesRecursively(customDoc)
-                        val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
-                        val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
-                            buildSafMediaIndex(mediaRootDoc, platform)
-                        } else null
-                        for (entry in playable) {
-                            totalFiles++
-                            val gameEntity = buildGameEntity(
-                                platform = platform,
-                                entry = entry,
-                                romDir = entry.fullPath?.let { File(it).parentFile },
-                                romRootDir = null,
-                                mediaRootDir = mediaRootFile,
-                                safMediaIndex = safMediaIndex,
-                                gamelist = emptyMap(),
-                                autoImportLocalMedia = autoImportLocalMedia
-                            )
-                            gameDao.upsertScannedGame(gameEntity)
-                            recordKey(platform.id, gameEntity.uniqueKey)
-                            totalUpserted++
-                            _progress.value = _progress.value.copy(
-                                scannedFiles = totalFiles,
-                                addedOrUpdatedGames = totalUpserted
-                            )
-                        }
-                    }
+
+                    processPlatformEntries(
+                        platform = platform,
+                        playable = playable,
+                        romDir = customDir,
+                        romRootDir = rootFile,
+                        posixMediaIndex = posixMediaIndex,
+                        safMediaIndex = safMediaIndex,
+                        gamelist = gamelist
+                    )
+                } else if (customDoc != null) {
+                    scannedPlatformIds += platform.id
+                    scannedPlatformCount++
+                    _progress.value = _progress.value.copy(
+                        currentPlatform = platform.displayName,
+                        scannedPlatforms = scannedPlatformCount,
+                        totalPlatforms = estimatedTotalPlatforms
+                    )
+                    val entries = collectDocumentFilesRecursively(customDoc)
+                    val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                    val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
+                    val posixMediaIndex = if (autoImportLocalMedia && mediaRootFile != null) {
+                        LocalMediaImporter.buildPosixMediaIndex(null, null, aliases, mediaRootFile)
+                    } else null
+                    val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                        buildSafMediaIndex(mediaRootDoc, platform)
+                    } else null
+
+                    processPlatformEntries(
+                        platform = platform,
+                        playable = playable,
+                        romDir = null,
+                        romRootDir = null,
+                        posixMediaIndex = posixMediaIndex,
+                        safMediaIndex = safMediaIndex,
+                        gamelist = emptyMap()
+                    )
                 }
             }
 
-            // Prune deleted files only for platforms whose directory was actually scanned
+            currentCoroutineContext().ensureActive()
+
+            // Safe chunked pruning ONLY for platforms whose folder was confirmed readable and scanned cleanly
+            var totalPruned = 0
             for (platformId in scannedPlatformIds) {
-                val keys = activeKeysByPlatform[platformId].orEmpty()
-                if (keys.isEmpty()) {
-                    gameDao.deleteAllForPlatform(platformId)
-                } else {
-                    gameDao.deleteMissingForPlatform(platformId, keys)
+                currentCoroutineContext().ensureActive()
+                val (existingList, _) = existingFor(platformId)
+                val staleIds = IncrementalScanPlanner.computeStaleGameIds(
+                    existingGames = existingList,
+                    activeUniqueKeys = activeKeysByPlatform[platformId].orEmpty().toSet()
+                )
+                IncrementalScanPlanner.chunkIdsForDeletion(staleIds).forEach { chunk ->
+                    gameDao.deleteByIds(chunk)
+                    totalPruned += chunk.size
                 }
             }
 
+            val summaryMsg = if (forceFullRescan) {
+                "Full scan complete: $totalUpserted updated, $totalPruned removed across ${scannedPlatformIds.size} platforms"
+            } else {
+                "Scan complete: $totalUpserted updated, $skippedUnchanged unchanged, $totalPruned removed across ${scannedPlatformIds.size} platforms"
+            }
+            diagnostics?.info(LogCategory.SCAN, "RomScan", summaryMsg)
             val finalState = ScanProgress(
                 isScanning = false,
                 currentPlatform = "",
                 scannedFiles = totalFiles,
                 addedOrUpdatedGames = totalUpserted,
-                lastMessage = "Scan complete: $totalUpserted games across ${scannedPlatformIds.size} platforms"
+                scannedPlatforms = scannedPlatformIds.size,
+                totalPlatforms = scannedPlatformIds.size,
+                skippedUnchangedGames = skippedUnchanged,
+                prunedGames = totalPruned,
+                isIncremental = !forceFullRescan,
+                lastMessage = summaryMsg
             )
             _progress.value = finalState
             finalState
+        } catch (ce: CancellationException) {
+            _progress.value = _progress.value.copy(
+                isScanning = false,
+                currentPlatform = "",
+                scannedFiles = totalFiles,
+                addedOrUpdatedGames = totalUpserted,
+                skippedUnchangedGames = skippedUnchanged,
+                lastMessage = "Scan cancelled"
+            )
+            throw ce
         } catch (t: Throwable) {
+            val errMsg = "Scan error: ${t.localizedMessage ?: t.javaClass.simpleName}"
+            diagnostics?.error(LogCategory.SCAN, "RomScan", errMsg)
             val errorState = ScanProgress(
                 isScanning = false,
                 currentPlatform = "",
                 scannedFiles = totalFiles,
                 addedOrUpdatedGames = totalUpserted,
-                lastMessage = "Scan error: ${t.localizedMessage ?: t.javaClass.simpleName}"
+                scannedPlatforms = scannedPlatformCount,
+                skippedUnchangedGames = skippedUnchanged,
+                isIncremental = !forceFullRescan,
+                lastMessage = errMsg
             )
             _progress.value = errorState
             errorState
+        } finally {
+            if (activeScanJob === currentJob) {
+                activeScanJob = null
+            }
         }
     }
 
@@ -304,29 +520,17 @@ class RomScanner(
     private fun buildGameEntity(
         platform: PlatformEntity,
         entry: ScannedFileEntry,
-        romDir: File?,
-        romRootDir: File?,
-        mediaRootDir: File?,
+        uniqueKey: String,
+        posixMediaIndex: LocalMediaImporter.PosixMediaIndex?,
         safMediaIndex: SafMediaIndex?,
-        gamelist: Map<String, GamelistEntry>,
-        autoImportLocalMedia: Boolean
+        gamelist: Map<String, GamelistEntry>
     ): GameEntity {
         val parsed = RomNameParser.parseFilename(entry.name)
         val xmlMatch = gamelist[entry.name.lowercase()] ?: gamelist[parsed.rawStem.lowercase()]
         val stemKey = parsed.rawStem.lowercase()
-        val discoveredArt = if (autoImportLocalMedia) {
-            LocalMediaImporter.discoverLocalArtwork(
-                romDir = romDir,
-                romRootDir = romRootDir,
-                platformFolderAliases = (platform.folderAliases() + platform.id.lowercase()).distinct(),
-                stem = parsed.rawStem,
-                mediaRootDir = mediaRootDir
-            )
-        } else {
-            LocalMediaImporter.LocalDiscoveredArt()
-        }
+        val discoveredArt = posixMediaIndex?.lookup(parsed.rawStem)
+            ?: LocalMediaImporter.LocalDiscoveredArt()
 
-        val uniqueKey = "${platform.id}:${entry.fullPath ?: entry.uriString ?: entry.name}"
         return GameEntity(
             platformId = platform.id,
             uniqueKey = uniqueKey,
@@ -347,7 +551,9 @@ class RomScanner(
             releaseDate = xmlMatch?.releaseDate,
             genre = xmlMatch?.genre,
             players = xmlMatch?.players,
-            rating = xmlMatch?.rating
+            rating = xmlMatch?.rating,
+            fileSizeBytes = entry.sizeBytes,
+            fileLastModifiedMs = entry.lastModifiedMs
         )
     }
 
@@ -387,14 +593,14 @@ class RomScanner(
         return emptyMap()
     }
 
-    private fun collectFilesRecursively(dir: File, depth: Int = 0): List<ScannedFileEntry> {
+    private fun collectFilesRecursivelyIfReadable(dir: File, depth: Int = 0): List<ScannedFileEntry>? {
         if (depth > 3) return emptyList()
-        val children = dir.listFiles() ?: return emptyList()
+        val children = dir.listFiles() ?: return if (depth == 0) null else emptyList()
         val result = mutableListOf<ScannedFileEntry>()
         for (child in children) {
             if (child.isDirectory) {
                 if (!RomFileParser.isIgnoredDirectory(child.name)) {
-                    result += collectFilesRecursively(child, depth + 1)
+                    result += collectFilesRecursivelyIfReadable(child, depth + 1).orEmpty()
                 }
             } else if (child.isFile) {
                 result += RomFileParser.fromFile(child)
@@ -414,12 +620,16 @@ class RomScanner(
                 }
             } else if (child.isFile) {
                 val posix = resolveDocumentUriToPosixPath(child.uri)
+                val length = child.length()
+                val mtime = child.lastModified()
                 result += ScannedFileEntry(
                     name = name,
                     fullPath = posix,
                     uriString = child.uri.toString(),
+                    sizeBytes = length,
+                    lastModifiedMs = mtime,
                     readText = {
-                        if (child.length() <= 512 * 1024L) {
+                        if (length <= 512 * 1024L) {
                             runCatching {
                                 context.contentResolver.openInputStream(child.uri)?.bufferedReader()?.use { it.readText() }
                             }.getOrNull()

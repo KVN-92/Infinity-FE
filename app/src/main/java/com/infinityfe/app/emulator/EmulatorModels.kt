@@ -39,15 +39,25 @@ data class LaunchSpec(
     val targetDisplayId: Int? = null
 )
 
+enum class LaunchFailureKind {
+    MISSING_ROM,
+    ROM_UNREADABLE,
+    NO_EMULATOR_CONFIGURED,
+    EMULATOR_NOT_INSTALLED,
+    INTENT_REJECTED
+}
+
 sealed class LaunchResult {
     data class Success(
         val emulatorName: String,
         val emulatorUsesDualScreen: Boolean,
-        val targetDisplayId: Int?
+        val targetDisplayId: Int?,
+        val packageName: String? = null
     ) : LaunchResult()
 
     data class Failure(
         val reason: String,
-        val missingPackage: String? = null
+        val missingPackage: String? = null,
+        val kind: LaunchFailureKind = LaunchFailureKind.INTENT_REJECTED
     ) : LaunchResult()
 }

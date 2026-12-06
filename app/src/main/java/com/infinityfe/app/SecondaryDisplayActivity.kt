@@ -36,6 +36,7 @@ import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
+import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.TopRoleContent
 import com.infinityfe.app.ui.input.AnalogStickRepeater
 import com.infinityfe.app.ui.input.GamepadAction
@@ -103,6 +104,30 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
     }
 
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackupToUri(uri)
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupFromUri(uri)
+        }
+    }
+
+    private val exportDiagnosticsLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportDiagnosticsLogToUri(uri)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.BLACK),
@@ -134,7 +159,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 pendingArtworkTarget = gameId to kind
                 pickCustomArtworkLauncher.launch(arrayOf("image/*"))
             },
-            onRequestAllFilesAccess = { requestAllFilesPermission() }
+            onRequestAllFilesAccess = { requestAllFilesPermission() },
+            onExportBackup = { exportBackupLauncher.launch("infinity-fe-backup.json") },
+            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            onExportDiagnosticsLog = { exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt") }
         )
 
         setContent {
@@ -185,7 +213,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
                                 buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                 onToggleBlackout = viewModel::toggleCompanionBlackout,
                                 onSaveNotes = viewModel::updateNotes,
-                                onEndSession = viewModel::endActiveSession
+                                onEndSession = viewModel::endActiveSession,
+                                onTogglePause = viewModel::toggleActiveSessionPaused,
+                                onHeartbeat = viewModel::recordActiveSessionHeartbeat
                             )
                         } else {
                             if (uiState.settings.isScreenSwapped) {
@@ -196,6 +226,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                         }
 
                         GameDetailHostModal(uiState, viewModel, callbacks)
+                        LaunchFallbackHostModal(uiState, viewModel)
                     }
                 }
             }
@@ -242,7 +273,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
         }
-        val action = GamepadKeyMapper.mapKeyEvent(event) ?: return false
+        val settings = viewModel.uiState.value.settings
+        analogRepeater.setDeadzone(settings.analogDeadzone)
+        val action = GamepadKeyMapper.mapKeyEvent(
+            event = event,
+            swapConfirmBack = settings.swapConfirmBackButtons
+        ) ?: return false
         if (!shouldConsumeGamepadAction(event, action)) return false
         if (event.repeatCount > 0 && !action.allowsKeyRepeat) return true
         if ((action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) &&
@@ -260,16 +296,24 @@ class SecondaryDisplayActivity : ComponentActivity() {
         } else {
             viewModel.handleGamepadAction(action, currentGridColumns())
         }
+        if (handled && settings.hapticFeedbackEnabled) {
+            performControllerHaptic(action)
+        }
         return handled || isAlwaysConsumedControllerKey(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val settings = viewModel.uiState.value.settings
+        analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = analogRepeater.onMotionEvent(event)
         if (action != null) {
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
                 clearFocusAndKeyboard?.invoke()
                 if (viewModel.handleGamepadAction(action, currentGridColumns())) {
+                    if (settings.hapticFeedbackEnabled) {
+                        performControllerHaptic(action)
+                    }
                     return true
                 }
             }
@@ -277,11 +321,23 @@ class SecondaryDisplayActivity : ComponentActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
+    private fun performControllerHaptic(action: GamepadAction) {
+        val constant = when (action) {
+            GamepadAction.CONFIRM,
+            GamepadAction.BACK,
+            GamepadAction.FAVORITE,
+            GamepadAction.DETAILS -> android.view.HapticFeedbackConstants.CONTEXT_CLICK
+            else -> android.view.HapticFeedbackConstants.CLOCK_TICK
+        }
+        window?.decorView?.performHapticFeedback(constant)
+    }
+
     private fun shouldConsumeGamepadAction(event: KeyEvent, action: GamepadAction): Boolean {
         if (KeyEvent.isGamepadButton(event.keyCode)) return true
         if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
-        return state.detailGame != null && action == GamepadAction.CONFIRM
+        val inFocusModal = state.detailGame != null || state.coordinator.launchFallback != null
+        return inFocusModal && action == GamepadAction.CONFIRM
     }
 
     private fun isAlwaysConsumedControllerKey(event: KeyEvent): Boolean {

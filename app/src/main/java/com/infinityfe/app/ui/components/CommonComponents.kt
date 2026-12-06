@@ -66,6 +66,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -217,13 +223,13 @@ fun StatusHudBar(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items(FrontendSection.entries, key = { it.name }) { section ->
-                        val selected = section == activeSection
+                        val isTabSelected = section == activeSection
                         val bgColor by animateColorAsState(
-                            targetValue = if (selected) accent else InfinityColors.SurfaceElevated,
+                            targetValue = if (isTabSelected) accent else InfinityColors.SurfaceElevated,
                             animationSpec = tween(180),
                             label = "secBg"
                         )
-                        val txtColor = if (selected) InfinityColors.OledBlack else InfinityColors.TextSecondary
+                        val txtColor = if (isTabSelected) InfinityColors.OledBlack else InfinityColors.TextSecondary
                         val icon = when (section) {
                             FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
                             FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
@@ -237,6 +243,11 @@ fun StatusHudBar(
                             modifier = Modifier
                                 .testTag("hud_section_${section.name.lowercase()}")
                                 .clip(RoundedCornerShape(8.dp))
+                                .semantics {
+                                    role = Role.Tab
+                                    selected = isTabSelected
+                                    contentDescription = section.label
+                                }
                                 .focusProperties { canFocus = false }
                                 .clickable { onSelectSection(section) }
                         ) {
@@ -257,19 +268,19 @@ fun StatusHudBar(
                                 Text(
                                     text = if (isCompactBar) section.shortLabel else section.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = if (isTabSelected) FontWeight.Bold else FontWeight.Medium,
                                     color = txtColor
                                 )
                                 if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (selected) InfinityColors.OledBlack else accent
+                                        color = if (isTabSelected) InfinityColors.OledBlack else accent
                                     ) {
                                         Text(
                                             text = "$activeActivityCount",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (selected) accent else InfinityColors.OledBlack,
+                                            color = if (isTabSelected) accent else InfinityColors.OledBlack,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
@@ -647,9 +658,28 @@ fun contextButtonPromptsFor(
     val coord = uiState.coordinator
     val swapLabel = if (uiState.isDualScreenActive || uiState.isSplitPreviewActive) "Swap" else "Layout"
 
-    if (inDetailModal) {
+    if (coord.launchFallback != null) {
         return listOf(
-            ButtonPrompt(glyphs.confirm, if (coord.detailModalFocusIndex == 0) "Launch" else "Set Emu", highlighted = true),
+            ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
+            ButtonPrompt("D-Pad", "Choose"),
+            ButtonPrompt(glyphs.back, "Dismiss")
+        )
+    }
+
+    if (inDetailModal) {
+        val compatCount = uiState.detailGame?.let { game ->
+            com.infinityfe.app.emulator.EmulatorCatalog
+                .profilesForPlatform(game.platformId, uiState.customEmulators)
+                .size
+        } ?: 0
+        val verifySlotIndex = 2 + compatCount
+        val confirmLabel = when {
+            coord.detailModalFocusIndex == 0 -> "Launch"
+            coord.detailModalFocusIndex == verifySlotIndex -> "Verify ROM"
+            else -> "Set Emu"
+        }
+        return listOf(
+            ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true),
             ButtonPrompt(glyphs.favorite, "Favorite"),
             ButtonPrompt(glyphs.details, "Scrape"),
             ButtonPrompt("L1", "Hide"),
@@ -793,6 +823,9 @@ fun ButtonPromptBar(
     Row(
         modifier = modifier
             .testTag("button_prompt_bar")
+            .clearAndSetSemantics {
+                contentDescription = prompts.joinToString(", ") { "${it.key}: ${it.label}" }
+            }
             .fillMaxWidth()
             .background(InfinityColors.SurfaceObsidian)
             .padding(horizontal = 12.dp, vertical = if (metrics.isCompactHeight) 4.dp else 6.dp)

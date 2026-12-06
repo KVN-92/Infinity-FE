@@ -4,6 +4,8 @@ import com.infinityfe.app.data.db.PlannedAchievementDao
 import com.infinityfe.app.data.db.PlannedAchievementEntity
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.SettingsRepository
+import com.infinityfe.app.diagnostics.DiagnosticsLogStore
+import com.infinityfe.app.diagnostics.LogCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,7 +21,8 @@ import kotlinx.coroutines.flow.update
 class RetroAchievementsRepository(
     private val client: RetroAchievementsClient,
     private val plannedAchievementDao: PlannedAchievementDao,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val diagnostics: DiagnosticsLogStore? = null
 ) {
     private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val networkState = MutableStateFlow(RaUiState())
@@ -83,15 +86,26 @@ class RetroAchievementsRepository(
                         errorMessage = null
                     )
                 }
+                diagnostics?.info(
+                    category = LogCategory.RETROACHIEVEMENTS,
+                    tag = "RaAuth",
+                    message = "Authenticated RetroAchievements user '$activeUsername'"
+                )
                 refreshAll()
                 true
             },
             onFailure = { err ->
+                val msg = err.localizedMessage ?: "RetroAchievements login failed"
+                diagnostics?.error(
+                    category = LogCategory.RETROACHIEVEMENTS,
+                    tag = "RaAuth",
+                    message = "RetroAchievements auth failed for '$username': $msg"
+                )
                 networkState.update {
                     it.copy(
                         isLoggedIn = false,
                         isLoadingAuth = false,
-                        errorMessage = err.localizedMessage ?: "RetroAchievements login failed"
+                        errorMessage = msg
                     )
                 }
                 false

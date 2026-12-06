@@ -294,6 +294,29 @@ fun DownloadsTopShowcasePane(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (activeCount > 0 || uiState.isBackgroundDownloadActive || scrape.isScraping) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Downloading, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Background WorkManager active — transfers survive sleep & game launches",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
         // Live Telemetry Tiles
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -474,12 +497,14 @@ private fun DownloadRowCard(
                         )
                         DownloadStatusBadge(st)
                     }
+                    val savedHint = if (e.downloadedBytes > 0L) " • Resume (${formatBytes(e.downloadedBytes)} saved)" else ""
                     val info = when (st) {
                         DownloadStatus.DOWNLOADING -> {
                             val speed = entry.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
                             "${e.platformName} • ${formatBytes(entry.effectiveDownloaded)} / ${formatBytes(entry.effectiveTotal)} $speed"
                         }
-                        DownloadStatus.FAILED -> e.errorMessage ?: "Download failed"
+                        DownloadStatus.FAILED -> "${e.errorMessage ?: "Download failed"}$savedHint"
+                        DownloadStatus.CANCELLED -> "${e.platformName} • Cancelled$savedHint"
                         else -> "${e.platformName} • ${formatBytes(entry.effectiveTotal)}"
                     }
                     Text(info, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

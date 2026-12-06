@@ -44,7 +44,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,12 +56,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +81,9 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.emulator.EmulatorCatalog
+import com.infinityfe.app.emulator.RomAccessStatus
+import com.infinityfe.app.emulator.RomVerificationReport
+import com.infinityfe.app.emulator.RomVerifier
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 
@@ -95,7 +109,10 @@ fun GameDetailDialog(
     onToggleCollection: (Long, Boolean) -> Unit,
     onCreateCollection: (String) -> Unit,
     onScrapeGame: (String?) -> Unit,
-    onPickCustomArtwork: (String) -> Unit
+    onPickCustomArtwork: (String) -> Unit,
+    romVerification: RomVerificationReport? = null,
+    isVerifyingRom: Boolean = false,
+    onVerifyRom: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val isControllerMode = inputMode == InputMode.CONTROLLER
@@ -238,7 +255,10 @@ fun GameDetailDialog(
                                     onOpenNewCollection = { showNewCollection = true },
                                     onUpdateNotes = onUpdateNotes,
                                     onScrapeGame = onScrapeGame,
-                                    onPickCustomArtwork = onPickCustomArtwork
+                                    onPickCustomArtwork = onPickCustomArtwork,
+                                    romVerification = romVerification,
+                                    isVerifyingRom = isVerifyingRom,
+                                    onVerifyRom = onVerifyRom
                                 )
                             }
                         }
@@ -300,7 +320,10 @@ fun GameDetailDialog(
                                     onOpenNewCollection = { showNewCollection = true },
                                     onUpdateNotes = onUpdateNotes,
                                     onScrapeGame = onScrapeGame,
-                                    onPickCustomArtwork = onPickCustomArtwork
+                                    onPickCustomArtwork = onPickCustomArtwork,
+                                    romVerification = romVerification,
+                                    isVerifyingRom = isVerifyingRom,
+                                    onVerifyRom = onVerifyRom
                                 )
                             }
                         }
@@ -411,7 +434,8 @@ private fun DetailHeroHeader(
                     style = MaterialTheme.typography.titleLarge,
                     color = InfinityColors.TextPrimary,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
                 )
                 val metaLine = listOfNotNull(
                     game.region,
@@ -433,6 +457,7 @@ private fun DetailHeroHeader(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetailActionSection(
     game: GameEntity,
@@ -445,6 +470,12 @@ private fun DetailActionSection(
 ) {
     if (isControllerMode) {
         val launchFocused = focusIndex == 0
+        val launchBringIntoView = remember(game.id) { BringIntoViewRequester() }
+        LaunchedEffect(isControllerMode, focusIndex) {
+            if (launchFocused) {
+                launchBringIntoView.bringIntoView()
+            }
+        }
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = if (launchFocused) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceElevated,
@@ -454,6 +485,12 @@ private fun DetailActionSection(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(launchBringIntoView)
+                .focusProperties { canFocus = false }
+                .semantics {
+                    role = Role.Button
+                    selected = launchFocused
+                }
                 .testTag("detail_controller_launch_tile")
                 .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onLaunch)
@@ -544,7 +581,159 @@ private fun DetailActionSection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RomVerificationSection(
+    game: GameEntity,
+    report: RomVerificationReport?,
+    isVerifying: Boolean,
+    isFocused: Boolean,
+    accent: Color,
+    onVerify: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val statusColor = when (report?.status) {
+        RomAccessStatus.ACCESSIBLE -> Color(0xFF22C55E)
+        RomAccessStatus.UNREADABLE -> InfinityColors.Warning
+        RomAccessStatus.MISSING, RomAccessStatus.EMPTY -> Color(0xFFEF4444)
+        null -> InfinityColors.TextMuted
+    }
+    val statusText = when {
+        isVerifying -> "Hashing..."
+        report != null -> report.status.label
+        else -> "Not Checked"
+    }
+    val displaySize = (report?.sizeBytes?.takeIf { it > 0L } ?: game.fileSizeBytes)
+        .takeIf { it > 0L }
+        ?.let { RomVerifier.formatSize(it) }
+        ?: "Size unknown"
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "ROM File & Verification",
+                style = MaterialTheme.typography.titleMedium,
+                color = InfinityColors.TextPrimary
+            )
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = statusColor.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f))
+            ) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = statusColor,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = InfinityColors.SurfaceElevated,
+            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "${game.fileName} • $displaySize",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val infoMessage = report?.message
+                    ?: "Verify read permissions and compute CRC32 / MD5 / SHA-1 checksums."
+                Text(
+                    text = infoMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary
+                )
+
+                val checksums = report?.checksums
+                if (checksums != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = InfinityColors.OledBlack.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "CRC32  ${checksums.crc32}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = accent
+                            )
+                            Text(
+                                text = "MD5    ${checksums.md5}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "SHA-1  ${checksums.sha1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onVerify,
+                    enabled = !isVerifying,
+                    border = BorderStroke(
+                        width = if (isFocused) 2.dp else 1.dp,
+                        color = if (isFocused) accent else InfinityColors.BorderSubtle
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusProperties { canFocus = false }
+                        .semantics {
+                            role = Role.Button
+                            selected = isFocused
+                        }
+                        .testTag("detail_verify_rom_button")
+                ) {
+                    Text(
+                        text = if (isVerifying) {
+                            "Computing CRC32 / MD5 / SHA-1..."
+                        } else if (checksums != null) {
+                            "Re-Verify ROM Checksums"
+                        } else {
+                            "Verify ROM Checksums"
+                        },
+                        color = if (isFocused) accent else InfinityColors.TextPrimary,
+                        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun DetailConfigBody(
     game: GameEntity,
@@ -564,7 +753,10 @@ private fun DetailConfigBody(
     onOpenNewCollection: () -> Unit,
     onUpdateNotes: (String) -> Unit,
     onScrapeGame: (String?) -> Unit,
-    onPickCustomArtwork: (String) -> Unit
+    onPickCustomArtwork: (String) -> Unit,
+    romVerification: RomVerificationReport? = null,
+    isVerifyingRom: Boolean = false,
+    onVerifyRom: () -> Unit = {}
 ) {
     if (!game.synopsis.isNullOrBlank()) {
         Text(
@@ -586,19 +778,32 @@ private fun DetailConfigBody(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val defaultFocused = isControllerMode && focusIndex == 1
+            val defaultBringIntoView = remember(game.id) { BringIntoViewRequester() }
+            LaunchedEffect(isControllerMode, focusIndex) {
+                if (defaultFocused) {
+                    defaultBringIntoView.bringIntoView()
+                }
+            }
             FilterChip(
                 selected = game.emulatorOverrideId == null,
                 onClick = { onSelectEmulatorOverride(null) },
                 label = { Text("Platform Default") },
-                modifier = if (defaultFocused) {
-                    Modifier.border(2.dp, accent, RoundedCornerShape(10.dp))
-                } else {
-                    Modifier
-                }
+                modifier = Modifier
+                    .bringIntoViewRequester(defaultBringIntoView)
+                    .focusProperties { canFocus = false }
+                    .let { base ->
+                        if (defaultFocused) base.border(2.dp, accent, RoundedCornerShape(10.dp)) else base
+                    }
             )
             compatibleEmulators.forEachIndexed { idx, profile ->
                 val installed = profile.allCandidatePackages().any { it in installedPackages }
                 val emuFocused = isControllerMode && focusIndex == (2 + idx)
+                val chipBringIntoView = remember(game.id, profile.id) { BringIntoViewRequester() }
+                LaunchedEffect(isControllerMode, focusIndex) {
+                    if (emuFocused) {
+                        chipBringIntoView.bringIntoView()
+                    }
+                }
                 FilterChip(
                     selected = game.emulatorOverrideId == profile.id,
                     onClick = { onSelectEmulatorOverride(profile.id) },
@@ -607,15 +812,35 @@ private fun DetailConfigBody(
                             if (installed) "${profile.name} ✓" else profile.name
                         )
                     },
-                    modifier = if (emuFocused) {
-                        Modifier.border(2.dp, accent, RoundedCornerShape(10.dp))
-                    } else {
-                        Modifier
-                    }
+                    modifier = Modifier
+                        .bringIntoViewRequester(chipBringIntoView)
+                        .focusProperties { canFocus = false }
+                        .let { base ->
+                            if (emuFocused) base.border(2.dp, accent, RoundedCornerShape(10.dp)) else base
+                        }
                 )
             }
         }
     }
+
+    // ROM File & Verification
+    val verifySlotIndex = 2 + compatibleEmulators.size
+    val verifyFocused = isControllerMode && focusIndex == verifySlotIndex
+    val verifyBringIntoView = remember(game.id, verifySlotIndex) { BringIntoViewRequester() }
+    LaunchedEffect(isControllerMode, focusIndex, verifySlotIndex) {
+        if (verifyFocused) {
+            verifyBringIntoView.bringIntoView()
+        }
+    }
+    RomVerificationSection(
+        game = game,
+        report = romVerification,
+        isVerifying = isVerifyingRom,
+        isFocused = verifyFocused,
+        accent = accent,
+        onVerify = onVerifyRom,
+        modifier = Modifier.bringIntoViewRequester(verifyBringIntoView)
+    )
 
     // Collections
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -75,4 +75,39 @@ class LocalMediaImporterTest {
         assertEquals(marquee.absolutePath, art.logoPath)
         assertEquals(screenshot.absolutePath, art.screenshotPath)
     }
+
+    @Test
+    fun posixMediaIndexMatchesDiscoveredArtworkAndSkipsZeroByteFiles() {
+        val mediaRoot = tempFolder.newFolder("scraped_media_idx")
+        val stem = "Chrono Trigger (USA)"
+        val coverPng = File(mediaRoot, "snes/covers/$stem.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        File(mediaRoot, "snes/covers/$stem.jpg").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(4, 5))
+        }
+        val emptyFanart = File(mediaRoot, "snes/fanart/$stem.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf())
+        }
+        val marquee = File(mediaRoot, "snes/marquees/$stem.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(9, 9))
+        }
+
+        val index = LocalMediaImporter.buildPosixMediaIndex(
+            romDir = null,
+            romRootDir = null,
+            platformFolderAliases = listOf("snes", "sfc"),
+            mediaRootDir = mediaRoot
+        )
+        val lookup = index.lookup(stem.lowercase())
+
+        assertEquals(coverPng.absolutePath, lookup.coverPath)
+        assertEquals(null, lookup.heroPath)
+        assertEquals(marquee.absolutePath, lookup.logoPath)
+        assertEquals(emptyFanart.length(), 0L)
+    }
 }
