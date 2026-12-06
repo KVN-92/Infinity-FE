@@ -77,6 +77,9 @@ class MainActivity : ComponentActivity() {
     private var pendingArtworkTarget: Pair<Long, String>? = null
     private var isMainResumed by mutableStateOf(false)
     private var resumeNonce by mutableIntStateOf(0)
+    private var homeIntentNonce by mutableIntStateOf(0)
+    private var userLeftMain = false
+    private var isLaunchingInternalExternalIntent = false
 
     private fun currentDisplayId(): Int = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -90,6 +93,7 @@ class MainActivity : ComponentActivity() {
     private val pickRomRootLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
+        isLaunchingInternalExternalIntent = false
         if (uri != null) {
             persistUriPermission(uri)
             viewModel.setRomRootAndScan(null, uri.toString())
@@ -99,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private val pickMediaRootLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
+        isLaunchingInternalExternalIntent = false
         if (uri != null) {
             persistUriPermission(uri)
             viewModel.setMediaRoot(null, uri.toString())
@@ -108,6 +113,7 @@ class MainActivity : ComponentActivity() {
     private val pickPlatformFolderLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
+        isLaunchingInternalExternalIntent = false
         val platformId = pendingPlatformFolderTarget
         pendingPlatformFolderTarget = null
         if (uri != null && platformId != null) {
@@ -119,6 +125,7 @@ class MainActivity : ComponentActivity() {
     private val pickCustomArtworkLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
+        isLaunchingInternalExternalIntent = false
         val target = pendingArtworkTarget
         pendingArtworkTarget = null
         if (uri != null && target != null) {
@@ -132,6 +139,7 @@ class MainActivity : ComponentActivity() {
     private val exportBackupLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
+        isLaunchingInternalExternalIntent = false
         if (uri != null) {
             viewModel.exportBackupToUri(uri)
         }
@@ -140,6 +148,7 @@ class MainActivity : ComponentActivity() {
     private val importBackupLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
+        isLaunchingInternalExternalIntent = false
         if (uri != null) {
             viewModel.importBackupFromUri(uri)
         }
@@ -148,6 +157,7 @@ class MainActivity : ComponentActivity() {
     private val exportDiagnosticsLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
+        isLaunchingInternalExternalIntent = false
         if (uri != null) {
             viewModel.exportDiagnosticsLogToUri(uri)
         }
@@ -157,7 +167,7 @@ class MainActivity : ComponentActivity() {
 
     private val requestNotificationsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* Notification delivery is optional; transfers still run cleanly either way */ }
+    ) { isLaunchingInternalExternalIntent = false }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -174,20 +184,40 @@ class MainActivity : ComponentActivity() {
         })
 
         val callbacks = ActivityCallbacks(
-            onPickRomRootTree = { pickRomRootLauncher.launch(null) },
-            onPickMediaRootTree = { pickMediaRootLauncher.launch(null) },
+            onPickRomRootTree = {
+                isLaunchingInternalExternalIntent = true
+                pickRomRootLauncher.launch(null)
+            },
+            onPickMediaRootTree = {
+                isLaunchingInternalExternalIntent = true
+                pickMediaRootLauncher.launch(null)
+            },
             onPickPlatformFolder = { platformId ->
                 pendingPlatformFolderTarget = platformId
+                isLaunchingInternalExternalIntent = true
                 pickPlatformFolderLauncher.launch(null)
             },
             onPickCustomArtwork = { gameId, kind ->
                 pendingArtworkTarget = gameId to kind
+                isLaunchingInternalExternalIntent = true
                 pickCustomArtworkLauncher.launch(arrayOf("image/*"))
             },
-            onRequestAllFilesAccess = { requestAllFilesPermission() },
-            onExportBackup = { exportBackupLauncher.launch("infinity-fe-backup.json") },
-            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-            onExportDiagnosticsLog = { exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt") }
+            onRequestAllFilesAccess = {
+                isLaunchingInternalExternalIntent = true
+                requestAllFilesPermission()
+            },
+            onExportBackup = {
+                isLaunchingInternalExternalIntent = true
+                exportBackupLauncher.launch("infinity-fe-backup.json")
+            },
+            onImportBackup = {
+                isLaunchingInternalExternalIntent = true
+                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            onExportDiagnosticsLog = {
+                isLaunchingInternalExternalIntent = true
+                exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt")
+            }
         )
 
         setContent {
@@ -207,6 +237,7 @@ class MainActivity : ComponentActivity() {
                     ) == PackageManager.PERMISSION_GRANTED
                     if (!granted) {
                         hasRequestedNotificationPermission = true
+                        isLaunchingInternalExternalIntent = true
                         requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
@@ -240,6 +271,43 @@ class MainActivity : ComponentActivity() {
             val hostDisplayId = currentDisplayId()
             val targetSecondary = resolveTargetSecondaryDisplay(uiState.topology, hostDisplayId)
 
+            // Re-assert SecondaryDisplayActivity after Home button intent when acting as Default Launcher
+            LaunchedEffect(homeIntentNonce) {
+                if (homeIntentNonce > 0 &&
+                    isMainResumed &&
+                    uiState.isHydrated &&
+                    uiState.isDualScreenActive &&
+                    targetSecondary != null &&
+                    targetSecondary.isOn &&
+                    !coord.secondarySuppressedForSession
+                ) {
+                    SecondaryDisplayActivity.launchOnDisplay(
+                        context = this@MainActivity,
+                        displayId = targetSecondary.id,
+                        hostDisplayId = hostDisplayId,
+                        diagnostics = appContainer.diagnosticsLogStore
+                    )
+                    delay(200L)
+                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                        SecondaryDisplayActivity.launchOnDisplay(
+                            context = this@MainActivity,
+                            displayId = targetSecondary.id,
+                            hostDisplayId = hostDisplayId,
+                            diagnostics = appContainer.diagnosticsLogStore
+                        )
+                    }
+                    delay(250L)
+                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                        SecondaryDisplayActivity.launchOnDisplay(
+                            context = this@MainActivity,
+                            displayId = targetSecondary.id,
+                            hostDisplayId = hostDisplayId,
+                            diagnostics = appContainer.diagnosticsLogStore
+                        )
+                    }
+                }
+            }
+
             // Manage SecondaryDisplayActivity launch safely without stealing focus when user dismissed it or external picker is active
             LaunchedEffect(
                 isMainResumed,
@@ -251,6 +319,7 @@ class MainActivity : ComponentActivity() {
                 coord.secondarySuppressedForSession,
                 coord.userDismissedSecondary,
                 coord.secondaryExternalActivityOpen,
+                coord.secondaryHiddenForBackground,
                 coord.secondaryActivityAlive,
                 coord.reopenSecondaryNonce,
                 coord.activeSession?.gameId
@@ -317,8 +386,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val isHomeIntent = intent.action == Intent.ACTION_MAIN &&
+            (intent.hasCategory(Intent.CATEGORY_HOME) ||
+                intent.categories?.contains(Intent.CATEGORY_HOME) == true)
+        if (isHomeIntent) {
+            userLeftMain = false
+            isLaunchingInternalExternalIntent = false
+            viewModel.onHomeButtonPressed()
+            resumeNonce++
+            homeIntentNonce++
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        userLeftMain = true
+    }
+
     override fun onResume() {
         super.onResume()
+        userLeftMain = false
+        isLaunchingInternalExternalIntent = false
+        appContainer.dualScreenCoordinator.setSecondaryHiddenForBackground(false)
         isMainResumed = true
         resumeNonce++
         appContainer.displayTopologyManager.refresh()
@@ -331,6 +423,16 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         isMainResumed = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && userLeftMain && !isLaunchingInternalExternalIntent) {
+            val coord = appContainer.dualScreenCoordinator.state.value
+            if (coord.activeSession == null && !coord.secondaryExternalActivityOpen) {
+                appContainer.dualScreenCoordinator.setSecondaryHiddenForBackground(true)
+            }
+        }
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -413,7 +515,9 @@ class MainActivity : ComponentActivity() {
         if (KeyEvent.isGamepadButton(event.keyCode)) return true
         if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
-        val inFocusModal = state.detailGame != null || state.coordinator.launchFallback != null
+        val inFocusModal = state.detailGame != null ||
+            state.coordinator.launchFallback != null ||
+            (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
         return inFocusModal && action == GamepadAction.CONFIRM
     }
 
@@ -442,8 +546,7 @@ class MainActivity : ComponentActivity() {
         return when {
             onRommLevel1 -> if (state.settings.screenMode == ScreenMode.SPLIT_PREVIEW) 2 else 3
             state.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> if (onConsoleLevel1) 2 else 3
-            state.isDualScreenActive && state.settings.dualScreenPreset.name == "LIBRARY_TOP_DETAILS_BOTTOM" -> if (onConsoleLevel1) 4 else 5
-            state.isDualScreenActive -> if (onConsoleLevel1) 2 else if (state.settings.deckCompactListMode) 1 else 3
+            state.isDualScreenActive -> if (onConsoleLevel1) 4 else 1
             else -> if (onConsoleLevel1) 3 else 4
         }
     }

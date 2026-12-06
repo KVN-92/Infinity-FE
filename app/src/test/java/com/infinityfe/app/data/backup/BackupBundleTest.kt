@@ -44,7 +44,8 @@ class BackupBundleTest {
             rommRefreshToken = "SECRET_REFRESH_TOKEN_DO_NOT_EXPORT",
             rommAutoScrapeAfterDownload = false,
             raUsername = "kvn92_ra",
-            raWebApiKey = "SECRET_RA_KEY_DO_NOT_EXPORT"
+            raWebApiKey = "SECRET_RA_KEY_DO_NOT_EXPORT",
+            bottomDockPackages = listOf("com.discord", "", "com.android.chrome", "", "com.spotify.music")
         )
 
         val bundle = InfinityBackupBundle(
@@ -137,6 +138,7 @@ class BackupBundleTest {
         assertEquals("my_ss_user", decoded.settings.screenScraperUser)
         assertEquals("http://192.168.1.50:3000", decoded.settings.rommServerUrl)
         assertEquals("kvn92_ra", decoded.settings.raUsername)
+        assertEquals(settingsWithSecrets.bottomDockPackages, decoded.settings.bottomDockPackages)
         assertEquals(1, decoded.platformOverrides.size)
         assertEquals("custom_eden", decoded.customEmulators.single().id)
         assertEquals("True ending run", decoded.gameUserStates.single().notes)

@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Close
@@ -150,6 +151,7 @@ fun StatusHudBar(
     statusMessage: String? = null,
     onDismissStatus: (() -> Unit)? = null,
     inputMode: InputMode = InputMode.TOUCH,
+    onOpenAppDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -302,6 +304,39 @@ fun StatusHudBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 5.dp else 8.dp)
             ) {
+                if (onOpenAppDrawer != null && inputMode == InputMode.TOUCH) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = accent.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .focusProperties { canFocus = false }
+                            .clickable { onOpenAppDrawer() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Apps,
+                                contentDescription = "Open App Drawer",
+                                tint = accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            if (!isNarrowBottom) {
+                                Text(
+                                    text = "Apps",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = InfinityColors.SurfaceElevated,
@@ -656,7 +691,6 @@ fun contextButtonPromptsFor(
 ): List<ButtonPrompt> {
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val coord = uiState.coordinator
-    val swapLabel = if (uiState.isDualScreenActive || uiState.isSplitPreviewActive) "Swap" else "Layout"
 
     if (coord.launchFallback != null) {
         return listOf(
@@ -687,6 +721,28 @@ fun contextButtonPromptsFor(
         )
     }
 
+    if (coord.isAppDrawerOpen && coord.appDrawerControllerFocused) {
+        if (coord.appDrawerActionMenuPackage != null) {
+            return listOf(
+                ButtonPrompt(glyphs.confirm, "Apply", highlighted = true),
+                ButtonPrompt("D-Pad", "Choose"),
+                ButtonPrompt(glyphs.back, "Back"),
+                ButtonPrompt("SEL", "Close Drawer")
+            )
+        }
+        return listOf(
+            ButtonPrompt(
+                glyphs.confirm,
+                if (coord.appDrawerAssigningDockSlot != null) "Assign Slot" else "Launch",
+                highlighted = true
+            ),
+            ButtonPrompt(glyphs.favorite, "Favorite"),
+            ButtonPrompt(glyphs.details, "Options"),
+            ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
+            ButtonPrompt("SEL", "Close")
+        )
+    }
+
     return when (coord.activeSection) {
         FrontendSection.LOCAL_LIBRARY -> {
             val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
@@ -698,7 +754,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt("L1/R1", "Tab"),
                     ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", swapLabel)
+                    ButtonPrompt("SEL", "Apps")
                 )
                 coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && coord.openedConsoleId == null -> buildList {
                     add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
@@ -708,7 +764,7 @@ fun contextButtonPromptsFor(
                     }
                     add(ButtonPrompt("L1/R1", "View Mode"))
                     add(ButtonPrompt("LT/RT", "Pages"))
-                    add(ButtonPrompt("SEL", swapLabel))
+                    add(ButtonPrompt("SEL", "Apps"))
                 }
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
@@ -717,7 +773,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt("L1/R1", if (coord.openedConsoleId != null) "System" else "Mode"),
                     ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", swapLabel)
+                    ButtonPrompt("SEL", "Apps")
                 )
             }
         }
@@ -727,14 +783,14 @@ fun contextButtonPromptsFor(
             when {
                 !romm.isConnected -> listOf(
                     ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", swapLabel)
+                    ButtonPrompt("SEL", "Apps")
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true),
                     ButtonPrompt(glyphs.details, "Refresh"),
                     ButtonPrompt("L1/R1", "Console"),
                     ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", swapLabel)
+                    ButtonPrompt("SEL", "Apps")
                 )
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play / Get", highlighted = true),
@@ -742,7 +798,8 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.details, if (romm.canLoadMore) "Load More" else "Refresh"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear Search" else "Consoles"),
                     ButtonPrompt("L1/R1", "Console"),
-                    ButtonPrompt("LT/RT", "Pages")
+                    ButtonPrompt("LT/RT", "Pages"),
+                    ButtonPrompt("SEL", "Apps")
                 )
             }
         }
@@ -752,14 +809,15 @@ fun contextButtonPromptsFor(
             when {
                 !ra.isLoggedIn -> listOf(
                     ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", swapLabel)
+                    ButtonPrompt("SEL", "Apps")
                 )
                 ra.selectedGameId != null -> listOf(
                     ButtonPrompt(glyphs.confirm, "Plan Next", highlighted = true),
                     ButtonPrompt(glyphs.details, "Sort"),
                     ButtonPrompt(glyphs.back, "Games"),
                     ButtonPrompt("L1/R1", "Filter"),
-                    ButtonPrompt("LT/RT", "Pages")
+                    ButtonPrompt("LT/RT", "Pages"),
+                    ButtonPrompt("SEL", "Apps")
                 )
                 else -> buildList {
                     add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
@@ -774,6 +832,7 @@ fun contextButtonPromptsFor(
                     }
                     add(ButtonPrompt("L1/R1", "Subtab"))
                     add(ButtonPrompt("LT/RT", "Pages"))
+                    add(ButtonPrompt("SEL", "Apps"))
                 }
             }
         }
@@ -783,7 +842,8 @@ fun contextButtonPromptsFor(
             ButtonPrompt(glyphs.favorite, "Cancel / Clear"),
             ButtonPrompt(glyphs.details, "Scrape Missing"),
             ButtonPrompt("L1/R1", "Tab"),
-            ButtonPrompt("LT/RT", "Pages")
+            ButtonPrompt("LT/RT", "Pages"),
+            ButtonPrompt("SEL", "Apps")
         )
 
         FrontendSection.SETTINGS -> buildList {
@@ -807,7 +867,7 @@ fun contextButtonPromptsFor(
                 )
             }
             add(ButtonPrompt("LT/RT", "Pages"))
-            add(ButtonPrompt("SEL", swapLabel))
+            add(ButtonPrompt("SEL", "Apps"))
         }
     }
 }

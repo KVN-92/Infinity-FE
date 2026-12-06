@@ -2,11 +2,21 @@ package com.infinityfe.app.display
 
 import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.assignBottomDockSlot
+import com.infinityfe.app.data.prefs.encodeBottomDockSlots
+import com.infinityfe.app.data.prefs.normalizeBottomDockSlots
+import com.infinityfe.app.data.prefs.parseBottomDockSlots
+import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
+import com.infinityfe.app.data.repository.visibleAppDrawerApps
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.LaunchFailureKind
 import com.infinityfe.app.session.PlaytimePolicy
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
+import com.infinityfe.app.ui.viewmodel.buildAppQuickActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -614,5 +624,168 @@ class DualScreenCoordinatorTest {
                 coord = coordinator.state.value
             )
         )
+    }
+
+    @Test
+    fun bottomDockSlotsNormalizeDeduplicateAssignClearAndEncodeRoundTrip() {
+        val empty = parseBottomDockSlots(null)
+        assertEquals(BOTTOM_DOCK_SLOT_COUNT, empty.size)
+        assertTrue(empty.all { it.isEmpty() })
+
+        // Deduplicates duplicate packages while preserving first slot position
+        val normalized = normalizeBottomDockSlots(listOf(" com.discord ", "com.spotify", "com.discord", "", "com.chrome", "extra.ignored"))
+        assertEquals(listOf("com.discord", "com.spotify", "", "", "com.chrome"), normalized)
+
+        // Assigning existing package to a new slot removes duplicate from old slot
+        val moved = assignBottomDockSlot(normalized, slotIndex = 3, packageName = "com.discord")
+        assertEquals(listOf("", "com.spotify", "", "com.discord", "com.chrome"), moved)
+
+        // Clearing slot and encoding/decoding preserves exact slots
+        val cleared = assignBottomDockSlot(moved, slotIndex = 1, packageName = null)
+        assertEquals(listOf("", "", "", "com.discord", "com.chrome"), cleared)
+        assertEquals(cleared, parseBottomDockSlots(encodeBottomDockSlots(cleared)))
+
+        // Out-of-bounds slot index is a safe no-op
+        assertEquals(cleared, assignBottomDockSlot(cleared, slotIndex = 99, packageName = "com.test"))
+    }
+
+    @Test
+    fun smartAppRoutingDefaultsGamesTopAppsBottomAndFiltersDrawerAlphabetically() {
+        val retroGame = AndroidAppInfo(
+            packageName = "com.miHoYo.GenshinImpact",
+            label = "Genshin Impact",
+            isAutoDetectedGame = true,
+            isGame = true,
+            icon = null,
+            isFavorite = true,
+            isHidden = false,
+            isPinnedGame = false,
+            preferredDisplayMode = "AUTO",
+            launchCount = 5,
+            lastLaunchedAt = 100L
+        )
+        val utilityApp = AndroidAppInfo(
+            packageName = "com.discord",
+            label = "Discord",
+            isAutoDetectedGame = false,
+            isGame = false,
+            icon = null,
+            isFavorite = false,
+            isHidden = false,
+            isPinnedGame = false,
+            preferredDisplayMode = "AUTO",
+            launchCount = 2,
+            lastLaunchedAt = 50L
+        )
+        val hiddenApp = utilityApp.copy(packageName = "com.hidden", label = "Hidden Tool", isHidden = true)
+
+        // AUTO routing: Games -> Top (onBottom=false), Non-games -> Bottom (onBottom=true)
+        assertFalse(resolveAppLaunchOnBottomScreen(retroGame))
+        assertTrue(resolveAppLaunchOnBottomScreen(utilityApp))
+
+        // Per-app remembered defaults & explicit overrides
+        assertTrue(resolveAppLaunchOnBottomScreen(retroGame.copy(preferredDisplayMode = "BOTTOM")))
+        assertFalse(resolveAppLaunchOnBottomScreen(utilityApp.copy(preferredDisplayMode = "TOP")))
+        assertFalse(resolveAppLaunchOnBottomScreen(utilityApp.copy(preferredDisplayMode = "BOTTOM"), explicitOverride = false))
+        assertTrue(resolveAppLaunchOnBottomScreen(retroGame.copy(preferredDisplayMode = "TOP"), explicitOverride = true))
+
+        // Drawer excludes hidden items and sorts alphabetically
+        val visible = visibleAppDrawerApps(listOf(retroGame, utilityApp, hiddenApp), query = "")
+        assertEquals(listOf("com.discord", "com.miHoYo.GenshinImpact"), visible.map { it.packageName })
+        assertEquals(listOf("com.discord"), visibleAppDrawerApps(visible, query = "disc").map { it.packageName })
+    }
+
+    @Test
+    fun appDrawerSeparatesTouchAndControllerFocusAndBuildsQuickActions() {
+        val coordinator = DualScreenCoordinator()
+
+        // Touch open does NOT steal controller focus
+        coordinator.openAppDrawer(controllerFocused = false)
+        assertTrue(coordinator.state.value.isAppDrawerOpen)
+        assertFalse(coordinator.state.value.appDrawerControllerFocused)
+
+        // Select button toggles controller focus cleanly
+        coordinator.toggleAppDrawerFromController()
+        assertTrue(coordinator.state.value.isAppDrawerOpen)
+        assertTrue(coordinator.state.value.appDrawerControllerFocused)
+
+        coordinator.toggleAppDrawerFromController()
+        assertFalse(coordinator.state.value.isAppDrawerOpen)
+        assertFalse(coordinator.state.value.appDrawerControllerFocused)
+
+        val app = AndroidAppInfo(
+            packageName = "com.discord",
+            label = "Discord",
+            isAutoDetectedGame = false,
+            isGame = false,
+            icon = null,
+            isFavorite = false,
+            isHidden = false,
+            isPinnedGame = false,
+            preferredDisplayMode = "AUTO",
+            launchCount = 0,
+            lastLaunchedAt = 0L
+        )
+        val actionsFromDrawer = buildAppQuickActions(
+            app = app,
+            isDualScreen = true,
+            dockSlots = listOf("com.spotify", "", "", "", ""),
+            contextSlotIndex = null
+        )
+        assertTrue(actionsFromDrawer.any { it.id == "launch_top" })
+        assertTrue(actionsFromDrawer.any { it.id == "launch_bottom" })
+        assertEquals(1, actionsFromDrawer.first { it.id == "pin_next_dock_slot" }.slotIndex)
+    }
+
+    @Test
+    fun homeIntentResetAndBackgroundHideLifecycleManageSecondarySafely() {
+        val bottomOn = DisplayDescriptor(4, "Screen-2", 1240, 1080, 60f, 369, isDefault = false, isPresentation = true, isOn = true)
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.openAppDrawer(controllerFocused = true, assignDockSlot = 2)
+        coordinator.markUserDismissedSecondary(true)
+        coordinator.setSecondaryHiddenForBackground(true)
+
+        assertFalse(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
+        assertTrue(shouldSecondaryMoveToBackground(coordinator.state.value))
+
+        // Active in-game companion keeps bottom screen alive when MainActivity backgrounds
+        coordinator.startGameSession(
+            gameId = 7L,
+            title = "Chrono Trigger",
+            platformId = "snes",
+            platformName = "SNES",
+            coverArtPath = null,
+            heroArtPath = null,
+            notes = "",
+            emulatorName = "Snes9x",
+            emulatorUsesDualScreen = false,
+            companionEnabled = true,
+            autoYieldDualScreenEmulators = true
+        )
+        assertFalse(shouldSecondaryMoveToBackground(coordinator.state.value))
+
+        // Home button reset returns Primary to Local Library, closes drawer/modals, and re-asserts Secondary
+        coordinator.endGameSession()
+        coordinator.openDetailModal(7L)
+        val prevNonce = coordinator.state.value.reopenSecondaryNonce
+        coordinator.handleHomeIntentReset()
+
+        val afterHome = coordinator.state.value
+        assertEquals(FrontendSection.LOCAL_LIBRARY, afterHome.activeSection)
+        assertFalse(afterHome.isAppDrawerOpen)
+        assertNull(afterHome.detailModalGameId)
+        assertFalse(afterHome.userDismissedSecondary)
+        assertFalse(afterHome.secondaryHiddenForBackground)
+        assertTrue(afterHome.reopenSecondaryNonce > prevNonce)
+        assertFalse(shouldSecondaryMoveToBackground(afterHome))
     }
 }

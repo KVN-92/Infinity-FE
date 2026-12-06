@@ -20,7 +20,7 @@ enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     PREV_SECTION,
     NEXT_SECTION,
     SETTINGS,
-    SWAP_OR_PRESET
+    TOGGLE_APP_DRAWER
 }
 
 data class ButtonGlyphLabels(
@@ -147,7 +147,7 @@ object GamepadKeyMapper {
             KeyEvent.KEYCODE_BUTTON_R2 -> GamepadAction.NEXT_SECTION
             KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_MENU -> GamepadAction.SETTINGS
-            KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadAction.SWAP_OR_PRESET
+            KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadAction.TOGGLE_APP_DRAWER
             else -> null
         }
     }

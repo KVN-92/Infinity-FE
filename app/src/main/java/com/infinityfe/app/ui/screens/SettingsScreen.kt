@@ -100,7 +100,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
@@ -139,8 +138,10 @@ data class SettingsActions(
     val onCancelScan: () -> Unit,
     val onSetUseSortedConsolesFolder: (Boolean) -> Unit,
     val onSetScreenMode: (ScreenMode) -> Unit,
-    val onSetDualScreenPreset: (DualScreenPreset) -> Unit,
     val onToggleScreenSwap: () -> Unit,
+    val onOpenDockSlotPicker: (Int) -> Unit = {},
+    val onClearBottomDockSlot: (Int) -> Unit = {},
+    val onClearAllBottomDockSlots: () -> Unit = {},
     val onSetPreferredSecondaryDisplayId: (Int?) -> Unit,
     val onReopenSecondaryScreen: () -> Unit,
     val onSetCompanionEnabled: (Boolean) -> Unit,
@@ -1169,7 +1170,7 @@ fun SettingsSubcategoryDetailPane(
             }
 
             SettingsSubcategory.DUAL_SCREEN_LAYOUT -> {
-                SettingsCard("Screen Mode & Layout Presets") {
+                SettingsCard("Screen Mode & Display Role") {
                     Text("Display Mode", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ScreenMode.entries.forEachIndexed { idx, mode ->
@@ -1193,33 +1194,6 @@ fun SettingsSubcategoryDetailPane(
                         }
                     }
 
-                    Spacer(Modifier.height(8.dp))
-                    Text("Dual-Screen Preset", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val p1Focused = focusScope.item("layout_preset_showcase", 100) {
-                            actions.onSetDualScreenPreset(DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM)
-                        }
-                        FilterChip(
-                            selected = uiState.settings.dualScreenPreset == DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM,
-                            onClick = { actions.onSetDualScreenPreset(DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM) },
-                            label = { Text("Showcase Top + Control Deck Bottom") },
-                            modifier = Modifier
-                                .settingsFocusIndicator(p1Focused, accent)
-                                .focusProperties { canFocus = false }
-                        )
-                        val p2Focused = focusScope.item("layout_preset_library", 101) {
-                            actions.onSetDualScreenPreset(DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM)
-                        }
-                        FilterChip(
-                            selected = uiState.settings.dualScreenPreset == DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM,
-                            onClick = { actions.onSetDualScreenPreset(DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM) },
-                            label = { Text("Library Top + Companion Details Bottom") },
-                            modifier = Modifier
-                                .settingsFocusIndicator(p2Focused, accent)
-                                .focusProperties { canFocus = false }
-                        )
-                    }
-
                     Spacer(Modifier.height(6.dp))
                     val swapFocused = focusScope.item("layout_swap", 200, actions.onToggleScreenSwap)
                     SettingSwitchRow(
@@ -1229,6 +1203,93 @@ fun SettingsSubcategoryDetailPane(
                         onCheckedChange = { actions.onToggleScreenSwap() },
                         isFocused = swapFocused
                     )
+                }
+
+                SettingsCard("Secondary Bottom Dock (5 Shortcuts)") {
+                    Text(
+                        text = "Pin up to 5 favorite Android apps to the bottom dock bar next to the Apps button.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InfinityColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val appsByPkg = uiState.androidApps.associateBy { it.packageName }
+                    val dockSlots = uiState.settings.bottomDockPackages
+                    for (slot in 0 until com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT) {
+                        val pkg = dockSlots.getOrNull(slot).orEmpty()
+                        val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
+                        val slotPickFocused = focusScope.item("dock_slot_pick_$slot", 300 + slot * 2) {
+                            actions.onOpenDockSlotPicker(slot)
+                        }
+                        val slotClearFocused = if (pkg.isNotBlank()) {
+                            focusScope.item("dock_slot_clear_$slot", 301 + slot * 2) {
+                                actions.onClearBottomDockSlot(slot)
+                            }
+                        } else false
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = InfinityColors.SurfaceElevated,
+                            border = BorderStroke(
+                                if (slotPickFocused) 1.5.dp else 1.dp,
+                                if (slotPickFocused) accent else InfinityColors.BorderSubtle
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Slot ${slot + 1}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent
+                                )
+                                Text(
+                                    text = assignedApp?.label ?: pkg.ifBlank { "Empty" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (pkg.isNotBlank()) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(
+                                    onClick = { actions.onOpenDockSlotPicker(slot) },
+                                    modifier = Modifier
+                                        .settingsFocusIndicator(slotPickFocused, accent)
+                                        .focusProperties { canFocus = false }
+                                ) {
+                                    Text(if (pkg.isNotBlank()) "Change" else "Pin App")
+                                }
+                                if (pkg.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { actions.onClearBottomDockSlot(slot) },
+                                        modifier = Modifier
+                                            .settingsFocusIndicator(slotClearFocused, accent)
+                                            .focusProperties { canFocus = false }
+                                    ) {
+                                        Text("Clear")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (dockSlots.any { it.isNotBlank() }) {
+                        Spacer(Modifier.height(6.dp))
+                        val clearAllFocused = focusScope.item("dock_clear_all", 350, actions.onClearAllBottomDockSlots)
+                        OutlinedButton(
+                            onClick = actions.onClearAllBottomDockSlots,
+                            modifier = Modifier
+                                .settingsFocusIndicator(clearAllFocused, accent)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Text("Clear All Dock Shortcuts")
+                        }
+                    }
                 }
             }
 

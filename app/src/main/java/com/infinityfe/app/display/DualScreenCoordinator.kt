@@ -124,7 +124,16 @@ data class DualScreenUiState(
     val secondarySuppressedForSession: Boolean = false,
     val userDismissedSecondary: Boolean = false,
     val secondaryExternalActivityOpen: Boolean = false,
+    val secondaryHiddenForBackground: Boolean = false,
     val reopenSecondaryNonce: Int = 0,
+    val isAppDrawerOpen: Boolean = false,
+    val appDrawerControllerFocused: Boolean = false,
+    val appDrawerSearchQuery: String = "",
+    val selectedAppDrawerPackage: String? = null,
+    val appDrawerActionMenuPackage: String? = null,
+    val appDrawerActionMenuSlotIndex: Int? = null,
+    val appDrawerActionMenuFocusIndex: Int = 0,
+    val appDrawerAssigningDockSlot: Int? = null,
     val dynamicAccentColorArgb: Long = 0xFF38BDF8L,
     val statusMessage: String? = null
 )
@@ -681,10 +690,116 @@ class DualScreenCoordinator(
         _state.update { it.copy(secondaryExternalActivityOpen = open) }
     }
 
+    fun setSecondaryHiddenForBackground(hidden: Boolean) {
+        _state.update { it.copy(secondaryHiddenForBackground = hidden) }
+    }
+
+    fun openAppDrawer(
+        controllerFocused: Boolean,
+        assignDockSlot: Int? = null
+    ) {
+        _state.update { current ->
+            val needsReopen = current.userDismissedSecondary
+            current.copy(
+                isAppDrawerOpen = true,
+                appDrawerControllerFocused = controllerFocused,
+                appDrawerAssigningDockSlot = assignDockSlot,
+                appDrawerActionMenuPackage = null,
+                appDrawerActionMenuSlotIndex = null,
+                appDrawerActionMenuFocusIndex = 0,
+                userDismissedSecondary = false,
+                reopenSecondaryNonce = if (needsReopen) current.reopenSecondaryNonce + 1 else current.reopenSecondaryNonce
+            )
+        }
+    }
+
+    fun closeAppDrawer() {
+        _state.update {
+            it.copy(
+                isAppDrawerOpen = false,
+                appDrawerControllerFocused = false,
+                appDrawerSearchQuery = "",
+                appDrawerActionMenuPackage = null,
+                appDrawerActionMenuSlotIndex = null,
+                appDrawerActionMenuFocusIndex = 0,
+                appDrawerAssigningDockSlot = null
+            )
+        }
+    }
+
+    fun toggleAppDrawerFromController() {
+        val current = _state.value
+        if (current.isAppDrawerOpen && current.appDrawerControllerFocused) {
+            closeAppDrawer()
+        } else {
+            openAppDrawer(controllerFocused = true)
+        }
+    }
+
+    fun setAppDrawerSearchQuery(query: String) {
+        _state.update { it.copy(appDrawerSearchQuery = query) }
+    }
+
+    fun selectAppDrawerPackage(packageName: String?) {
+        _state.update { it.copy(selectedAppDrawerPackage = packageName) }
+    }
+
+    fun openAppDrawerActionMenu(packageName: String, slotIndex: Int? = null) {
+        _state.update {
+            it.copy(
+                selectedAppDrawerPackage = packageName,
+                appDrawerActionMenuPackage = packageName,
+                appDrawerActionMenuSlotIndex = slotIndex,
+                appDrawerActionMenuFocusIndex = 0
+            )
+        }
+    }
+
+    fun closeAppDrawerActionMenu() {
+        _state.update {
+            it.copy(
+                appDrawerActionMenuPackage = null,
+                appDrawerActionMenuSlotIndex = null,
+                appDrawerActionMenuFocusIndex = 0
+            )
+        }
+    }
+
+    fun moveAppDrawerActionMenuFocus(delta: Int, itemCount: Int) {
+        if (itemCount <= 0) return
+        _state.update { current ->
+            val next = (current.appDrawerActionMenuFocusIndex + delta).mod(itemCount)
+            current.copy(appDrawerActionMenuFocusIndex = next)
+        }
+    }
+
+    fun handleHomeIntentReset() {
+        _state.update {
+            it.copy(
+                activeSection = FrontendSection.LOCAL_LIBRARY,
+                detailModalGameId = null,
+                launchFallback = null,
+                launchFallbackFocusIndex = 0,
+                isAppDrawerOpen = false,
+                appDrawerControllerFocused = false,
+                appDrawerSearchQuery = "",
+                appDrawerActionMenuPackage = null,
+                appDrawerActionMenuSlotIndex = null,
+                appDrawerActionMenuFocusIndex = 0,
+                appDrawerAssigningDockSlot = null,
+                userDismissedSecondary = false,
+                secondaryHiddenForBackground = false,
+                secondaryExternalActivityOpen = false,
+                reopenSecondaryNonce = it.reopenSecondaryNonce + 1
+            )
+        }
+    }
+
     fun requestReopenSecondary() {
         _state.update {
             it.copy(
                 userDismissedSecondary = false,
+                secondaryHiddenForBackground = false,
                 secondaryExternalActivityOpen = false,
                 reopenSecondaryNonce = it.reopenSecondaryNonce + 1
             )
@@ -719,7 +834,13 @@ fun shouldAutoLaunchSecondaryDisplay(
         !coord.secondarySuppressedForSession &&
         !coord.userDismissedSecondary &&
         !coord.secondaryExternalActivityOpen &&
+        !coord.secondaryHiddenForBackground &&
         !coord.secondaryActivityAlive
+}
+
+fun shouldSecondaryMoveToBackground(coord: DualScreenUiState): Boolean {
+    return coord.secondarySuppressedForSession ||
+        (coord.secondaryHiddenForBackground && coord.activeSession == null)
 }
 
 fun shouldSecondaryActivityFinish(

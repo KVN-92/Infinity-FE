@@ -12,11 +12,13 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
+import com.infinityfe.app.data.repository.visibleAppDrawerApps
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.AndroidAppFilterTab
 import com.infinityfe.app.display.CONSOLES_FOLDER_ID
@@ -33,6 +35,7 @@ import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.customFolderTileId
 import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.emulator.EmulatorCatalog
@@ -117,6 +120,80 @@ data class AppFolderInfo(
     val apps: List<AndroidAppInfo>,
     val visibleAppCount: Int
 )
+
+data class AppQuickActionItem(
+    val id: String,
+    val label: String,
+    val slotIndex: Int? = null
+)
+
+fun appDisplayModeLabel(app: AndroidAppInfo): String {
+    return when (app.preferredDisplayMode.uppercase()) {
+        "TOP" -> "Always Top (120Hz)"
+        "BOTTOM" -> "Always Bottom"
+        else -> if (app.isGame) "Auto (Game → Top)" else "Auto (App → Bottom)"
+    }
+}
+
+fun buildAppQuickActions(
+    app: AndroidAppInfo,
+    isDualScreen: Boolean,
+    dockSlots: List<String>,
+    contextSlotIndex: Int? = null
+): List<AppQuickActionItem> {
+    val actions = mutableListOf<AppQuickActionItem>()
+    actions += AppQuickActionItem(
+        id = "launch_top",
+        label = if (isDualScreen) "Launch on Top Screen (120Hz)" else "Open App"
+    )
+    if (isDualScreen) {
+        actions += AppQuickActionItem(
+            id = "launch_bottom",
+            label = "Launch on Bottom Screen"
+        )
+    }
+    actions += AppQuickActionItem(
+        id = "cycle_default",
+        label = "Default Screen: ${appDisplayModeLabel(app)}"
+    )
+    actions += AppQuickActionItem(
+        id = "toggle_favorite",
+        label = if (app.isFavorite) "Remove from Favorites" else "Add to Favorites"
+    )
+    if (contextSlotIndex != null && contextSlotIndex in 0 until BOTTOM_DOCK_SLOT_COUNT) {
+        actions += AppQuickActionItem(
+            id = "replace_dock_slot",
+            label = "Replace Dock Slot ${contextSlotIndex + 1}",
+            slotIndex = contextSlotIndex
+        )
+        actions += AppQuickActionItem(
+            id = "clear_dock_slot",
+            label = "Remove from Dock Slot ${contextSlotIndex + 1}",
+            slotIndex = contextSlotIndex
+        )
+    } else {
+        val existingSlot = dockSlots.indexOf(app.packageName)
+        if (existingSlot >= 0) {
+            actions += AppQuickActionItem(
+                id = "clear_dock_slot",
+                label = "Remove from Dock Slot ${existingSlot + 1}",
+                slotIndex = existingSlot
+            )
+        } else {
+            val targetSlot = dockSlots.indexOfFirst { it.isBlank() }.let { if (it >= 0) it else 0 }
+            actions += AppQuickActionItem(
+                id = "pin_next_dock_slot",
+                label = "Pin to Bottom Dock (Slot ${targetSlot + 1})",
+                slotIndex = targetSlot
+            )
+        }
+    }
+    actions += AppQuickActionItem(
+        id = "close",
+        label = "Close"
+    )
+    return actions
+}
 
 data class InfinityUiState(
     val settings: AppSettings = AppSettings(),
@@ -758,6 +835,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             coordinator.setCompanionBlackout(false)
             return true
         }
+        if (action == GamepadAction.TOGGLE_APP_DRAWER) {
+            coordinator.toggleAppDrawerFromController()
+            return true
+        }
         return when (action) {
             GamepadAction.DETAILS -> {
                 toggleCompanionBlackout()
@@ -852,6 +933,15 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
+        if (action == GamepadAction.TOGGLE_APP_DRAWER) {
+            coordinator.toggleAppDrawerFromController()
+            return true
+        }
+
+        if (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused) {
+            return handleAppDrawerGamepad(state, action)
+        }
+
         // Global shortcuts available regardless of section
         when (action) {
             GamepadAction.PREV_SECTION -> {
@@ -870,14 +960,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 return true
             }
-            GamepadAction.SWAP_OR_PRESET -> {
-                if (state.isDualScreenActive || state.isSplitPreviewActive) {
-                    toggleScreenSwap()
-                } else {
-                    cycleDualScreenPreset()
-                }
-                return true
-            }
             else -> Unit
         }
 
@@ -888,6 +970,96 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             FrontendSection.RETRO_ACHIEVEMENTS -> handleRetroAchievementsGamepad(state, action)
             FrontendSection.DOWNLOADS -> handleDownloadsGamepad(state, action)
             FrontendSection.SETTINGS -> handleSettingsGamepad(action)
+        }
+    }
+
+    private fun handleAppDrawerGamepad(
+        state: InfinityUiState,
+        action: GamepadAction
+    ): Boolean {
+        val coord = state.coordinator
+        val menuPkg = coord.appDrawerActionMenuPackage
+        if (menuPkg != null) {
+            val actionApp = state.androidApps.firstOrNull { it.packageName == menuPkg }
+            if (actionApp == null) {
+                coordinator.closeAppDrawerActionMenu()
+                return true
+            }
+            val actions = buildAppQuickActions(
+                app = actionApp,
+                isDualScreen = state.isDualScreenActive,
+                dockSlots = state.settings.bottomDockPackages,
+                contextSlotIndex = coord.appDrawerActionMenuSlotIndex
+            )
+            val idx = coord.appDrawerActionMenuFocusIndex.coerceIn(0, actions.lastIndex)
+            return when (action) {
+                GamepadAction.UP, GamepadAction.LEFT -> {
+                    coordinator.moveAppDrawerActionMenuFocus(-1, actions.size)
+                    true
+                }
+                GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                    coordinator.moveAppDrawerActionMenuFocus(1, actions.size)
+                    true
+                }
+                GamepadAction.CONFIRM -> {
+                    actions.getOrNull(idx)?.let { executeAppQuickAction(actionApp, it) }
+                    true
+                }
+                GamepadAction.BACK, GamepadAction.DETAILS -> {
+                    coordinator.closeAppDrawerActionMenu()
+                    true
+                }
+                else -> true
+            }
+        }
+
+        val apps = visibleAppDrawerApps(state.androidApps, coord.appDrawerSearchQuery)
+        val selectedApp = apps.firstOrNull { it.packageName == coord.selectedAppDrawerPackage }
+            ?: apps.firstOrNull()
+        val drawerCols = if (state.isDualScreenActive || state.isSplitPreviewActive) 4 else 5
+
+        return when (action) {
+            GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.UP, GamepadAction.DOWN -> {
+                if (apps.isEmpty()) return true
+                val idx = apps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
+                val step = when (action) {
+                    GamepadAction.LEFT -> -1
+                    GamepadAction.RIGHT -> 1
+                    GamepadAction.UP -> -drawerCols
+                    GamepadAction.DOWN -> drawerCols
+                    else -> 0
+                }
+                val nextIdx = (idx + step).coerceIn(0, apps.lastIndex)
+                coordinator.selectAppDrawerPackage(apps[nextIdx].packageName)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                val target = selectedApp ?: return true
+                val assignSlot = coord.appDrawerAssigningDockSlot
+                if (assignSlot != null) {
+                    setBottomDockSlot(assignSlot, target.packageName)
+                } else {
+                    launchAndroidAppSmart(target.packageName)
+                }
+                true
+            }
+            GamepadAction.FAVORITE -> {
+                selectedApp?.let { toggleAppFavorite(it.packageName) }
+                true
+            }
+            GamepadAction.DETAILS -> {
+                selectedApp?.let { coordinator.openAppDrawerActionMenu(it.packageName, coord.appDrawerAssigningDockSlot) }
+                true
+            }
+            GamepadAction.BACK -> {
+                if (coord.appDrawerSearchQuery.isNotBlank()) {
+                    coordinator.setAppDrawerSearchQuery("")
+                } else {
+                    coordinator.closeAppDrawer()
+                }
+                true
+            }
+            else -> true
         }
     }
 
@@ -944,7 +1116,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     true
                 }
                 GamepadAction.CONFIRM -> {
-                    selectedApp?.let { launchAndroidApp(it.packageName, onBottomScreen = false); true } ?: false
+                    selectedApp?.let { launchAndroidAppSmart(it.packageName); true } ?: false
                 }
                 GamepadAction.FAVORITE -> {
                     selectedApp?.let { toggleAppFavorite(it.packageName); true } ?: false
@@ -1693,14 +1865,85 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun openAppDrawer(controllerFocused: Boolean = false, assignDockSlot: Int? = null) {
+        coordinator.openAppDrawer(controllerFocused = controllerFocused, assignDockSlot = assignDockSlot)
+    }
+
+    fun closeAppDrawer() {
+        coordinator.closeAppDrawer()
+    }
+
+    fun toggleAppDrawer(controllerFocused: Boolean = false) {
+        val current = coordinator.state.value
+        if (current.isAppDrawerOpen) {
+            coordinator.closeAppDrawer()
+        } else {
+            coordinator.openAppDrawer(controllerFocused = controllerFocused)
+        }
+    }
+
+    fun setAppDrawerSearchQuery(query: String) {
+        coordinator.setAppDrawerSearchQuery(query)
+    }
+
+    fun selectAppDrawerPackage(packageName: String?) {
+        coordinator.selectAppDrawerPackage(packageName)
+    }
+
+    fun openAppDrawerActionMenu(packageName: String, slotIndex: Int? = null) {
+        coordinator.openAppDrawerActionMenu(packageName = packageName, slotIndex = slotIndex)
+    }
+
+    fun closeAppDrawerActionMenu() {
+        coordinator.closeAppDrawerActionMenu()
+    }
+
+    fun setBottomDockSlot(slotIndex: Int, packageName: String?) {
+        if (slotIndex !in 0 until BOTTOM_DOCK_SLOT_COUNT) return
+        val wasAssigning = coordinator.state.value.appDrawerAssigningDockSlot != null
+        viewModelScope.launch {
+            settingsRepo.setBottomDockSlot(slotIndex, packageName)
+            if (packageName.isNullOrBlank()) {
+                coordinator.postStatus("Cleared Dock Slot ${slotIndex + 1}")
+            } else {
+                val label = uiState.value.androidApps.firstOrNull { it.packageName == packageName }?.label ?: packageName
+                coordinator.postStatus("Pinned $label to Dock Slot ${slotIndex + 1}")
+            }
+        }
+        if (wasAssigning) {
+            coordinator.closeAppDrawer()
+        }
+    }
+
+    fun clearAllBottomDockSlots() {
+        viewModelScope.launch {
+            settingsRepo.setBottomDockPackages(List(BOTTOM_DOCK_SLOT_COUNT) { "" })
+            coordinator.postStatus("Cleared all Bottom Dock shortcuts")
+        }
+    }
+
+    fun launchAndroidAppSmart(packageName: String, explicitOnBottom: Boolean? = null) {
+        val app = uiState.value.androidApps.firstOrNull { it.packageName == packageName }
+        val onBottom = if (app != null) {
+            resolveAppLaunchOnBottomScreen(app, explicitOnBottom)
+        } else {
+            explicitOnBottom ?: false
+        }
+        coordinator.closeAppDrawer()
+        launchAndroidApp(packageName = packageName, onBottomScreen = onBottom)
+    }
+
     fun launchAndroidApp(packageName: String, onBottomScreen: Boolean) {
         val state = uiState.value
+        val hostId = state.topology.primaryDisplay?.id ?: 0
+        val secondaryTargetId = resolveTargetSecondaryDisplay(state.topology, hostId)?.id
+            ?: state.topology.secondaryDisplay?.id
         val targetDisplayId = when {
             !state.isDualScreenActive -> null
-            onBottomScreen -> state.topology.secondaryDisplay?.id
-            else -> state.topology.primaryDisplay?.id
+            onBottomScreen -> secondaryTargetId
+            else -> hostId
         }
-        if (onBottomScreen && state.isDualScreenActive) {
+        if (onBottomScreen && state.isDualScreenActive && secondaryTargetId != null) {
             coordinator.markUserDismissedSecondary(true)
         }
         val launched = container.emulatorLauncher.launchAndroidApp(
@@ -1713,6 +1956,56 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         } else {
             coordinator.postStatus("Unable to launch $packageName")
         }
+    }
+
+    fun executeAppQuickAction(app: AndroidAppInfo, action: AppQuickActionItem) {
+        when (action.id) {
+            "launch_top" -> {
+                coordinator.closeAppDrawerActionMenu()
+                launchAndroidAppSmart(app.packageName, explicitOnBottom = false)
+            }
+            "launch_bottom" -> {
+                coordinator.closeAppDrawerActionMenu()
+                launchAndroidAppSmart(app.packageName, explicitOnBottom = true)
+            }
+            "cycle_default" -> {
+                val nextMode = when (app.preferredDisplayMode.uppercase()) {
+                    "AUTO" -> "TOP"
+                    "TOP" -> "BOTTOM"
+                    else -> "AUTO"
+                }
+                setAppPreferredDisplayMode(app.packageName, nextMode)
+                coordinator.postStatus("${app.label} default: $nextMode")
+            }
+            "toggle_favorite" -> {
+                toggleAppFavorite(app.packageName)
+            }
+            "replace_dock_slot" -> {
+                val slot = action.slotIndex ?: 0
+                coordinator.openAppDrawer(
+                    controllerFocused = coordinator.state.value.inputMode == InputMode.CONTROLLER,
+                    assignDockSlot = slot
+                )
+            }
+            "clear_dock_slot" -> {
+                val slot = action.slotIndex ?: return
+                setBottomDockSlot(slot, null)
+                coordinator.closeAppDrawerActionMenu()
+            }
+            "pin_next_dock_slot" -> {
+                val slot = action.slotIndex ?: 0
+                setBottomDockSlot(slot, app.packageName)
+                coordinator.closeAppDrawerActionMenu()
+            }
+            "close" -> {
+                coordinator.closeAppDrawerActionMenu()
+            }
+        }
+    }
+
+    fun onHomeButtonPressed() {
+        container.displayTopologyManager.refresh()
+        coordinator.handleHomeIntentReset()
     }
 
     fun toggleAppFavorite(packageName: String) {
@@ -2044,18 +2337,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setScreenMode(mode: ScreenMode) {
         viewModelScope.launch { settingsRepo.setScreenMode(mode) }
-    }
-
-    fun setDualScreenPreset(preset: DualScreenPreset) {
-        viewModelScope.launch { settingsRepo.setDualScreenPreset(preset) }
-    }
-
-    fun cycleDualScreenPreset() {
-        val next = when (uiState.value.settings.dualScreenPreset) {
-            DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM -> DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM
-            DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM -> DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM
-        }
-        setDualScreenPreset(next)
     }
 
     fun toggleScreenSwap() {

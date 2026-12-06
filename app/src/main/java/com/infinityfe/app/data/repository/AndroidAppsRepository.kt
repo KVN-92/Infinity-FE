@@ -179,3 +179,32 @@ class AndroidAppsRepository(
         }
     }
 }
+
+fun resolveAppLaunchOnBottomScreen(
+    app: AndroidAppInfo,
+    explicitOverride: Boolean? = null
+): Boolean {
+    if (explicitOverride != null) return explicitOverride
+    return when (app.preferredDisplayMode.uppercase()) {
+        "TOP" -> false
+        "BOTTOM" -> true
+        else -> !app.isGame
+    }
+}
+
+fun visibleAppDrawerApps(
+    apps: List<AndroidAppInfo>,
+    query: String
+): List<AndroidAppInfo> {
+    val q = query.trim()
+    return apps
+        .asSequence()
+        .filter { !it.isHidden }
+        .filter { app ->
+            q.isEmpty() ||
+                app.label.contains(q, ignoreCase = true) ||
+                app.packageName.contains(q, ignoreCase = true)
+        }
+        .sortedBy { it.label.lowercase() }
+        .toList()
+}

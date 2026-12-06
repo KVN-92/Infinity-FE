@@ -1,6 +1,7 @@
 package com.infinityfe.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,9 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.display.AynThorDisplays
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
@@ -31,19 +32,18 @@ import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.screens.AndroidAppsScreen
-import com.infinityfe.app.ui.screens.CompanionDetailsBottomScreen
-import com.infinityfe.app.ui.screens.ControlDeckBottomScreen
+import com.infinityfe.app.ui.screens.AppDrawerSheetContent
+import com.infinityfe.app.ui.screens.AppQuickActionOverlay
 import com.infinityfe.app.ui.screens.DownloadsNavigatorPane
 import com.infinityfe.app.ui.screens.DownloadsTopShowcasePane
-import com.infinityfe.app.ui.screens.LibraryTopScreen
 import com.infinityfe.app.ui.screens.RaNavigatorPane
 import com.infinityfe.app.ui.screens.RaTopDetailPane
 import com.infinityfe.app.ui.screens.RommNavigatorPane
 import com.infinityfe.app.ui.screens.RommTopShowcasePane
+import com.infinityfe.app.ui.screens.SecondaryCompanionHost
 import com.infinityfe.app.ui.screens.SettingsActions
 import com.infinityfe.app.ui.screens.SettingsCategoryNavigatorPane
 import com.infinityfe.app.ui.screens.SettingsSubcategoryDetailPane
-import com.infinityfe.app.ui.screens.ShowcaseTopScreen
 import com.infinityfe.app.ui.screens.SingleScreenHomeScreen
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
@@ -64,161 +64,6 @@ data class ActivityCallbacks(
 
 @Composable
 fun TopRoleContent(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel,
-    callbacks: ActivityCallbacks,
-    modifier: Modifier = Modifier
-) {
-    val selectedGame = uiState.selectedGame
-    val selectedPlatform = uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
-        ?: uiState.selectedPlatform
-    val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
-        viewModel.resolveEmulator(selectedGame, selectedPlatform)
-    } else null
-    val settingsActions = rememberSettingsActions(viewModel, callbacks)
-
-    when (uiState.settings.dualScreenPreset) {
-        DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM -> {
-            ShowcaseTopScreen(
-                uiState = uiState,
-                resolvedEmulator = resolvedEmu,
-                onSelectSection = viewModel::selectSection,
-                onHighlightConsole = viewModel::highlightConsole,
-                onOpenConsole = viewModel::openConsole,
-                onCloseOpenedConsole = viewModel::closeOpenedConsole,
-                onLaunchGame = viewModel::launchGame,
-                onToggleFavorite = viewModel::toggleFavorite,
-                onOpenDetails = viewModel::openDetails,
-                onSwapScreens = viewModel::toggleScreenSwap,
-                onCyclePreset = viewModel::cycleDualScreenPreset,
-                onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
-                onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
-                onDismissStatus = viewModel::dismissStatus,
-                rommTopContent = { SharedRommTopContent(uiState, viewModel) },
-                raTopContent = { SharedRaTopContent(uiState, viewModel) },
-                downloadsTopContent = { SharedDownloadsTopContent(uiState, viewModel) },
-                settingsTopContent = { SharedSettingsTopContent(uiState, settingsActions) },
-                modifier = modifier
-            )
-        }
-        DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM -> {
-            LibraryTopScreen(
-                uiState = uiState,
-                onSelectSection = viewModel::selectSection,
-                onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
-                onHighlightConsole = viewModel::highlightConsole,
-                onOpenConsole = viewModel::openConsole,
-                onCloseOpenedConsole = viewModel::closeOpenedConsole,
-                onSelectGame = viewModel::selectGame,
-                onLaunchGame = viewModel::launchGame,
-                onOpenDetails = viewModel::openDetails,
-                onSelectCollection = viewModel::selectCollection,
-                onCreateCollection = viewModel::createCollection,
-                onRenameCollection = viewModel::renameCollection,
-                onDeleteCollection = viewModel::deleteCollection,
-                onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
-                onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
-                onDismissStatus = viewModel::dismissStatus,
-                androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
-                rommTopContent = { SharedRommTopContent(uiState, viewModel) },
-                raTopContent = { SharedRaTopContent(uiState, viewModel) },
-                downloadsTopContent = { SharedDownloadsTopContent(uiState, viewModel) },
-                settingsTopContent = { SharedSettingsTopContent(uiState, settingsActions) },
-                modifier = modifier
-            )
-        }
-    }
-}
-
-@Composable
-fun BottomRoleContent(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel,
-    callbacks: ActivityCallbacks,
-    modifier: Modifier = Modifier
-) {
-    val selectedGame = uiState.selectedGame
-    val selectedPlatform = uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
-        ?: uiState.selectedPlatform
-    val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
-        viewModel.resolveEmulator(selectedGame, selectedPlatform)
-    } else null
-    val settingsActions = rememberSettingsActions(viewModel, callbacks)
-
-    when (uiState.settings.dualScreenPreset) {
-        DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM -> {
-            ControlDeckBottomScreen(
-                uiState = uiState,
-                onSelectSection = viewModel::selectSection,
-                onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
-                onHighlightConsole = viewModel::highlightConsole,
-                onOpenConsole = viewModel::openConsole,
-                onCloseOpenedConsole = viewModel::closeOpenedConsole,
-                onSelectGame = viewModel::selectGame,
-                onLaunchGame = viewModel::launchGame,
-                onOpenDetails = viewModel::openDetails,
-                onSearchQueryChange = viewModel::setSearchQuery,
-                onCycleSortOrder = viewModel::cycleSortOrder,
-                onToggleFilterFavorites = viewModel::toggleFilterFavorites,
-                onSelectRegionFilter = viewModel::setFilterRegion,
-                onToggleCompactList = {
-                    viewModel.setDeckCompactListMode(!uiState.settings.deckCompactListMode)
-                },
-                onSelectCollection = viewModel::selectCollection,
-                onCreateCollection = viewModel::createCollection,
-                onRenameCollection = viewModel::renameCollection,
-                onDeleteCollection = viewModel::deleteCollection,
-                onSwapScreens = viewModel::toggleScreenSwap,
-                onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
-                onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
-                onDismissStatus = viewModel::dismissStatus,
-                androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
-                rommBottomContent = {
-                    SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = false)
-                },
-                raBottomContent = {
-                    SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = false)
-                },
-                downloadsBottomContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
-                settingsBottomContent = {
-                    SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = false)
-                },
-                modifier = modifier
-            )
-        }
-        DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM -> {
-            CompanionDetailsBottomScreen(
-                uiState = uiState,
-                resolvedEmulator = resolvedEmu,
-                onSearchQueryChange = viewModel::setSearchQuery,
-                onCycleSortOrder = viewModel::cycleSortOrder,
-                onSwapScreens = viewModel::toggleScreenSwap,
-                onCyclePreset = viewModel::cycleDualScreenPreset,
-                onOpenConsole = viewModel::openConsole,
-                onLaunchGame = viewModel::launchGame,
-                onToggleFavorite = viewModel::toggleFavorite,
-                onOpenDetails = viewModel::openDetails,
-                onUpdateNotes = viewModel::updateNotes,
-                onSelectEmulatorOverride = viewModel::setGameEmulatorOverride,
-                onScrapeGame = { gameId -> viewModel.scrapeSingleGame(gameId, null) },
-                rommBottomContent = {
-                    SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = false)
-                },
-                raBottomContent = {
-                    SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = false)
-                },
-                downloadsBottomContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
-                settingsBottomContent = {
-                    SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = false)
-                },
-                modifier = modifier
-            )
-        }
-    }
-}
-
-@Composable
-fun SingleScreenRootHost(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
     callbacks: ActivityCallbacks,
@@ -258,10 +103,10 @@ fun SingleScreenRootHost(
         onDismissStatus = viewModel::dismissStatus,
         androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
         rommContent = {
-            SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = !metrics.useTwoPaneLandscape)
+            SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
         },
         raContent = {
-            SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = !metrics.useTwoPaneLandscape)
+            SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
         },
         downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
         settingsContent = {
@@ -271,8 +116,157 @@ fun SingleScreenRootHost(
         raDetailContent = { SharedRaTopContent(uiState, viewModel) },
         downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
         settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
+        isDualScreenPrimary = true,
+        onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
         modifier = modifier
     )
+}
+
+@Composable
+fun BottomRoleContent(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel,
+    @Suppress("UNUSED_PARAMETER") callbacks: ActivityCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val selectedGame = uiState.selectedGame
+    val selectedPlatform = uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
+        ?: uiState.selectedPlatform
+    val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
+        viewModel.resolveEmulator(selectedGame, selectedPlatform)
+    } else null
+
+    SecondaryCompanionHost(
+        uiState = uiState,
+        resolvedEmulator = resolvedEmu,
+        onToggleBlackout = viewModel::toggleCompanionBlackout,
+        onSaveNotes = viewModel::updateNotes,
+        onEndSession = viewModel::endActiveSession,
+        onTogglePause = viewModel::toggleActiveSessionPaused,
+        onHeartbeat = viewModel::recordActiveSessionHeartbeat,
+        onOpenAppDrawer = { controllerFocused, slot ->
+            viewModel.openAppDrawer(controllerFocused = controllerFocused, assignDockSlot = slot)
+        },
+        onCloseAppDrawer = viewModel::closeAppDrawer,
+        onAppDrawerSearchChange = viewModel::setAppDrawerSearchQuery,
+        onSelectAppDrawerPackage = viewModel::selectAppDrawerPackage,
+        onLaunchAppSmart = { pkg -> viewModel.launchAndroidAppSmart(pkg) },
+        onSetBottomDockSlot = viewModel::setBottomDockSlot,
+        onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
+        onCloseAppActionMenu = viewModel::closeAppDrawerActionMenu,
+        onExecuteAppQuickAction = viewModel::executeAppQuickAction,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun SingleScreenRootHost(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel,
+    callbacks: ActivityCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val selectedGame = uiState.selectedGame
+    val selectedPlatform = uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
+        ?: uiState.selectedPlatform
+    val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
+        viewModel.resolveEmulator(selectedGame, selectedPlatform)
+    } else null
+    val settingsActions = rememberSettingsActions(viewModel, callbacks)
+    val metrics = LocalThorDisplayMetrics.current
+    val coord = uiState.coordinator
+
+    Box(modifier = modifier.fillMaxSize()) {
+        SingleScreenHomeScreen(
+            uiState = uiState,
+            resolvedEmulator = resolvedEmu,
+            onSelectSection = viewModel::selectSection,
+            onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
+            onHighlightConsole = viewModel::highlightConsole,
+            onOpenConsole = viewModel::openConsole,
+            onCloseOpenedConsole = viewModel::closeOpenedConsole,
+            onSelectGame = viewModel::selectGame,
+            onLaunchGame = viewModel::launchGame,
+            onToggleFavorite = viewModel::toggleFavorite,
+            onOpenDetails = viewModel::openDetails,
+            onSearchQueryChange = viewModel::setSearchQuery,
+            onCycleSortOrder = viewModel::cycleSortOrder,
+            onToggleFilterFavorites = viewModel::toggleFilterFavorites,
+            onSelectRegionFilter = viewModel::setFilterRegion,
+            onSelectCollection = viewModel::selectCollection,
+            onCreateCollection = viewModel::createCollection,
+            onRenameCollection = viewModel::renameCollection,
+            onDeleteCollection = viewModel::deleteCollection,
+            onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
+            onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
+            onDismissStatus = viewModel::dismissStatus,
+            androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
+            rommContent = {
+                SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = !metrics.useTwoPaneLandscape)
+            },
+            raContent = {
+                SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = !metrics.useTwoPaneLandscape)
+            },
+            downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
+            settingsContent = {
+                SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
+            },
+            rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
+            raDetailContent = { SharedRaTopContent(uiState, viewModel) },
+            downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
+            settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
+            isDualScreenPrimary = false,
+            onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (coord.isAppDrawerOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .clickable { viewModel.closeAppDrawer() }
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(enabled = false) {}
+                ) {
+                    AppDrawerSheetContent(
+                        uiState = uiState,
+                        gridColumns = 5,
+                        onSearchQueryChange = viewModel::setAppDrawerSearchQuery,
+                        onSelectPackage = viewModel::selectAppDrawerPackage,
+                        onLaunchAppSmart = { pkg -> viewModel.launchAndroidAppSmart(pkg) },
+                        onAssignDockSlot = viewModel::setBottomDockSlot,
+                        onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
+                        onCloseDrawer = viewModel::closeAppDrawer,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+
+        val actionMenuPkg = coord.appDrawerActionMenuPackage
+        if (actionMenuPkg != null) {
+            val app = uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
+            if (app != null) {
+                AppQuickActionOverlay(
+                    app = app,
+                    dockSlots = uiState.settings.bottomDockPackages,
+                    isDualScreenActive = uiState.isDualScreenActive,
+                    isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
+                    focusedIndex = coord.appDrawerActionMenuFocusIndex,
+                    contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
+                    onExecuteAction = viewModel::executeAppQuickAction,
+                    onSetDockSlot = viewModel::setBottomDockSlot,
+                    onDismiss = viewModel::closeAppDrawerActionMenu
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -291,14 +285,14 @@ fun SplitPreviewHost(
         if (isLandscape) {
             Row(modifier = Modifier.fillMaxSize()) {
                 val leftLabel = if (uiState.settings.isScreenSwapped) {
-                    "BOTTOM ROLE • 1920×1080 (16:9)"
+                    "COMPANION ROLE • 1920×1080 (16:9)"
                 } else {
-                    "TOP • 1920×1080 (16:9)"
+                    "PRIMARY • 1920×1080 (16:9)"
                 }
                 val rightLabel = if (uiState.settings.isScreenSwapped) {
-                    "TOP ROLE • 1240×1080 (31:27)"
+                    "PRIMARY ROLE • 1240×1080 (31:27)"
                 } else {
-                    "BOTTOM • 1240×1080 (31:27)"
+                    "COMPANION • 1240×1080 (31:27)"
                 }
 
                 Column(
@@ -548,8 +542,10 @@ fun rememberSettingsActions(
             onCancelScan = viewModel::cancelLibraryScan,
             onSetUseSortedConsolesFolder = viewModel::setUseSortedConsolesFolder,
             onSetScreenMode = viewModel::setScreenMode,
-            onSetDualScreenPreset = viewModel::setDualScreenPreset,
             onToggleScreenSwap = viewModel::toggleScreenSwap,
+            onOpenDockSlotPicker = { slot -> viewModel.openAppDrawer(controllerFocused = true, assignDockSlot = slot) },
+            onClearBottomDockSlot = { slot -> viewModel.setBottomDockSlot(slot, null) },
+            onClearAllBottomDockSlots = viewModel::clearAllBottomDockSlots,
             onSetPreferredSecondaryDisplayId = viewModel::setPreferredSecondaryDisplayId,
             onReopenSecondaryScreen = viewModel::requestReopenSecondaryScreen,
             onSetCompanionEnabled = viewModel::setCompanionEnabled,

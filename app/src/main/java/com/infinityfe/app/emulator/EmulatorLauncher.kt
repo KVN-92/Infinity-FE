@@ -398,9 +398,6 @@ class EmulatorLauncher(
     ): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (targetDisplayId != null) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
-        }
         return try {
             val options = if (targetDisplayId != null) {
                 ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
@@ -408,8 +405,18 @@ class EmulatorLauncher(
                 null
             }
             context.startActivity(intent, options)
+            diagnostics?.info(
+                category = LogCategory.LAUNCH,
+                tag = "AppLaunch",
+                message = "Launched $packageName (targetDisplay=${targetDisplayId ?: "default"})"
+            )
             true
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            diagnostics?.warn(
+                category = LogCategory.LAUNCH,
+                tag = "AppLaunch",
+                message = "Failed launching $packageName (targetDisplay=${targetDisplayId ?: "default"}): ${t.message}"
+            )
             false
         }
     }

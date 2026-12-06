@@ -134,8 +134,8 @@ enum class SettingsSubcategory(
         description = "Inspect live connected displays, select preferred 2nd screen, or reopen companion"
     ),
     DUAL_SCREEN_LAYOUT(
-        label = "Screen Mode & Presets",
-        description = "Auto dual-screen, single-screen, split preview, presets, and screen swap"
+        label = "Screen Mode & Bottom Dock",
+        description = "Auto dual-screen, single-screen, split preview, screen swap, and 5-slot dock"
     ),
     IN_GAME_COMPANION(
         label = "In-Game Companion",

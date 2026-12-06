@@ -59,7 +59,8 @@ data class BackupSettingsSnapshot(
     val rommAuthMode: String = RommAuthMode.CREDENTIALS.name,
     val rommUsername: String = "",
     val rommAutoScrapeAfterDownload: Boolean = true,
-    val raUsername: String = ""
+    val raUsername: String = "",
+    val bottomDockPackages: List<String> = emptyList()
 )
 
 fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnapshot(
@@ -88,7 +89,8 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     rommAuthMode = rommAuthMode.name,
     rommUsername = rommUsername,
     rommAutoScrapeAfterDownload = rommAutoScrapeAfterDownload,
-    raUsername = raUsername
+    raUsername = raUsername,
+    bottomDockPackages = bottomDockPackages
 )
 
 @Serializable

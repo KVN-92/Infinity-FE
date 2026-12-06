@@ -21,6 +21,44 @@ import kotlinx.coroutines.flow.first
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "infinity_settings")
 private val Context.credentialsDataStore: DataStore<Preferences> by preferencesDataStore(name = "infinity_credentials")
 
+const val BOTTOM_DOCK_SLOT_COUNT = 5
+
+fun normalizeBottomDockSlots(slots: List<String>): List<String> {
+    val seen = HashSet<String>()
+    return List(BOTTOM_DOCK_SLOT_COUNT) { idx ->
+        val pkg = slots.getOrNull(idx)?.trim().orEmpty()
+        if (pkg.isNotEmpty() && seen.add(pkg)) pkg else ""
+    }
+}
+
+fun assignBottomDockSlot(
+    slots: List<String>,
+    slotIndex: Int,
+    packageName: String?
+): List<String> {
+    val normalized = normalizeBottomDockSlots(slots).toMutableList()
+    if (slotIndex !in 0 until BOTTOM_DOCK_SLOT_COUNT) return normalized
+    val targetPkg = packageName?.trim().orEmpty()
+    if (targetPkg.isNotEmpty()) {
+        for (i in 0 until BOTTOM_DOCK_SLOT_COUNT) {
+            if (i != slotIndex && normalized[i] == targetPkg) {
+                normalized[i] = ""
+            }
+        }
+    }
+    normalized[slotIndex] = targetPkg
+    return normalized
+}
+
+fun parseBottomDockSlots(encoded: String?): List<String> {
+    if (encoded.isNullOrEmpty()) return List(BOTTOM_DOCK_SLOT_COUNT) { "" }
+    return normalizeBottomDockSlots(encoded.split('|'))
+}
+
+fun encodeBottomDockSlots(slots: List<String>): String {
+    return normalizeBottomDockSlots(slots).joinToString("|")
+}
+
 enum class ScreenMode {
     AUTO_DUAL,
     FORCE_SINGLE,
@@ -77,7 +115,8 @@ data class AppSettings(
     val rommRefreshToken: String = "",
     val rommAutoScrapeAfterDownload: Boolean = true,
     val raUsername: String = "",
-    val raWebApiKey: String = ""
+    val raWebApiKey: String = "",
+    val bottomDockPackages: List<String> = List(BOTTOM_DOCK_SLOT_COUNT) { "" }
 )
 
 class SettingsRepository(
@@ -121,6 +160,7 @@ class SettingsRepository(
         val ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD = booleanPreferencesKey("romm_auto_scrape_after_download")
         val RA_USERNAME = stringPreferencesKey("ra_username")
         val RA_WEB_API_KEY = stringPreferencesKey("ra_web_api_key")
+        val BOTTOM_DOCK_PACKAGES = stringPreferencesKey("bottom_dock_packages")
 
         val SECRET_KEYS: List<Preferences.Key<String>> = listOf(
             STEAM_GRID_DB_KEY,
@@ -200,7 +240,8 @@ class SettingsRepository(
             rommRefreshToken = readSecret(creds, prefs, Keys.ROMM_REFRESH_TOKEN),
             rommAutoScrapeAfterDownload = prefs[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] ?: true,
             raUsername = prefs[Keys.RA_USERNAME] ?: "",
-            raWebApiKey = readSecret(creds, prefs, Keys.RA_WEB_API_KEY)
+            raWebApiKey = readSecret(creds, prefs, Keys.RA_WEB_API_KEY),
+            bottomDockPackages = parseBottomDockSlots(prefs[Keys.BOTTOM_DOCK_PACKAGES])
         )
     }
 
@@ -390,6 +431,19 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setBottomDockPackages(slots: List<String>) {
+        val encoded = encodeBottomDockSlots(slots)
+        context.dataStore.edit { it[Keys.BOTTOM_DOCK_PACKAGES] = encoded }
+    }
+
+    suspend fun setBottomDockSlot(slotIndex: Int, packageName: String?) {
+        context.dataStore.edit { prefs ->
+            val current = parseBottomDockSlots(prefs[Keys.BOTTOM_DOCK_PACKAGES])
+            val updated = assignBottomDockSlot(current, slotIndex, packageName)
+            prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(updated)
+        }
+    }
+
     suspend fun migrateLegacyPlaintextSecretsIfNeeded(): Int {
         val legacyPrefs = context.dataStore.data.first()
         val existingCreds = context.credentialsDataStore.data.first()
@@ -470,6 +524,7 @@ class SettingsRepository(
             prefs[Keys.ROMM_USERNAME] = snapshot.rommUsername
             prefs[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] = snapshot.rommAutoScrapeAfterDownload
             prefs[Keys.RA_USERNAME] = snapshot.raUsername
+            prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(snapshot.bottomDockPackages)
         }
     }
 }

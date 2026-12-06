@@ -108,11 +108,14 @@ fun SingleScreenHomeScreen(
     raDetailContent: (@Composable () -> Unit)? = null,
     downloadsDetailContent: (@Composable () -> Unit)? = null,
     settingsDetailContent: (@Composable () -> Unit)? = null,
+    isDualScreenPrimary: Boolean = false,
+    onOpenAppDrawer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
     val useTwoPane = metrics.useTwoPaneLandscape
+    val showInlineSidePreview = useTwoPane && !isDualScreenPrimary
     val platformsById = uiState.platforms.associate { it.platform.id to it.platform }
     val selectedGame = uiState.selectedGame
     val selectedPlatform = selectedGame?.let { platformsById[it.platformId] } ?: uiState.selectedPlatform
@@ -133,12 +136,13 @@ fun SingleScreenHomeScreen(
             activeActivityCount = uiState.activeActivityCount,
             statusMessage = coord.statusMessage,
             onDismissStatus = onDismissStatus,
-            inputMode = coord.inputMode
+            inputMode = coord.inputMode,
+            onOpenAppDrawer = onOpenAppDrawer
         )
 
         when (coord.activeSection) {
             FrontendSection.ROMM_SERVER -> {
-                if (useTwoPane && uiState.rommState.isConnected && rommDetailContent != null) {
+                if (showInlineSidePreview && uiState.rommState.isConnected && rommDetailContent != null) {
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { rommContent() }
                         VerticalDivider(
@@ -153,7 +157,7 @@ fun SingleScreenHomeScreen(
                 }
             }
             FrontendSection.RETRO_ACHIEVEMENTS -> {
-                if (useTwoPane && uiState.raState.isLoggedIn && raDetailContent != null) {
+                if (showInlineSidePreview && uiState.raState.isLoggedIn && raDetailContent != null) {
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         Box(modifier = Modifier.weight(0.46f).fillMaxHeight()) { raContent() }
                         VerticalDivider(
@@ -168,7 +172,7 @@ fun SingleScreenHomeScreen(
                 }
             }
             FrontendSection.DOWNLOADS -> {
-                if (useTwoPane && downloadsDetailContent != null) {
+                if (showInlineSidePreview && downloadsDetailContent != null) {
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { downloadsContent() }
                         VerticalDivider(
@@ -258,7 +262,76 @@ fun SingleScreenHomeScreen(
                         )
                     }
 
-                    if (useTwoPane) {
+                    if (isDualScreenPrimary) {
+                        // Full-width Primary navigator in Dual-Screen mode (Secondary renders artwork & metadata)
+                        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CompactLandscapeSearchBar(
+                                    query = coord.searchQuery,
+                                    placeholder = "Search ROMs...",
+                                    onQueryChange = onSearchQueryChange,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SingleFilterPill(
+                                        label = coord.sortOrder.label,
+                                        selected = false,
+                                        accent = accent,
+                                        onClick = onCycleSortOrder
+                                    )
+                                    SingleFilterPill(
+                                        label = "Favorites",
+                                        selected = coord.filterOnlyFavorites,
+                                        accent = accent,
+                                        onClick = onToggleFilterFavorites
+                                    )
+                                    if (uiState.availableRegions.isNotEmpty()) {
+                                        uiState.availableRegions.take(4).forEach { region ->
+                                            SingleFilterPill(
+                                                label = region,
+                                                selected = coord.filterRegion == region,
+                                                accent = accent,
+                                                onClick = {
+                                                    onSelectRegionFilter(if (coord.filterRegion == region) null else region)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                if (uiState.displayedGames.isEmpty()) {
+                                    SingleScreenEmptyGamesState(
+                                        allGamesCount = uiState.allGamesCount,
+                                        isControllerMode = isControllerMode,
+                                        accent = accent,
+                                        onOpenSettings = onOpenSettings
+                                    )
+                                } else {
+                                    GameListView(
+                                        games = uiState.displayedGames,
+                                        platformsById = platformsById,
+                                        selectedGameId = uiState.selectedGame?.id,
+                                        isControllerMode = isControllerMode,
+                                        compact = false,
+                                        onSelectGame = onSelectGame,
+                                        onLaunchGame = onLaunchGame,
+                                        onOpenDetails = onOpenDetails
+                                    )
+                                }
+                            }
+                        }
+                    } else if (useTwoPane) {
                         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             // Left pane: Search + Filter pills + GameListView
                             Column(

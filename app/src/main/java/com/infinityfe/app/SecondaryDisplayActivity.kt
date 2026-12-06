@@ -39,15 +39,13 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.shouldSecondaryActivityFinish
+import com.infinityfe.app.display.shouldSecondaryMoveToBackground
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
-import com.infinityfe.app.ui.GameDetailHostModal
-import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.TopRoleContent
 import com.infinityfe.app.ui.input.AnalogStickRepeater
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.GamepadKeyMapper
-import com.infinityfe.app.ui.screens.InGameCompanionScreen
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
@@ -184,8 +182,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val state = viewModel.uiState.value
-                val inCompanion = state.coordinator.activeSession != null && !state.coordinator.secondarySuppressedForSession
-                if (inCompanion) {
+                val coord = state.coordinator
+                val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
+                val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
+                if (!drawerFocused && inCompanion) {
                     viewModel.handleCompanionGamepadAction(GamepadAction.BACK)
                 } else {
                     viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
@@ -262,9 +262,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 }
             }
 
-            // Yield bottom display automatically when a dual-screen emulator (NDS/3DS/Wii U) is active
-            LaunchedEffect(coord.secondarySuppressedForSession) {
-                if (coord.secondarySuppressedForSession) {
+            // Hide secondary display when yielding to dual-screen emulators OR when user leaves MainActivity cleanly via Home
+            val shouldMoveToBack = shouldSecondaryMoveToBackground(coord)
+            LaunchedEffect(shouldMoveToBack) {
+                if (shouldMoveToBack) {
                     moveTaskToBack(true)
                 }
             }
@@ -277,30 +278,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
                             .background(InfinityColors.OledBlack)
                             .systemBarsPadding()
                     ) {
-                        val activeSession = coord.activeSession
-                        if (activeSession != null && !coord.secondarySuppressedForSession) {
-                            InGameCompanionScreen(
-                                session = activeSession,
-                                telemetry = uiState.telemetry,
-                                isBlackout = coord.isCompanionBlackout,
-                                inputMode = coord.inputMode,
-                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                onToggleBlackout = viewModel::toggleCompanionBlackout,
-                                onSaveNotes = viewModel::updateNotes,
-                                onEndSession = viewModel::endActiveSession,
-                                onTogglePause = viewModel::toggleActiveSessionPaused,
-                                onHeartbeat = viewModel::recordActiveSessionHeartbeat
-                            )
+                        if (uiState.settings.isScreenSwapped) {
+                            TopRoleContent(uiState, viewModel, callbacks)
                         } else {
-                            if (uiState.settings.isScreenSwapped) {
-                                TopRoleContent(uiState, viewModel, callbacks)
-                            } else {
-                                BottomRoleContent(uiState, viewModel, callbacks)
-                            }
+                            BottomRoleContent(uiState, viewModel, callbacks)
                         }
-
-                        GameDetailHostModal(uiState, viewModel, callbacks)
-                        LaunchFallbackHostModal(uiState, viewModel)
                     }
                 }
             }
@@ -389,8 +371,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
             clearFocusAndKeyboard?.invoke()
         }
         val state = viewModel.uiState.value
-        val inCompanion = state.coordinator.activeSession != null && !state.coordinator.secondarySuppressedForSession
-        val handled = if (inCompanion) {
+        val coord = state.coordinator
+        val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
+        val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
+        val handled = if (!drawerFocused && inCompanion && action != GamepadAction.TOGGLE_APP_DRAWER) {
             viewModel.handleCompanionGamepadAction(action)
         } else {
             viewModel.handleGamepadAction(action, currentGridColumns())
@@ -409,7 +393,16 @@ class SecondaryDisplayActivity : ComponentActivity() {
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
                 clearFocusAndKeyboard?.invoke()
-                if (viewModel.handleGamepadAction(action, currentGridColumns())) {
+                val state = viewModel.uiState.value
+                val coord = state.coordinator
+                val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
+                val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
+                val handled = if (!drawerFocused && inCompanion) {
+                    viewModel.handleCompanionGamepadAction(action)
+                } else {
+                    viewModel.handleGamepadAction(action, currentGridColumns())
+                }
+                if (handled) {
                     if (settings.hapticFeedbackEnabled) {
                         performControllerHaptic(action)
                     }
@@ -435,7 +428,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (KeyEvent.isGamepadButton(event.keyCode)) return true
         if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
-        val inFocusModal = state.detailGame != null || state.coordinator.launchFallback != null
+        val inFocusModal = state.detailGame != null ||
+            state.coordinator.launchFallback != null ||
+            (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
         return inFocusModal && action == GamepadAction.CONFIRM
     }
 
@@ -453,7 +448,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     private fun shouldConsumeAnalogDirection(): Boolean {
         val state = viewModel.uiState.value
-        return state.coordinator.activeSession == null || state.coordinator.secondarySuppressedForSession
+        return (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused) ||
+            state.coordinator.activeSession == null ||
+            state.coordinator.secondarySuppressedForSession
     }
 
     private fun currentGridColumns(): Int {
@@ -465,10 +462,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
             state.rommState.openedPlatformId == null &&
             state.rommState.searchQuery.isBlank()
         return when {
-            onRommLevel1 -> 2
-            onConsoleLevel1 -> 2
-            state.settings.deckCompactListMode -> 1
-            else -> 3
+            onRommLevel1 -> 3
+            onConsoleLevel1 -> 4
+            else -> 1
         }
     }
 
