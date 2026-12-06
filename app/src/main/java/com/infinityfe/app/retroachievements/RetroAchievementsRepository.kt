@@ -1,0 +1,257 @@
+package com.infinityfe.app.retroachievements
+
+import com.infinityfe.app.data.db.PlannedAchievementDao
+import com.infinityfe.app.data.db.PlannedAchievementEntity
+import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.SettingsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+
+class RetroAchievementsRepository(
+    private val client: RetroAchievementsClient,
+    private val plannedAchievementDao: PlannedAchievementDao,
+    private val settingsRepository: SettingsRepository
+) {
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val networkState = MutableStateFlow(RaUiState())
+
+    private var activeUsername: String = ""
+    private var activeApiKey: String = ""
+
+    val state: StateFlow<RaUiState> = combine(
+        networkState,
+        plannedAchievementDao.observeAll()
+    ) { net, planned ->
+        net.copy(plannedAchievements = planned)
+    }.stateIn(
+        scope = repoScope,
+        started = SharingStarted.Eagerly,
+        initialValue = RaUiState()
+    )
+
+    suspend fun restoreSessionIfConfigured(settings: AppSettings) {
+        if (settings.raUsername.isBlank() || settings.raWebApiKey.isBlank()) return
+        if (networkState.value.isLoggedIn || networkState.value.isLoadingAuth) return
+        authenticateAndLoad(settings.raUsername, settings.raWebApiKey, persist = false)
+    }
+
+    suspend fun login(username: String, webApiKey: String): Boolean {
+        return authenticateAndLoad(username.trim(), webApiKey.trim(), persist = true)
+    }
+
+    private suspend fun authenticateAndLoad(
+        username: String,
+        webApiKey: String,
+        persist: Boolean
+    ): Boolean {
+        if (username.isBlank() || webApiKey.isBlank()) {
+            networkState.update { it.copy(errorMessage = "Username and Web API key are required") }
+            return false
+        }
+
+        networkState.update {
+            it.copy(
+                username = username,
+                isLoadingAuth = true,
+                errorMessage = null
+            )
+        }
+
+        val summaryRes = client.fetchUserSummary(username, webApiKey)
+        return summaryRes.fold(
+            onSuccess = { profile ->
+                activeUsername = profile.username.ifBlank { username }
+                activeApiKey = webApiKey
+                if (persist) {
+                    settingsRepository.setRetroAchievementsCredentials(activeUsername, activeApiKey)
+                }
+                networkState.update {
+                    it.copy(
+                        isLoggedIn = true,
+                        isLoadingAuth = false,
+                        username = activeUsername,
+                        profile = profile,
+                        errorMessage = null
+                    )
+                }
+                refreshAll()
+                true
+            },
+            onFailure = { err ->
+                networkState.update {
+                    it.copy(
+                        isLoggedIn = false,
+                        isLoadingAuth = false,
+                        errorMessage = err.localizedMessage ?: "RetroAchievements login failed"
+                    )
+                }
+                false
+            }
+        )
+    }
+
+    suspend fun logout() {
+        activeUsername = ""
+        activeApiKey = ""
+        settingsRepository.clearRetroAchievementsCredentials()
+        networkState.value = RaUiState()
+    }
+
+    suspend fun refreshAll() {
+        if (activeUsername.isBlank() || activeApiKey.isBlank()) return
+        networkState.update { it.copy(isRefreshing = true, errorMessage = null) }
+
+        coroutineScope {
+            val summaryDeferred = async { client.fetchUserSummary(activeUsername, activeApiKey) }
+            val completionDeferred = async { client.fetchCompletionProgress(activeUsername, activeApiKey) }
+            val wantToPlayDeferred = async { client.fetchWantToPlayList(activeUsername, activeApiKey) }
+
+            val summaryRes = summaryDeferred.await()
+            val completionRes = completionDeferred.await()
+            val wantToPlayRes = wantToPlayDeferred.await()
+
+            networkState.update { st ->
+                val profile = summaryRes.getOrNull() ?: st.profile
+                val games = completionRes.getOrNull() ?: st.completionGames
+                val wtp = wantToPlayRes.getOrNull() ?: st.wantToPlayGames
+                val err = summaryRes.exceptionOrNull()?.localizedMessage
+                    ?: completionRes.exceptionOrNull()?.localizedMessage
+
+                val selectedId = st.selectedGameId?.takeIf { id ->
+                    games.any { it.gameId == id } || wtp.any { it.gameId == id }
+                }
+
+                st.copy(
+                    isRefreshing = false,
+                    profile = profile,
+                    completionGames = games,
+                    wantToPlayGames = wtp,
+                    selectedGameId = selectedId,
+                    errorMessage = err
+                )
+            }
+        }
+
+        networkState.value.selectedGameId?.let { id ->
+            loadGameDetail(id)
+        }
+    }
+
+    fun selectSubTab(tab: RaSubTab) {
+        networkState.update { it.copy(activeSubTab = tab) }
+    }
+
+    fun setGameFilter(filter: RaGameFilter) {
+        networkState.update { it.copy(gameFilter = filter) }
+    }
+
+    fun setSearchQuery(query: String) {
+        networkState.update { it.copy(searchQuery = query) }
+    }
+
+    fun setAchievementFilter(filter: RaAchievementFilter) {
+        networkState.update { it.copy(achievementFilter = filter) }
+    }
+
+    fun setAchievementSort(sort: RaAchievementSort) {
+        networkState.update { it.copy(achievementSort = sort) }
+    }
+
+    suspend fun selectGame(gameId: Int) {
+        networkState.update { it.copy(selectedGameId = gameId) }
+        loadGameDetail(gameId)
+    }
+
+    fun closeSelectedGame() {
+        networkState.update { it.copy(selectedGameId = null, selectedGameDetail = null) }
+    }
+
+    private suspend fun loadGameDetail(gameId: Int) {
+        if (activeUsername.isBlank() || activeApiKey.isBlank()) return
+        networkState.update { it.copy(isLoadingGameDetail = true, errorMessage = null) }
+
+        val res = client.fetchGameInfoAndUserProgress(gameId, activeUsername, activeApiKey)
+        res.fold(
+            onSuccess = { detail ->
+                networkState.update {
+                    it.copy(
+                        selectedGameDetail = detail,
+                        isLoadingGameDetail = false,
+                        errorMessage = null
+                    )
+                }
+                // Automatically mark any planned achievements for this game that were earned
+                detail.achievements.forEach { ach ->
+                    if (ach.isEarned) {
+                        val existing = plannedAchievementDao.getById(ach.id)
+                        if (existing != null && !existing.isCompleted) {
+                            plannedAchievementDao.markCompleted(ach.id, true)
+                        }
+                    }
+                }
+            },
+            onFailure = { err ->
+                networkState.update {
+                    it.copy(
+                        isLoadingGameDetail = false,
+                        errorMessage = err.localizedMessage ?: "Failed to load game achievements"
+                    )
+                }
+            }
+        )
+    }
+
+    suspend fun togglePlanAchievement(gameDetail: RaGameDetail, achievement: RaAchievement): Boolean {
+        val existing = plannedAchievementDao.getById(achievement.id)
+        return if (existing != null) {
+            plannedAchievementDao.deleteById(achievement.id)
+            false
+        } else {
+            val priority = when (achievement.type?.lowercase()) {
+                "missable" -> 2
+                "progression", "win_condition" -> 1
+                else -> 1
+            }
+            plannedAchievementDao.upsert(
+                PlannedAchievementEntity(
+                    achievementId = achievement.id,
+                    gameId = gameDetail.gameId,
+                    gameTitle = gameDetail.title,
+                    consoleName = gameDetail.consoleName,
+                    title = achievement.title,
+                    description = achievement.description,
+                    points = achievement.points,
+                    trueRatio = achievement.trueRatio,
+                    achievementType = achievement.type,
+                    badgeName = achievement.badgeName,
+                    unlockRatePercent = achievement.unlockRatePercent(gameDetail.numDistinctPlayers),
+                    priority = priority,
+                    note = "",
+                    isCompleted = achievement.isEarned
+                )
+            )
+            true
+        }
+    }
+
+    suspend fun updatePlannedPriority(achievementId: Int, priority: Int) {
+        plannedAchievementDao.updatePriority(achievementId, priority.coerceIn(0, 2))
+    }
+
+    suspend fun updatePlannedNote(achievementId: Int, note: String) {
+        plannedAchievementDao.updateNote(achievementId, note)
+    }
+
+    suspend fun removePlannedAchievement(achievementId: Int) {
+        plannedAchievementDao.deleteById(achievementId)
+    }
+}

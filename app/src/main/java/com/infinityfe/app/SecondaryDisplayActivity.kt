@@ -27,7 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -201,12 +203,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private fun shouldConsumeGamepadAction(keyCode: Int, action: GamepadAction): Boolean {
         if (KeyEvent.isGamepadButton(keyCode)) return true
         val state = viewModel.uiState.value
-        val inLibraryBrowse = state.coordinator.activeSection in setOf(
-            FrontendSection.PLATFORMS,
-            FrontendSection.FAVORITES,
-            FrontendSection.RECENT,
-            FrontendSection.COLLECTIONS
-        )
+        val inLibraryBrowse = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
         return inLibraryBrowse && state.detailGame == null && state.coordinator.activeSession == null &&
             action in setOf(GamepadAction.UP, GamepadAction.DOWN, GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.CONFIRM)
     }
@@ -214,17 +212,20 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private fun shouldConsumeAnalogDirection(): Boolean {
         val state = viewModel.uiState.value
         return state.detailGame == null && state.coordinator.activeSession == null &&
-            state.coordinator.activeSection in setOf(
-                FrontendSection.PLATFORMS,
-                FrontendSection.FAVORITES,
-                FrontendSection.RECENT,
-                FrontendSection.COLLECTIONS
-            )
+            state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
     }
 
     private fun currentGridColumns(): Int {
         val state = viewModel.uiState.value
-        return if (state.settings.deckCompactListMode) 1 else 3
+        val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
+            state.coordinator.openedConsoleId == null
+        return when {
+            onConsoleLevel1 -> 2
+            state.settings.deckCompactListMode -> 1
+            else -> 3
+        }
     }
 
     private fun persistUriPermission(uri: Uri) {

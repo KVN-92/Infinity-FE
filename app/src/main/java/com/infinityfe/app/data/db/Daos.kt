@@ -258,3 +258,63 @@ interface AppPreferenceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(pref: AppPreferenceEntity)
 }
+
+@Dao
+interface DownloadDao {
+    @Query("SELECT * FROM download_items ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<DownloadItemEntity>>
+
+    @Query("SELECT * FROM download_items WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): DownloadItemEntity?
+
+    @Query("SELECT * FROM download_items WHERE rommRomId = :rommRomId AND status IN ('QUEUED', 'DOWNLOADING') LIMIT 1")
+    suspend fun getActiveByRomId(rommRomId: Int): DownloadItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: DownloadItemEntity): Long
+
+    @Query("UPDATE download_items SET downloadedBytes = :downloadedBytes, totalBytes = :totalBytes, status = :status WHERE id = :id")
+    suspend fun updateProgress(id: Long, downloadedBytes: Long, totalBytes: Long, status: String)
+
+    @Query("UPDATE download_items SET status = :status, errorMessage = :errorMessage WHERE id = :id")
+    suspend fun updateStatus(id: Long, status: String, errorMessage: String?)
+
+    @Query("UPDATE download_items SET status = 'COMPLETED', destinationPath = :destinationPath, totalBytes = :totalBytes, downloadedBytes = :totalBytes, completedAt = :completedAt, localGameId = :localGameId, errorMessage = NULL WHERE id = :id")
+    suspend fun markCompleted(id: Long, destinationPath: String, totalBytes: Long, completedAt: Long, localGameId: Long?)
+
+    @Query("DELETE FROM download_items WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM download_items WHERE status IN (:statuses)")
+    suspend fun deleteByStatuses(statuses: List<String>)
+
+    @Query("UPDATE download_items SET status = 'FAILED', errorMessage = :errorMessage WHERE status IN ('QUEUED', 'DOWNLOADING')")
+    suspend fun resetInterruptedDownloads(errorMessage: String)
+}
+
+@Dao
+interface PlannedAchievementDao {
+    @Query("SELECT * FROM planned_achievements ORDER BY isCompleted ASC, priority DESC, addedAt ASC")
+    fun observeAll(): Flow<List<PlannedAchievementEntity>>
+
+    @Query("SELECT * FROM planned_achievements WHERE gameId = :gameId ORDER BY isCompleted ASC, priority DESC, addedAt ASC")
+    fun observeByGame(gameId: Int): Flow<List<PlannedAchievementEntity>>
+
+    @Query("SELECT * FROM planned_achievements WHERE achievementId = :achievementId LIMIT 1")
+    suspend fun getById(achievementId: Int): PlannedAchievementEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: PlannedAchievementEntity)
+
+    @Query("UPDATE planned_achievements SET priority = :priority WHERE achievementId = :achievementId")
+    suspend fun updatePriority(achievementId: Int, priority: Int)
+
+    @Query("UPDATE planned_achievements SET note = :note WHERE achievementId = :achievementId")
+    suspend fun updateNote(achievementId: Int, note: String)
+
+    @Query("UPDATE planned_achievements SET isCompleted = :completed WHERE achievementId = :achievementId")
+    suspend fun markCompleted(achievementId: Int, completed: Boolean)
+
+    @Query("DELETE FROM planned_achievements WHERE achievementId = :achievementId")
+    suspend fun deleteById(achievementId: Int)
+}

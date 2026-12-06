@@ -9,7 +9,12 @@ import com.infinityfe.app.display.DeviceTelemetryMonitor
 import com.infinityfe.app.display.DisplayTopologyManager
 import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.HomeLauncherManager
+import com.infinityfe.app.downloads.RomDownloadManager
 import com.infinityfe.app.emulator.EmulatorLauncher
+import com.infinityfe.app.retroachievements.RetroAchievementsClient
+import com.infinityfe.app.retroachievements.RetroAchievementsRepository
+import com.infinityfe.app.romm.RommClient
+import com.infinityfe.app.romm.RommRepository
 import com.infinityfe.app.scanner.RomScanner
 import com.infinityfe.app.scraper.MetadataScraperManager
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -52,6 +58,25 @@ class AppContainer(val appContext: Context) {
         context = appContext,
         gameDao = database.gameDao()
     )
+    val rommClient = RommClient()
+    val rommRepository = RommRepository(
+        client = rommClient,
+        settingsRepository = settingsRepository
+    )
+    val romDownloadManager = RomDownloadManager(
+        context = appContext,
+        downloadDao = database.downloadDao(),
+        gameDao = database.gameDao(),
+        platformDao = database.platformDao(),
+        rommClient = rommClient,
+        metadataScraperManager = metadataScraperManager
+    )
+    val raClient = RetroAchievementsClient()
+    val raRepository = RetroAchievementsRepository(
+        client = raClient,
+        plannedAchievementDao = database.plannedAchievementDao(),
+        settingsRepository = settingsRepository
+    )
 
     private val _installedPackages = MutableStateFlow<Set<String>>(emptySet())
     val installedPackages: StateFlow<Set<String>> = _installedPackages.asStateFlow()
@@ -60,6 +85,11 @@ class AppContainer(val appContext: Context) {
         appScope.launch {
             libraryRepository.ensureSeeded()
             refreshInstalledPackagesAndApps()
+        }
+        appScope.launch {
+            val initialSettings = settingsRepository.settingsFlow.first()
+            launch { rommRepository.restoreSessionIfConfigured(initialSettings) }
+            launch { raRepository.restoreSessionIfConfigured(initialSettings) }
         }
         appScope.launch {
             settingsRepository.settingsFlow

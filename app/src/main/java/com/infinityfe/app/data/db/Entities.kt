@@ -137,3 +137,55 @@ data class CollectionWithCount(
     @Embedded val collection: CollectionEntity,
     val gameCount: Int
 )
+
+@Entity(
+    tableName = "download_items",
+    indices = [
+        Index(value = ["status"]),
+        Index(value = ["rommRomId"])
+    ]
+)
+data class DownloadItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val rommRomId: Int,
+    val title: String,
+    val fileName: String,
+    val platformId: String,
+    val platformName: String,
+    val rommPlatformSlug: String,
+    val downloadUrl: String,
+    val coverUrl: String? = null,
+    val destinationPath: String = "",
+    val totalBytes: Long = 0L,
+    val downloadedBytes: Long = 0L,
+    val status: String = "QUEUED",
+    val errorMessage: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val completedAt: Long? = null,
+    val localGameId: Long? = null
+)
+
+@Entity(
+    tableName = "planned_achievements",
+    indices = [
+        Index(value = ["gameId"]),
+        Index(value = ["priority"])
+    ]
+)
+data class PlannedAchievementEntity(
+    @PrimaryKey val achievementId: Int,
+    val gameId: Int,
+    val gameTitle: String,
+    val consoleName: String,
+    val title: String,
+    val description: String,
+    val points: Int,
+    val trueRatio: Int,
+    val achievementType: String? = null,
+    val badgeName: String,
+    val unlockRatePercent: Float = 0f,
+    val priority: Int = 1,
+    val note: String = "",
+    val addedAt: Long = System.currentTimeMillis(),
+    val isCompleted: Boolean = false
+)

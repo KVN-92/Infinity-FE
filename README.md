@@ -6,6 +6,13 @@
 
 ## Features
 
+### 5 Fundamental Pages
+1. **Local Library**: Two-level browser organized first by **Consoles** (including an **Android Apps & Games** tile) and then the **Games** belonging to that console, with quick views for Favorites, Recent, and Collections.
+2. **RomM Server**: Connect to a self-hosted RomM instance via username/password or Client API Token, browse remote platforms and ROMs with search and pagination, and download games directly into your device's library.
+3. **RetroAchievements**: Sign in with your RetroAchievements username and Web API key to track profile stats, inspect per-game achievement progress and badges, highlight Missable/Progression/Easiest targets, and manage a persistent **Next Up Unlock Plan**.
+4. **Downloads**: Unified transfer and enrichment hub showing live ROM download progress (speed, ETA, cancel/retry/launch) alongside real-time media scraping status.
+5. **Settings**: Hierarchical **Categories → Subcategories** configuration covering Library & Storage, Display & Dual-Screen, Accounts & Services (RomM, RetroAchievements, Scrapers), Emulators & Android, and Controls & Appearance.
+
 ### Dual-Screen Modes & Single-Screen Fallback
 - **Preset 1 — Showcase Top + Interactive Deck Bottom**
   - **Top 6" Screen**: Full-bleed AMOLED `#000000` Hero Showcase featuring box art, fanart/hero banners, transparent logos, synopsis, playtime, region/release metadata, and quick launch actions.

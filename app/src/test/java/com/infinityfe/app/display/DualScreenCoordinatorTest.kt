@@ -87,4 +87,58 @@ class DualScreenCoordinatorTest {
         coordinator.requestReopenSecondary()
         assertEquals(2, coordinator.state.value.reopenSecondaryNonce)
     }
+
+    @Test
+    fun cyclesThroughFiveFundamentalPagesInOrder() {
+        val coordinator = DualScreenCoordinator()
+        assertEquals(FrontendSection.LOCAL_LIBRARY, coordinator.state.value.activeSection)
+
+        coordinator.cycleSection(1)
+        assertEquals(FrontendSection.ROMM_SERVER, coordinator.state.value.activeSection)
+        coordinator.cycleSection(1)
+        assertEquals(FrontendSection.RETRO_ACHIEVEMENTS, coordinator.state.value.activeSection)
+        coordinator.cycleSection(1)
+        assertEquals(FrontendSection.DOWNLOADS, coordinator.state.value.activeSection)
+        coordinator.cycleSection(1)
+        assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
+        coordinator.cycleSection(1)
+        assertEquals(FrontendSection.LOCAL_LIBRARY, coordinator.state.value.activeSection)
+    }
+
+    @Test
+    fun localLibraryConsolesDrillDownAndAndroidTileWork() {
+        val coordinator = DualScreenCoordinator()
+        assertNull(coordinator.state.value.openedConsoleId)
+
+        coordinator.openConsole("snes")
+        assertEquals(FrontendSection.LOCAL_LIBRARY, coordinator.state.value.activeSection)
+        assertEquals(LocalLibraryViewMode.CONSOLES, coordinator.state.value.localLibraryViewMode)
+        assertEquals("snes", coordinator.state.value.openedConsoleId)
+        assertEquals("snes", coordinator.state.value.selectedPlatformId)
+
+        coordinator.closeOpenedConsole()
+        assertNull(coordinator.state.value.openedConsoleId)
+
+        coordinator.openConsole(ANDROID_APPS_PLATFORM_ID)
+        assertEquals(ANDROID_APPS_PLATFORM_ID, coordinator.state.value.openedConsoleId)
+        assertEquals("snes", coordinator.state.value.selectedPlatformId)
+    }
+
+    @Test
+    fun settingsCategoryAndSubcategoryNavigationStepsBackCleanly() {
+        val coordinator = DualScreenCoordinator()
+        assertFalse(coordinator.navigateSettingsBack())
+
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.selectedSettingsSubcategory)
+
+        assertTrue(coordinator.navigateSettingsBack())
+        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+
+        assertTrue(coordinator.navigateSettingsBack())
+        assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertFalse(coordinator.navigateSettingsBack())
+    }
 }

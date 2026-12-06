@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -43,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +53,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
+import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.artworkModel
@@ -65,18 +70,125 @@ fun CompanionDetailsBottomScreen(
     resolvedEmulator: ResolvedEmulator?,
     onSearchQueryChange: (String) -> Unit,
     onCycleSortOrder: () -> Unit,
-    onToggleFilterFavorites: () -> Unit,
     onSwapScreens: () -> Unit,
     onCyclePreset: () -> Unit,
+    onOpenConsole: (String) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     onUpdateNotes: (Long, String) -> Unit,
     onSelectEmulatorOverride: (Long, String?) -> Unit,
     onScrapeGame: (Long) -> Unit,
+    rommBottomContent: @Composable () -> Unit,
+    raBottomContent: @Composable () -> Unit,
+    downloadsBottomContent: @Composable () -> Unit,
+    settingsBottomContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val coord = uiState.coordinator
+
+    when (coord.activeSection) {
+        FrontendSection.ROMM_SERVER -> {
+            Box(modifier = modifier.fillMaxSize().background(InfinityColors.OledBlack)) { rommBottomContent() }
+            return
+        }
+        FrontendSection.RETRO_ACHIEVEMENTS -> {
+            Box(modifier = modifier.fillMaxSize().background(InfinityColors.OledBlack)) { raBottomContent() }
+            return
+        }
+        FrontendSection.DOWNLOADS -> {
+            Box(modifier = modifier.fillMaxSize().background(InfinityColors.OledBlack)) { downloadsBottomContent() }
+            return
+        }
+        FrontendSection.SETTINGS -> {
+            Box(modifier = modifier.fillMaxSize().background(InfinityColors.OledBlack)) { settingsBottomContent() }
+            return
+        }
+        FrontendSection.LOCAL_LIBRARY -> Unit
+    }
+
+    val onConsoleLevel1 = coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
+        (coord.openedConsoleId == null || coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID)
+
+    if (onConsoleLevel1) {
+        val targetConsole = if (coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID) {
+            uiState.consoleTiles.firstOrNull { it.isAndroidApps }
+        } else {
+            uiState.highlightedConsole
+        }
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(InfinityColors.OledBlack)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Console Inspector",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = InfinityColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IconButton(onClick = onSwapScreens) {
+                        Icon(Icons.Rounded.SwapVert, contentDescription = "Swap Screens", tint = accent)
+                    }
+                    OutlinedButton(onClick = onCyclePreset) {
+                        Text("Deck")
+                    }
+                }
+            }
+
+            if (targetConsole != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = InfinityColors.SurfaceObsidian,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(targetConsole.shortName, style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Bold)
+                            Text(targetConsole.displayName, style = MaterialTheme.typography.headlineSmall, color = InfinityColors.TextPrimary)
+                            Text(
+                                text = if (targetConsole.isAndroidApps) {
+                                    "${targetConsole.gameCount} installed Android apps & games"
+                                } else {
+                                    "${targetConsole.manufacturer} (${targetConsole.releaseYear}) • ${targetConsole.gameCount} games • ${formatPlaytime(targetConsole.totalPlaytimeSeconds)}"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+
+                        Button(
+                            onClick = { onOpenConsole(targetConsole.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (targetConsole.isAndroidApps) "Browse Android Apps" else "Open ${targetConsole.shortName} Library",
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val game = uiState.selectedGame
     val platform = uiState.platforms.firstOrNull { it.platform.id == game?.platformId }?.platform
 
@@ -94,7 +206,7 @@ fun CompanionDetailsBottomScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
-                value = uiState.coordinator.searchQuery,
+                value = coord.searchQuery,
                 onValueChange = onSearchQueryChange,
                 placeholder = { Text("Filter library...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -103,7 +215,7 @@ fun CompanionDetailsBottomScreen(
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(onClick = onCycleSortOrder) {
-                Text(uiState.coordinator.sortOrder.label, maxLines = 1)
+                Text(coord.sortOrder.label, maxLines = 1)
             }
             IconButton(onClick = onSwapScreens) {
                 Icon(Icons.Rounded.SwapVert, contentDescription = "Swap Screens", tint = accent)
@@ -133,7 +245,6 @@ fun CompanionDetailsBottomScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header card
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = InfinityColors.SurfaceObsidian,
@@ -197,7 +308,6 @@ fun CompanionDetailsBottomScreen(
                     )
                 }
 
-                // Quick Emulator selector
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "Emulator (${resolvedEmulator?.profile?.name ?: "None"})",
@@ -224,7 +334,6 @@ fun CompanionDetailsBottomScreen(
                     }
                 }
 
-                // Inline Quick Notes
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "Quick Notes",
@@ -247,7 +356,6 @@ fun CompanionDetailsBottomScreen(
                 }
             }
 
-            // Bottom Launch & Action bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

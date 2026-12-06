@@ -29,6 +29,11 @@ enum class ButtonGlyphStyle {
     NINTENDO
 }
 
+enum class RommAuthMode {
+    CREDENTIALS,
+    API_TOKEN
+}
+
 data class AppSettings(
     val romRootPath: String? = null,
     val romRootTreeUri: String? = null,
@@ -48,7 +53,17 @@ data class AppSettings(
     val homeLauncherEnabled: Boolean = false,
     val deckCompactListMode: Boolean = false,
     val showHiddenGames: Boolean = false,
-    val companionDimOled: Boolean = false
+    val companionDimOled: Boolean = false,
+    val rommServerUrl: String = "",
+    val rommAuthMode: RommAuthMode = RommAuthMode.CREDENTIALS,
+    val rommUsername: String = "",
+    val rommPassword: String = "",
+    val rommApiToken: String = "",
+    val rommAccessToken: String = "",
+    val rommRefreshToken: String = "",
+    val rommAutoScrapeAfterDownload: Boolean = true,
+    val raUsername: String = "",
+    val raWebApiKey: String = ""
 )
 
 class SettingsRepository(private val context: Context) {
@@ -73,6 +88,16 @@ class SettingsRepository(private val context: Context) {
         val DECK_COMPACT_LIST_MODE = booleanPreferencesKey("deck_compact_list_mode")
         val SHOW_HIDDEN_GAMES = booleanPreferencesKey("show_hidden_games")
         val COMPANION_DIM_OLED = booleanPreferencesKey("companion_dim_oled")
+        val ROMM_SERVER_URL = stringPreferencesKey("romm_server_url")
+        val ROMM_AUTH_MODE = stringPreferencesKey("romm_auth_mode")
+        val ROMM_USERNAME = stringPreferencesKey("romm_username")
+        val ROMM_PASSWORD = stringPreferencesKey("romm_password")
+        val ROMM_API_TOKEN = stringPreferencesKey("romm_api_token")
+        val ROMM_ACCESS_TOKEN = stringPreferencesKey("romm_access_token")
+        val ROMM_REFRESH_TOKEN = stringPreferencesKey("romm_refresh_token")
+        val ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD = booleanPreferencesKey("romm_auto_scrape_after_download")
+        val RA_USERNAME = stringPreferencesKey("ra_username")
+        val RA_WEB_API_KEY = stringPreferencesKey("ra_web_api_key")
     }
 
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -101,7 +126,19 @@ class SettingsRepository(private val context: Context) {
             homeLauncherEnabled = prefs[Keys.HOME_LAUNCHER_ENABLED] ?: false,
             deckCompactListMode = prefs[Keys.DECK_COMPACT_LIST_MODE] ?: false,
             showHiddenGames = prefs[Keys.SHOW_HIDDEN_GAMES] ?: false,
-            companionDimOled = prefs[Keys.COMPANION_DIM_OLED] ?: false
+            companionDimOled = prefs[Keys.COMPANION_DIM_OLED] ?: false,
+            rommServerUrl = prefs[Keys.ROMM_SERVER_URL] ?: "",
+            rommAuthMode = prefs[Keys.ROMM_AUTH_MODE]?.let {
+                runCatching { RommAuthMode.valueOf(it) }.getOrNull()
+            } ?: RommAuthMode.CREDENTIALS,
+            rommUsername = prefs[Keys.ROMM_USERNAME] ?: "",
+            rommPassword = prefs[Keys.ROMM_PASSWORD] ?: "",
+            rommApiToken = prefs[Keys.ROMM_API_TOKEN] ?: "",
+            rommAccessToken = prefs[Keys.ROMM_ACCESS_TOKEN] ?: "",
+            rommRefreshToken = prefs[Keys.ROMM_REFRESH_TOKEN] ?: "",
+            rommAutoScrapeAfterDownload = prefs[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] ?: true,
+            raUsername = prefs[Keys.RA_USERNAME] ?: "",
+            raWebApiKey = prefs[Keys.RA_WEB_API_KEY] ?: ""
         )
     }
 
@@ -184,5 +221,60 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setCompanionDimOled(dim: Boolean) {
         context.dataStore.edit { it[Keys.COMPANION_DIM_OLED] = dim }
+    }
+
+    suspend fun setRommConfig(
+        serverUrl: String,
+        authMode: RommAuthMode,
+        username: String,
+        password: String,
+        apiToken: String,
+        accessToken: String = "",
+        refreshToken: String = ""
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ROMM_SERVER_URL] = serverUrl.trim()
+            prefs[Keys.ROMM_AUTH_MODE] = authMode.name
+            prefs[Keys.ROMM_USERNAME] = username.trim()
+            prefs[Keys.ROMM_PASSWORD] = password
+            prefs[Keys.ROMM_API_TOKEN] = apiToken.trim()
+            prefs[Keys.ROMM_ACCESS_TOKEN] = accessToken
+            prefs[Keys.ROMM_REFRESH_TOKEN] = refreshToken
+        }
+    }
+
+    suspend fun setRommTokens(accessToken: String, refreshToken: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ROMM_ACCESS_TOKEN] = accessToken
+            prefs[Keys.ROMM_REFRESH_TOKEN] = refreshToken
+        }
+    }
+
+    suspend fun clearRommCredentials() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.ROMM_USERNAME)
+            prefs.remove(Keys.ROMM_PASSWORD)
+            prefs.remove(Keys.ROMM_API_TOKEN)
+            prefs.remove(Keys.ROMM_ACCESS_TOKEN)
+            prefs.remove(Keys.ROMM_REFRESH_TOKEN)
+        }
+    }
+
+    suspend fun setRommAutoScrapeAfterDownload(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] = enabled }
+    }
+
+    suspend fun setRetroAchievementsCredentials(username: String, webApiKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.RA_USERNAME] = username.trim()
+            prefs[Keys.RA_WEB_API_KEY] = webApiKey.trim()
+        }
+    }
+
+    suspend fun clearRetroAchievementsCredentials() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.RA_USERNAME)
+            prefs.remove(Keys.RA_WEB_API_KEY)
+        }
     }
 }

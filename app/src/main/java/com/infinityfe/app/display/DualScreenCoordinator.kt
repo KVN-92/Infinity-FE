@@ -5,13 +5,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class FrontendSection(val label: String) {
-    PLATFORMS("Library"),
-    FAVORITES("Favorites"),
-    RECENT("Recent"),
-    COLLECTIONS("Collections"),
-    ANDROID_APPS("Android"),
-    SETTINGS("Settings")
+enum class FrontendSection(val label: String, val shortLabel: String) {
+    LOCAL_LIBRARY("Local Library", "Library"),
+    ROMM_SERVER("RomM Server", "RomM"),
+    RETRO_ACHIEVEMENTS("RetroAchievements", "Achievements"),
+    DOWNLOADS("Downloads", "Downloads"),
+    SETTINGS("Settings", "Settings")
 }
 
 enum class GameSortOrder(val label: String) {
@@ -42,7 +41,11 @@ data class CompletedSession(
 )
 
 data class DualScreenUiState(
-    val activeSection: FrontendSection = FrontendSection.PLATFORMS,
+    val activeSection: FrontendSection = FrontendSection.LOCAL_LIBRARY,
+    val localLibraryViewMode: LocalLibraryViewMode = LocalLibraryViewMode.CONSOLES,
+    val openedConsoleId: String? = null,
+    val highlightedConsoleId: String? = null,
+    val showEmptyConsoles: Boolean = false,
     val selectedPlatformId: String? = null,
     val selectedGameId: Long? = null,
     val selectedCollectionId: Long? = null,
@@ -51,6 +54,10 @@ data class DualScreenUiState(
     val filterRegion: String? = null,
     val filterOnlyFavorites: Boolean = false,
     val detailModalGameId: Long? = null,
+    val selectedSettingsCategory: SettingsCategory? = null,
+    val selectedSettingsSubcategory: SettingsSubcategory? = null,
+    val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
+    val selectedDownloadId: Long? = null,
     val activeSession: ActiveGameSession? = null,
     val isCompanionBlackout: Boolean = false,
     val secondaryActivityAlive: Boolean = false,
@@ -78,11 +85,57 @@ class DualScreenCoordinator {
         }
     }
 
+    fun setLocalLibraryViewMode(mode: LocalLibraryViewMode) {
+        _state.update { current ->
+            current.copy(
+                activeSection = FrontendSection.LOCAL_LIBRARY,
+                localLibraryViewMode = mode,
+                openedConsoleId = if (mode == LocalLibraryViewMode.CONSOLES) current.openedConsoleId else null
+            )
+        }
+    }
+
+    fun highlightConsole(consoleId: String?) {
+        _state.update { current ->
+            current.copy(
+                highlightedConsoleId = consoleId,
+                selectedPlatformId = if (consoleId != null && consoleId != ANDROID_APPS_PLATFORM_ID) {
+                    consoleId
+                } else {
+                    current.selectedPlatformId
+                }
+            )
+        }
+    }
+
+    fun openConsole(consoleId: String) {
+        _state.update { current ->
+            current.copy(
+                activeSection = FrontendSection.LOCAL_LIBRARY,
+                localLibraryViewMode = LocalLibraryViewMode.CONSOLES,
+                openedConsoleId = consoleId,
+                highlightedConsoleId = consoleId,
+                selectedPlatformId = if (consoleId != ANDROID_APPS_PLATFORM_ID) consoleId else current.selectedPlatformId
+            )
+        }
+    }
+
+    fun closeOpenedConsole() {
+        _state.update { it.copy(openedConsoleId = null) }
+    }
+
+    fun toggleShowEmptyConsoles() {
+        _state.update { it.copy(showEmptyConsoles = !it.showEmptyConsoles) }
+    }
+
     fun selectPlatform(platformId: String?) {
-        _state.update {
-            it.copy(
+        _state.update { current ->
+            val updateOpened = current.openedConsoleId != null && platformId != null
+            current.copy(
                 selectedPlatformId = platformId,
-                activeSection = if (it.activeSection == FrontendSection.SETTINGS) FrontendSection.PLATFORMS else it.activeSection
+                highlightedConsoleId = platformId ?: current.highlightedConsoleId,
+                openedConsoleId = if (updateOpened) platformId else current.openedConsoleId,
+                activeSection = if (current.activeSection == FrontendSection.SETTINGS) FrontendSection.LOCAL_LIBRARY else current.activeSection
             )
         }
     }
@@ -125,6 +178,52 @@ class DualScreenCoordinator {
 
     fun closeDetailModal() {
         _state.update { it.copy(detailModalGameId = null) }
+    }
+
+    fun selectSettingsCategory(category: SettingsCategory?) {
+        _state.update { current ->
+            val keepSub = if (category != null && current.selectedSettingsSubcategory in category.subcategories) {
+                current.selectedSettingsSubcategory
+            } else {
+                null
+            }
+            current.copy(
+                selectedSettingsCategory = category,
+                selectedSettingsSubcategory = keepSub
+            )
+        }
+    }
+
+    fun selectSettingsSubcategory(subcategory: SettingsSubcategory?) {
+        _state.update { current ->
+            current.copy(
+                selectedSettingsCategory = subcategory?.let { SettingsCategory.parentOf(it) } ?: current.selectedSettingsCategory,
+                selectedSettingsSubcategory = subcategory
+            )
+        }
+    }
+
+    fun navigateSettingsBack(): Boolean {
+        val current = _state.value
+        return when {
+            current.selectedSettingsSubcategory != null -> {
+                _state.update { it.copy(selectedSettingsSubcategory = null) }
+                true
+            }
+            current.selectedSettingsCategory != null -> {
+                _state.update { it.copy(selectedSettingsCategory = null) }
+                true
+            }
+            else -> false
+        }
+    }
+
+    fun setDownloadTab(tab: DownloadsFilterTab) {
+        _state.update { it.copy(selectedDownloadTab = tab) }
+    }
+
+    fun selectDownloadItem(downloadId: Long?) {
+        _state.update { it.copy(selectedDownloadId = downloadId) }
     }
 
     fun startGameSession(

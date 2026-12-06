@@ -31,13 +31,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +73,7 @@ import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import java.io.File
 import java.util.Locale
 
@@ -95,6 +102,19 @@ fun formatDurationTimer(seconds: Long): String {
     else String.format(Locale.US, "%02d:%02d", m, s)
 }
 
+fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> String.format(Locale.US, "%.2f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.US, "%.1f MB", bytes / mb)
+        bytes >= kb -> String.format(Locale.US, "%.0f KB", bytes / kb)
+        else -> "$bytes B"
+    }
+}
+
 @Composable
 fun StatusHudBar(
     activeSection: FrontendSection,
@@ -103,6 +123,7 @@ fun StatusHudBar(
     isDualScreen: Boolean,
     isSplitPreview: Boolean,
     compact: Boolean = false,
+    activeActivityCount: Int = 0,
     statusMessage: String? = null,
     onDismissStatus: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -162,6 +183,13 @@ fun StatusHudBar(
                             label = "secBg"
                         )
                         val txtColor = if (selected) InfinityColors.OledBlack else InfinityColors.TextSecondary
+                        val icon = when (section) {
+                            FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
+                            FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
+                            FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
+                            FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
+                            FrontendSection.SETTINGS -> Icons.Rounded.Settings
+                        }
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = bgColor,
@@ -169,16 +197,41 @@ fun StatusHudBar(
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onSelectSection(section) }
                         ) {
-                            Text(
-                                text = section.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = txtColor,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(
-                                    horizontal = if (compact) 8.dp else 11.dp,
+                                    horizontal = if (compact) 8.dp else 10.dp,
                                     vertical = 5.dp
                                 )
-                            )
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = txtColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = if (compact) section.shortLabel else section.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = txtColor
+                                )
+                                if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (selected) InfinityColors.OledBlack else accent
+                                    ) {
+                                        Text(
+                                            text = "$activeActivityCount",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) accent else InfinityColors.OledBlack,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -558,5 +611,156 @@ private fun GlyphHint(key: String, label: String, keyColor: Color) {
             style = MaterialTheme.typography.labelSmall,
             color = InfinityColors.TextSecondary
         )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ConsoleCard(
+    console: ConsoleTileInfo,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onDoubleClickOrOpen: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentColor.current
+    val platColor = DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
+    val borderWidth by animateDpAsState(
+        targetValue = if (isSelected) 2.dp else 1.dp,
+        animationSpec = tween(150),
+        label = "consoleBorderW"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) platColor else InfinityColors.BorderSubtle,
+        animationSpec = tween(160),
+        label = "consoleBorderC"
+    )
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian,
+        border = BorderStroke(borderWidth, borderColor),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onDoubleClick = onDoubleClickOrOpen
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            platColor.copy(alpha = if (isSelected) 0.22f else 0.12f),
+                            InfinityColors.SurfaceObsidian
+                        )
+                    )
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = platColor.copy(alpha = 0.24f),
+                        border = BorderStroke(1.dp, platColor.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (console.isAndroidApps) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Android,
+                                    contentDescription = null,
+                                    tint = platColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(
+                                text = console.shortName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = platColor
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = InfinityColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
+                    ) {
+                        Text(
+                            text = if (console.isAndroidApps) "${console.gameCount} apps" else "${console.gameCount} games",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (console.gameCount > 0) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = console.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val meta = if (console.isAndroidApps) {
+                        "Native Apps & Android Games"
+                    } else {
+                        "${console.manufacturer} • ${console.releaseYear}" +
+                            if (console.usesDualScreen) " • Dual-Screen" else ""
+                    }
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (console.previewCovers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        console.previewCovers.take(3).forEach { artPath ->
+                            val model = artworkModel(artPath)
+                            if (model != null) {
+                                AsyncImage(
+                                    model = model,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(0.75f)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(InfinityColors.SurfaceElevated)
+                                )
+                            }
+                        }
+                        repeat((3 - console.previewCovers.size).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -13,15 +13,32 @@ import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.DualScreenPreset
+import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.DisplayTopology
+import com.infinityfe.app.display.DownloadsFilterTab
 import com.infinityfe.app.display.DualScreenUiState
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameSortOrder
+import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.SettingsCategory
+import com.infinityfe.app.display.SettingsSubcategory
+import com.infinityfe.app.downloads.DownloadStatus
+import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.emulator.LaunchResult
 import com.infinityfe.app.emulator.ResolvedEmulator
+import com.infinityfe.app.retroachievements.RaAchievement
+import com.infinityfe.app.retroachievements.RaAchievementFilter
+import com.infinityfe.app.retroachievements.RaAchievementSort
+import com.infinityfe.app.retroachievements.RaGameDetail
+import com.infinityfe.app.retroachievements.RaGameFilter
+import com.infinityfe.app.retroachievements.RaSubTab
+import com.infinityfe.app.retroachievements.RaUiState
+import com.infinityfe.app.romm.RommRom
+import com.infinityfe.app.romm.RommUiState
 import com.infinityfe.app.scanner.ScanProgress
 import com.infinityfe.app.scraper.ScrapeProgress
 import com.infinityfe.app.ui.input.GamepadAction
@@ -39,11 +56,28 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
+data class ConsoleTileInfo(
+    val id: String,
+    val displayName: String,
+    val shortName: String,
+    val manufacturer: String,
+    val releaseYear: Int,
+    val accentHex: String,
+    val gameCount: Int,
+    val totalPlaytimeSeconds: Long,
+    val usesDualScreen: Boolean,
+    val previewCovers: List<String>,
+    val isAndroidApps: Boolean = false
+)
+
 data class InfinityUiState(
     val settings: AppSettings = AppSettings(),
     val topology: DisplayTopology = DisplayTopology(),
     val coordinator: DualScreenUiState = DualScreenUiState(),
     val platforms: List<PlatformWithCount> = emptyList(),
+    val consoleTiles: List<ConsoleTileInfo> = emptyList(),
+    val highlightedConsole: ConsoleTileInfo? = null,
+    val allGames: List<GameEntity> = emptyList(),
     val allGamesCount: Int = 0,
     val displayedGames: List<GameEntity> = emptyList(),
     val selectedGame: GameEntity? = null,
@@ -57,7 +91,11 @@ data class InfinityUiState(
     val scanProgress: ScanProgress = ScanProgress(),
     val scrapeProgress: ScrapeProgress = ScrapeProgress(),
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
-    val availableRegions: List<String> = emptyList()
+    val availableRegions: List<String> = emptyList(),
+    val rommState: RommUiState = RommUiState(),
+    val raState: RaUiState = RaUiState(),
+    val downloads: List<DownloadUiEntry> = emptyList(),
+    val activeActivityCount: Int = 0
 ) {
     val isDualScreenActive: Boolean
         get() = settings.screenMode == ScreenMode.AUTO_DUAL && topology.hasDualDisplays
@@ -89,6 +127,12 @@ private data class OpsBundle(
     val collectionGames: List<GameEntity>
 )
 
+private data class RemoteServicesBundle(
+    val rommState: RommUiState,
+    val raState: RaUiState,
+    val downloads: List<DownloadUiEntry>
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -96,6 +140,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     private val libraryRepo = container.libraryRepository
     private val appsRepo = container.androidAppsRepository
     private val coordinator = container.dualScreenCoordinator
+    private val rommRepo = container.rommRepository
+    private val downloadManager = container.romDownloadManager
+    private val raRepo = container.raRepository
 
     private val collectionGamesFlow = coordinator.state
         .map { it.selectedCollectionId }
@@ -149,32 +196,95 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         OpsBundle(scan, scrape, telemetry, colGames)
     }
 
+    private val remoteServicesFlow = combine(
+        rommRepo.state,
+        raRepo.state,
+        downloadManager.downloads
+    ) { romm, ra, downloads ->
+        RemoteServicesBundle(romm, ra, downloads)
+    }
+
     val uiState: StateFlow<InfinityUiState> = combine(
         baseDataFlow,
         secondaryDataFlow,
-        opsDataFlow
-    ) { base, sec, ops ->
+        opsDataFlow,
+        remoteServicesFlow
+    ) { base, sec, ops, remote ->
         val coord = base.coordinator
         val platformsList = base.platforms
+        val gamesByPlatform = base.allGames.groupBy { it.platformId }
 
-        val effectivePlatformId = coord.selectedPlatformId
-            ?: platformsList.firstOrNull { it.gameCount > 0 }?.platform?.id
-            ?: platformsList.firstOrNull()?.platform?.id
+        val visibleAndroidAppsCount = sec.androidApps.count { !it.isHidden }
+        val platformConsoleTiles = platformsList
+            .filter { pwc ->
+                coord.showEmptyConsoles || pwc.gameCount > 0 || base.allGames.isEmpty()
+            }
+            .map { pwc ->
+                val pGames = gamesByPlatform[pwc.platform.id].orEmpty()
+                val covers = pGames.mapNotNull {
+                    it.coverArtPath ?: it.screenshotPath ?: it.heroArtPath
+                }.take(3)
+                ConsoleTileInfo(
+                    id = pwc.platform.id,
+                    displayName = pwc.platform.displayName,
+                    shortName = pwc.platform.shortName,
+                    manufacturer = pwc.platform.manufacturer,
+                    releaseYear = pwc.platform.releaseYear,
+                    accentHex = pwc.platform.accentHex,
+                    gameCount = pwc.gameCount,
+                    totalPlaytimeSeconds = pGames.sumOf { it.playtimeSeconds },
+                    usesDualScreen = pwc.platform.usesDualScreenByDefault,
+                    previewCovers = covers,
+                    isAndroidApps = false
+                )
+            }
+
+        val androidAppsTile = ConsoleTileInfo(
+            id = ANDROID_APPS_PLATFORM_ID,
+            displayName = "Android Apps & Games",
+            shortName = "ANDROID",
+            manufacturer = "Android",
+            releaseYear = 2026,
+            accentHex = "#22C55E",
+            gameCount = visibleAndroidAppsCount,
+            totalPlaytimeSeconds = 0L,
+            usesDualScreen = false,
+            previewCovers = emptyList(),
+            isAndroidApps = true
+        )
+
+        val consoleTiles = platformConsoleTiles + androidAppsTile
+        val highlightedConsole = consoleTiles.firstOrNull { it.id == coord.highlightedConsoleId }
+            ?: consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
+            ?: consoleTiles.firstOrNull()
+
+        val effectivePlatformId = when {
+            coord.openedConsoleId != null && coord.openedConsoleId != ANDROID_APPS_PLATFORM_ID -> coord.openedConsoleId
+            highlightedConsole != null && !highlightedConsole.isAndroidApps -> highlightedConsole.id
+            else -> coord.selectedPlatformId
+                ?: platformsList.firstOrNull { it.gameCount > 0 }?.platform?.id
+                ?: platformsList.firstOrNull()?.platform?.id
+        }
 
         val selectedPlatform = platformsList.firstOrNull { it.platform.id == effectivePlatformId }?.platform
 
         val sectionGames = when (coord.activeSection) {
-            FrontendSection.PLATFORMS -> {
-                if (effectivePlatformId == null) base.allGames
-                else base.allGames.filter { it.platformId == effectivePlatformId }
+            FrontendSection.LOCAL_LIBRARY -> when (coord.localLibraryViewMode) {
+                LocalLibraryViewMode.CONSOLES -> {
+                    val targetConsoleId = coord.openedConsoleId ?: highlightedConsole?.id
+                    if (targetConsoleId == null || targetConsoleId == ANDROID_APPS_PLATFORM_ID) {
+                        emptyList()
+                    } else {
+                        base.allGames.filter { it.platformId == targetConsoleId }
+                    }
+                }
+                LocalLibraryViewMode.FAVORITES -> base.allGames.filter { it.isFavorite }
+                LocalLibraryViewMode.RECENT -> base.allGames
+                    .filter { it.lastPlayedAt > 0L }
+                    .sortedByDescending { it.lastPlayedAt }
+                LocalLibraryViewMode.COLLECTIONS -> ops.collectionGames
             }
-            FrontendSection.FAVORITES -> base.allGames.filter { it.isFavorite }
-            FrontendSection.RECENT -> base.allGames
-                .filter { it.lastPlayedAt > 0L }
-                .sortedByDescending { it.lastPlayedAt }
-            FrontendSection.COLLECTIONS -> ops.collectionGames
-            FrontendSection.ANDROID_APPS,
-            FrontendSection.SETTINGS -> {
+            else -> {
                 if (effectivePlatformId == null) base.allGames
                 else base.allGames.filter { it.platformId == effectivePlatformId }
             }
@@ -221,11 +331,23 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             base.allGames.firstOrNull { it.id == id }
         }
 
+        val activeDownloadsCount = remote.downloads.count {
+            it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
+        }
+        val activeScrapeCount = if (ops.scrapeProgress.isScraping) 1 else 0
+
         InfinityUiState(
             settings = base.settings,
             topology = base.topology,
-            coordinator = coord.copy(selectedPlatformId = effectivePlatformId, selectedGameId = selectedGame?.id),
+            coordinator = coord.copy(
+                selectedPlatformId = effectivePlatformId,
+                highlightedConsoleId = highlightedConsole?.id,
+                selectedGameId = selectedGame?.id
+            ),
             platforms = platformsList,
+            consoleTiles = consoleTiles,
+            highlightedConsole = highlightedConsole,
+            allGames = base.allGames,
             allGamesCount = base.allGames.size,
             displayedGames = sorted,
             selectedGame = selectedGame,
@@ -239,7 +361,11 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             scanProgress = ops.scanProgress,
             scrapeProgress = ops.scrapeProgress,
             telemetry = ops.telemetry,
-            availableRegions = availableRegions
+            availableRegions = availableRegions,
+            rommState = remote.rommState,
+            raState = remote.raState,
+            downloads = remote.downloads,
+            activeActivityCount = activeDownloadsCount + activeScrapeCount
         )
     }.stateIn(
         scope = viewModelScope,
@@ -247,14 +373,30 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         initialValue = InfinityUiState()
     )
 
-    // Side effect: update dynamic accent color whenever selected game or accent setting changes
+    // Side effect: update dynamic accent color whenever selected game/console or accent setting changes
     init {
         viewModelScope.launch {
             uiState
-                .map { Triple(it.selectedGame?.id, it.selectedGame?.coverArtPath ?: it.selectedGame?.heroArtPath, it.selectedPlatform?.accentHex) to Pair(it.settings.dynamicAccentEnabled, it.settings.fixedAccentHex) }
+                .map { state ->
+                    val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+                        state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
+                        state.coordinator.openedConsoleId == null
+                    val artPath = if (onConsoleLevel1) {
+                        state.highlightedConsole?.previewCovers?.firstOrNull()
+                    } else {
+                        state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
+                    }
+                    val consoleAccent = if (onConsoleLevel1) {
+                        state.highlightedConsole?.accentHex
+                    } else {
+                        state.selectedPlatform?.accentHex
+                    }
+                    Triple(state.selectedGame?.id, artPath, consoleAccent) to
+                        Pair(state.settings.dynamicAccentEnabled, state.settings.fixedAccentHex)
+                }
                 .distinctUntilChanged()
-                .collect { (gameTuple, accentSettings) ->
-                    val (_, artPath, platformAccent) = gameTuple
+                .collect { (tuple, accentSettings) ->
+                    val (_, artPath, platformAccent) = tuple
                     val (dynamicEnabled, fixedHex) = accentSettings
                     val fallback = if (dynamicEnabled) (platformAccent ?: fixedHex) else fixedHex
                     val argb = DynamicPaletteExtractor.extractAccentArgb(
@@ -276,6 +418,26 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         coordinator.cycleSection(delta)
     }
 
+    fun setLocalLibraryViewMode(mode: LocalLibraryViewMode) {
+        coordinator.setLocalLibraryViewMode(mode)
+    }
+
+    fun highlightConsole(consoleId: String?) {
+        coordinator.highlightConsole(consoleId)
+    }
+
+    fun openConsole(consoleId: String) {
+        coordinator.openConsole(consoleId)
+    }
+
+    fun closeOpenedConsole() {
+        coordinator.closeOpenedConsole()
+    }
+
+    fun toggleShowEmptyConsoles() {
+        coordinator.toggleShowEmptyConsoles()
+    }
+
     fun selectPlatform(platformId: String) {
         coordinator.selectPlatform(platformId)
     }
@@ -289,13 +451,27 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun cyclePlatform(delta: Int) {
-        val list = uiState.value.platforms
-        if (list.isEmpty()) return
-        val nonEmpty = list.filter { it.gameCount > 0 }.ifEmpty { list }
-        val currentId = uiState.value.coordinator.selectedPlatformId
-        val idx = nonEmpty.indexOfFirst { it.platform.id == currentId }.coerceAtLeast(0)
-        val next = nonEmpty[(idx + delta).mod(nonEmpty.size)]
-        coordinator.selectPlatform(next.platform.id)
+        val state = uiState.value
+        val tiles = state.consoleTiles.filter { !it.isAndroidApps }
+        if (tiles.isEmpty()) return
+        val currentId = state.coordinator.openedConsoleId ?: state.coordinator.selectedPlatformId
+        val idx = tiles.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val next = tiles[(idx + delta).mod(tiles.size)]
+        if (state.coordinator.openedConsoleId != null) {
+            coordinator.openConsole(next.id)
+        } else {
+            coordinator.highlightConsole(next.id)
+        }
+    }
+
+    fun moveConsoleSelection(deltaX: Int, deltaY: Int, columns: Int) {
+        val tiles = uiState.value.consoleTiles
+        if (tiles.isEmpty()) return
+        val currentId = uiState.value.highlightedConsole?.id
+        val currentIdx = tiles.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val step = deltaX + deltaY * columns.coerceAtLeast(1)
+        val nextIdx = (currentIdx + step).coerceIn(0, tiles.lastIndex)
+        coordinator.highlightConsole(tiles[nextIdx].id)
     }
 
     fun moveGameSelection(deltaX: Int, deltaY: Int, columns: Int) {
@@ -326,76 +502,105 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             return false
         }
 
+        val coord = state.coordinator
+        val inLocalLibrary = coord.activeSection == FrontendSection.LOCAL_LIBRARY
+        val onConsoleLevel1 = inLocalLibrary &&
+            coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
+            coord.openedConsoleId == null
+        val inGameBrowse = inLocalLibrary && (
+            coord.localLibraryViewMode != LocalLibraryViewMode.CONSOLES ||
+                (coord.openedConsoleId != null && coord.openedConsoleId != ANDROID_APPS_PLATFORM_ID)
+            )
+
         return when (action) {
-            GamepadAction.LEFT -> {
-                if (state.coordinator.activeSection in listOf(
-                        FrontendSection.PLATFORMS,
-                        FrontendSection.FAVORITES,
-                        FrontendSection.RECENT,
-                        FrontendSection.COLLECTIONS
-                    )
-                ) {
+            GamepadAction.LEFT -> when {
+                onConsoleLevel1 -> {
+                    moveConsoleSelection(-1, 0, gridColumns)
+                    true
+                }
+                inGameBrowse -> {
                     moveGameSelection(-1, 0, gridColumns)
                     true
-                } else false
+                }
+                else -> false
             }
-            GamepadAction.RIGHT -> {
-                if (state.coordinator.activeSection in listOf(
-                        FrontendSection.PLATFORMS,
-                        FrontendSection.FAVORITES,
-                        FrontendSection.RECENT,
-                        FrontendSection.COLLECTIONS
-                    )
-                ) {
+            GamepadAction.RIGHT -> when {
+                onConsoleLevel1 -> {
+                    moveConsoleSelection(1, 0, gridColumns)
+                    true
+                }
+                inGameBrowse -> {
                     moveGameSelection(1, 0, gridColumns)
                     true
-                } else false
+                }
+                else -> false
             }
-            GamepadAction.UP -> {
-                if (state.coordinator.activeSection in listOf(
-                        FrontendSection.PLATFORMS,
-                        FrontendSection.FAVORITES,
-                        FrontendSection.RECENT,
-                        FrontendSection.COLLECTIONS
-                    )
-                ) {
+            GamepadAction.UP -> when {
+                onConsoleLevel1 -> {
+                    moveConsoleSelection(0, -1, gridColumns)
+                    true
+                }
+                inGameBrowse -> {
                     moveGameSelection(0, -1, gridColumns)
                     true
-                } else false
+                }
+                else -> false
             }
-            GamepadAction.DOWN -> {
-                if (state.coordinator.activeSection in listOf(
-                        FrontendSection.PLATFORMS,
-                        FrontendSection.FAVORITES,
-                        FrontendSection.RECENT,
-                        FrontendSection.COLLECTIONS
-                    )
-                ) {
+            GamepadAction.DOWN -> when {
+                onConsoleLevel1 -> {
+                    moveConsoleSelection(0, 1, gridColumns)
+                    true
+                }
+                inGameBrowse -> {
                     moveGameSelection(0, 1, gridColumns)
                     true
-                } else false
-            }
-            GamepadAction.CONFIRM -> {
-                state.selectedGame?.let { launchGame(it); true } ?: false
-            }
-            GamepadAction.BACK -> {
-                when {
-                    state.coordinator.searchQuery.isNotEmpty() -> {
-                        setSearchQuery("")
-                        true
-                    }
-                    state.coordinator.activeSection != FrontendSection.PLATFORMS -> {
-                        selectSection(FrontendSection.PLATFORMS)
-                        true
-                    }
-                    else -> false
                 }
+                else -> false
+            }
+            GamepadAction.CONFIRM -> when {
+                onConsoleLevel1 -> {
+                    state.highlightedConsole?.let { openConsole(it.id); true } ?: false
+                }
+                inGameBrowse -> {
+                    state.selectedGame?.let { launchGame(it); true } ?: false
+                }
+                else -> false
+            }
+            GamepadAction.BACK -> when {
+                coord.searchQuery.isNotEmpty() -> {
+                    setSearchQuery("")
+                    true
+                }
+                inLocalLibrary && coord.openedConsoleId != null -> {
+                    closeOpenedConsole()
+                    true
+                }
+                inLocalLibrary && coord.localLibraryViewMode != LocalLibraryViewMode.CONSOLES -> {
+                    setLocalLibraryViewMode(LocalLibraryViewMode.CONSOLES)
+                    true
+                }
+                coord.activeSection == FrontendSection.ROMM_SERVER && state.rommState.openedPlatformId != null -> {
+                    closeOpenedRommPlatform()
+                    true
+                }
+                coord.activeSection == FrontendSection.RETRO_ACHIEVEMENTS && state.raState.selectedGameId != null -> {
+                    closeSelectedRaGame()
+                    true
+                }
+                coord.activeSection == FrontendSection.SETTINGS && navigateSettingsBack() -> true
+                coord.activeSection != FrontendSection.LOCAL_LIBRARY -> {
+                    selectSection(FrontendSection.LOCAL_LIBRARY)
+                    true
+                }
+                else -> false
             }
             GamepadAction.FAVORITE -> {
-                state.selectedGame?.let { toggleFavorite(it.id); true } ?: false
+                if (inGameBrowse) state.selectedGame?.let { toggleFavorite(it.id); true } ?: false
+                else false
             }
             GamepadAction.DETAILS -> {
-                state.selectedGame?.let { openDetails(it.id); true } ?: false
+                if (inGameBrowse) state.selectedGame?.let { openDetails(it.id); true } ?: false
+                else false
             }
             GamepadAction.PREV_PLATFORM -> {
                 cyclePlatform(-1)
@@ -557,7 +762,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 game = game,
                 platform = platform,
                 settings = uiState.value.settings,
-                customQuery = customQuery
+                customQuery = customQuery,
+                trackInProgress = true
             )
             coordinator.postStatus(
                 if (ok) "Artwork updated for ${game.title}" else "No new artwork found for ${game.title}"
@@ -582,6 +788,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun cancelBatchScrape() {
         container.metadataScraperManager.cancelBatch()
+    }
+
+    fun clearScrapeHistory() {
+        container.metadataScraperManager.clearHistory()
     }
 
     fun createCollection(name: String, description: String = "") {
@@ -656,6 +866,206 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setAppPreferredDisplayMode(packageName: String, mode: String) {
         viewModelScope.launch { appsRepo.setPreferredDisplayMode(packageName, mode) }
+    }
+
+    // --- RomM Server ---
+    fun connectRomm(
+        serverUrl: String,
+        authMode: RommAuthMode,
+        username: String,
+        password: String,
+        apiToken: String
+    ) {
+        viewModelScope.launch {
+            val ok = rommRepo.login(serverUrl, authMode, username, password, apiToken)
+            if (ok) {
+                coordinator.postStatus("Connected to RomM server")
+            }
+        }
+    }
+
+    fun disconnectRomm() {
+        viewModelScope.launch {
+            rommRepo.disconnect()
+            coordinator.postStatus("Disconnected from RomM server")
+        }
+    }
+
+    fun refreshRommPlatforms() {
+        viewModelScope.launch { rommRepo.refreshPlatforms() }
+    }
+
+    fun highlightRommPlatform(platformId: Int?) {
+        rommRepo.highlightPlatform(platformId)
+    }
+
+    fun openRommPlatform(platformId: Int) {
+        viewModelScope.launch { rommRepo.openPlatform(platformId) }
+    }
+
+    fun closeOpenedRommPlatform() {
+        rommRepo.closeOpenedPlatform()
+    }
+
+    fun searchRommRoms(query: String) {
+        viewModelScope.launch { rommRepo.searchRoms(query) }
+    }
+
+    fun loadMoreRommRoms() {
+        viewModelScope.launch { rommRepo.loadMoreRoms() }
+    }
+
+    fun selectRommRom(romId: Int?) {
+        rommRepo.selectRom(romId)
+    }
+
+    fun downloadRommRom(rom: RommRom) {
+        val state = uiState.value
+        val baseUrl = state.rommState.serverUrl
+        if (baseUrl.isBlank()) {
+            coordinator.postStatus("Connect to a RomM server first")
+            return
+        }
+        viewModelScope.launch {
+            downloadManager.enqueueDownload(
+                rom = rom,
+                baseUrl = baseUrl,
+                authHeader = state.rommState.authHeader,
+                settings = state.settings,
+                platforms = state.platforms.map { it.platform }
+            )
+            coordinator.postStatus("Queued download: ${rom.name}")
+        }
+    }
+
+    // --- Downloads ---
+    fun setDownloadTab(tab: DownloadsFilterTab) {
+        coordinator.setDownloadTab(tab)
+    }
+
+    fun selectDownloadItem(downloadId: Long?) {
+        coordinator.selectDownloadItem(downloadId)
+    }
+
+    fun cancelDownload(downloadId: Long) {
+        downloadManager.cancelDownload(downloadId)
+    }
+
+    fun retryDownload(downloadId: Long) {
+        val state = uiState.value
+        downloadManager.retryDownload(
+            downloadId = downloadId,
+            authHeader = state.rommState.authHeader,
+            settings = state.settings,
+            platforms = state.platforms.map { it.platform }
+        )
+    }
+
+    fun clearFinishedDownloads() {
+        downloadManager.clearFinishedDownloads()
+    }
+
+    fun deleteDownloadRecord(downloadId: Long) {
+        downloadManager.deleteDownloadRecord(downloadId)
+    }
+
+    fun launchLocalGameById(gameId: Long) {
+        viewModelScope.launch {
+            val game = libraryRepo.getGameById(gameId)
+            if (game != null) {
+                launchGame(game)
+            } else {
+                coordinator.postStatus("Local game entry not found; try rescanning library")
+            }
+        }
+    }
+
+    // --- RetroAchievements ---
+    fun loginRetroAchievements(username: String, webApiKey: String) {
+        viewModelScope.launch {
+            val ok = raRepo.login(username, webApiKey)
+            if (ok) {
+                coordinator.postStatus("Signed in to RetroAchievements as $username")
+            }
+        }
+    }
+
+    fun logoutRetroAchievements() {
+        viewModelScope.launch {
+            raRepo.logout()
+            coordinator.postStatus("Signed out of RetroAchievements")
+        }
+    }
+
+    fun refreshRetroAchievements() {
+        viewModelScope.launch { raRepo.refreshAll() }
+    }
+
+    fun selectRaSubTab(tab: RaSubTab) {
+        raRepo.selectSubTab(tab)
+    }
+
+    fun setRaGameFilter(filter: RaGameFilter) {
+        raRepo.setGameFilter(filter)
+    }
+
+    fun setRaSearchQuery(query: String) {
+        raRepo.setSearchQuery(query)
+    }
+
+    fun selectRaGame(gameId: Int) {
+        viewModelScope.launch { raRepo.selectGame(gameId) }
+    }
+
+    fun closeSelectedRaGame() {
+        raRepo.closeSelectedGame()
+    }
+
+    fun setRaAchievementFilter(filter: RaAchievementFilter) {
+        raRepo.setAchievementFilter(filter)
+    }
+
+    fun setRaAchievementSort(sort: RaAchievementSort) {
+        raRepo.setAchievementSort(sort)
+    }
+
+    fun togglePlanAchievement(gameDetail: RaGameDetail, achievement: RaAchievement) {
+        viewModelScope.launch {
+            val added = raRepo.togglePlanAchievement(gameDetail, achievement)
+            coordinator.postStatus(
+                if (added) "Added '${achievement.title}' to Next Up Plan"
+                else "Removed '${achievement.title}' from plan"
+            )
+        }
+    }
+
+    fun updatePlannedPriority(achievementId: Int, priority: Int) {
+        viewModelScope.launch { raRepo.updatePlannedPriority(achievementId, priority) }
+    }
+
+    fun updatePlannedNote(achievementId: Int, note: String) {
+        viewModelScope.launch { raRepo.updatePlannedNote(achievementId, note) }
+    }
+
+    fun removePlannedAchievement(achievementId: Int) {
+        viewModelScope.launch { raRepo.removePlannedAchievement(achievementId) }
+    }
+
+    // --- Settings Categories ---
+    fun selectSettingsCategory(category: SettingsCategory?) {
+        coordinator.selectSettingsCategory(category)
+    }
+
+    fun selectSettingsSubcategory(subcategory: SettingsSubcategory?) {
+        coordinator.selectSettingsSubcategory(subcategory)
+    }
+
+    fun navigateSettingsBack(): Boolean {
+        return coordinator.navigateSettingsBack()
+    }
+
+    fun setRommAutoScrapeAfterDownload(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setRommAutoScrapeAfterDownload(enabled) }
     }
 
     fun setRomRootAndScan(path: String?, treeUri: String?) {

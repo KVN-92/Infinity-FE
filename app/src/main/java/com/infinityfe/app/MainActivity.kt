@@ -25,7 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -199,33 +201,29 @@ class MainActivity : ComponentActivity() {
         val isDedicatedGamepadBtn = KeyEvent.isGamepadButton(keyCode)
         if (isDedicatedGamepadBtn) return true
         val state = viewModel.uiState.value
-        val inLibraryBrowse = state.coordinator.activeSection in setOf(
-            FrontendSection.PLATFORMS,
-            FrontendSection.FAVORITES,
-            FrontendSection.RECENT,
-            FrontendSection.COLLECTIONS
-        )
+        val inLibraryBrowse = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
         return inLibraryBrowse && state.detailGame == null &&
             action in setOf(GamepadAction.UP, GamepadAction.DOWN, GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.CONFIRM)
     }
 
     private fun shouldConsumeAnalogDirection(): Boolean {
         val state = viewModel.uiState.value
-        return state.detailGame == null && state.coordinator.activeSection in setOf(
-            FrontendSection.PLATFORMS,
-            FrontendSection.FAVORITES,
-            FrontendSection.RECENT,
-            FrontendSection.COLLECTIONS
-        )
+        return state.detailGame == null &&
+            state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
     }
 
     private fun currentGridColumns(): Int {
         val state = viewModel.uiState.value
+        val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
+            state.coordinator.openedConsoleId == null
         return when {
-            state.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> 3
-            state.isDualScreenActive && state.settings.dualScreenPreset.name == "LIBRARY_TOP_DETAILS_BOTTOM" -> 5
-            state.isDualScreenActive -> if (state.settings.deckCompactListMode) 1 else 3
-            else -> 4
+            state.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> if (onConsoleLevel1) 2 else 3
+            state.isDualScreenActive && state.settings.dualScreenPreset.name == "LIBRARY_TOP_DETAILS_BOTTOM" -> if (onConsoleLevel1) 4 else 5
+            state.isDualScreenActive -> if (onConsoleLevel1) 2 else if (state.settings.deckCompactListMode) 1 else 3
+            else -> if (onConsoleLevel1) 3 else 4
         }
     }
 
