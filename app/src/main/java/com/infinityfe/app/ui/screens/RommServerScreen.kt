@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +74,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.RommAuthMode
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.romm.RommPlatform
@@ -111,6 +115,7 @@ fun RommNavigatorPane(
 ) {
     val accent = LocalAccentColor.current
     val romm = uiState.rommState
+    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
     if (!romm.isConnected) {
         RommLoginCard(
@@ -168,11 +173,13 @@ fun RommNavigatorPane(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onRefreshPlatforms, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onDisconnect, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Disconnect", tint = InfinityColors.TextSecondary, modifier = Modifier.size(18.dp))
+                if (!isControllerMode) {
+                    IconButton(onClick = onRefreshPlatforms, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onDisconnect, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Disconnect", tint = InfinityColors.TextSecondary, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -183,7 +190,7 @@ fun RommNavigatorPane(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (romm.openedPlatformId != null) {
+            if (romm.openedPlatformId != null && !isControllerMode) {
                 OutlinedButton(
                     onClick = onClosePlatform,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
@@ -255,7 +262,13 @@ fun RommNavigatorPane(
                     )
                 }
             } else {
+                val platGridState = rememberLazyGridState()
+                LaunchedEffect(romm.highlightedPlatform?.id, romm.platforms.size) {
+                    val idx = romm.platforms.indexOfFirst { it.id == romm.highlightedPlatform?.id }
+                    if (idx >= 0) platGridState.animateScrollToItem(idx)
+                }
                 LazyVerticalGrid(
+                    state = platGridState,
                     columns = GridCells.Adaptive(minSize = 180.dp),
                     contentPadding = PaddingValues(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -263,7 +276,7 @@ fun RommNavigatorPane(
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
                     items(romm.platforms, key = { it.id }) { plat ->
-                        val selected = plat.id == romm.highlightedPlatformId
+                        val selected = plat.id == romm.highlightedPlatform?.id
                         RommPlatformCard(
                             platform = plat,
                             isSelected = selected,
@@ -294,7 +307,13 @@ fun RommNavigatorPane(
                 }
             } else {
                 val downloadsByRomId = uiState.downloads.associateBy { it.entity.rommRomId }
+                val romListState = rememberLazyListState()
+                LaunchedEffect(romm.selectedRom?.id, romm.roms.size) {
+                    val idx = romm.roms.indexOfFirst { it.id == romm.selectedRom?.id }
+                    if (idx >= 0) romListState.animateScrollToItem(idx)
+                }
                 LazyColumn(
+                    state = romListState,
                     contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth()
@@ -308,6 +327,7 @@ fun RommNavigatorPane(
                             rom = rom,
                             authHeader = romm.authHeader,
                             isSelected = selected,
+                            isControllerMode = isControllerMode,
                             matchedLocalGame = matchedLocal,
                             downloadEntry = activeDownload,
                             onSelect = { onSelectRom(rom.id) },
@@ -326,7 +346,7 @@ fun RommNavigatorPane(
                             ) {
                                 if (romm.isLoadingMore) {
                                     CircularProgressIndicator(modifier = Modifier.size(24.dp), color = accent)
-                                } else {
+                                } else if (!isControllerMode) {
                                     OutlinedButton(onClick = onLoadMoreRoms) {
                                         Text("Load More (${romm.roms.size} / ${romm.totalRoms})")
                                     }
@@ -351,6 +371,7 @@ fun RommTopShowcasePane(
     val accent = LocalAccentColor.current
     val romm = uiState.rommState
     val context = LocalContext.current
+    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
     if (!romm.isConnected) {
         Box(
@@ -521,36 +542,38 @@ fun RommTopShowcasePane(
                         )
                     }
 
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { onDownloadRom(selectedRom) },
-                            enabled = !isDownloading,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accent,
-                                contentColor = InfinityColors.OledBlack
-                            ),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = when {
-                                    isDownloading -> "Downloading..."
-                                    localMatch != null -> "Redownload ROM"
-                                    else -> "Download to Device"
-                                },
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (localMatch != null) {
-                            OutlinedButton(
-                                onClick = { onLaunchLocalGame(localMatch.id) },
+                    if (!isControllerMode) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { onDownloadRom(selectedRom) },
+                                enabled = !isDownloading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = InfinityColors.OledBlack
+                                ),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("Play Local")
+                                Icon(Icons.Rounded.Download, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = when {
+                                        isDownloading -> "Downloading..."
+                                        localMatch != null -> "Redownload ROM"
+                                        else -> "Download to Device"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (localMatch != null) {
+                                OutlinedButton(
+                                    onClick = { onLaunchLocalGame(localMatch.id) },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Play Local")
+                                }
                             }
                         }
                     }
@@ -613,15 +636,17 @@ fun RommTopShowcasePane(
                             style = MaterialTheme.typography.bodyLarge,
                             color = InfinityColors.TextMuted
                         )
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = { onOpenPlatform(platform.id) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accent,
-                                contentColor = InfinityColors.OledBlack
-                            )
-                        ) {
-                            Text("Browse ${platform.name} ROMs", fontWeight = FontWeight.Bold)
+                        if (!isControllerMode) {
+                            Spacer(Modifier.height(16.dp))
+                            Button(
+                                onClick = { onOpenPlatform(platform.id) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = InfinityColors.OledBlack
+                                )
+                            ) {
+                                Text("Browse ${platform.name} ROMs", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -815,6 +840,7 @@ private fun RommRomRow(
     rom: RommRom,
     authHeader: String?,
     isSelected: Boolean,
+    isControllerMode: Boolean,
     matchedLocalGame: GameEntity?,
     downloadEntry: DownloadUiEntry?,
     onSelect: () -> Unit,
@@ -886,24 +912,30 @@ private fun RommRomRow(
                     )
                 }
 
-                if (matchedLocalGame != null) {
-                    IconButton(onClick = onPlayLocal, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = "In Library (Play)", tint = InfinityColors.Success)
+                if (isControllerMode) {
+                    if (matchedLocalGame != null) {
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = "In Local Library", tint = InfinityColors.Success, modifier = Modifier.size(18.dp))
                     }
-                }
+                } else {
+                    if (matchedLocalGame != null) {
+                        IconButton(onClick = onPlayLocal, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = "In Library (Play)", tint = InfinityColors.Success)
+                        }
+                    }
 
-                Button(
-                    onClick = onDownload,
-                    enabled = !isDownloading,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = InfinityColors.OledBlack
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (isDownloading) "..." else "Get", fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = onDownload,
+                        enabled = !isDownloading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = InfinityColors.OledBlack
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (isDownloading) "..." else "Get", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 

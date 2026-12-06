@@ -178,8 +178,8 @@ class EmulatorLauncher {
         customEmulators: List<CustomEmulatorEntity>,
         targetDisplayId: Int? = null
     ): LaunchResult {
-        if (game.isDemo && game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank()) {
-            return LaunchResult.Failure("Sample demo entry has no ROM file. Scan your ROM folder in Settings.")
+        if (game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank()) {
+            return LaunchResult.Failure("No ROM file or URI found for ${game.title}. Rescan your ROM folder in Settings.")
         }
 
         val installed = queryInstalledPackages(context)

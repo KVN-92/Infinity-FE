@@ -2,9 +2,15 @@ package com.infinityfe.app.scanner
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 class LocalMediaImporterTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun parsesEmulationStationGamelistXml() {
@@ -33,5 +39,40 @@ class LocalMediaImporterTest {
         assertEquals("Nintendo R&D1", entry?.developer)
         assertEquals("1994-03-19", entry?.releaseDate)
         assertEquals(0.95f, entry?.rating ?: 0f, 0.001f)
+    }
+
+    @Test
+    fun discoversLocalArtworkInsideConfiguredMediaRoot() {
+        val mediaRoot = tempFolder.newFolder("scraped_media")
+        val stem = "Super Metroid (USA)"
+        val cover = File(mediaRoot, "snes/covers/$stem.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(1, 2, 3))
+        }
+        val fanart = File(mediaRoot, "snes/fanart/$stem.jpg").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(4, 5, 6))
+        }
+        val marquee = File(mediaRoot, "snes/marquees/$stem.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(7, 8, 9))
+        }
+        val screenshot = File(mediaRoot, "snes/screenshots/$stem.png").apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(10, 11, 12))
+        }
+
+        val art = LocalMediaImporter.discoverLocalArtwork(
+            romDir = null,
+            romRootDir = null,
+            platformFolderAliases = listOf("snes", "sfc"),
+            stem = stem,
+            mediaRootDir = mediaRoot
+        )
+
+        assertEquals(cover.absolutePath, art.coverPath)
+        assertEquals(fanart.absolutePath, art.heroPath)
+        assertEquals(marquee.absolutePath, art.logoPath)
+        assertEquals(screenshot.absolutePath, art.screenshotPath)
     }
 }

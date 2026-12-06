@@ -35,22 +35,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
+import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.StatusHudBar
 import com.infinityfe.app.ui.components.artworkModel
+import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -62,14 +68,16 @@ fun ShowcaseTopScreen(
     uiState: InfinityUiState,
     resolvedEmulator: ResolvedEmulator?,
     onSelectSection: (FrontendSection) -> Unit,
+    onHighlightConsole: (String) -> Unit,
     onOpenConsole: (String) -> Unit,
+    onCloseOpenedConsole: () -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     onSwapScreens: () -> Unit,
     onCyclePreset: () -> Unit,
-    onLoadDemoLibrary: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenRommServer: () -> Unit,
     onDismissStatus: () -> Unit,
     rommTopContent: @Composable () -> Unit,
     raTopContent: @Composable () -> Unit,
@@ -81,10 +89,14 @@ fun ShowcaseTopScreen(
     val game = uiState.selectedGame
     val platform: PlatformEntity? = uiState.selectedPlatform
     val coord = uiState.coordinator
+    val isControllerMode = coord.inputMode == InputMode.CONTROLLER
+
+    val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+        parseCustomFolderId(coord.openedConsoleId) != null
 
     val isLocalGameShowcase = coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
         (coord.localLibraryViewMode != LocalLibraryViewMode.CONSOLES ||
-            (coord.openedConsoleId != null && coord.openedConsoleId != ANDROID_APPS_PLATFORM_ID))
+            (coord.openedConsoleId != null && !isAndroidOrCustomFolderOpen))
 
     Box(
         modifier = modifier
@@ -154,26 +166,66 @@ fun ShowcaseTopScreen(
                     FrontendSection.DOWNLOADS -> downloadsTopContent()
                     FrontendSection.SETTINGS -> settingsTopContent()
                     FrontendSection.LOCAL_LIBRARY -> {
-                        val onConsoleOverview = coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
-                            (coord.openedConsoleId == null || coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID)
+                        val isAtConsoleCarousel = coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
+                            coord.openedConsoleId == null
 
-                        if (onConsoleOverview) {
-                            val targetConsole = if (coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID) {
-                                uiState.consoleTiles.firstOrNull { it.isAndroidApps }
-                            } else {
-                                uiState.highlightedConsole
+                        if (isAtConsoleCarousel) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                val bgArt = artworkModel(uiState.highlightedConsole?.previewCovers?.firstOrNull())
+                                if (bgArt != null) {
+                                    AsyncImage(
+                                        model = bgArt,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .blur(20.dp)
+                                            .alpha(0.24f)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(
+                                                        InfinityColors.OledBlack.copy(alpha = 0.78f),
+                                                        InfinityColors.OledBlack.copy(alpha = 0.45f),
+                                                        InfinityColors.OledBlack.copy(alpha = 0.90f)
+                                                    )
+                                                )
+                                            )
+                                    )
+                                }
+                                ConsolesCarouselView(
+                                    consoles = uiState.consoleTiles,
+                                    highlightedConsoleId = uiState.highlightedConsole?.id,
+                                    allGamesCount = uiState.allGamesCount,
+                                    isControllerMode = isControllerMode,
+                                    inConsolesFolder = coord.inConsolesFolder,
+                                    openedCategory = coord.openedConsoleCategory,
+                                    onHighlightConsole = onHighlightConsole,
+                                    onOpenConsole = onOpenConsole,
+                                    onNavigateBack = onCloseOpenedConsole,
+                                    onOpenSettings = onOpenSettings,
+                                    onOpenRommServer = onOpenRommServer,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
+                        } else if (coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && isAndroidOrCustomFolderOpen) {
+                            val targetConsole = uiState.openedFolderTile
                             if (targetConsole != null) {
                                 ConsoleShowcaseTopContent(
                                     uiState = uiState,
                                     console = targetConsole,
+                                    isControllerMode = isControllerMode,
                                     onOpenConsole = onOpenConsole
                                 )
                             } else {
                                 EmptyOnboardingShowcase(
                                     accent = accent,
+                                    isControllerMode = isControllerMode,
+                                    allGamesCount = uiState.allGamesCount,
                                     onOpenSettings = onOpenSettings,
-                                    onLoadDemoLibrary = onLoadDemoLibrary,
                                     onSwapScreens = onSwapScreens
                                 )
                             }
@@ -308,61 +360,63 @@ fun ShowcaseTopScreen(
                                         )
                                     }
 
-                                    Spacer(Modifier.height(14.dp))
+                                    if (!isControllerMode) {
+                                        Spacer(Modifier.height(14.dp))
 
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Button(
-                                            onClick = { onLaunchGame(game) },
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = accent,
-                                                contentColor = InfinityColors.OledBlack
-                                            ),
-                                            shape = RoundedCornerShape(10.dp)
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = if (resolvedEmulator != null) {
-                                                    "Play via ${resolvedEmulator.profile.name}"
-                                                } else {
-                                                    "Play"
-                                                },
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                            Button(
+                                                onClick = { onLaunchGame(game) },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = accent,
+                                                    contentColor = InfinityColors.OledBlack
+                                                ),
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    text = if (resolvedEmulator != null) {
+                                                        "Play via ${resolvedEmulator.profile.name}"
+                                                    } else {
+                                                        "Play"
+                                                    },
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
 
-                                        OutlinedButton(
-                                            onClick = { onToggleFavorite(game.id) },
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                contentDescription = "Favorite",
-                                                tint = if (game.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextPrimary
-                                            )
-                                        }
+                                            OutlinedButton(
+                                                onClick = { onToggleFavorite(game.id) },
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                    contentDescription = "Favorite",
+                                                    tint = if (game.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextPrimary
+                                                )
+                                            }
 
-                                        OutlinedButton(
-                                            onClick = { onOpenDetails(game.id) },
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Details")
-                                        }
+                                            OutlinedButton(
+                                                onClick = { onOpenDetails(game.id) },
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Details")
+                                            }
 
-                                        OutlinedButton(
-                                            onClick = onCyclePreset,
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Layout")
+                                            OutlinedButton(
+                                                onClick = onCyclePreset,
+                                                shape = RoundedCornerShape(10.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Layout")
+                                            }
                                         }
                                     }
                                 }
@@ -370,8 +424,9 @@ fun ShowcaseTopScreen(
                         } else {
                             EmptyOnboardingShowcase(
                                 accent = accent,
+                                isControllerMode = isControllerMode,
+                                allGamesCount = uiState.allGamesCount,
                                 onOpenSettings = onOpenSettings,
-                                onLoadDemoLibrary = onLoadDemoLibrary,
                                 onSwapScreens = onSwapScreens
                             )
                         }
@@ -379,10 +434,11 @@ fun ShowcaseTopScreen(
                 }
             }
 
-            ButtonPromptBar(
-                glyphStyle = uiState.settings.buttonGlyphStyle,
-                isDualScreen = uiState.isDualScreenActive
-            )
+            if (isControllerMode) {
+                ButtonPromptBar(
+                    prompts = contextButtonPromptsFor(uiState)
+                )
+            }
         }
     }
 }
@@ -390,8 +446,9 @@ fun ShowcaseTopScreen(
 @Composable
 private fun EmptyOnboardingShowcase(
     accent: Color,
+    isControllerMode: Boolean,
+    allGamesCount: Int,
     onOpenSettings: () -> Unit,
-    onLoadDemoLibrary: () -> Unit,
     onSwapScreens: () -> Unit
 ) {
     Column(
@@ -407,34 +464,35 @@ private fun EmptyOnboardingShowcase(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Welcome to Infinity-FE",
-            style = MaterialTheme.typography.headlineMedium,
-            color = InfinityColors.TextPrimary
+            text = if (allGamesCount == 0) EMPTY_GAMES_MESSAGE else "Infinity-FE",
+            style = MaterialTheme.typography.headlineSmall,
+            color = InfinityColors.TextPrimary,
+            textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Dual-Screen AMOLED Gaming Frontend for AYN Thor Max",
+            text = "Dual-Screen AMOLED Gaming Frontend for AYN Thor",
             style = MaterialTheme.typography.bodyLarge,
-            color = InfinityColors.TextSecondary
+            color = InfinityColors.TextSecondary,
+            textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onOpenSettings,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent,
-                    contentColor = InfinityColors.OledBlack
-                )
-            ) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Configure ROM Folder", fontWeight = FontWeight.Bold)
-            }
-            OutlinedButton(onClick = onLoadDemoLibrary) {
-                Text("Load Sample Library")
-            }
-            OutlinedButton(onClick = onSwapScreens) {
-                Text("Swap Screens")
+        if (!isControllerMode) {
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onOpenSettings,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = InfinityColors.OledBlack
+                    )
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open Settings", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onSwapScreens) {
+                    Text("Swap Screens")
+                }
             }
         }
     }

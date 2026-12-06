@@ -27,6 +27,9 @@ data class PlatformEntity(
     fun folderAliases(): List<String> =
         folderNamesCsv.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
 
+    fun primaryEsdeFolder(): String =
+        folderAliases().firstOrNull() ?: id.lowercase()
+
     fun supportedExtensions(): Set<String> =
         extensionsCsv.split(',').map { it.trim().lowercase().removePrefix(".") }.filter { it.isNotEmpty() }.toSet()
 }
@@ -126,6 +129,34 @@ data class AppPreferenceEntity(
     val preferredDisplayMode: String = "AUTO",
     val launchCount: Int = 0,
     val lastLaunchedAt: Long = 0L
+)
+
+@Entity(tableName = "app_folders")
+data class AppFolderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val accentHex: String = "#38BDF8",
+    val sortOrder: Int = 0,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "app_folder_cross_ref",
+    primaryKeys = ["folderId", "packageName"],
+    indices = [Index(value = ["packageName"])],
+    foreignKeys = [
+        ForeignKey(
+            entity = AppFolderEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["folderId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+data class AppFolderCrossRef(
+    val folderId: Long,
+    val packageName: String,
+    val addedAt: Long = System.currentTimeMillis()
 )
 
 data class PlatformWithCount(

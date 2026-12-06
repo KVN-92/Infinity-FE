@@ -146,7 +146,25 @@ class RommClientTest {
         val gen = RommPlatformMapper.resolveLocalPlatform("genesis-slash-megadrive", "genesis", "Sega Genesis", local)
         assertNotNull(gen)
         assertEquals("megadrive", gen?.id)
+        assertEquals("genesis", RommPlatformMapper.preferredFolderName("genesis-slash-megadrive", "genesis", gen))
 
         assertEquals("snes", RommPlatformMapper.preferredFolderName("sfam", "snes", snes))
+
+        val atari2600 = RommPlatformMapper.resolveLocalPlatform("atari2600", "atari2600", "Atari 2600", local)
+        assertEquals("atari2600", atari2600?.id)
+        assertEquals("atari2600", RommPlatformMapper.preferredFolderName("atari2600", "atari2600", atari2600))
+
+        val tgCd = RommPlatformMapper.resolveLocalPlatform("turbografx-cd", "tg-cd", "TurboGrafx-CD", local)
+        assertEquals("tg-cd", tgCd?.id)
+        assertEquals("tg-cd", RommPlatformMapper.preferredFolderName("turbografx-cd", "tg-cd", tgCd))
+
+        val fbneo = RommPlatformMapper.resolveLocalPlatform("fbneo", "fbneo", "FinalBurn Neo", local)
+        assertEquals("fbneo", fbneo?.id)
+
+        val dos = RommPlatformMapper.resolveLocalPlatform("dos", "dos", "DOS", local)
+        assertEquals("dos", dos?.id)
+
+        val pico8 = RommPlatformMapper.resolveLocalPlatform("pico8", "pico-8", "PICO-8", local)
+        assertEquals("pico8", pico8?.id)
     }
 }

@@ -50,10 +50,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ActiveGameSession
 import com.infinityfe.app.display.DeviceTelemetry
+import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.ui.components.ButtonPrompt
+import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatDurationTimer
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import kotlinx.coroutines.delay
@@ -64,12 +69,15 @@ fun InGameCompanionScreen(
     session: ActiveGameSession,
     telemetry: DeviceTelemetry,
     isBlackout: Boolean,
+    inputMode: InputMode = InputMode.CONTROLLER,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onToggleBlackout: () -> Unit,
     onSaveNotes: (Long, String) -> Unit,
     onEndSession: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val isControllerMode = inputMode == InputMode.CONTROLLER
     var elapsedSec by remember(session.gameId, session.startedAtMs) {
         mutableLongStateOf(((System.currentTimeMillis() - session.startedAtMs).coerceAtLeast(0L)) / 1000L)
     }
@@ -99,7 +107,11 @@ fun InGameCompanionScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "OLED Blackout • Double-tap to wake companion",
+                    text = if (isControllerMode) {
+                        "OLED Blackout • Press Start or double-tap to wake"
+                    } else {
+                        "OLED Blackout • Double-tap to wake companion"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = InfinityColors.TextMuted.copy(alpha = 0.35f)
                 )
@@ -151,22 +163,24 @@ fun InGameCompanionScreen(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = onToggleBlackout) {
-                    Icon(Icons.Rounded.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("OLED Dim")
-                }
-                Button(
-                    onClick = onEndSession,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = InfinityColors.SurfaceCard,
-                        contentColor = InfinityColors.TextPrimary
-                    )
-                ) {
-                    Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("End")
+            if (!isControllerMode) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onToggleBlackout) {
+                        Icon(Icons.Rounded.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("OLED Dim")
+                    }
+                    Button(
+                        onClick = onEndSession,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = InfinityColors.SurfaceCard,
+                            contentColor = InfinityColors.TextPrimary
+                        )
+                    ) {
+                        Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("End")
+                    }
                 }
             }
         }
@@ -260,7 +274,7 @@ fun InGameCompanionScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = InfinityColors.TextPrimary
                 )
-                if (notesDraft != session.notes) {
+                if (!isControllerMode && notesDraft != session.notes) {
                     Button(
                         onClick = { onSaveNotes(session.gameId, notesDraft) },
                         colors = ButtonDefaults.buttonColors(
@@ -279,6 +293,17 @@ fun InGameCompanionScreen(
                 minLines = 4,
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (isControllerMode) {
+            val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+            ButtonPromptBar(
+                prompts = listOf(
+                    ButtonPrompt(glyphs.details, "OLED Dim", highlighted = true),
+                    ButtonPrompt("Start", "OLED Dim"),
+                    ButtonPrompt(glyphs.back, "End Session")
+                )
             )
         }
     }

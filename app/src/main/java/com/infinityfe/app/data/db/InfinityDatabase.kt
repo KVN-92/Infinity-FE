@@ -15,10 +15,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GameCollectionCrossRef::class,
         CustomEmulatorEntity::class,
         AppPreferenceEntity::class,
+        AppFolderEntity::class,
+        AppFolderCrossRef::class,
         DownloadItemEntity::class,
         PlannedAchievementEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class InfinityDatabase : RoomDatabase() {
@@ -27,6 +29,7 @@ abstract class InfinityDatabase : RoomDatabase() {
     abstract fun collectionDao(): CollectionDao
     abstract fun customEmulatorDao(): CustomEmulatorDao
     abstract fun appPreferenceDao(): AppPreferenceDao
+    abstract fun appFolderDao(): AppFolderDao
     abstract fun downloadDao(): DownloadDao
     abstract fun plannedAchievementDao(): PlannedAchievementDao
 
@@ -86,13 +89,43 @@ abstract class InfinityDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_folders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `accentHex` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_folder_cross_ref` (
+                        `folderId` INTEGER NOT NULL,
+                        `packageName` TEXT NOT NULL,
+                        `addedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`folderId`, `packageName`),
+                        FOREIGN KEY(`folderId`) REFERENCES `app_folders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_app_folder_cross_ref_packageName` ON `app_folder_cross_ref` (`packageName`)"
+                )
+            }
+        }
+
         fun build(context: Context): InfinityDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 InfinityDatabase::class.java,
                 "infinity_fe.db"
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration()
                 .build()
         }

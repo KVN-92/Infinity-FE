@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.ui.ActivityCallbacks
@@ -61,6 +60,15 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (uri != null) {
             persistUriPermission(uri)
             viewModel.setRomRootAndScan(null, uri.toString())
+        }
+    }
+
+    private val pickMediaRootLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            persistUriPermission(uri)
+            viewModel.setMediaRoot(null, uri.toString())
         }
     }
 
@@ -104,6 +112,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
         val callbacks = ActivityCallbacks(
             onPickRomRootTree = { pickRomRootLauncher.launch(null) },
+            onPickMediaRootTree = { pickMediaRootLauncher.launch(null) },
             onPickPlatformFolder = { platformId ->
                 pendingPlatformFolderTarget = platformId
                 pickPlatformFolderLauncher.launch(null)
@@ -147,6 +156,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
                             session = activeSession,
                             telemetry = uiState.telemetry,
                             isBlackout = coord.isCompanionBlackout,
+                            inputMode = coord.inputMode,
+                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                             onToggleBlackout = viewModel::toggleCompanionBlackout,
                             onSaveNotes = viewModel::updateNotes,
                             onEndSession = viewModel::endActiveSession
@@ -175,14 +186,32 @@ class SecondaryDisplayActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryAlive(false)
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            viewModel.onTouchInput()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (handleKeyEvent(event)) return true
         return super.onKeyDown(keyCode, event)
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {
-        val action = GamepadKeyMapper.mapKeyEvent(event)
-        if (action != null && shouldConsumeGamepadAction(event.keyCode, action)) {
+        if (GamepadKeyMapper.isControllerSwitchKey(event)) {
+            viewModel.onControllerInput()
+        }
+        val action = GamepadKeyMapper.mapKeyEvent(event) ?: return false
+        val state = viewModel.uiState.value
+        val inCompanion = state.coordinator.activeSession != null && !state.coordinator.secondarySuppressedForSession
+        if (inCompanion) {
+            if (shouldConsumeGamepadAction(event, action) && viewModel.handleCompanionGamepadAction(action)) {
+                return true
+            }
+            return false
+        }
+        if (shouldConsumeGamepadAction(event, action)) {
             if (viewModel.handleGamepadAction(action, currentGridColumns())) {
                 return true
             }
@@ -192,28 +221,27 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         val action = analogRepeater.onMotionEvent(event)
-        if (action != null && shouldConsumeAnalogDirection()) {
-            if (viewModel.handleGamepadAction(action, currentGridColumns())) {
-                return true
+        if (action != null) {
+            viewModel.onControllerInput()
+            if (shouldConsumeAnalogDirection()) {
+                if (viewModel.handleGamepadAction(action, currentGridColumns())) {
+                    return true
+                }
             }
         }
         return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun shouldConsumeGamepadAction(keyCode: Int, action: GamepadAction): Boolean {
-        if (KeyEvent.isGamepadButton(keyCode)) return true
+    private fun shouldConsumeGamepadAction(event: KeyEvent, action: GamepadAction): Boolean {
+        if (KeyEvent.isGamepadButton(event.keyCode)) return true
+        if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
-        val inLibraryBrowse = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
-            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
-        return inLibraryBrowse && state.detailGame == null && state.coordinator.activeSession == null &&
-            action in setOf(GamepadAction.UP, GamepadAction.DOWN, GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.CONFIRM)
+        return state.detailGame != null && action == GamepadAction.CONFIRM
     }
 
     private fun shouldConsumeAnalogDirection(): Boolean {
         val state = viewModel.uiState.value
-        return state.detailGame == null && state.coordinator.activeSession == null &&
-            state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
-            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
+        return state.coordinator.activeSession == null || state.coordinator.secondarySuppressedForSession
     }
 
     private fun currentGridColumns(): Int {
@@ -221,7 +249,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
         val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
             state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
             state.coordinator.openedConsoleId == null
+        val onRommLevel1 = state.coordinator.activeSection == FrontendSection.ROMM_SERVER &&
+            state.rommState.openedPlatformId == null &&
+            state.rommState.searchQuery.isBlank()
         return when {
+            onRommLevel1 -> 2
             onConsoleLevel1 -> 2
             state.settings.deckCompactListMode -> 1
             else -> 3

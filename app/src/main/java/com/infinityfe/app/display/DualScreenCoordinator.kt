@@ -40,12 +40,19 @@ data class CompletedSession(
     val elapsedSeconds: Long
 )
 
+enum class InputMode {
+    CONTROLLER,
+    TOUCH
+}
+
 data class DualScreenUiState(
+    val inputMode: InputMode = InputMode.CONTROLLER,
     val activeSection: FrontendSection = FrontendSection.LOCAL_LIBRARY,
     val localLibraryViewMode: LocalLibraryViewMode = LocalLibraryViewMode.CONSOLES,
+    val inConsolesFolder: Boolean = false,
+    val openedConsoleCategory: ConsoleCategory? = null,
     val openedConsoleId: String? = null,
     val highlightedConsoleId: String? = null,
-    val showEmptyConsoles: Boolean = false,
     val selectedPlatformId: String? = null,
     val selectedGameId: Long? = null,
     val selectedCollectionId: Long? = null,
@@ -54,8 +61,21 @@ data class DualScreenUiState(
     val filterRegion: String? = null,
     val filterOnlyFavorites: Boolean = false,
     val detailModalGameId: Long? = null,
+    val detailModalFocusIndex: Int = 0,
+    val androidAppTab: AndroidAppFilterTab = AndroidAppFilterTab.ALL,
+    val androidAppSearchQuery: String = "",
+    val selectedAndroidAppPackage: String? = null,
+    val highlightedRaGameId: Int? = null,
+    val selectedRaAchievementId: Int? = null,
+    val selectedPlannedAchievementId: Int? = null,
     val selectedSettingsCategory: SettingsCategory? = null,
     val selectedSettingsSubcategory: SettingsSubcategory? = null,
+    val focusedSettingsCategory: SettingsCategory = SettingsCategory.LIBRARY_STORAGE,
+    val focusedSettingsSubcategory: SettingsSubcategory? = null,
+    val settingsDetailFocused: Boolean = false,
+    val focusedSettingsItemIndex: Int = 0,
+    val settingsDetailItemCount: Int = 0,
+    val settingsActivateNonce: Int = 0,
     val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
     val selectedDownloadId: Long? = null,
     val activeSession: ActiveGameSession? = null,
@@ -71,6 +91,12 @@ data class DualScreenUiState(
 class DualScreenCoordinator {
     private val _state = MutableStateFlow(DualScreenUiState())
     val state: StateFlow<DualScreenUiState> = _state.asStateFlow()
+
+    fun setInputMode(mode: InputMode) {
+        if (_state.value.inputMode != mode) {
+            _state.update { it.copy(inputMode = mode) }
+        }
+    }
 
     fun selectSection(section: FrontendSection) {
         _state.update { it.copy(activeSection = section) }
@@ -96,36 +122,90 @@ class DualScreenCoordinator {
     }
 
     fun highlightConsole(consoleId: String?) {
+        val isFolderTile = consoleId == null ||
+            consoleId == ANDROID_APPS_PLATFORM_ID ||
+            consoleId == CONSOLES_FOLDER_ID ||
+            ConsoleCategory.fromId(consoleId) != null ||
+            parseCustomFolderId(consoleId) != null
         _state.update { current ->
             current.copy(
                 highlightedConsoleId = consoleId,
-                selectedPlatformId = if (consoleId != null && consoleId != ANDROID_APPS_PLATFORM_ID) {
-                    consoleId
-                } else {
-                    current.selectedPlatformId
-                }
+                selectedPlatformId = if (!isFolderTile) consoleId else current.selectedPlatformId
             )
         }
     }
 
     fun openConsole(consoleId: String) {
+        if (consoleId == CONSOLES_FOLDER_ID) {
+            _state.update { current ->
+                current.copy(
+                    activeSection = FrontendSection.LOCAL_LIBRARY,
+                    localLibraryViewMode = LocalLibraryViewMode.CONSOLES,
+                    inConsolesFolder = true,
+                    openedConsoleCategory = null,
+                    openedConsoleId = null,
+                    highlightedConsoleId = null
+                )
+            }
+            return
+        }
+
+        val category = ConsoleCategory.fromId(consoleId)
+        if (category != null) {
+            _state.update { current ->
+                current.copy(
+                    activeSection = FrontendSection.LOCAL_LIBRARY,
+                    localLibraryViewMode = LocalLibraryViewMode.CONSOLES,
+                    inConsolesFolder = true,
+                    openedConsoleCategory = category,
+                    openedConsoleId = null,
+                    highlightedConsoleId = null
+                )
+            }
+            return
+        }
+
+        val isSpecialAppTile = consoleId == ANDROID_APPS_PLATFORM_ID || parseCustomFolderId(consoleId) != null
         _state.update { current ->
             current.copy(
                 activeSection = FrontendSection.LOCAL_LIBRARY,
                 localLibraryViewMode = LocalLibraryViewMode.CONSOLES,
                 openedConsoleId = consoleId,
                 highlightedConsoleId = consoleId,
-                selectedPlatformId = if (consoleId != ANDROID_APPS_PLATFORM_ID) consoleId else current.selectedPlatformId
+                selectedPlatformId = if (!isSpecialAppTile) consoleId else current.selectedPlatformId
             )
         }
     }
 
     fun closeOpenedConsole() {
-        _state.update { it.copy(openedConsoleId = null) }
+        _state.update { current ->
+            when {
+                current.openedConsoleId != null -> current.copy(
+                    highlightedConsoleId = current.openedConsoleId,
+                    openedConsoleId = null
+                )
+                current.openedConsoleCategory != null -> current.copy(
+                    highlightedConsoleId = current.openedConsoleCategory.id,
+                    openedConsoleCategory = null
+                )
+                current.inConsolesFolder -> current.copy(
+                    highlightedConsoleId = CONSOLES_FOLDER_ID,
+                    inConsolesFolder = false
+                )
+                else -> current
+            }
+        }
     }
 
-    fun toggleShowEmptyConsoles() {
-        _state.update { it.copy(showEmptyConsoles = !it.showEmptyConsoles) }
+    fun resetConsoleNavigation() {
+        _state.update { current ->
+            current.copy(
+                inConsolesFolder = false,
+                openedConsoleCategory = null,
+                openedConsoleId = null,
+                highlightedConsoleId = null
+            )
+        }
     }
 
     fun selectPlatform(platformId: String?) {
@@ -173,11 +253,51 @@ class DualScreenCoordinator {
     }
 
     fun openDetailModal(gameId: Long) {
-        _state.update { it.copy(detailModalGameId = gameId) }
+        _state.update { it.copy(detailModalGameId = gameId, detailModalFocusIndex = 0) }
     }
 
     fun closeDetailModal() {
-        _state.update { it.copy(detailModalGameId = null) }
+        _state.update { it.copy(detailModalGameId = null, detailModalFocusIndex = 0) }
+    }
+
+    fun moveDetailModalFocus(delta: Int, itemCount: Int) {
+        if (itemCount <= 0) return
+        _state.update { current ->
+            val next = (current.detailModalFocusIndex + delta).mod(itemCount)
+            current.copy(detailModalFocusIndex = next)
+        }
+    }
+
+    fun setAndroidAppTab(tab: AndroidAppFilterTab) {
+        _state.update { it.copy(androidAppTab = tab) }
+    }
+
+    fun cycleAndroidAppTab(delta: Int) {
+        val tabs = AndroidAppFilterTab.entries
+        _state.update { current ->
+            val next = (tabs.indexOf(current.androidAppTab) + delta).mod(tabs.size)
+            current.copy(androidAppTab = tabs[next], selectedAndroidAppPackage = null)
+        }
+    }
+
+    fun setAndroidAppSearchQuery(query: String) {
+        _state.update { it.copy(androidAppSearchQuery = query) }
+    }
+
+    fun selectAndroidAppPackage(packageName: String?) {
+        _state.update { it.copy(selectedAndroidAppPackage = packageName) }
+    }
+
+    fun highlightRaGame(gameId: Int?) {
+        _state.update { it.copy(highlightedRaGameId = gameId) }
+    }
+
+    fun selectRaAchievement(achievementId: Int?) {
+        _state.update { it.copy(selectedRaAchievementId = achievementId) }
+    }
+
+    fun selectPlannedAchievement(achievementId: Int?) {
+        _state.update { it.copy(selectedPlannedAchievementId = achievementId) }
     }
 
     fun selectSettingsCategory(category: SettingsCategory?) {
@@ -189,29 +309,120 @@ class DualScreenCoordinator {
             }
             current.copy(
                 selectedSettingsCategory = category,
-                selectedSettingsSubcategory = keepSub
+                selectedSettingsSubcategory = keepSub,
+                focusedSettingsCategory = category ?: current.focusedSettingsCategory,
+                focusedSettingsSubcategory = keepSub ?: category?.subcategories?.firstOrNull(),
+                settingsDetailFocused = false,
+                focusedSettingsItemIndex = 0
             )
         }
     }
 
     fun selectSettingsSubcategory(subcategory: SettingsSubcategory?) {
         _state.update { current ->
+            val parent = subcategory?.let { SettingsCategory.parentOf(it) } ?: current.selectedSettingsCategory
             current.copy(
-                selectedSettingsCategory = subcategory?.let { SettingsCategory.parentOf(it) } ?: current.selectedSettingsCategory,
-                selectedSettingsSubcategory = subcategory
+                selectedSettingsCategory = parent,
+                selectedSettingsSubcategory = subcategory,
+                focusedSettingsCategory = parent ?: current.focusedSettingsCategory,
+                focusedSettingsSubcategory = subcategory ?: current.focusedSettingsSubcategory,
+                settingsDetailFocused = false,
+                focusedSettingsItemIndex = 0
             )
+        }
+    }
+
+    fun moveFocusedSettingsCategory(delta: Int) {
+        val categories = SettingsCategory.entries
+        _state.update { current ->
+            val idx = categories.indexOf(current.focusedSettingsCategory).coerceAtLeast(0)
+            val next = categories[(idx + delta).mod(categories.size)]
+            current.copy(
+                focusedSettingsCategory = next,
+                focusedSettingsSubcategory = next.subcategories.firstOrNull(),
+                settingsDetailFocused = false,
+                focusedSettingsItemIndex = 0
+            )
+        }
+    }
+
+    fun moveFocusedSettingsSubcategory(delta: Int) {
+        _state.update { current ->
+            val category = current.selectedSettingsCategory ?: current.focusedSettingsCategory
+            val subs = category.subcategories
+            if (subs.isEmpty()) return@update current
+            val currentSub = current.focusedSettingsSubcategory
+                ?.takeIf { it in subs }
+                ?: current.selectedSettingsSubcategory?.takeIf { it in subs }
+                ?: subs.first()
+            val idx = subs.indexOf(currentSub).coerceAtLeast(0)
+            val next = subs[(idx + delta).mod(subs.size)]
+            current.copy(
+                focusedSettingsCategory = category,
+                focusedSettingsSubcategory = next,
+                settingsDetailFocused = false,
+                focusedSettingsItemIndex = 0
+            )
+        }
+    }
+
+    fun enterSettingsDetailFocus() {
+        _state.update { current ->
+            val sub = current.selectedSettingsSubcategory
+                ?: current.focusedSettingsSubcategory
+                ?: current.focusedSettingsCategory.subcategories.first()
+            current.copy(
+                selectedSettingsCategory = SettingsCategory.parentOf(sub),
+                selectedSettingsSubcategory = sub,
+                focusedSettingsCategory = SettingsCategory.parentOf(sub),
+                focusedSettingsSubcategory = sub,
+                settingsDetailFocused = true,
+                focusedSettingsItemIndex = 0
+            )
+        }
+    }
+
+    fun setSettingsDetailItemCount(count: Int) {
+        _state.update { current ->
+            val safeCount = count.coerceAtLeast(0)
+            val clampedIdx = if (safeCount == 0) 0 else current.focusedSettingsItemIndex.coerceIn(0, safeCount - 1)
+            if (current.settingsDetailItemCount == safeCount && current.focusedSettingsItemIndex == clampedIdx) {
+                current
+            } else {
+                current.copy(settingsDetailItemCount = safeCount, focusedSettingsItemIndex = clampedIdx)
+            }
+        }
+    }
+
+    fun moveSettingsDetailFocus(delta: Int) {
+        _state.update { current ->
+            val count = current.settingsDetailItemCount
+            if (count <= 0) return@update current
+            val next = (current.focusedSettingsItemIndex + delta).mod(count)
+            current.copy(focusedSettingsItemIndex = next)
+        }
+    }
+
+    fun activateFocusedSettingsItem() {
+        _state.update { current ->
+            if (!current.settingsDetailFocused || current.settingsDetailItemCount <= 0) return@update current
+            current.copy(settingsActivateNonce = current.settingsActivateNonce + 1)
         }
     }
 
     fun navigateSettingsBack(): Boolean {
         val current = _state.value
         return when {
+            current.settingsDetailFocused -> {
+                _state.update { it.copy(settingsDetailFocused = false, focusedSettingsItemIndex = 0) }
+                true
+            }
             current.selectedSettingsSubcategory != null -> {
-                _state.update { it.copy(selectedSettingsSubcategory = null) }
+                _state.update { it.copy(selectedSettingsSubcategory = null, settingsDetailFocused = false, focusedSettingsItemIndex = 0) }
                 true
             }
             current.selectedSettingsCategory != null -> {
-                _state.update { it.copy(selectedSettingsCategory = null) }
+                _state.update { it.copy(selectedSettingsCategory = null, focusedSettingsSubcategory = null) }
                 true
             }
             else -> false

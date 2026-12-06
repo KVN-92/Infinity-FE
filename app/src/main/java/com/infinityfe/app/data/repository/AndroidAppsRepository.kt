@@ -6,6 +6,9 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
+import com.infinityfe.app.data.db.AppFolderCrossRef
+import com.infinityfe.app.data.db.AppFolderDao
+import com.infinityfe.app.data.db.AppFolderEntity
 import com.infinityfe.app.data.db.AppPreferenceDao
 import com.infinityfe.app.data.db.AppPreferenceEntity
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +20,7 @@ import kotlinx.coroutines.withContext
 data class AndroidAppInfo(
     val packageName: String,
     val label: String,
+    val isAutoDetectedGame: Boolean,
     val isGame: Boolean,
     val icon: Drawable?,
     val isFavorite: Boolean,
@@ -24,12 +28,14 @@ data class AndroidAppInfo(
     val isPinnedGame: Boolean,
     val preferredDisplayMode: String,
     val launchCount: Int,
-    val lastLaunchedAt: Long
+    val lastLaunchedAt: Long,
+    val folderIds: Set<Long> = emptySet()
 )
 
 class AndroidAppsRepository(
     private val context: Context,
-    private val appPreferenceDao: AppPreferenceDao
+    private val appPreferenceDao: AppPreferenceDao,
+    private val appFolderDao: AppFolderDao
 ) {
     private val installedAppsFlow = MutableStateFlow<List<RawApp>>(emptyList())
 
@@ -40,24 +46,35 @@ class AndroidAppsRepository(
         val icon: Drawable?
     )
 
+    val foldersFlow: Flow<List<AppFolderEntity>> = appFolderDao.observeAllFolders()
+
     val appsFlow: Flow<List<AndroidAppInfo>> = combine(
         installedAppsFlow,
-        appPreferenceDao.observeAll()
-    ) { installed, prefs ->
+        appPreferenceDao.observeAll(),
+        appFolderDao.observeAllCrossRefs()
+    ) { installed, prefs, crossRefs ->
         val prefMap = prefs.associateBy { it.packageName }
+        val folderIdsByPackage = crossRefs.groupBy(
+            keySelector = { it.packageName },
+            valueTransform = { it.folderId }
+        ).mapValues { (_, list) -> list.toSet() }
+
         installed.map { raw ->
             val pref = prefMap[raw.packageName]
+            val pinned = pref?.isPinnedGame ?: false
             AndroidAppInfo(
                 packageName = raw.packageName,
                 label = raw.label,
-                isGame = raw.isGame || (pref?.isPinnedGame == true),
+                isAutoDetectedGame = raw.isGame,
+                isGame = raw.isGame || pinned,
                 icon = raw.icon,
                 isFavorite = pref?.isFavorite ?: false,
                 isHidden = pref?.isHidden ?: false,
-                isPinnedGame = pref?.isPinnedGame ?: false,
+                isPinnedGame = pinned,
                 preferredDisplayMode = pref?.preferredDisplayMode ?: "AUTO",
                 launchCount = pref?.launchCount ?: 0,
-                lastLaunchedAt = pref?.lastLaunchedAt ?: 0L
+                lastLaunchedAt = pref?.lastLaunchedAt ?: 0L,
+                folderIds = folderIdsByPackage[raw.packageName].orEmpty()
             )
         }
     }
@@ -115,6 +132,13 @@ class AndroidAppsRepository(
         appPreferenceDao.upsert(current.copy(isPinnedGame = !current.isPinnedGame))
     }
 
+    suspend fun setPinnedGame(packageName: String, pinned: Boolean) {
+        val current = appPreferenceDao.getByPackage(packageName) ?: AppPreferenceEntity(packageName)
+        if (current.isPinnedGame != pinned) {
+            appPreferenceDao.upsert(current.copy(isPinnedGame = pinned))
+        }
+    }
+
     suspend fun setPreferredDisplayMode(packageName: String, mode: String) {
         val current = appPreferenceDao.getByPackage(packageName) ?: AppPreferenceEntity(packageName)
         appPreferenceDao.upsert(current.copy(preferredDisplayMode = mode))
@@ -128,5 +152,30 @@ class AndroidAppsRepository(
                 lastLaunchedAt = System.currentTimeMillis()
             )
         )
+    }
+
+    suspend fun createFolder(name: String, accentHex: String): Long {
+        return appFolderDao.insertFolder(
+            AppFolderEntity(
+                name = name.trim(),
+                accentHex = accentHex
+            )
+        )
+    }
+
+    suspend fun renameFolder(folderId: Long, name: String, accentHex: String) {
+        appFolderDao.updateFolder(folderId, name.trim(), accentHex)
+    }
+
+    suspend fun deleteFolder(folderId: Long) {
+        appFolderDao.deleteFolder(folderId)
+    }
+
+    suspend fun setAppInFolder(folderId: Long, packageName: String, member: Boolean) {
+        if (member) {
+            appFolderDao.addAppToFolder(AppFolderCrossRef(folderId = folderId, packageName = packageName))
+        } else {
+            appFolderDao.removeAppFromFolder(folderId = folderId, packageName = packageName)
+        }
     }
 }

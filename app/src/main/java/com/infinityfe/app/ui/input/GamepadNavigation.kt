@@ -73,6 +73,25 @@ object GamepadKeyMapper {
             else -> null
         }
     }
+
+    fun isControllerSwitchKey(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (KeyEvent.isGamepadButton(event.keyCode)) return true
+        val fromGamepadOrDpad = (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+            (event.source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER -> true
+            KeyEvent.KEYCODE_BACK -> fromGamepadOrDpad
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER -> fromGamepadOrDpad
+            else -> false
+        }
+    }
 }
 
 class AnalogStickRepeater(

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.infinityfe.app.display.DownloadsFilterTab
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.scraper.ScrapeItemStatus
@@ -81,6 +84,7 @@ fun DownloadsNavigatorPane(
     val activeTab = uiState.coordinator.selectedDownloadTab
     val downloads = uiState.downloads
     val scrape = uiState.scrapeProgress
+    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
     val showDownloads = activeTab == DownloadsFilterTab.ALL || activeTab == DownloadsFilterTab.ROM_DOWNLOADS
     val showScraping = activeTab == DownloadsFilterTab.ALL || activeTab == DownloadsFilterTab.MEDIA_SCRAPING
@@ -109,49 +113,51 @@ fun DownloadsNavigatorPane(
             }
         }
 
-        // Action Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = { onTriggerBatchScrape(true) },
-                enabled = !scrape.isScraping && uiState.allGamesCount > 0,
-                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+        // Action Bar (Touch mode only)
+        if (!isControllerMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Scrape Missing Media", fontWeight = FontWeight.Bold)
-            }
-            OutlinedButton(
-                onClick = { onTriggerBatchScrape(false) },
-                enabled = !scrape.isScraping && uiState.allGamesCount > 0,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Text("Rescrape All")
-            }
-            if (scrape.isScraping) {
-                OutlinedButton(
-                    onClick = onCancelBatchScrape,
+                Button(
+                    onClick = { onTriggerBatchScrape(true) },
+                    enabled = !scrape.isScraping && uiState.allGamesCount > 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Text("Cancel Scrape")
-                }
-            } else if (downloads.any { it.statusEnum in listOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED, DownloadStatus.CANCELLED) } || scrape.items.isNotEmpty()) {
-                OutlinedButton(
-                    onClick = {
-                        onClearFinishedDownloads()
-                        onClearScrapeHistory()
-                    },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Clear Finished")
+                    Text("Scrape Missing Media", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { onTriggerBatchScrape(false) },
+                    enabled = !scrape.isScraping && uiState.allGamesCount > 0,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("Rescrape All")
+                }
+                if (scrape.isScraping) {
+                    OutlinedButton(
+                        onClick = onCancelBatchScrape,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("Cancel Scrape")
+                    }
+                } else if (downloads.any { it.statusEnum in listOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED, DownloadStatus.CANCELLED) } || scrape.items.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            onClearFinishedDownloads()
+                            onClearScrapeHistory()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Clear Finished")
+                    }
                 }
             }
         }
@@ -172,7 +178,16 @@ fun DownloadsNavigatorPane(
                 }
             }
         } else {
+            val selectedDlId = uiState.coordinator.selectedDownloadId ?: downloads.firstOrNull()?.entity?.id
+            val listState = rememberLazyListState()
+            LaunchedEffect(selectedDlId, downloads.size) {
+                if (showDownloads) {
+                    val idx = downloads.indexOfFirst { it.entity.id == selectedDlId }
+                    if (idx >= 0) listState.animateScrollToItem(idx + 1)
+                }
+            }
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth()
@@ -190,7 +205,8 @@ fun DownloadsNavigatorPane(
                         DownloadRowCard(
                             entry = entry,
                             authHeader = uiState.rommState.authHeader,
-                            isSelected = entry.entity.id == uiState.coordinator.selectedDownloadId,
+                            isSelected = entry.entity.id == selectedDlId,
+                            isControllerMode = isControllerMode,
                             onSelect = { onSelectDownload(entry.entity.id) },
                             onCancel = { onCancelDownload(entry.entity.id) },
                             onRetry = { onRetryDownload(entry.entity.id) },
@@ -259,6 +275,7 @@ fun DownloadsTopShowcasePane(
     val accent = LocalAccentColor.current
     val downloads = uiState.downloads
     val scrape = uiState.scrapeProgress
+    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
     val activeCount = downloads.count { it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING }
     val completedCount = downloads.count { it.statusEnum == DownloadStatus.COMPLETED }
@@ -365,32 +382,34 @@ fun DownloadsTopShowcasePane(
                         Text(e.errorMessage, style = MaterialTheme.typography.bodyMedium, color = InfinityColors.Danger)
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (st == DownloadStatus.QUEUED || st == DownloadStatus.DOWNLOADING) {
-                            OutlinedButton(onClick = { onCancelDownload(e.id) }) {
-                                Icon(Icons.Rounded.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Cancel")
+                    if (!isControllerMode) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (st == DownloadStatus.QUEUED || st == DownloadStatus.DOWNLOADING) {
+                                OutlinedButton(onClick = { onCancelDownload(e.id) }) {
+                                    Icon(Icons.Rounded.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Cancel")
+                                }
                             }
-                        }
-                        if (st == DownloadStatus.FAILED || st == DownloadStatus.CANCELLED) {
-                            Button(
-                                onClick = { onRetryDownload(e.id) },
-                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack)
-                            ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Retry", fontWeight = FontWeight.Bold)
+                            if (st == DownloadStatus.FAILED || st == DownloadStatus.CANCELLED) {
+                                Button(
+                                    onClick = { onRetryDownload(e.id) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack)
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Retry", fontWeight = FontWeight.Bold)
+                                }
                             }
-                        }
-                        if (st == DownloadStatus.COMPLETED && e.localGameId != null) {
-                            Button(
-                                onClick = { onLaunchLocalGame(e.localGameId) },
-                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack)
-                            ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Launch Game", fontWeight = FontWeight.Bold)
+                            if (st == DownloadStatus.COMPLETED && e.localGameId != null) {
+                                Button(
+                                    onClick = { onLaunchLocalGame(e.localGameId) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack)
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Launch Game", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -405,6 +424,7 @@ private fun DownloadRowCard(
     entry: DownloadUiEntry,
     authHeader: String?,
     isSelected: Boolean,
+    isControllerMode: Boolean,
     onSelect: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
@@ -465,28 +485,30 @@ private fun DownloadRowCard(
                     Text(info, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
-                when (st) {
-                    DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
-                        IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Cancel, contentDescription = "Cancel", tint = InfinityColors.Warning)
-                        }
-                    }
-                    DownloadStatus.FAILED, DownloadStatus.CANCELLED -> {
-                        IconButton(onClick = onRetry, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Retry", tint = accent)
-                        }
-                        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = InfinityColors.TextMuted)
-                        }
-                    }
-                    DownloadStatus.COMPLETED -> {
-                        if (e.localGameId != null) {
-                            IconButton(onClick = onPlayLocal, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = InfinityColors.Success)
+                if (!isControllerMode) {
+                    when (st) {
+                        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                            IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Cancel, contentDescription = "Cancel", tint = InfinityColors.Warning)
                             }
                         }
-                        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = InfinityColors.TextMuted)
+                        DownloadStatus.FAILED, DownloadStatus.CANCELLED -> {
+                            IconButton(onClick = onRetry, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Retry", tint = accent)
+                            }
+                            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = InfinityColors.TextMuted)
+                            }
+                        }
+                        DownloadStatus.COMPLETED -> {
+                            if (e.localGameId != null) {
+                                IconButton(onClick = onPlayLocal, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = InfinityColors.Success)
+                                }
+                            }
+                            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = InfinityColors.TextMuted)
+                            }
                         }
                     }
                 }

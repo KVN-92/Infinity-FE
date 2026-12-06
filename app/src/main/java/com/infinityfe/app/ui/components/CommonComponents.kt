@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
@@ -58,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,13 +70,19 @@ import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
+import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
+import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import java.io.File
 import java.util.Locale
 
@@ -194,6 +203,7 @@ fun StatusHudBar(
                             shape = RoundedCornerShape(8.dp),
                             color = bgColor,
                             modifier = Modifier
+                                .testTag("hud_section_${section.name.lowercase()}")
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onSelectSection(section) }
                         ) {
@@ -561,17 +571,165 @@ fun GameCoverCard(
     }
 }
 
+data class ButtonPrompt(
+    val key: String,
+    val label: String,
+    val highlighted: Boolean = false
+)
+
+fun contextButtonPromptsFor(
+    uiState: InfinityUiState,
+    inDetailModal: Boolean = false
+): List<ButtonPrompt> {
+    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val coord = uiState.coordinator
+    val swapLabel = if (uiState.isDualScreenActive || uiState.isSplitPreviewActive) "Swap" else "Layout"
+
+    if (inDetailModal) {
+        return listOf(
+            ButtonPrompt(glyphs.confirm, if (coord.detailModalFocusIndex == 0) "Launch" else "Set Emu", highlighted = true),
+            ButtonPrompt(glyphs.favorite, "Favorite"),
+            ButtonPrompt(glyphs.details, "Scrape"),
+            ButtonPrompt("L1", "Hide"),
+            ButtonPrompt(glyphs.back, "Close")
+        )
+    }
+
+    return when (coord.activeSection) {
+        FrontendSection.LOCAL_LIBRARY -> {
+            val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+                parseCustomFolderId(coord.openedConsoleId) != null
+            when {
+                isAndroidOrCustomFolderOpen -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Open", highlighted = true),
+                    ButtonPrompt(glyphs.favorite, "Favorite"),
+                    ButtonPrompt(glyphs.back, "Back"),
+                    ButtonPrompt("L1/R1", "Tab"),
+                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("SEL", swapLabel)
+                )
+                coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && coord.openedConsoleId == null -> buildList {
+                    add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
+                    when {
+                        coord.openedConsoleCategory != null -> add(ButtonPrompt(glyphs.back, "Consoles"))
+                        coord.inConsolesFolder -> add(ButtonPrompt(glyphs.back, "Library"))
+                    }
+                    add(ButtonPrompt("L1/R1", "View Mode"))
+                    add(ButtonPrompt("L2/R2", "Section"))
+                    add(ButtonPrompt("SEL", swapLabel))
+                }
+                else -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
+                    ButtonPrompt(glyphs.favorite, "Favorite"),
+                    ButtonPrompt(glyphs.details, "Details"),
+                    ButtonPrompt(glyphs.back, if (coord.openedConsoleId != null) "Back" else "Back"),
+                    ButtonPrompt("L1/R1", if (coord.openedConsoleId != null) "System" else "Mode"),
+                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("SEL", swapLabel)
+                )
+            }
+        }
+
+        FrontendSection.ROMM_SERVER -> {
+            val romm = uiState.rommState
+            when {
+                !romm.isConnected -> listOf(
+                    ButtonPrompt(glyphs.back, "Back"),
+                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("SEL", swapLabel)
+                )
+                romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Browse", highlighted = true),
+                    ButtonPrompt(glyphs.details, "Refresh"),
+                    ButtonPrompt(glyphs.back, "Back"),
+                    ButtonPrompt("L1/R1", "Console"),
+                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("SEL", swapLabel)
+                )
+                else -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Play / Get", highlighted = true),
+                    ButtonPrompt(glyphs.favorite, "Download"),
+                    ButtonPrompt(glyphs.details, if (romm.canLoadMore) "Load More" else "Refresh"),
+                    ButtonPrompt(glyphs.back, "Consoles"),
+                    ButtonPrompt("L1/R1", "Console"),
+                    ButtonPrompt("L2/R2", "Section")
+                )
+            }
+        }
+
+        FrontendSection.RETRO_ACHIEVEMENTS -> {
+            val ra = uiState.raState
+            when {
+                !ra.isLoggedIn -> listOf(
+                    ButtonPrompt(glyphs.back, "Back"),
+                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("SEL", swapLabel)
+                )
+                ra.selectedGameId != null -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Plan Next", highlighted = true),
+                    ButtonPrompt(glyphs.details, "Sort"),
+                    ButtonPrompt(glyphs.back, "Games"),
+                    ButtonPrompt("L1/R1", "Filter"),
+                    ButtonPrompt("L2/R2", "Section")
+                )
+                else -> buildList {
+                    add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
+                    if (ra.activeSubTab == RaSubTab.PLANNER) {
+                        add(ButtonPrompt(glyphs.favorite, "Remove"))
+                    } else if (ra.activeSubTab == RaSubTab.MY_GAMES) {
+                        add(ButtonPrompt(glyphs.favorite, "Filter"))
+                    }
+                    add(ButtonPrompt(glyphs.details, "Refresh"))
+                    add(ButtonPrompt(glyphs.back, "Back"))
+                    add(ButtonPrompt("L1/R1", "Subtab"))
+                    add(ButtonPrompt("L2/R2", "Section"))
+                }
+            }
+        }
+
+        FrontendSection.DOWNLOADS -> listOf(
+            ButtonPrompt(glyphs.confirm, "Launch / Retry", highlighted = true),
+            ButtonPrompt(glyphs.favorite, "Cancel / Clear"),
+            ButtonPrompt(glyphs.details, "Scrape Missing"),
+            ButtonPrompt(glyphs.back, "Back"),
+            ButtonPrompt("L1/R1", "Tab"),
+            ButtonPrompt("L2/R2", "Section")
+        )
+
+        FrontendSection.SETTINGS -> listOf(
+            ButtonPrompt(
+                glyphs.confirm,
+                when {
+                    coord.selectedSettingsCategory == null -> "Open Category"
+                    !coord.settingsDetailFocused -> "Edit"
+                    else -> "Activate"
+                },
+                highlighted = true
+            ),
+            ButtonPrompt(
+                glyphs.back,
+                when {
+                    coord.settingsDetailFocused -> "Subcategories"
+                    coord.selectedSettingsCategory != null -> "Categories"
+                    else -> "Back"
+                }
+            ),
+            ButtonPrompt("L2/R2", "Section"),
+            ButtonPrompt("SEL", swapLabel)
+        )
+    }
+}
+
 @Composable
 fun ButtonPromptBar(
-    glyphStyle: ButtonGlyphStyle,
-    isDualScreen: Boolean,
+    prompts: List<ButtonPrompt>,
     modifier: Modifier = Modifier
 ) {
-    val glyphs = buttonGlyphsFor(glyphStyle)
     val accent = LocalAccentColor.current
 
     Row(
         modifier = modifier
+            .testTag("button_prompt_bar")
             .fillMaxWidth()
             .background(InfinityColors.SurfaceObsidian)
             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -579,14 +737,35 @@ fun ButtonPromptBar(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        GlyphHint(glyphs.confirm, "Play", accent)
-        GlyphHint(glyphs.favorite, "Favorite", InfinityColors.TextSecondary)
-        GlyphHint(glyphs.details, "Details", InfinityColors.TextSecondary)
-        GlyphHint(glyphs.back, "Back", InfinityColors.TextSecondary)
-        GlyphHint("L1/R1", "System", InfinityColors.TextMuted)
-        GlyphHint("L2/R2", "Section", InfinityColors.TextMuted)
-        GlyphHint("SEL", if (isDualScreen) "Swap" else "Layout", InfinityColors.TextMuted)
+        prompts.forEach { prompt ->
+            GlyphHint(
+                key = prompt.key,
+                label = prompt.label,
+                keyColor = if (prompt.highlighted) accent else InfinityColors.TextSecondary
+            )
+        }
     }
+}
+
+@Composable
+fun ButtonPromptBar(
+    glyphStyle: ButtonGlyphStyle,
+    isDualScreen: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val glyphs = buttonGlyphsFor(glyphStyle)
+    ButtonPromptBar(
+        prompts = listOf(
+            ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
+            ButtonPrompt(glyphs.favorite, "Favorite"),
+            ButtonPrompt(glyphs.details, "Details"),
+            ButtonPrompt(glyphs.back, "Back"),
+            ButtonPrompt("L1/R1", "System"),
+            ButtonPrompt("L2/R2", "Section"),
+            ButtonPrompt("SEL", if (isDualScreen) "Swap" else "Layout")
+        ),
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -637,11 +816,12 @@ fun ConsoleCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian,
         border = BorderStroke(borderWidth, borderColor),
+        shadowElevation = if (isSelected) 12.dp else 0.dp,
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .combinedClickable(
                 onClick = onClick,
                 onDoubleClick = onDoubleClickOrOpen
@@ -653,7 +833,7 @@ fun ConsoleCard(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            platColor.copy(alpha = if (isSelected) 0.22f else 0.12f),
+                            platColor.copy(alpha = if (isSelected) 0.28f else 0.12f),
                             InfinityColors.SurfaceObsidian
                         )
                     )
@@ -662,7 +842,7 @@ fun ConsoleCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -680,9 +860,16 @@ fun ConsoleCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            if (console.isAndroidApps) {
+                            val badgeIcon = when (console.kind) {
+                                ConsoleTileKind.ANDROID_GAMES -> Icons.Rounded.Android
+                                ConsoleTileKind.CONSOLES_FOLDER -> Icons.Rounded.SportsEsports
+                                ConsoleTileKind.CONSOLE_CATEGORY -> Icons.Rounded.Folder
+                                ConsoleTileKind.CUSTOM_FOLDER -> Icons.Rounded.FolderSpecial
+                                ConsoleTileKind.ROM_PLATFORM -> null
+                            }
+                            if (badgeIcon != null) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Android,
+                                    imageVector = badgeIcon,
                                     contentDescription = null,
                                     tint = platColor,
                                     modifier = Modifier.size(13.dp)
@@ -702,8 +889,15 @@ fun ConsoleCard(
                         color = InfinityColors.SurfaceElevated,
                         border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
                     ) {
+                        val countLabel = when (console.kind) {
+                            ConsoleTileKind.CONSOLES_FOLDER,
+                            ConsoleTileKind.CONSOLE_CATEGORY,
+                            ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
+                            ConsoleTileKind.ANDROID_GAMES,
+                            ConsoleTileKind.ROM_PLATFORM -> "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
+                        }
                         Text(
-                            text = if (console.isAndroidApps) "${console.gameCount} apps" else "${console.gameCount} games",
+                            text = countLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (console.gameCount > 0) InfinityColors.TextPrimary else InfinityColors.TextMuted,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -720,10 +914,12 @@ fun ConsoleCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val meta = if (console.isAndroidApps) {
-                        "Native Apps & Android Games"
-                    } else {
-                        "${console.manufacturer} • ${console.releaseYear}" +
+                    val meta = when (console.kind) {
+                        ConsoleTileKind.CONSOLES_FOLDER -> "${console.gameCount} games • ${console.manufacturer}"
+                        ConsoleTileKind.CONSOLE_CATEGORY -> "${console.gameCount} games • ${console.manufacturer}"
+                        ConsoleTileKind.ANDROID_GAMES -> "Detected Android Games & Selected Apps"
+                        ConsoleTileKind.CUSTOM_FOLDER -> "Custom App Folder"
+                        ConsoleTileKind.ROM_PLATFORM -> "${console.manufacturer} • ${console.releaseYear}" +
                             if (console.usesDualScreen) " • Dual-Screen" else ""
                     }
                     Text(

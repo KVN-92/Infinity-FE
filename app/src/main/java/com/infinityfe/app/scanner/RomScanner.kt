@@ -34,7 +34,9 @@ class RomScanner(
     suspend fun scanLibrary(
         romRootPath: String?,
         romRootTreeUri: String?,
-        autoImportLocalMedia: Boolean
+        autoImportLocalMedia: Boolean,
+        mediaRootPath: String? = null,
+        mediaRootTreeUri: String? = null
     ): ScanProgress = withContext(Dispatchers.IO) {
         if (_progress.value.isScanning) {
             return@withContext _progress.value
@@ -65,6 +67,14 @@ class RomScanner(
                 ?: romRootTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
             val rootFile = resolvedRootPath?.let { File(it) }?.takeIf { it.isDirectory && it.canRead() }
 
+            val resolvedMediaPath = mediaRootPath?.takeIf { it.isNotBlank() }
+                ?: mediaRootTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
+            val mediaRootFile = resolvedMediaPath?.let { File(it) }?.takeIf { it.isDirectory && it.canRead() }
+            val mediaRootDoc = if (mediaRootFile == null && !mediaRootTreeUri.isNullOrBlank()) {
+                runCatching { DocumentFile.fromTreeUri(context, Uri.parse(mediaRootTreeUri)) }.getOrNull()
+                    ?.takeIf { it.isDirectory }
+            } else null
+
             if (rootFile != null) {
                 val subDirs = rootFile.listFiles()?.filter { it.isDirectory && !RomFileParser.isIgnoredDirectory(it.name) }
                     .orEmpty()
@@ -75,10 +85,13 @@ class RomScanner(
                     val entries = collectFilesRecursively(subDir)
                     val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
                     val gamelist = if (autoImportLocalMedia) {
-                        loadGamelistForDirectory(subDir, rootFile, platform)
+                        loadGamelistForDirectory(subDir, rootFile, mediaRootFile, platform)
                     } else {
                         emptyMap()
                     }
+                    val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                        buildSafMediaIndex(mediaRootDoc, platform)
+                    } else null
                     for (entry in playable) {
                         totalFiles++
                         val gameEntity = buildGameEntity(
@@ -86,6 +99,8 @@ class RomScanner(
                             entry = entry,
                             romDir = subDir,
                             romRootDir = rootFile,
+                            mediaRootDir = mediaRootFile,
+                            safMediaIndex = safMediaIndex,
                             gamelist = gamelist,
                             autoImportLocalMedia = autoImportLocalMedia
                         )
@@ -111,6 +126,9 @@ class RomScanner(
 
                         val entries = collectDocumentFilesRecursively(subDoc)
                         val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                        val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                            buildSafMediaIndex(mediaRootDoc, platform)
+                        } else null
                         for (entry in playable) {
                             totalFiles++
                             val gameEntity = buildGameEntity(
@@ -118,6 +136,8 @@ class RomScanner(
                                 entry = entry,
                                 romDir = entry.fullPath?.let { File(it).parentFile },
                                 romRootDir = null,
+                                mediaRootDir = mediaRootFile,
+                                safMediaIndex = safMediaIndex,
                                 gamelist = emptyMap(),
                                 autoImportLocalMedia = autoImportLocalMedia
                             )
@@ -145,10 +165,13 @@ class RomScanner(
                     val entries = collectFilesRecursively(customDir)
                     val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
                     val gamelist = if (autoImportLocalMedia) {
-                        loadGamelistForDirectory(customDir, rootFile, platform)
+                        loadGamelistForDirectory(customDir, rootFile, mediaRootFile, platform)
                     } else {
                         emptyMap()
                     }
+                    val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                        buildSafMediaIndex(mediaRootDoc, platform)
+                    } else null
                     for (entry in playable) {
                         totalFiles++
                         val gameEntity = buildGameEntity(
@@ -156,6 +179,8 @@ class RomScanner(
                             entry = entry,
                             romDir = customDir,
                             romRootDir = rootFile,
+                            mediaRootDir = mediaRootFile,
+                            safMediaIndex = safMediaIndex,
                             gamelist = gamelist,
                             autoImportLocalMedia = autoImportLocalMedia
                         )
@@ -174,6 +199,9 @@ class RomScanner(
                         _progress.value = _progress.value.copy(currentPlatform = platform.displayName)
                         val entries = collectDocumentFilesRecursively(customDoc)
                         val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                        val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                            buildSafMediaIndex(mediaRootDoc, platform)
+                        } else null
                         for (entry in playable) {
                             totalFiles++
                             val gameEntity = buildGameEntity(
@@ -181,6 +209,8 @@ class RomScanner(
                                 entry = entry,
                                 romDir = entry.fullPath?.let { File(it).parentFile },
                                 romRootDir = null,
+                                mediaRootDir = mediaRootFile,
+                                safMediaIndex = safMediaIndex,
                                 gamelist = emptyMap(),
                                 autoImportLocalMedia = autoImportLocalMedia
                             )
@@ -200,7 +230,7 @@ class RomScanner(
             for (platformId in scannedPlatformIds) {
                 val keys = activeKeysByPlatform[platformId].orEmpty()
                 if (keys.isEmpty()) {
-                    gameDao.deleteAllNonDemoForPlatform(platformId)
+                    gameDao.deleteAllForPlatform(platformId)
                 } else {
                     gameDao.deleteMissingForPlatform(platformId, keys)
                 }
@@ -228,22 +258,69 @@ class RomScanner(
         }
     }
 
+    private data class SafMediaIndex(
+        val covers: Map<String, String> = emptyMap(),
+        val heroes: Map<String, String> = emptyMap(),
+        val logos: Map<String, String> = emptyMap(),
+        val screenshots: Map<String, String> = emptyMap()
+    )
+
+    private fun buildSafMediaIndex(
+        mediaRootDoc: DocumentFile,
+        platform: PlatformEntity
+    ): SafMediaIndex {
+        val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
+        var platformDoc: DocumentFile? = null
+        for (alias in aliases) {
+            platformDoc = mediaRootDoc.findFile(alias)?.takeIf { it.isDirectory }
+            if (platformDoc != null) break
+        }
+        if (platformDoc == null) return SafMediaIndex()
+
+        fun mapBucket(subNames: List<String>): Map<String, String> {
+            val map = LinkedHashMap<String, String>()
+            for (sub in subNames) {
+                val dir = platformDoc.findFile(sub)?.takeIf { it.isDirectory } ?: continue
+                for (file in dir.listFiles()) {
+                    if (!file.isFile) continue
+                    val name = file.name ?: continue
+                    val stem = name.substringBeforeLast('.').lowercase()
+                    if (stem.isNotEmpty() && stem !in map) {
+                        map[stem] = file.uri.toString()
+                    }
+                }
+            }
+            return map
+        }
+
+        return SafMediaIndex(
+            covers = mapBucket(listOf("covers", "box2dfront", "3dboxes", "miximages")),
+            heroes = mapBucket(listOf("fanart", "titlescreens")),
+            logos = mapBucket(listOf("marquees", "wheels")),
+            screenshots = mapBucket(listOf("screenshots"))
+        )
+    }
+
     private fun buildGameEntity(
         platform: PlatformEntity,
         entry: ScannedFileEntry,
         romDir: File?,
         romRootDir: File?,
+        mediaRootDir: File?,
+        safMediaIndex: SafMediaIndex?,
         gamelist: Map<String, GamelistEntry>,
         autoImportLocalMedia: Boolean
     ): GameEntity {
         val parsed = RomNameParser.parseFilename(entry.name)
         val xmlMatch = gamelist[entry.name.lowercase()] ?: gamelist[parsed.rawStem.lowercase()]
+        val stemKey = parsed.rawStem.lowercase()
         val discoveredArt = if (autoImportLocalMedia) {
             LocalMediaImporter.discoverLocalArtwork(
                 romDir = romDir,
                 romRootDir = romRootDir,
-                platformFolderAliases = platform.folderAliases() + platform.id,
-                stem = parsed.rawStem
+                platformFolderAliases = (platform.folderAliases() + platform.id.lowercase()).distinct(),
+                stem = parsed.rawStem,
+                mediaRootDir = mediaRootDir
             )
         } else {
             LocalMediaImporter.LocalDiscoveredArt()
@@ -260,10 +337,10 @@ class RomScanner(
             fileName = entry.name,
             region = parsed.region,
             revision = parsed.revision,
-            coverArtPath = xmlMatch?.coverPath ?: discoveredArt.coverPath,
-            heroArtPath = xmlMatch?.heroPath ?: discoveredArt.heroPath,
-            logoPath = xmlMatch?.marqueePath ?: discoveredArt.logoPath,
-            screenshotPath = xmlMatch?.screenshotPath ?: discoveredArt.screenshotPath,
+            coverArtPath = xmlMatch?.coverPath ?: discoveredArt.coverPath ?: safMediaIndex?.covers?.get(stemKey),
+            heroArtPath = xmlMatch?.heroPath ?: discoveredArt.heroPath ?: safMediaIndex?.heroes?.get(stemKey),
+            logoPath = xmlMatch?.marqueePath ?: discoveredArt.logoPath ?: safMediaIndex?.logos?.get(stemKey),
+            screenshotPath = xmlMatch?.screenshotPath ?: discoveredArt.screenshotPath ?: safMediaIndex?.screenshots?.get(stemKey),
             synopsis = xmlMatch?.synopsis,
             developer = xmlMatch?.developer,
             publisher = xmlMatch?.publisher,
@@ -277,12 +354,20 @@ class RomScanner(
     private fun loadGamelistForDirectory(
         romDir: File,
         romRootDir: File?,
+        mediaRootDir: File?,
         platform: PlatformEntity
     ): Map<String, GamelistEntry> {
+        val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
         val candidates = buildList {
             add(File(romDir, "gamelist.xml"))
+            if (mediaRootDir != null) {
+                for (alias in aliases) {
+                    add(File(mediaRootDir, "$alias/gamelist.xml"))
+                    add(File(mediaRootDir, "gamelists/$alias/gamelist.xml"))
+                }
+            }
             if (romRootDir != null) {
-                for (alias in platform.folderAliases() + platform.id) {
+                for (alias in aliases) {
                     add(File(romRootDir, "ES-DE/gamelists/$alias/gamelist.xml"))
                     romRootDir.parentFile?.let { parent ->
                         add(File(parent, "ES-DE/gamelists/$alias/gamelist.xml"))

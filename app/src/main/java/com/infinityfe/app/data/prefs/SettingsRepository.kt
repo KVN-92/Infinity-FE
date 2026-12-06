@@ -37,6 +37,9 @@ enum class RommAuthMode {
 data class AppSettings(
     val romRootPath: String? = null,
     val romRootTreeUri: String? = null,
+    val mediaRootPath: String? = null,
+    val mediaRootTreeUri: String? = null,
+    val useSortedConsolesFolder: Boolean = true,
     val screenMode: ScreenMode = ScreenMode.AUTO_DUAL,
     val dualScreenPreset: DualScreenPreset = DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM,
     val isScreenSwapped: Boolean = false,
@@ -71,6 +74,9 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val ROM_ROOT_PATH = stringPreferencesKey("rom_root_path")
         val ROM_ROOT_TREE_URI = stringPreferencesKey("rom_root_tree_uri")
+        val MEDIA_ROOT_PATH = stringPreferencesKey("media_root_path")
+        val MEDIA_ROOT_TREE_URI = stringPreferencesKey("media_root_tree_uri")
+        val USE_SORTED_CONSOLES_FOLDER = booleanPreferencesKey("use_sorted_consoles_folder")
         val SCREEN_MODE = stringPreferencesKey("screen_mode")
         val DUAL_SCREEN_PRESET = stringPreferencesKey("dual_screen_preset")
         val IS_SCREEN_SWAPPED = booleanPreferencesKey("is_screen_swapped")
@@ -104,6 +110,9 @@ class SettingsRepository(private val context: Context) {
         AppSettings(
             romRootPath = prefs[Keys.ROM_ROOT_PATH],
             romRootTreeUri = prefs[Keys.ROM_ROOT_TREE_URI],
+            mediaRootPath = prefs[Keys.MEDIA_ROOT_PATH],
+            mediaRootTreeUri = prefs[Keys.MEDIA_ROOT_TREE_URI],
+            useSortedConsolesFolder = prefs[Keys.USE_SORTED_CONSOLES_FOLDER] ?: true,
             screenMode = prefs[Keys.SCREEN_MODE]?.let {
                 runCatching { ScreenMode.valueOf(it) }.getOrNull()
             } ?: ScreenMode.AUTO_DUAL,
@@ -147,6 +156,17 @@ class SettingsRepository(private val context: Context) {
             if (path != null) prefs[Keys.ROM_ROOT_PATH] = path else prefs.remove(Keys.ROM_ROOT_PATH)
             if (treeUri != null) prefs[Keys.ROM_ROOT_TREE_URI] = treeUri else prefs.remove(Keys.ROM_ROOT_TREE_URI)
         }
+    }
+
+    suspend fun setMediaRoot(path: String?, treeUri: String?) {
+        context.dataStore.edit { prefs ->
+            if (!path.isNullOrBlank()) prefs[Keys.MEDIA_ROOT_PATH] = path else prefs.remove(Keys.MEDIA_ROOT_PATH)
+            if (!treeUri.isNullOrBlank()) prefs[Keys.MEDIA_ROOT_TREE_URI] = treeUri else prefs.remove(Keys.MEDIA_ROOT_TREE_URI)
+        }
+    }
+
+    suspend fun setUseSortedConsolesFolder(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.USE_SORTED_CONSOLES_FOLDER] = enabled }
     }
 
     suspend fun setScreenMode(mode: ScreenMode) {

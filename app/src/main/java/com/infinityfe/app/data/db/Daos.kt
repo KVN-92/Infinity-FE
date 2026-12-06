@@ -33,6 +33,59 @@ interface PlatformDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPlatformsIfMissing(platforms: List<PlatformEntity>)
 
+    @Query(
+        """
+        UPDATE platforms SET
+            displayName = :displayName,
+            shortName = :shortName,
+            manufacturer = :manufacturer,
+            releaseYear = :releaseYear,
+            folderNamesCsv = :folderNamesCsv,
+            extensionsCsv = :extensionsCsv,
+            accentHex = :accentHex,
+            usesDualScreenByDefault = :usesDualScreenByDefault,
+            libretroSystemName = :libretroSystemName,
+            screenScraperSystemId = :screenScraperSystemId,
+            sortOrder = :sortOrder
+        WHERE id = :id
+        """
+    )
+    suspend fun updateCatalogMetadata(
+        id: String,
+        displayName: String,
+        shortName: String,
+        manufacturer: String,
+        releaseYear: Int,
+        folderNamesCsv: String,
+        extensionsCsv: String,
+        accentHex: String,
+        usesDualScreenByDefault: Boolean,
+        libretroSystemName: String,
+        screenScraperSystemId: Int,
+        sortOrder: Int
+    )
+
+    @Transaction
+    suspend fun syncCatalogPlatforms(platforms: List<PlatformEntity>) {
+        insertPlatformsIfMissing(platforms)
+        platforms.forEach { p ->
+            updateCatalogMetadata(
+                id = p.id,
+                displayName = p.displayName,
+                shortName = p.shortName,
+                manufacturer = p.manufacturer,
+                releaseYear = p.releaseYear,
+                folderNamesCsv = p.folderNamesCsv,
+                extensionsCsv = p.extensionsCsv,
+                accentHex = p.accentHex,
+                usesDualScreenByDefault = p.usesDualScreenByDefault,
+                libretroSystemName = p.libretroSystemName,
+                screenScraperSystemId = p.screenScraperSystemId,
+                sortOrder = p.sortOrder
+            )
+        }
+    }
+
     @Query("UPDATE platforms SET defaultEmulatorId = :emulatorId WHERE id = :platformId")
     suspend fun updateDefaultEmulator(platformId: String, emulatorId: String?)
 
@@ -161,11 +214,11 @@ interface GameDao {
     @Query("DELETE FROM games WHERE isDemo = 1")
     suspend fun deleteDemoGames()
 
-    @Query("DELETE FROM games WHERE platformId = :platformId AND isDemo = 0 AND uniqueKey NOT IN (:activeUniqueKeys)")
+    @Query("DELETE FROM games WHERE platformId = :platformId AND uniqueKey NOT IN (:activeUniqueKeys)")
     suspend fun deleteMissingForPlatform(platformId: String, activeUniqueKeys: List<String>)
 
-    @Query("DELETE FROM games WHERE platformId = :platformId AND isDemo = 0")
-    suspend fun deleteAllNonDemoForPlatform(platformId: String)
+    @Query("DELETE FROM games WHERE platformId = :platformId")
+    suspend fun deleteAllForPlatform(platformId: String)
 
     @Transaction
     suspend fun upsertScannedGame(scanned: GameEntity): Long {
@@ -257,6 +310,30 @@ interface AppPreferenceDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(pref: AppPreferenceEntity)
+}
+
+@Dao
+interface AppFolderDao {
+    @Query("SELECT * FROM app_folders ORDER BY sortOrder ASC, name ASC")
+    fun observeAllFolders(): Flow<List<AppFolderEntity>>
+
+    @Query("SELECT * FROM app_folder_cross_ref")
+    fun observeAllCrossRefs(): Flow<List<AppFolderCrossRef>>
+
+    @Insert
+    suspend fun insertFolder(folder: AppFolderEntity): Long
+
+    @Query("UPDATE app_folders SET name = :name, accentHex = :accentHex WHERE id = :folderId")
+    suspend fun updateFolder(folderId: Long, name: String, accentHex: String)
+
+    @Query("DELETE FROM app_folders WHERE id = :folderId")
+    suspend fun deleteFolder(folderId: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addAppToFolder(crossRef: AppFolderCrossRef)
+
+    @Query("DELETE FROM app_folder_cross_ref WHERE folderId = :folderId AND packageName = :packageName")
+    suspend fun removeAppFromFolder(folderId: Long, packageName: String)
 }
 
 @Dao

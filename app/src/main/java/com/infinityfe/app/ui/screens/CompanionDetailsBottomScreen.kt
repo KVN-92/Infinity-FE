@@ -54,14 +54,18 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
+import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 @Composable
@@ -87,6 +91,7 @@ fun CompanionDetailsBottomScreen(
 ) {
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
+    val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
     when (coord.activeSection) {
         FrontendSection.ROMM_SERVER -> {
@@ -108,12 +113,14 @@ fun CompanionDetailsBottomScreen(
         FrontendSection.LOCAL_LIBRARY -> Unit
     }
 
+    val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+        parseCustomFolderId(coord.openedConsoleId) != null
     val onConsoleLevel1 = coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
-        (coord.openedConsoleId == null || coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID)
+        (coord.openedConsoleId == null || isAndroidOrCustomFolderOpen)
 
     if (onConsoleLevel1) {
-        val targetConsole = if (coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID) {
-            uiState.consoleTiles.firstOrNull { it.isAndroidApps }
+        val targetConsole = if (isAndroidOrCustomFolderOpen) {
+            uiState.openedFolderTile
         } else {
             uiState.highlightedConsole
         }
@@ -135,12 +142,14 @@ fun CompanionDetailsBottomScreen(
                     color = InfinityColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IconButton(onClick = onSwapScreens) {
-                        Icon(Icons.Rounded.SwapVert, contentDescription = "Swap Screens", tint = accent)
-                    }
-                    OutlinedButton(onClick = onCyclePreset) {
-                        Text("Deck")
+                if (!isControllerMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        IconButton(onClick = onSwapScreens) {
+                            Icon(Icons.Rounded.SwapVert, contentDescription = "Swap Screens", tint = accent)
+                        }
+                        OutlinedButton(onClick = onCyclePreset) {
+                            Text("Deck")
+                        }
                     }
                 }
             }
@@ -159,30 +168,52 @@ fun CompanionDetailsBottomScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(targetConsole.shortName, style = MaterialTheme.typography.labelLarge, color = accent, fontWeight = FontWeight.Bold)
                             Text(targetConsole.displayName, style = MaterialTheme.typography.headlineSmall, color = InfinityColors.TextPrimary)
-                            Text(
-                                text = if (targetConsole.isAndroidApps) {
-                                    "${targetConsole.gameCount} installed Android apps & games"
-                                } else {
+                            val desc = when (targetConsole.kind) {
+                                ConsoleTileKind.CONSOLES_FOLDER ->
+                                    "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} total local games"
+                                ConsoleTileKind.CONSOLE_CATEGORY ->
+                                    "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} games • ${targetConsole.manufacturer}"
+                                ConsoleTileKind.ANDROID_GAMES ->
+                                    "${targetConsole.gameCount} detected & picked Android games"
+                                ConsoleTileKind.CUSTOM_FOLDER ->
+                                    "${targetConsole.subtitle ?: "${targetConsole.gameCount} apps"} • Custom Console Menu Folder"
+                                ConsoleTileKind.ROM_PLATFORM ->
                                     "${targetConsole.manufacturer} (${targetConsole.releaseYear}) • ${targetConsole.gameCount} games • ${formatPlaytime(targetConsole.totalPlaytimeSeconds)}"
-                                },
+                            }
+                            Text(
+                                text = desc,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = InfinityColors.TextSecondary
                             )
                         }
 
-                        Button(
-                            onClick = { onOpenConsole(targetConsole.id) },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = if (targetConsole.isAndroidApps) "Browse Android Apps" else "Open ${targetConsole.shortName} Library",
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (!isControllerMode) {
+                            Button(
+                                onClick = { onOpenConsole(targetConsole.id) },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val openLabel = when (targetConsole.kind) {
+                                    ConsoleTileKind.CONSOLES_FOLDER -> "Open Consoles"
+                                    ConsoleTileKind.CONSOLE_CATEGORY -> "Open ${targetConsole.displayName}"
+                                    ConsoleTileKind.ANDROID_GAMES -> "Browse Android Games"
+                                    ConsoleTileKind.CUSTOM_FOLDER -> "Browse ${targetConsole.displayName}"
+                                    ConsoleTileKind.ROM_PLATFORM -> "Open ${targetConsole.shortName} Library"
+                                }
+                                Text(text = openLabel, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
+                }
+            } else if (uiState.allGamesCount == 0) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = EMPTY_GAMES_MESSAGE,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextSecondary
+                    )
                 }
             }
         }
@@ -214,14 +245,16 @@ fun CompanionDetailsBottomScreen(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f)
             )
-            OutlinedButton(onClick = onCycleSortOrder) {
-                Text(coord.sortOrder.label, maxLines = 1)
-            }
-            IconButton(onClick = onSwapScreens) {
-                Icon(Icons.Rounded.SwapVert, contentDescription = "Swap Screens", tint = accent)
-            }
-            OutlinedButton(onClick = onCyclePreset) {
-                Text("Deck")
+            if (!isControllerMode) {
+                OutlinedButton(onClick = onCycleSortOrder) {
+                    Text(coord.sortOrder.label, maxLines = 1)
+                }
+                IconButton(onClick = onSwapScreens) {
+                    Icon(Icons.Rounded.SwapVert, contentDescription = "Swap Screens", tint = accent)
+                }
+                OutlinedButton(onClick = onCyclePreset) {
+                    Text("Deck")
+                }
             }
         }
 
@@ -356,34 +389,36 @@ fun CompanionDetailsBottomScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { onLaunchGame(game) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = InfinityColors.OledBlack
-                    ),
-                    modifier = Modifier.weight(1f)
+            if (!isControllerMode) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Launch", fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(onClick = { onToggleFavorite(game.id) }) {
-                    Icon(
-                        imageVector = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (game.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextPrimary
-                    )
-                }
-                OutlinedButton(onClick = { onScrapeGame(game.id) }) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = "Scrape", modifier = Modifier.size(18.dp))
-                }
-                OutlinedButton(onClick = { onOpenDetails(game.id) }) {
-                    Icon(Icons.Rounded.Info, contentDescription = "Full Details", modifier = Modifier.size(18.dp))
+                    Button(
+                        onClick = { onLaunchGame(game) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = InfinityColors.OledBlack
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Launch", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = { onToggleFavorite(game.id) }) {
+                        Icon(
+                            imageVector = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Favorite",
+                            tint = if (game.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextPrimary
+                        )
+                    }
+                    OutlinedButton(onClick = { onScrapeGame(game.id) }) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Scrape", modifier = Modifier.size(18.dp))
+                    }
+                    OutlinedButton(onClick = { onOpenDetails(game.id) }) {
+                        Icon(Icons.Rounded.Info, contentDescription = "Full Details", modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

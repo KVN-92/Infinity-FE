@@ -42,7 +42,8 @@ class AppContainer(val appContext: Context) {
     )
     val androidAppsRepository = AndroidAppsRepository(
         context = appContext,
-        appPreferenceDao = database.appPreferenceDao()
+        appPreferenceDao = database.appPreferenceDao(),
+        appFolderDao = database.appFolderDao()
     )
     val displayTopologyManager = DisplayTopologyManager(appContext)
     val dualScreenCoordinator = DualScreenCoordinator()

@@ -449,13 +449,18 @@ class RomDownloadManager(
         )
         val gameId = gameDao.upsertScannedGame(candidate)
 
-        // Download RomM cover art if available
+        // Download RomM cover art if available (saved into configured Scraped Media folder if set)
         if (!rom.coverUrl.isNullOrBlank()) {
-            val artDir = File(context.filesDir, "artwork/$effectivePlatformId").apply { mkdirs() }
-            val localCover = downloadCoverWithAuth(
+            val esdeFolder = platform?.primaryEsdeFolder() ?: effectivePlatformId
+            val localCover = metadataScraperManager.downloadAndSaveArtwork(
                 url = rom.coverUrl,
-                authHeader = authHeader,
-                baseFile = File(artDir, "${gameId}_romm_cover")
+                platformId = esdeFolder,
+                mediaBucket = "covers",
+                romStem = parsed.rawStem.ifBlank { cleanTitle },
+                gameId = gameId,
+                fallbackKind = "romm_cover",
+                settings = settings,
+                authHeader = authHeader
             )
             if (localCover != null) {
                 gameDao.updateArtworkPaths(gameId = gameId, coverPath = localCover)
@@ -479,33 +484,6 @@ class RomDownloadManager(
         }
 
         return gameId
-    }
-
-    private fun downloadCoverWithAuth(
-        url: String,
-        authHeader: String?,
-        baseFile: File
-    ): String? {
-        val reqBuilder = Request.Builder().url(url).get()
-        if (!authHeader.isNullOrBlank()) {
-            reqBuilder.header("Authorization", authHeader)
-        }
-        return runCatching {
-            client.newCall(reqBuilder.build()).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val contentType = resp.header("Content-Type").orEmpty().lowercase()
-                val ext = when {
-                    contentType.contains("jpeg") || url.endsWith(".jpg", ignoreCase = true) -> "jpg"
-                    contentType.contains("webp") || url.endsWith(".webp", ignoreCase = true) -> "webp"
-                    else -> "png"
-                }
-                val bytes = resp.body?.bytes() ?: return null
-                if (bytes.isEmpty()) return null
-                val outFile = File("${baseFile.absolutePath}.$ext")
-                outFile.writeBytes(bytes)
-                outFile.absolutePath
-            }
-        }.getOrNull()
     }
 
     private fun resolvePreviewDestinationPath(

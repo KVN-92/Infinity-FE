@@ -7,30 +7,28 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -42,56 +40,70 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.display.AndroidAppFilterTab
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
-
-private enum class AppFilterTab(val label: String) {
-    GAMES("Games"),
-    ALL("All Apps"),
-    FAVORITES("Favorites"),
-    HIDDEN("Hidden")
-}
 
 @Composable
 fun AndroidAppsScreen(
     apps: List<AndroidAppInfo>,
+    folderName: String,
+    isCustomFolder: Boolean,
+    selectedTab: AndroidAppFilterTab,
+    searchQuery: String,
+    selectedPackageName: String?,
+    isControllerMode: Boolean,
     isDualScreenActive: Boolean,
+    onSelectTab: (AndroidAppFilterTab) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectApp: (String?) -> Unit,
     onRefresh: () -> Unit,
     onLaunchApp: (packageName: String, onBottomScreen: Boolean) -> Unit,
     onToggleFavorite: (packageName: String) -> Unit,
-    onToggleHidden: (packageName: String) -> Unit,
-    onTogglePinnedGame: (packageName: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    var selectedTab by remember { mutableStateOf(AppFilterTab.GAMES) }
-    var search by remember { mutableStateOf("") }
+    val effectiveTab = if (selectedTab == AndroidAppFilterTab.FAVORITES) {
+        AndroidAppFilterTab.FAVORITES
+    } else {
+        AndroidAppFilterTab.ALL
+    }
 
-    val filtered = remember(apps, selectedTab, search) {
+    val filtered = remember(apps, effectiveTab, searchQuery) {
         apps.filter { app ->
-            val matchesTab = when (selectedTab) {
-                AppFilterTab.GAMES -> app.isGame && !app.isHidden
-                AppFilterTab.ALL -> !app.isHidden
-                AppFilterTab.FAVORITES -> app.isFavorite && !app.isHidden
-                AppFilterTab.HIDDEN -> app.isHidden
+            val matchesTab = when (effectiveTab) {
+                AndroidAppFilterTab.FAVORITES -> app.isFavorite
+                else -> true
             }
-            val matchesSearch = search.isBlank() ||
-                app.label.contains(search, ignoreCase = true) ||
-                app.packageName.contains(search, ignoreCase = true)
+            val q = searchQuery.trim()
+            val matchesSearch = q.isEmpty() ||
+                app.label.contains(q, ignoreCase = true) ||
+                app.packageName.contains(q, ignoreCase = true)
             matchesTab && matchesSearch
+        }
+    }
+
+    val effectiveSelectedPkg = selectedPackageName?.takeIf { pkg -> filtered.any { it.packageName == pkg } }
+        ?: filtered.firstOrNull()?.packageName
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(effectiveSelectedPkg, filtered.size) {
+        val idx = filtered.indexOfFirst { it.packageName == effectiveSelectedPkg }
+        if (idx >= 0) {
+            listState.animateScrollToItem(idx)
         }
     }
 
@@ -108,16 +120,25 @@ fun AndroidAppsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text("Search installed Android apps & games...") },
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = { Text("Search $folderName...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh apps", tint = accent)
+            if (!isControllerMode) {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh apps", tint = accent)
+                }
             }
         }
 
@@ -125,43 +146,60 @@ fun AndroidAppsScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            AppFilterTab.entries.forEach { tab ->
-                FilterChip(
-                    selected = selectedTab == tab,
-                    onClick = { selectedTab = tab },
-                    label = { Text(tab.label) }
-                )
-            }
+            FilterChip(
+                selected = effectiveTab == AndroidAppFilterTab.ALL,
+                onClick = { onSelectTab(AndroidAppFilterTab.ALL) },
+                label = { Text("All (${apps.size})") }
+            )
+            FilterChip(
+                selected = effectiveTab == AndroidAppFilterTab.FAVORITES,
+                onClick = { onSelectTab(AndroidAppFilterTab.FAVORITES) },
+                label = { Text("Favorites") }
+            )
         }
 
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (selectedTab == AppFilterTab.GAMES) {
-                        "No Android games detected. Switch to All Apps and tap Pin to mark any app as a game."
-                    } else {
-                        "No matching Android apps found."
+                    text = when {
+                        effectiveTab == AndroidAppFilterTab.FAVORITES ->
+                            "No favorite items in $folderName yet."
+                        isCustomFolder ->
+                            "No apps in $folderName yet. Add apps from Settings › Emulators & Android › Android Games & Folders."
+                        else ->
+                            "No Android games found. Pick apps from Settings › Emulators & Android › Android Games & Folders."
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = InfinityColors.TextMuted
+                    color = InfinityColors.TextMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp)
                 )
             }
         } else {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
                 items(filtered, key = { it.packageName }) { app ->
+                    val isSelected = app.packageName == effectiveSelectedPkg
                     AndroidAppRow(
                         app = app,
                         accent = accent,
+                        isSelected = isSelected,
+                        isControllerMode = isControllerMode,
                         isDualScreenActive = isDualScreenActive,
+                        onRowClick = {
+                            if (isSelected) {
+                                onLaunchApp(app.packageName, false)
+                            } else {
+                                onSelectApp(app.packageName)
+                            }
+                        },
                         onLaunchTop = { onLaunchApp(app.packageName, false) },
                         onLaunchBottom = { onLaunchApp(app.packageName, true) },
-                        onToggleFavorite = { onToggleFavorite(app.packageName) },
-                        onToggleHidden = { onToggleHidden(app.packageName) },
-                        onTogglePinnedGame = { onTogglePinnedGame(app.packageName) }
+                        onToggleFavorite = { onToggleFavorite(app.packageName) }
                     )
                 }
             }
@@ -173,12 +211,13 @@ fun AndroidAppsScreen(
 private fun AndroidAppRow(
     app: AndroidAppInfo,
     accent: Color,
+    isSelected: Boolean,
+    isControllerMode: Boolean,
     isDualScreenActive: Boolean,
+    onRowClick: () -> Unit,
     onLaunchTop: () -> Unit,
     onLaunchBottom: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onToggleHidden: () -> Unit,
-    onTogglePinnedGame: () -> Unit
+    onToggleFavorite: () -> Unit
 ) {
     val iconBitmap = remember(app.packageName, app.icon) {
         app.icon?.let(::drawableToBitmap)?.asImageBitmap()
@@ -186,9 +225,13 @@ private fun AndroidAppRow(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = InfinityColors.SurfaceObsidian,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-        modifier = Modifier.fillMaxWidth()
+        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+        modifier = Modifier
+            .testTag("android_app_row_${app.packageName}")
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onRowClick)
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -234,58 +277,53 @@ private fun AndroidAppRow(
                 )
             }
 
-            IconButton(onClick = onToggleFavorite, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = if (app.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "Favorite",
-                    tint = if (app.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            IconButton(onClick = onTogglePinnedGame, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.PushPin,
-                    contentDescription = "Pin as Game",
-                    tint = if (app.isPinnedGame) accent else InfinityColors.TextMuted,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            IconButton(onClick = onToggleHidden, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = if (app.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = if (app.isHidden) "Unhide" else "Hide",
-                    tint = InfinityColors.TextMuted,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            if (isDualScreenActive) {
-                Button(
-                    onClick = onLaunchTop,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = InfinityColors.OledBlack
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text("Top", fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(
-                    onClick = onLaunchBottom,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text("Bottom")
+            if (isControllerMode) {
+                if (app.isFavorite) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = "Favorite",
+                        tint = Color(0xFFF43F5E),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             } else {
-                Button(
-                    onClick = onLaunchTop,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = InfinityColors.OledBlack
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("Open", fontWeight = FontWeight.Bold)
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (app.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Favorite",
+                        tint = if (app.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                if (isDualScreenActive) {
+                    Button(
+                        onClick = onLaunchTop,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = InfinityColors.OledBlack
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("Top", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onLaunchBottom,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text("Bottom")
+                    }
+                } else {
+                    Button(
+                        onClick = onLaunchTop,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = InfinityColors.OledBlack
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Open", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -304,3 +342,4 @@ private fun drawableToBitmap(drawable: Drawable): Bitmap {
     drawable.draw(canvas)
     return bitmap
 }
+

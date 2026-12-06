@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.PlannedAchievementEntity
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.retroachievements.AchievementPlanner
 import com.infinityfe.app.retroachievements.RaAchievement
 import com.infinityfe.app.retroachievements.RaAchievementFilter
@@ -101,6 +104,7 @@ fun RaNavigatorPane(
 ) {
     val accent = LocalAccentColor.current
     val ra = uiState.raState
+    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
     if (!ra.isLoggedIn) {
         RaLoginCard(
@@ -127,13 +131,15 @@ fun RaNavigatorPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = onCloseGame,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Back")
+                if (!isControllerMode) {
+                    OutlinedButton(
+                        onClick = onCloseGame,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Back")
+                    }
                 }
                 Text(
                     text = ra.selectedGameDetail?.title ?: "Achievements",
@@ -218,11 +224,13 @@ fun RaNavigatorPane(
                     )
                 }
 
-                IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onLogout, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign Out", tint = InfinityColors.TextSecondary, modifier = Modifier.size(18.dp))
+                if (!isControllerMode) {
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onLogout, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign Out", tint = InfinityColors.TextSecondary, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -309,7 +317,16 @@ fun RaNavigatorPane(
                         )
                     }
                 } else {
+                    val highlightedGameId = uiState.coordinator.highlightedRaGameId
+                        ?: ra.selectedGameId
+                        ?: ra.filteredGames.firstOrNull()?.gameId
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(highlightedGameId, ra.filteredGames.size) {
+                        val idx = ra.filteredGames.indexOfFirst { it.gameId == highlightedGameId }
+                        if (idx >= 0) listState.animateScrollToItem(idx)
+                    }
                     LazyColumn(
+                        state = listState,
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
@@ -317,7 +334,7 @@ fun RaNavigatorPane(
                         items(ra.filteredGames, key = { it.gameId }) { game ->
                             RaGameRow(
                                 game = game,
-                                isSelected = game.gameId == ra.selectedGameId,
+                                isSelected = game.gameId == highlightedGameId,
                                 onClick = { onSelectGame(game.gameId) }
                             )
                         }
@@ -329,14 +346,22 @@ fun RaNavigatorPane(
                 if (ra.plannedAchievements.isEmpty()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "No achievements planned yet. Open any game and tap 'Plan Next' on locked achievements to build your roadmap.",
+                            text = "No achievements planned yet. Open any game and mark locked achievements to build your roadmap.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = InfinityColors.TextMuted,
                             modifier = Modifier.padding(16.dp)
                         )
                     }
                 } else {
+                    val selectedPlanId = uiState.coordinator.selectedPlannedAchievementId
+                        ?: ra.plannedAchievements.firstOrNull()?.achievementId
+                    val planListState = rememberLazyListState()
+                    LaunchedEffect(selectedPlanId, ra.plannedAchievements.size) {
+                        val idx = ra.plannedAchievements.indexOfFirst { it.achievementId == selectedPlanId }
+                        if (idx >= 0) planListState.animateScrollToItem(idx)
+                    }
                     LazyColumn(
+                        state = planListState,
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
@@ -344,6 +369,8 @@ fun RaNavigatorPane(
                         items(ra.plannedAchievements, key = { it.achievementId }) { item ->
                             PlannedAchievementCard(
                                 item = item,
+                                isSelected = item.achievementId == selectedPlanId,
+                                isControllerMode = isControllerMode,
                                 onOpenGame = { onSelectGame(item.gameId) },
                                 onSetPriority = { prio -> onUpdatePlanPriority(item.achievementId, prio) },
                                 onSaveNote = { note -> onUpdatePlanNote(item.achievementId, note) },
@@ -373,7 +400,16 @@ fun RaNavigatorPane(
                         )
                     }
                 } else {
+                    val highlightedWtpId = uiState.coordinator.highlightedRaGameId
+                        ?: ra.selectedGameId
+                        ?: ra.filteredWantToPlay.firstOrNull()?.gameId
+                    val wtpListState = rememberLazyListState()
+                    LaunchedEffect(highlightedWtpId, ra.filteredWantToPlay.size) {
+                        val idx = ra.filteredWantToPlay.indexOfFirst { it.gameId == highlightedWtpId }
+                        if (idx >= 0) wtpListState.animateScrollToItem(idx)
+                    }
                     LazyColumn(
+                        state = wtpListState,
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth()
@@ -381,7 +417,7 @@ fun RaNavigatorPane(
                         items(ra.filteredWantToPlay, key = { it.gameId }) { game ->
                             RaWantToPlayRow(
                                 game = game,
-                                isSelected = game.gameId == ra.selectedGameId,
+                                isSelected = game.gameId == highlightedWtpId,
                                 onClick = { onSelectGame(game.gameId) }
                             )
                         }
@@ -403,6 +439,7 @@ fun RaTopDetailPane(
 ) {
     val accent = LocalAccentColor.current
     val ra = uiState.raState
+    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
     if (!ra.isLoggedIn) {
         Box(
@@ -586,7 +623,19 @@ fun RaTopDetailPane(
         )
     }
 
+    val selectedAchId = uiState.coordinator.selectedRaAchievementId
+        ?: filteredAchievements.firstOrNull()?.id
+    val detailListState = rememberLazyListState()
+    LaunchedEffect(selectedAchId, filteredAchievements.size) {
+        val achIdx = filteredAchievements.indexOfFirst { it.id == selectedAchId }
+        if (achIdx >= 0) {
+            val headerItemsCount = 2 + if (!suggestions.isEmpty) 1 else 0
+            detailListState.animateScrollToItem(headerItemsCount + achIdx)
+        }
+    }
+
     LazyColumn(
+        state = detailListState,
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
@@ -706,18 +755,29 @@ fun RaTopDetailPane(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = InfinityColors.TextMuted
                                         )
-                                        OutlinedButton(
-                                            onClick = { onTogglePlan(detail, ach) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
-                                                contentDescription = null,
-                                                tint = if (isPlanned) accent else InfinityColors.TextPrimary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(if (isPlanned) "Planned" else "Plan", style = MaterialTheme.typography.labelSmall)
+                                        if (isControllerMode) {
+                                            if (isPlanned) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Bookmark,
+                                                    contentDescription = "Planned",
+                                                    tint = accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        } else {
+                                            OutlinedButton(
+                                                onClick = { onTogglePlan(detail, ach) },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
+                                                    contentDescription = null,
+                                                    tint = if (isPlanned) accent else InfinityColors.TextPrimary,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(if (isPlanned) "Planned" else "Plan", style = MaterialTheme.typography.labelSmall)
+                                            }
                                         }
                                     }
                                 }
@@ -765,6 +825,8 @@ fun RaTopDetailPane(
                 achievement = ach,
                 distinctPlayers = detail.numDistinctPlayers,
                 isPlanned = isPlanned,
+                isSelected = ach.id == selectedAchId,
+                isControllerMode = isControllerMode,
                 onTogglePlan = { onTogglePlan(detail, ach) }
             )
         }
@@ -959,21 +1021,31 @@ private fun RaAchievementRow(
     achievement: RaAchievement,
     distinctPlayers: Int,
     isPlanned: Boolean,
+    isSelected: Boolean,
+    isControllerMode: Boolean,
     onTogglePlan: () -> Unit
 ) {
     val accent = LocalAccentColor.current
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (achievement.isEarned) InfinityColors.SurfaceObsidian else InfinityColors.SurfaceCard.copy(alpha = 0.7f),
+        color = when {
+            isSelected -> accent.copy(alpha = 0.14f)
+            achievement.isEarned -> InfinityColors.SurfaceObsidian
+            else -> InfinityColors.SurfaceCard.copy(alpha = 0.7f)
+        },
         border = BorderStroke(
-            1.dp,
+            if (isSelected) 1.5.dp else 1.dp,
             when {
-                isPlanned -> accent
+                isSelected -> accent
+                isPlanned -> accent.copy(alpha = 0.75f)
                 achievement.isEarned -> InfinityColors.Success.copy(alpha = 0.45f)
                 else -> InfinityColors.BorderSubtle
             }
         ),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = !achievement.isEarned, onClick = onTogglePlan)
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -1032,18 +1104,29 @@ private fun RaAchievementRow(
             }
 
             if (!achievement.isEarned) {
-                OutlinedButton(
-                    onClick = onTogglePlan,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
-                        contentDescription = "Plan Next",
-                        tint = if (isPlanned) accent else InfinityColors.TextPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (isPlanned) "Planned" else "Plan", style = MaterialTheme.typography.labelSmall)
+                if (isControllerMode) {
+                    if (isPlanned) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bookmark,
+                            contentDescription = "Planned",
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onTogglePlan,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
+                            contentDescription = "Plan Next",
+                            tint = if (isPlanned) accent else InfinityColors.TextPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (isPlanned) "Planned" else "Plan", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
@@ -1053,6 +1136,8 @@ private fun RaAchievementRow(
 @Composable
 private fun PlannedAchievementCard(
     item: PlannedAchievementEntity,
+    isSelected: Boolean,
+    isControllerMode: Boolean,
     onOpenGame: () -> Unit,
     onSetPriority: (Int) -> Unit,
     onSaveNote: (String) -> Unit,
@@ -1063,9 +1148,19 @@ private fun PlannedAchievementCard(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = InfinityColors.SurfaceObsidian,
-        border = BorderStroke(1.dp, if (item.isCompleted) InfinityColors.Success.copy(alpha = 0.5f) else accent.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth()
+        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
+        border = BorderStroke(
+            if (isSelected) 1.5.dp else 1.dp,
+            when {
+                isSelected -> accent
+                item.isCompleted -> InfinityColors.Success.copy(alpha = 0.5f)
+                else -> accent.copy(alpha = 0.45f)
+            }
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onOpenGame)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -1083,11 +1178,13 @@ private fun PlannedAchievementCard(
                         color = InfinityColors.TextSecondary
                     )
                 }
-                IconButton(onClick = onOpenGame, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Game", tint = accent, modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = InfinityColors.Danger, modifier = Modifier.size(18.dp))
+                if (!isControllerMode) {
+                    IconButton(onClick = onOpenGame, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Game", tint = accent, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = InfinityColors.Danger, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
 
@@ -1118,7 +1215,7 @@ private fun PlannedAchievementCard(
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
-                if (noteDraft != item.note) {
+                if (noteDraft != item.note && !isControllerMode) {
                     OutlinedButton(onClick = { onSaveNote(noteDraft) }) {
                         Text("Save")
                     }

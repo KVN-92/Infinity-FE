@@ -13,8 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.GameDetailDialog
+import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.screens.AndroidAppsScreen
 import com.infinityfe.app.ui.screens.CompanionDetailsBottomScreen
 import com.infinityfe.app.ui.screens.ControlDeckBottomScreen
@@ -36,6 +39,7 @@ import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 
 data class ActivityCallbacks(
     val onPickRomRootTree: () -> Unit,
+    val onPickMediaRootTree: () -> Unit,
     val onPickPlatformFolder: (String) -> Unit,
     val onPickCustomArtwork: (Long, String) -> Unit,
     val onRequestAllFilesAccess: () -> Unit
@@ -62,14 +66,16 @@ fun TopRoleContent(
                 uiState = uiState,
                 resolvedEmulator = resolvedEmu,
                 onSelectSection = viewModel::selectSection,
+                onHighlightConsole = viewModel::highlightConsole,
                 onOpenConsole = viewModel::openConsole,
+                onCloseOpenedConsole = viewModel::closeOpenedConsole,
                 onLaunchGame = viewModel::launchGame,
                 onToggleFavorite = viewModel::toggleFavorite,
                 onOpenDetails = viewModel::openDetails,
                 onSwapScreens = viewModel::toggleScreenSwap,
                 onCyclePreset = viewModel::cycleDualScreenPreset,
-                onLoadDemoLibrary = viewModel::loadDemoLibrary,
                 onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
+                onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
                 onDismissStatus = viewModel::dismissStatus,
                 rommTopContent = { SharedRommTopContent(uiState, viewModel) },
                 raTopContent = { SharedRaTopContent(uiState, viewModel) },
@@ -86,7 +92,6 @@ fun TopRoleContent(
                 onHighlightConsole = viewModel::highlightConsole,
                 onOpenConsole = viewModel::openConsole,
                 onCloseOpenedConsole = viewModel::closeOpenedConsole,
-                onToggleShowEmptyConsoles = viewModel::toggleShowEmptyConsoles,
                 onSelectGame = viewModel::selectGame,
                 onLaunchGame = viewModel::launchGame,
                 onOpenDetails = viewModel::openDetails,
@@ -94,7 +99,6 @@ fun TopRoleContent(
                 onCreateCollection = viewModel::createCollection,
                 onRenameCollection = viewModel::renameCollection,
                 onDeleteCollection = viewModel::deleteCollection,
-                onLoadDemoLibrary = viewModel::loadDemoLibrary,
                 onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
                 onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
                 onDismissStatus = viewModel::dismissStatus,
@@ -133,7 +137,6 @@ fun BottomRoleContent(
                 onHighlightConsole = viewModel::highlightConsole,
                 onOpenConsole = viewModel::openConsole,
                 onCloseOpenedConsole = viewModel::closeOpenedConsole,
-                onToggleShowEmptyConsoles = viewModel::toggleShowEmptyConsoles,
                 onSelectGame = viewModel::selectGame,
                 onLaunchGame = viewModel::launchGame,
                 onOpenDetails = viewModel::openDetails,
@@ -149,7 +152,6 @@ fun BottomRoleContent(
                 onRenameCollection = viewModel::renameCollection,
                 onDeleteCollection = viewModel::deleteCollection,
                 onSwapScreens = viewModel::toggleScreenSwap,
-                onLoadDemoLibrary = viewModel::loadDemoLibrary,
                 onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
                 onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
                 onDismissStatus = viewModel::dismissStatus,
@@ -221,7 +223,6 @@ fun SingleScreenRootHost(
         onHighlightConsole = viewModel::highlightConsole,
         onOpenConsole = viewModel::openConsole,
         onCloseOpenedConsole = viewModel::closeOpenedConsole,
-        onToggleShowEmptyConsoles = viewModel::toggleShowEmptyConsoles,
         onSelectGame = viewModel::selectGame,
         onLaunchGame = viewModel::launchGame,
         onToggleFavorite = viewModel::toggleFavorite,
@@ -234,7 +235,6 @@ fun SingleScreenRootHost(
         onCreateCollection = viewModel::createCollection,
         onRenameCollection = viewModel::renameCollection,
         onDeleteCollection = viewModel::deleteCollection,
-        onLoadDemoLibrary = viewModel::loadDemoLibrary,
         onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
         onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
         onDismissStatus = viewModel::dismissStatus,
@@ -292,14 +292,24 @@ fun SharedAndroidAppsContent(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel
 ) {
+    val coord = uiState.coordinator
+    val isCustomFolder = parseCustomFolderId(coord.openedConsoleId) != null
+    val folderName = uiState.openedFolderTile?.displayName ?: "Android Games"
     AndroidAppsScreen(
-        apps = uiState.androidApps,
+        apps = uiState.currentAndroidFolderApps,
+        folderName = folderName,
+        isCustomFolder = isCustomFolder,
+        selectedTab = coord.androidAppTab,
+        searchQuery = coord.androidAppSearchQuery,
+        selectedPackageName = coord.selectedAndroidAppPackage,
+        isControllerMode = coord.inputMode == InputMode.CONTROLLER,
         isDualScreenActive = uiState.isDualScreenActive,
+        onSelectTab = viewModel::setAndroidAppTab,
+        onSearchQueryChange = viewModel::setAndroidAppSearchQuery,
+        onSelectApp = viewModel::selectAndroidApp,
         onRefresh = viewModel::refreshAndroidApps,
         onLaunchApp = viewModel::launchAndroidApp,
-        onToggleFavorite = viewModel::toggleAppFavorite,
-        onToggleHidden = viewModel::toggleAppHidden,
-        onTogglePinnedGame = viewModel::toggleAppPinnedGame
+        onToggleFavorite = viewModel::toggleAppFavorite
     )
 }
 
@@ -422,13 +432,16 @@ fun rememberSettingsActions(
             onSelectCategory = viewModel::selectSettingsCategory,
             onSelectSubcategory = viewModel::selectSettingsSubcategory,
             onNavigateBack = { viewModel.navigateSettingsBack() },
+            onSetSettingsDetailItemCount = viewModel::setSettingsDetailItemCount,
             onPickRomRootTree = callbacks.onPickRomRootTree,
             onSetManualRomRootPath = { path -> viewModel.setRomRootAndScan(path, null) },
+            onPickMediaRootTree = callbacks.onPickMediaRootTree,
+            onSetManualMediaRootPath = { path -> viewModel.setMediaRoot(path, null) },
+            onClearMediaRoot = viewModel::clearMediaRoot,
             onPickPlatformFolder = callbacks.onPickPlatformFolder,
             onRequestAllFilesAccess = callbacks.onRequestAllFilesAccess,
             onTriggerScan = viewModel::triggerLibraryScan,
-            onLoadDemoLibrary = viewModel::loadDemoLibrary,
-            onClearDemoLibrary = viewModel::clearDemoLibrary,
+            onSetUseSortedConsolesFolder = viewModel::setUseSortedConsolesFolder,
             onSetScreenMode = viewModel::setScreenMode,
             onSetDualScreenPreset = viewModel::setDualScreenPreset,
             onToggleScreenSwap = viewModel::toggleScreenSwap,
@@ -444,6 +457,13 @@ fun rememberSettingsActions(
             onSetPlatformDefaultEmulator = viewModel::setPlatformDefaultEmulator,
             onSaveCustomEmulator = viewModel::saveCustomEmulator,
             onDeleteCustomEmulator = viewModel::deleteCustomEmulator,
+            onRefreshInstalledApps = viewModel::refreshAndroidApps,
+            onSetAppPinnedGame = viewModel::setAppPinnedGame,
+            onToggleAppHidden = viewModel::toggleAppHidden,
+            onCreateAppFolder = viewModel::createAppFolder,
+            onRenameAppFolder = viewModel::renameAppFolder,
+            onDeleteAppFolder = viewModel::deleteAppFolder,
+            onSetAppInFolder = viewModel::setAppInFolder,
             onSetButtonGlyphStyle = viewModel::setButtonGlyphStyle,
             onSetDynamicAccentEnabled = viewModel::setDynamicAccentEnabled,
             onSetFixedAccentHex = viewModel::setFixedAccentHex,
@@ -455,7 +475,8 @@ fun rememberSettingsActions(
             onDisconnectRomm = viewModel::disconnectRomm,
             onSetRommAutoScrapeAfterDownload = viewModel::setRommAutoScrapeAfterDownload,
             onLoginRa = viewModel::loginRetroAchievements,
-            onLogoutRa = viewModel::logoutRetroAchievements
+            onLogoutRa = viewModel::logoutRetroAchievements,
+            onTouchInput = viewModel::onTouchInput
         )
     }
 }
@@ -499,6 +520,10 @@ fun GameDetailHostModal(
         gameCollectionIds = uiState.detailGameCollectionIds,
         customEmulators = uiState.customEmulators,
         installedPackages = uiState.installedPackages,
+        inputMode = uiState.coordinator.inputMode,
+        focusIndex = uiState.coordinator.detailModalFocusIndex,
+        prompts = contextButtonPromptsFor(uiState, inDetailModal = true),
+        onTouchInput = viewModel::onTouchInput,
         onDismiss = viewModel::closeDetails,
         onLaunch = { viewModel.launchGame(detailGame) },
         onToggleFavorite = { viewModel.toggleFavorite(detailGame.id) },

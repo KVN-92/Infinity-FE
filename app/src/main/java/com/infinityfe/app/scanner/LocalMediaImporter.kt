@@ -83,12 +83,20 @@ object LocalMediaImporter {
         romDir: File?,
         romRootDir: File?,
         platformFolderAliases: List<String>,
-        stem: String
+        stem: String,
+        mediaRootDir: File? = null
     ): LocalDiscoveredArt {
         var cover: String? = null
         var hero: String? = null
         var logo: String? = null
         var screenshot: String? = null
+
+        val esDeMediaRoots = ArrayList<File>()
+        if (mediaRootDir != null && mediaRootDir.isDirectory) {
+            esDeMediaRoots += mediaRootDir
+            esDeMediaRoots += File(mediaRootDir, "downloaded_media")
+            esDeMediaRoots += File(mediaRootDir, "ES-DE/downloaded_media")
+        }
 
         val candidateDirs = buildList<File> {
             if (romDir != null) {
@@ -100,22 +108,21 @@ object LocalMediaImporter {
             }
         }
 
-        // Check ES-DE downloaded_media/<platform>/...
         for (base in candidateDirs) {
-            val esDeMediaRoots = listOf(
-                File(base, "ES-DE/downloaded_media"),
-                File(base, "downloaded_media")
-            )
-            for (mediaRoot in esDeMediaRoots) {
-                if (!mediaRoot.isDirectory) continue
-                for (alias in platformFolderAliases) {
-                    val platformMedia = File(mediaRoot, alias)
-                    if (!platformMedia.isDirectory) continue
-                    cover = cover ?: findImageInSubdirs(platformMedia, listOf("covers", "box2dfront", "3dboxes", "miximages"), stem)
-                    hero = hero ?: findImageInSubdirs(platformMedia, listOf("fanart", "titlescreens"), stem)
-                    logo = logo ?: findImageInSubdirs(platformMedia, listOf("marquees", "wheels"), stem)
-                    screenshot = screenshot ?: findImageInSubdirs(platformMedia, listOf("screenshots"), stem)
-                }
+            esDeMediaRoots += File(base, "ES-DE/downloaded_media")
+            esDeMediaRoots += File(base, "downloaded_media")
+        }
+
+        // Check configured Scraped Media root and ES-DE downloaded_media/<platform>/...
+        for (mediaRoot in esDeMediaRoots.distinctBy { it.absolutePath }) {
+            if (!mediaRoot.isDirectory) continue
+            for (alias in platformFolderAliases) {
+                val platformMedia = File(mediaRoot, alias)
+                if (!platformMedia.isDirectory) continue
+                cover = cover ?: findImageInSubdirs(platformMedia, listOf("covers", "box2dfront", "3dboxes", "miximages"), stem)
+                hero = hero ?: findImageInSubdirs(platformMedia, listOf("fanart", "titlescreens"), stem)
+                logo = logo ?: findImageInSubdirs(platformMedia, listOf("marquees", "wheels"), stem)
+                screenshot = screenshot ?: findImageInSubdirs(platformMedia, listOf("screenshots"), stem)
             }
         }
 

@@ -1,5 +1,6 @@
 package com.infinityfe.app.display
 
+import com.infinityfe.app.data.catalog.DefaultPlatforms
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -140,5 +141,160 @@ class DualScreenCoordinatorTest {
         assertTrue(coordinator.navigateSettingsBack())
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertFalse(coordinator.navigateSettingsBack())
+    }
+
+    @Test
+    fun startsInControllerModeAndSwitchesBetweenControllerAndTouch() {
+        val coordinator = DualScreenCoordinator()
+        assertEquals(InputMode.CONTROLLER, coordinator.state.value.inputMode)
+
+        coordinator.setInputMode(InputMode.TOUCH)
+        assertEquals(InputMode.TOUCH, coordinator.state.value.inputMode)
+
+        coordinator.setInputMode(InputMode.CONTROLLER)
+        assertEquals(InputMode.CONTROLLER, coordinator.state.value.inputMode)
+    }
+
+    @Test
+    fun androidAppsTabSearchAndPackageSelectionUpdateState() {
+        val coordinator = DualScreenCoordinator()
+        assertEquals(AndroidAppFilterTab.ALL, coordinator.state.value.androidAppTab)
+
+        coordinator.cycleAndroidAppTab(1)
+        assertEquals(AndroidAppFilterTab.GAMES, coordinator.state.value.androidAppTab)
+
+        coordinator.setAndroidAppSearchQuery("retro")
+        coordinator.selectAndroidAppPackage("com.retroarch")
+        assertEquals("retro", coordinator.state.value.androidAppSearchQuery)
+        assertEquals("com.retroarch", coordinator.state.value.selectedAndroidAppPackage)
+    }
+
+    @Test
+    fun raAndSettingsThreeLevelFocusNavigateCleanly() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.highlightRaGame(101)
+        coordinator.selectRaAchievement(202)
+        coordinator.selectPlannedAchievement(303)
+        assertEquals(101, coordinator.state.value.highlightedRaGameId)
+        assertEquals(202, coordinator.state.value.selectedRaAchievementId)
+        assertEquals(303, coordinator.state.value.selectedPlannedAchievementId)
+
+        assertEquals(SettingsCategory.LIBRARY_STORAGE, coordinator.state.value.focusedSettingsCategory)
+        coordinator.moveFocusedSettingsCategory(1)
+        assertEquals(SettingsCategory.DISPLAY_DUAL_SCREEN, coordinator.state.value.focusedSettingsCategory)
+
+        coordinator.selectSettingsCategory(SettingsCategory.DISPLAY_DUAL_SCREEN)
+        coordinator.moveFocusedSettingsSubcategory(1)
+        assertEquals(SettingsSubcategory.DUAL_SCREEN_LAYOUT, coordinator.state.value.focusedSettingsSubcategory)
+
+        coordinator.enterSettingsDetailFocus()
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        coordinator.setSettingsDetailItemCount(4)
+        coordinator.moveSettingsDetailFocus(1)
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
+        coordinator.activateFocusedSettingsItem()
+        assertEquals(1, coordinator.state.value.settingsActivateNonce)
+
+        assertTrue(coordinator.navigateSettingsBack())
+        assertFalse(coordinator.state.value.settingsDetailFocused)
+    }
+
+    @Test
+    fun sortedConsolesFolderMultiTierNavigationStepsBackThroughAllTiers() {
+        val coordinator = DualScreenCoordinator()
+
+        coordinator.openConsole(CONSOLES_FOLDER_ID)
+        assertTrue(coordinator.state.value.inConsolesFolder)
+        assertNull(coordinator.state.value.openedConsoleCategory)
+        assertNull(coordinator.state.value.openedConsoleId)
+
+        coordinator.openConsole(ConsoleCategory.HANDHELD.id)
+        assertTrue(coordinator.state.value.inConsolesFolder)
+        assertEquals(ConsoleCategory.HANDHELD, coordinator.state.value.openedConsoleCategory)
+        assertNull(coordinator.state.value.openedConsoleId)
+
+        coordinator.openConsole("gba")
+        assertTrue(coordinator.state.value.inConsolesFolder)
+        assertEquals(ConsoleCategory.HANDHELD, coordinator.state.value.openedConsoleCategory)
+        assertEquals("gba", coordinator.state.value.openedConsoleId)
+        assertEquals("gba", coordinator.state.value.selectedPlatformId)
+
+        coordinator.closeOpenedConsole()
+        assertNull(coordinator.state.value.openedConsoleId)
+        assertEquals(ConsoleCategory.HANDHELD, coordinator.state.value.openedConsoleCategory)
+        assertEquals("gba", coordinator.state.value.highlightedConsoleId)
+
+        coordinator.closeOpenedConsole()
+        assertNull(coordinator.state.value.openedConsoleCategory)
+        assertTrue(coordinator.state.value.inConsolesFolder)
+        assertEquals(ConsoleCategory.HANDHELD.id, coordinator.state.value.highlightedConsoleId)
+
+        coordinator.closeOpenedConsole()
+        assertFalse(coordinator.state.value.inConsolesFolder)
+        assertEquals(CONSOLES_FOLDER_ID, coordinator.state.value.highlightedConsoleId)
+
+        coordinator.openConsole(CONSOLES_FOLDER_ID)
+        coordinator.openConsole(ConsoleCategory.HOME_CONSOLE.id)
+        coordinator.openConsole("snes")
+        coordinator.resetConsoleNavigation()
+        assertFalse(coordinator.state.value.inConsolesFolder)
+        assertNull(coordinator.state.value.openedConsoleCategory)
+        assertNull(coordinator.state.value.openedConsoleId)
+    }
+
+    @Test
+    fun customFolderTileNavigationAndCategoryGroupingMatchRules() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.openConsole("snes")
+        val customTile = customFolderTileId(7L)
+        coordinator.openConsole(customTile)
+        assertEquals(customTile, coordinator.state.value.openedConsoleId)
+        assertEquals(7L, parseCustomFolderId(customTile))
+        assertEquals("snes", coordinator.state.value.selectedPlatformId)
+
+        assertEquals(ConsoleCategory.HANDHELD, ConsoleCategory.categoryForPlatform("gba"))
+        assertEquals(ConsoleCategory.HANDHELD, ConsoleCategory.categoryForPlatform("nds"))
+        assertEquals(ConsoleCategory.HANDHELD, ConsoleCategory.categoryForPlatform("psp"))
+        assertEquals(ConsoleCategory.HANDHELD, ConsoleCategory.categoryForPlatform("atarilynx"))
+        assertEquals(ConsoleCategory.HANDHELD, ConsoleCategory.categoryForPlatform("ngpc"))
+        assertEquals(ConsoleCategory.HANDHELD, ConsoleCategory.categoryForPlatform("wonderswancolor"))
+        assertEquals(ConsoleCategory.HOME_CONSOLE, ConsoleCategory.categoryForPlatform("snes"))
+        assertEquals(ConsoleCategory.HOME_CONSOLE, ConsoleCategory.categoryForPlatform("ps2"))
+        assertEquals(ConsoleCategory.HOME_CONSOLE, ConsoleCategory.categoryForPlatform("atari2600"))
+        assertEquals(ConsoleCategory.HOME_CONSOLE, ConsoleCategory.categoryForPlatform("tg-cd"))
+        assertEquals(ConsoleCategory.HYBRID, ConsoleCategory.categoryForPlatform("switch"))
+        assertEquals(ConsoleCategory.ARCADE, ConsoleCategory.categoryForPlatform("arcade"))
+        assertEquals(ConsoleCategory.ARCADE, ConsoleCategory.categoryForPlatform("fbneo"))
+        assertEquals(ConsoleCategory.ARCADE, ConsoleCategory.categoryForPlatform("mame"))
+        assertEquals(ConsoleCategory.ARCADE, ConsoleCategory.categoryForPlatform("neogeo"))
+        assertEquals(ConsoleCategory.COMPUTERS_PORTS, ConsoleCategory.categoryForPlatform("dos"))
+        assertEquals(ConsoleCategory.COMPUTERS_PORTS, ConsoleCategory.categoryForPlatform("scummvm"))
+        assertEquals(ConsoleCategory.COMPUTERS_PORTS, ConsoleCategory.categoryForPlatform("pico8"))
+        assertEquals(
+            "No Games Detected. Add games in settings by selecting a Rom directory.",
+            EMPTY_GAMES_MESSAGE
+        )
+    }
+
+    @Test
+    fun esdeCatalogUsesFullUsDisplayNamesAndPrimaryEsdeFolders() {
+        val all = DefaultPlatforms.all
+        assertEquals(85, all.size)
+        assertEquals(85, all.map { it.id }.toSet().size)
+
+        val byId = all.associateBy { it.id }
+        assertEquals("Sega Genesis", byId.getValue("megadrive").displayName)
+        assertEquals("genesis", byId.getValue("megadrive").primaryEsdeFolder())
+        assertEquals("NEC TurboGrafx-16", byId.getValue("pcengine").displayName)
+        assertEquals("tg16", byId.getValue("pcengine").primaryEsdeFolder())
+        assertEquals("NEC TurboGrafx-CD", byId.getValue("tg-cd").displayName)
+        assertEquals("tg-cd", byId.getValue("tg-cd").primaryEsdeFolder())
+        assertEquals("Nintendo 3DS", byId.getValue("n3ds").displayName)
+        assertEquals("n3ds", byId.getValue("n3ds").primaryEsdeFolder())
+        assertEquals("Sony PlayStation", byId.getValue("psx").displayName)
+        assertEquals("psx", byId.getValue("psx").primaryEsdeFolder())
+        assertEquals("Super Nintendo Entertainment System", byId.getValue("snes").displayName)
+        assertEquals("snes", byId.getValue("snes").primaryEsdeFolder())
     }
 }

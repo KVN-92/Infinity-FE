@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infinityfe.app.data.prefs.ScreenMode
-import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.ui.ActivityCallbacks
@@ -65,6 +64,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pickMediaRootLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            persistUriPermission(uri)
+            viewModel.setMediaRoot(null, uri.toString())
+        }
+    }
+
     private val pickPlatformFolderLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -98,6 +106,7 @@ class MainActivity : ComponentActivity() {
 
         val callbacks = ActivityCallbacks(
             onPickRomRootTree = { pickRomRootLauncher.launch(null) },
+            onPickMediaRootTree = { pickMediaRootLauncher.launch(null) },
             onPickPlatformFolder = { platformId ->
                 pendingPlatformFolderTarget = platformId
                 pickPlatformFolderLauncher.launch(null)
@@ -172,14 +181,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            viewModel.onTouchInput()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (handleKeyEvent(event)) return true
         return super.onKeyDown(keyCode, event)
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {
+        if (GamepadKeyMapper.isControllerSwitchKey(event)) {
+            viewModel.onControllerInput()
+        }
         val action = GamepadKeyMapper.mapKeyEvent(event)
-        if (action != null && shouldConsumeGamepadAction(event.keyCode, action)) {
+        if (action != null && shouldConsumeGamepadAction(event, action)) {
             if (viewModel.handleGamepadAction(action, currentGridColumns())) {
                 return true
             }
@@ -189,37 +208,36 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         val action = analogRepeater.onMotionEvent(event)
-        if (action != null && shouldConsumeAnalogDirection()) {
-            if (viewModel.handleGamepadAction(action, currentGridColumns())) {
-                return true
+        if (action != null) {
+            viewModel.onControllerInput()
+            if (shouldConsumeAnalogDirection()) {
+                if (viewModel.handleGamepadAction(action, currentGridColumns())) {
+                    return true
+                }
             }
         }
         return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun shouldConsumeGamepadAction(keyCode: Int, action: GamepadAction): Boolean {
-        val isDedicatedGamepadBtn = KeyEvent.isGamepadButton(keyCode)
-        if (isDedicatedGamepadBtn) return true
+    private fun shouldConsumeGamepadAction(event: KeyEvent, action: GamepadAction): Boolean {
+        if (KeyEvent.isGamepadButton(event.keyCode)) return true
+        if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
-        val inLibraryBrowse = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
-            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
-        return inLibraryBrowse && state.detailGame == null &&
-            action in setOf(GamepadAction.UP, GamepadAction.DOWN, GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.CONFIRM)
+        return state.detailGame != null && action == GamepadAction.CONFIRM
     }
 
-    private fun shouldConsumeAnalogDirection(): Boolean {
-        val state = viewModel.uiState.value
-        return state.detailGame == null &&
-            state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
-            state.coordinator.openedConsoleId != ANDROID_APPS_PLATFORM_ID
-    }
+    private fun shouldConsumeAnalogDirection(): Boolean = true
 
     private fun currentGridColumns(): Int {
         val state = viewModel.uiState.value
         val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
             state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
             state.coordinator.openedConsoleId == null
+        val onRommLevel1 = state.coordinator.activeSection == FrontendSection.ROMM_SERVER &&
+            state.rommState.openedPlatformId == null &&
+            state.rommState.searchQuery.isBlank()
         return when {
+            onRommLevel1 -> if (state.settings.screenMode == ScreenMode.SPLIT_PREVIEW) 2 else 3
             state.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> if (onConsoleLevel1) 2 else 3
             state.isDualScreenActive && state.settings.dualScreenPreset.name == "LIBRARY_TOP_DETAILS_BOTTOM" -> if (onConsoleLevel1) 4 else 5
             state.isDualScreenActive -> if (onConsoleLevel1) 2 else if (state.settings.deckCompactListMode) 1 else 3

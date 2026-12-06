@@ -1,6 +1,9 @@
 package com.infinityfe.app.scraper
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.documentfile.provider.DocumentFile
 import com.infinityfe.app.data.db.GameDao
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
@@ -159,11 +162,21 @@ class MetadataScraperManager(
                 }
             }
 
-            val artDir = File(context.filesDir, "artwork/${platform.id}").apply { mkdirs() }
-            val localCover = coverUrl?.let { downloadImage(it, File(artDir, "${game.id}_cover")) }
-            val localHero = heroUrl?.let { downloadImage(it, File(artDir, "${game.id}_hero")) }
-            val localLogo = logoUrl?.let { downloadImage(it, File(artDir, "${game.id}_logo")) }
-            val localSnap = snapUrl?.let { downloadImage(it, File(artDir, "${game.id}_snap")) }
+            val romStem = RomNameParser.parseFilename(game.fileName).rawStem
+                .ifBlank { "${game.id}" }
+            val esdeFolder = platform.primaryEsdeFolder()
+            val localCover = coverUrl?.let {
+                downloadAndSaveArtwork(it, esdeFolder, "covers", romStem, game.id, "cover", settings)
+            }
+            val localHero = heroUrl?.let {
+                downloadAndSaveArtwork(it, esdeFolder, "fanart", romStem, game.id, "hero", settings)
+            }
+            val localLogo = logoUrl?.let {
+                downloadAndSaveArtwork(it, esdeFolder, "marquees", romStem, game.id, "logo", settings)
+            }
+            val localSnap = snapUrl?.let {
+                downloadAndSaveArtwork(it, esdeFolder, "screenshots", romStem, game.id, "snap", settings)
+            }
 
             if (localCover != null || localHero != null || localLogo != null || localSnap != null) {
                 gameDao.updateArtworkPaths(
@@ -345,10 +358,22 @@ class MetadataScraperManager(
         _progress.value = _progress.value.copy(items = updated)
     }
 
-    private fun downloadImage(url: String, baseTargetFile: File): String? {
-        val request = Request.Builder().url(url).get().build()
+    fun downloadAndSaveArtwork(
+        url: String,
+        platformId: String,
+        mediaBucket: String,
+        romStem: String,
+        gameId: Long,
+        fallbackKind: String,
+        settings: AppSettings,
+        authHeader: String? = null
+    ): String? {
+        val reqBuilder = Request.Builder().url(url).get()
+        if (!authHeader.isNullOrBlank()) {
+            reqBuilder.header("Authorization", authHeader)
+        }
         return runCatching {
-            client.newCall(request).execute().use { response ->
+            client.newCall(reqBuilder.build()).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val contentType = response.header("Content-Type").orEmpty().lowercase()
                 val ext = when {
@@ -356,11 +381,107 @@ class MetadataScraperManager(
                     contentType.contains("webp") || url.endsWith(".webp", ignoreCase = true) -> "webp"
                     else -> "png"
                 }
-                val targetFile = File("${baseTargetFile.absolutePath}.$ext")
                 val bytes = response.body?.bytes() ?: return null
                 if (bytes.isEmpty()) return null
-                targetFile.writeBytes(bytes)
-                targetFile.absolutePath
+                saveArtworkBytes(
+                    platformId = platformId,
+                    mediaBucket = mediaBucket,
+                    romStem = romStem,
+                    gameId = gameId,
+                    fallbackKind = fallbackKind,
+                    ext = ext,
+                    bytes = bytes,
+                    settings = settings
+                )
+            }
+        }.getOrNull()
+    }
+
+    fun saveArtworkBytes(
+        platformId: String,
+        mediaBucket: String,
+        romStem: String,
+        gameId: Long,
+        fallbackKind: String,
+        ext: String,
+        bytes: ByteArray,
+        settings: AppSettings
+    ): String? {
+        val safeStem = sanitizeMediaStem(romStem).ifBlank { "$gameId" }
+        val fileName = "$safeStem.$ext"
+
+        // 1. Try POSIX Scraped Media folder (<mediaRoot>/<platformId>/<bucket>/<stem>.<ext>)
+        val mediaPosixRoot = settings.mediaRootPath?.takeIf { it.isNotBlank() }
+            ?: settings.mediaRootTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
+        if (!mediaPosixRoot.isNullOrBlank()) {
+            val targetDir = File(mediaPosixRoot, "$platformId/$mediaBucket")
+            val written = runCatching {
+                if (!targetDir.exists()) targetDir.mkdirs()
+                if (targetDir.isDirectory && targetDir.canWrite()) {
+                    val outFile = File(targetDir, fileName)
+                    outFile.writeBytes(bytes)
+                    outFile.absolutePath
+                } else null
+            }.getOrNull()
+            if (written != null) return written
+        }
+
+        // 2. Try SAF Scraped Media document tree (<treeRoot>/<platformId>/<bucket>/<stem>.<ext>)
+        val treeUriStr = settings.mediaRootTreeUri?.takeIf { it.isNotBlank() }
+        if (treeUriStr != null) {
+            val safPath = runCatching {
+                val root = DocumentFile.fromTreeUri(context, Uri.parse(treeUriStr)) ?: return@runCatching null
+                if (!root.canWrite()) return@runCatching null
+                val platDir = root.findFile(platformId)?.takeIf { it.isDirectory }
+                    ?: root.createDirectory(platformId)
+                    ?: return@runCatching null
+                val bucketDir = platDir.findFile(mediaBucket)?.takeIf { it.isDirectory }
+                    ?: platDir.createDirectory(mediaBucket)
+                    ?: return@runCatching null
+                bucketDir.findFile(fileName)?.delete()
+                val mime = when (ext.lowercase()) {
+                    "jpg", "jpeg" -> "image/jpeg"
+                    "webp" -> "image/webp"
+                    else -> "image/png"
+                }
+                val created = bucketDir.createFile(mime, fileName) ?: return@runCatching null
+                context.contentResolver.openOutputStream(created.uri, "w")?.use { output ->
+                    output.write(bytes)
+                    output.flush()
+                } ?: return@runCatching null
+                created.uri.toString()
+            }.getOrNull()
+            if (safPath != null) return safPath
+        }
+
+        // 3. Fallback to app-private artwork directory
+        return runCatching {
+            val artDir = File(context.filesDir, "artwork/$platformId").apply { mkdirs() }
+            val fallbackFile = File(artDir, "${gameId}_$fallbackKind.$ext")
+            fallbackFile.writeBytes(bytes)
+            fallbackFile.absolutePath
+        }.getOrNull()
+    }
+
+    private fun sanitizeMediaStem(raw: String): String {
+        return raw.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+    }
+
+    private fun resolveTreeUriToPosixPath(treeUri: Uri): String? {
+        return runCatching {
+            val docId = DocumentsContract.getTreeDocumentId(treeUri)
+            val parts = docId.split(":", limit = 2)
+            if (parts.size != 2) return null
+            val volume = parts[0]
+            val rel = parts[1].trimStart('/')
+            when {
+                volume.equals("primary", ignoreCase = true) -> {
+                    if (rel.isEmpty()) "/storage/emulated/0" else "/storage/emulated/0/$rel"
+                }
+                volume.matches(Regex("""[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}""")) -> {
+                    if (rel.isEmpty()) "/storage/$volume" else "/storage/$volume/$rel"
+                }
+                else -> null
             }
         }.getOrNull()
     }
