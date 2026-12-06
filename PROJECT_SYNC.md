@@ -34,16 +34,16 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 
 ### App Entry & DI (`app/src/main/java/com/infinityfe/app/`)
 - `InfinityApplication.kt` — `Application` subclass holding the singleton `AppContainer`.
-- `AppContainer.kt` — Manual DI container wiring Room, repositories, display managers, RomM/RA clients, downloader, scraper, and startup session restore.
-- `MainActivity.kt` — Primary display Compose host, SAF/permission launchers, gamepad/analog input handling, and secondary display lifecycle management.
-- `SecondaryDisplayActivity.kt` — Secondary display Compose host rendering top/bottom companion roles or `InGameCompanionScreen`.
+- `AppContainer.kt` — Manual DI container wiring Room (injecting `AppFolderDao` into `AndroidAppsRepository`), repositories, display managers, RomM/RA clients, downloader, scraper, and startup session restore.
+- `MainActivity.kt` — Primary display Compose host, SAF/permission launchers (including ROM & Scraped Media root `OpenDocumentTree` pickers via `pickMediaRootLauncher`), touch/controller auto-switch input handling, and secondary display lifecycle management.
+- `SecondaryDisplayActivity.kt` — Secondary display Compose host with SAF launchers (including ROM & Scraped Media root `OpenDocumentTree` pickers via `pickMediaRootLauncher`), touch/controller input switching, and top/bottom companion roles or `InGameCompanionScreen` rendering.
 
 ### Data Layer (`app/src/main/java/com/infinityfe/app/data/`)
-- `catalog/DefaultPlatforms.kt` — Seed definitions for 85 ES-DE retro/handheld/arcade/computer systems with full US display names, canonical ES-DE US folder slugs + legacy aliases, Libretro system names, ScreenScraper IDs, extensions, and accent colors.
+- `catalog/DefaultPlatforms.kt` — Seed definitions for 85 ES-DE retro/handheld/arcade/computer systems (including Nintendo Family Computer Disk System `fds`, ScreenScraper ID `106`) with full US display names, canonical ES-DE US folder slugs + legacy aliases, Libretro system names, ScreenScraper IDs, extensions, and accent colors.
 - `db/Entities.kt` — Room entities (`PlatformEntity` w/ `primaryEsdeFolder()`, `GameEntity`, `CollectionEntity`, `GameCollectionCrossRef`, `CustomEmulatorEntity`, `AppPreferenceEntity`, `AppFolderEntity`, `AppFolderCrossRef`, `DownloadItemEntity`, `PlannedAchievementEntity`).
 - `db/Daos.kt` — Room DAOs including `PlatformDao.syncCatalogPlatforms`, `AppFolderDao`, `DownloadDao`, and `PlannedAchievementDao`.
 - `db/InfinityDatabase.kt` — Room DB v3 database definition with `MIGRATION_1_2` and `MIGRATION_2_3`.
-- `prefs/SettingsRepository.kt` — DataStore-backed `AppSettings` (screen modes, ROM & Scraped Media roots, sorted Consoles layout toggle, scraper keys, RomM auth/tokens, RA credentials, UI/theme prefs).
+- `prefs/SettingsRepository.kt` — DataStore-backed `AppSettings` (screen modes, ROM & Scraped Media roots via `mediaRootPath`/`mediaRootTreeUri`, sorted Consoles layout toggle, scraper keys, RomM auth/tokens, RA credentials, UI/theme prefs).
 - `repository/LibraryRepository.kt` — Local platform/game/collection/custom-emulator CRUD, non-destructive catalog seeding (`syncCatalogPlatforms`), and legacy demo-entry startup cleanup.
 - `repository/AndroidAppsRepository.kt` — Auto-scans Android games, builds Android Games & multi-folder custom app lists, and persists folder/favorite/hidden/pinned/display-target state.
 
@@ -56,10 +56,10 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 
 ### RomM Server & Downloads (`app/src/main/java/com/infinityfe/app/romm/`, `downloads/`)
 - `romm/RommModels.kt` — Models for RomM connection config, user, platforms, ROMs, pagination, auth results, and `RommUiState`.
-- `romm/RommPlatformMapper.kt` — Maps RomM platform slugs/names to local `PlatformEntity` profiles and sanitized folder names.
+- `romm/RommPlatformMapper.kt` — Maps expanded ES-DE RomM platform slugs/names (including `fds` / `famicom-disk-system`) to local `PlatformEntity` profiles and canonical ES-DE folder names.
 - `romm/RommClient.kt` — OkHttp + JSON client supporting OAuth2/Basic/API-token auth, `/api/users/me`, `/api/platforms`, `/api/roms`, and RFC 3986 download URLs.
 - `romm/RommRepository.kt` — RomM session restoration, login/disconnect, platform/ROM pagination, search, and token refresh.
-- `downloads/RomDownloadManager.kt` — Concurrent (`Semaphore(2)`) ROM downloader supporting POSIX `.part`+rename, SAF `DocumentFile`, speed/ETA metrics, cover save, local DB indexing, and optional auto-scrape.
+- `downloads/RomDownloadManager.kt` — Concurrent (`Semaphore(2)`) ROM downloader supporting POSIX `.part`+rename, SAF `DocumentFile`, speed/ETA metrics, cover save into the configured Scraped Media root via `MetadataScraperManager`, local DB indexing, and optional auto-scrape.
 
 ### RetroAchievements (`app/src/main/java/com/infinityfe/app/retroachievements/`)
 - `RetroAchievementsModels.kt` — Models for RA user profile, game completion, Want to Play, achievements, next-unlock suggestions, badge URLs, and `RaUiState`.
@@ -69,21 +69,21 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 
 ### Emulators, Scanner & Scrapers (`app/src/main/java/com/infinityfe/app/emulator/`, `scanner/`, `scraper/`)
 - `emulator/EmulatorModels.kt` — Launch URI modes, Intent specs, and emulator profile data classes.
-- `emulator/EmulatorCatalog.kt` — Pre-configured profiles for RetroArch cores and 20+ standalone Android emulators.
+- `emulator/EmulatorCatalog.kt` — Pre-configured profiles for RetroArch cores (including `fds` on FCEUmm/Mesen and expanded ES-DE systems) and 20+ standalone Android emulators.
 - `emulator/EmulatorLauncher.kt` — Resolves platform/game overrides, checks installed packages, and launches Android Intents.
-- `scanner/RomScanner.kt` — Scans POSIX directories and SAF document trees by platform folder aliases and indexes games into Room.
+- `scanner/RomScanner.kt` — Scans POSIX directories and SAF document trees by platform folder aliases, resolves POSIX/SAF Scraped Media roots (`mediaRootPath` / `mediaRootTreeUri`), and indexes games into Room.
 - `scanner/RomFileParser.kt` — Parses `.m3u`, `.cue`, and `.gdi` descriptors to collapse multi-disc/multi-track files.
 - `scanner/RomNameParser.kt` — Extracts clean titles, regions, and revisions from ROM filenames.
-- `scanner/LocalMediaImporter.kt` — Imports ES-DE/Daijisho `gamelist.xml` metadata and local artwork folders.
+- `scanner/LocalMediaImporter.kt` — Imports ES-DE/Daijisho `gamelist.xml` metadata and discovers local artwork inside configured Scraped Media roots (`mediaRootDir`) and ROM-adjacent folders.
 - `scraper/ScraperModels.kt` — Models for scrape results, `ScrapeJobItem` statuses, and `ScrapeProgress`.
-- `scraper/MetadataScraperManager.kt` — Orchestrates single/batch metadata scraping while tracking live per-game queue items for Downloads.
+- `scraper/MetadataScraperManager.kt` — Orchestrates single/batch metadata scraping while tracking live per-game queue items for Downloads, and saves scraped & RomM artwork (`downloadAndSaveArtwork`) into the configured Scraped Media root (POSIX or SAF `DocumentFile`) under canonical ES-DE folders.
 - `scraper/LibretroThumbnailScraper.kt` — Zero-auth cover/snap/title scraper against `thumbnails.libretro.com`.
 - `scraper/SteamGridDbScraper.kt` — Optional API-key hero/logo/grid artwork scraper via SteamGridDB.
 - `scraper/ScreenScraperClient.kt` — Optional credentialed metadata & media scraper via ScreenScraper.
 
 ### UI Layer (`app/src/main/java/com/infinityfe/app/ui/`)
-- `viewmodel/InfinityViewModel.kt` — Combines repository and coordinator flows into `InfinityUiState`, builds `ConsoleTileInfo` tiles, extracts dynamic palettes, and exposes all actions.
-- `InfinityHostComposables.kt` — Shared top/bottom/single/split-preview Compose hosts and wired page panes.
+- `viewmodel/InfinityViewModel.kt` — Combines repository and coordinator flows into `InfinityUiState`, builds `ConsoleTileInfo` tiles, extracts dynamic palettes, and exposes all actions (including `setMediaRoot` / `clearMediaRoot`).
+- `InfinityHostComposables.kt` — Shared top/bottom/single/split-preview Compose hosts, wired page panes, and `ActivityCallbacks` (including `onPickMediaRootTree`).
 - `input/GamepadNavigation.kt` — Hardware gamepad key mapping, Xbox/Nintendo glyphs, and analog-stick repeat handler.
 - `theme/InfinityTheme.kt` — Pure AMOLED `#000000` color palette and Compose theme provider.
 - `theme/DynamicPaletteExtractor.kt` — Extracts box-art accent colors via AndroidX Palette.
@@ -95,7 +95,7 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 - `screens/RommServerScreen.kt` — RomM login card, platform/ROM browser, search/pagination, and top showcase/download pane.
 - `screens/RetroAchievementsScreen.kt` — RA login, profile stats, My Games / Next Up Plan / Want to Play tabs, achievement badges, and planner controls.
 - `screens/DownloadsScreen.kt` — Unified ROM download queue and live media scraping navigator + top inspector pane.
-- `screens/SettingsScreen.kt` — Hierarchical Categories → Subcategories navigator and 14 detail panels (`SettingsActions`), displaying ES-DE primary folder names & aliases in Platform Folders.
+- `screens/SettingsScreen.kt` — Hierarchical Categories → Subcategories navigator and 15 detail panels (`SettingsActions`, including `Storage, ROM & Media Roots` and `Android Games & Folders`), displaying ES-DE primary folder names & aliases in Platform Folders.
 - `screens/ShowcaseTopScreen.kt` — Preset 1 top showcase UI switching across all 5 pages (renders synchronized `ConsolesCarouselView` at pre-game folder levels).
 - `screens/ControlDeckBottomScreen.kt` — Preset 1 bottom interactive control deck (`ConsolesCarouselView` + `GameListView`).
 - `screens/LibraryTopScreen.kt` — Preset 2 high-density widescreen top browser (`ConsolesCarouselView` + `GameListView`).
@@ -108,7 +108,7 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 - `display/DualScreenCoordinatorTest.kt` (13 tests) — Display resolution, companion auto-yield/blackout, 5-page cycling, multi-tier `Consoles` folder & custom folder navigation, `ConsoleCategory` grouping (`Computers & Ports` + ES-DE consoles), `DefaultPlatforms` 85-system US display names & `primaryEsdeFolder()` checks, `InputMode` default/switching, Android Apps state, RA & 3-level Settings focus, and settings back stack.
 - `romm/RommClientTest.kt` (5 tests) — URL normalization, asset resolution, RFC 3986 download URLs, platform/ROM JSON parsing (`>2GiB` sizes, object genres), ES-DE platform mapping & `preferredFolderName`.
 - `retroachievements/RetroAchievementsClientTest.kt` (2 tests) — Summary/completion/Want-to-Play/game JSON parsing, badge URLs, `AchievementPlanner` suggestions & sorting.
-- `emulator/EmulatorLauncherTest.kt` (4 tests), `scanner/LocalMediaImporterTest.kt` (2 tests), `scanner/RomFileParserTest.kt` (3 tests), `scanner/RomNameParserTest.kt` (4 tests), `scraper/LibretroThumbnailScraperTest.kt` (3 tests).
+- `emulator/EmulatorLauncherTest.kt` (4 tests), `scanner/LocalMediaImporterTest.kt` (2 tests, incl. configured media root artwork discovery), `scanner/RomFileParserTest.kt` (3 tests), `scanner/RomNameParserTest.kt` (4 tests), `scraper/LibretroThumbnailScraperTest.kt` (3 tests).
 
 ---
 
@@ -117,14 +117,15 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 2. **Controller-First Dual-Touch Auto-Switching:** Launches in `InputMode.CONTROLLER` on AYN Thor (`A/B/X/Y`, `D-pad`/Left Stick, `L1/R1`, `L2/R2`, `Start`, `Select`); automatically switches to `InputMode.TOUCH` on any screen or modal tap and back to `InputMode.CONTROLLER` on controller input. Hides touch action buttons and docks while showing context-aware `ButtonPromptBar` + focus highlights/auto-scroll in Controller mode, and hides controller prompt bars when Touch mode is active.
 3. **RomM Server (Page 2):** Login via username/password (OAuth2 + token refresh + Basic fallback) or Client API token, cleartext LAN server support (`usesCleartextTraffic="true"`), platform & ROM browsing, search, pagination, authenticated Coil cover artwork, and one-tap download queueing into ES-DE system folders.
 4. **RetroAchievements (Page 3):** Username + Web API key login, profile points/rank summary, My Games completion progress, Want to Play list, per-game achievement badges & filters/sorting, automatic **Missables / Progression / Easiest / High Value** unlock suggestions, and persistent Room-backed **Next Up Plan** with priorities & notes.
-5. **Downloads (Page 4):** Unified transfer and enrichment hub combining queued/active/completed ROM downloads (`RomDownloadManager` supporting SAF `DocumentFile` & POSIX `.part`+rename, live speed/ETA, cancel/retry/launch, cover save into Scraped Media `<esdeSystem>` folder, local DB indexing, optional auto-scrape) and real-time `MetadataScraperManager` batch/single-game scraping queues.
-6. **Settings (Page 5):** Hierarchical **5 Categories → 15 Subcategories → Detail Item Focus** configuration including ROM & **Scraped Media** folder pickers (`OpenDocumentTree` + POSIX path, used for both scanning local media and saving scraped/custom artwork), Sorted vs. Flat Consoles layout toggle, **Android Games & Folders** (installed app picker for Android Games + create/rename/delete custom multi-app console folders), Display & Dual-Screen, Accounts & Services, Emulators & Home Launcher, and Controls & Appearance.
+5. **Downloads (Page 4):** Unified transfer and enrichment hub combining queued/active/completed ROM downloads (`RomDownloadManager` supporting SAF `DocumentFile` & POSIX `.part`+rename, live speed/ETA, cancel/retry/launch, cover save into configured Scraped Media root `<esdeFolder>/covers` via `MetadataScraperManager`, local DB indexing, optional auto-scrape) and real-time `MetadataScraperManager` batch/single-game scraping queues.
+6. **Settings (Page 5):** Hierarchical **5 Categories → 15 Subcategories → Detail Item Focus** configuration including ROM & **Scraped Media** folder pickers (`MainActivity` & `SecondaryDisplayActivity` `OpenDocumentTree` pickers via `mediaRootPath`/`mediaRootTreeUri` and `setMediaRoot`/`clearMediaRoot` + POSIX path, used for both scanning local media and saving scraped/custom artwork), Sorted vs. Flat Consoles layout toggle, **Android Games & Folders** (installed app picker for Android Games + create/rename/delete custom multi-app console folders backed by `AppContainer` injecting `AppFolderDao` into `AndroidAppsRepository` for Room DB v3), Display & Dual-Screen, Accounts & Services, Emulators & Home Launcher, and Controls & Appearance.
 7. **Dual-Screen, Single-Screen & Companion:** Context-aware top/bottom panes for both dual-screen presets (`SHOWCASE_TOP_DECK_BOTTOM`, `LIBRARY_TOP_DETAILS_BOTTOM`), screen swap, preferred external/secondary display selection, Single-Screen fallback, Split Preview, In-Game Companion with live telemetry/notes/OLED blackout, and auto-yield for dual-screen emulators.
-8. **ES-DE Scanning, Scraping, Emulators & Database:** Expanded 85-system ES-DE catalog (full US display names + canonical ES-DE US folder slugs `genesis`, `tg16`, `tg-cd`, `n3ds`, `psx`, etc., preserving legacy aliases), ES-DE/Daijisho `gamelist.xml` + dual-mode Scraped Media folder importer/writer, `.m3u`/`.cue`/`.gdi` multi-disc handling, Libretro/SteamGridDB/ScreenScraper scrapers, 20+ emulator profiles + expanded RetroArch cores + custom Intent editor, opt-in `HomeLauncherAlias`, Room DB v3 (`MIGRATION_1_2`, `MIGRATION_2_3`), `debugConfig` signing setup, GitHub Actions Debug APK workflow, and 36 passing JVM unit tests.
+8. **ES-DE Scanning, Scraping, Emulators & Database:** Expanded 85-system ES-DE catalog (full US display names + canonical ES-DE US folder slugs `genesis`, `tg16`, `tg-cd`, `n3ds`, `psx`, etc., preserving legacy aliases, including **FDS** / Nintendo Family Computer Disk System `fds` with `.fds/.nes/.qd/.zip/.7z`, ScreenScraper ID `106`, RetroArch FCEUmm/Mesen cores, and RomM `fds`/`famicom-disk-system` mapping), ES-DE/Daijisho `gamelist.xml` + dual-mode POSIX/SAF Scraped Media root discovery & writing (`RomScanner`, `LocalMediaImporter`, `MetadataScraperManager`, `RomDownloadManager`), `.m3u`/`.cue`/`.gdi` multi-disc handling, Libretro/SteamGridDB/ScreenScraper scrapers, 20+ emulator profiles + expanded RetroArch cores + custom Intent editor, opt-in `HomeLauncherAlias`, Room DB v3 (`MIGRATION_1_2`, `MIGRATION_2_3`), `debugConfig` signing setup, GitHub Actions Debug APK workflow, and 36 passing JVM unit tests.
 
 ---
 
 ## Recent Session Log
+- `2026-12-06` `[AI Studio]` (`d429d3f`) — Added **Media Root configuration** (`mediaRootPath` / `mediaRootTreeUri` in `SettingsRepository`, `pickMediaRootLauncher` in `MainActivity` & `SecondaryDisplayActivity`, `ActivityCallbacks.onPickMediaRootTree` in `InfinityHostComposables`, `setMediaRoot`/`clearMediaRoot` in `InfinityViewModel`, POSIX/SAF discovery in `RomScanner` & `LocalMediaImporter`, and Scraped Media artwork saving in `MetadataScraperManager` & `RomDownloadManager`), added **FDS** (`fds` / Nintendo Family Computer Disk System) platform support across `DefaultPlatforms`, `EmulatorCatalog` (FCEUmm/Mesen), and `RommPlatformMapper`, upgraded Room DB to v3 (`AppFolderEntity`, `AppFolderCrossRef`, `AppFolderDao`, `MIGRATION_2_3`) with `AppFolderDao` injected into `AndroidAppsRepository` via `AppContainer`, and added configured media root discovery test in `LocalMediaImporterTest`.
 - `2026-12-06` `[AI Studio]` — Expanded console catalog to 85 ES-DE systems using full US display names and canonical ES-DE US folder slugs (`genesis`, `tg16`, `tg-cd`, `n3ds`, `psx`, etc.) across `DefaultPlatforms`, `PlatformEntity.primaryEsdeFolder()`, `RomScanner`, `MetadataScraperManager`, `RomDownloadManager`, `RommPlatformMapper`, `EmulatorCatalog`, `SettingsStructure` (`Computers & Ports` category), and `SettingsScreen`. Replaced Local Library console grids with centered, popped-out `ConsolesCarouselView` across every pre-game folder level on all browse screens and Single Screen (tap side to center, tap center to open; D-pad horizontal navigation), and replaced game cover grids with `GameListView` vertical rows with cover thumbnails and metadata once games are reached. Updated unit tests (36 total passing).
 - `2026-12-06` `[AI Studio]` — Implemented populated-only Local Library (`"No Games Detected. Add games in settings by selecting a Rom directory."` empty message, `All Systems` removed); added dual-mode **Scraped Media** folder picker (`OpenDocumentTree` + POSIX path) in Settings used by both `RomScanner`/`LocalMediaImporter` and `MetadataScraperManager`/`RomDownloadManager`; auto-scanned Android games into **Android Games** with Settings app picker + Room DB v3 (`app_folders`, `app_folder_cross_ref`) multi-app custom console folders; added default **Sorted Consoles Folder** (`Consoles` → `Handheld` / `Home Console` / `Hybrid` / `Arcade`, empty folders hidden) with a Settings toggle to switch back to flat consoles; updated unit tests (35 total passing).
 - `2026-12-06` `[AI Studio]` — Tailored Infinity-FE for AYN Thor dual touchscreens and standard gamepad (`A/B/X/Y`, `D-pad`/Stick, `L1/R1`, `L2/R2`, `Start`, `Select`); implemented auto-switching `InputMode` (`CONTROLLER` default / `TOUCH`), full controller navigation + auto-scroll across Android Apps, RomM, RetroAchievements, Downloads, 3-level Settings, `GameDetailDialog`, and `InGameCompanionScreen`; hid touch action buttons/docks in Controller mode and controller `ButtonPromptBar` prompts in Touch mode; removed Sample Demo Library & seed buttons; expanded `DualScreenCoordinatorTest` to 10 tests (32 total passing).
