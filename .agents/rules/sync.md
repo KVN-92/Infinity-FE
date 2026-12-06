@@ -1,3 +1,7 @@
+---
+trigger: always_on
+---
+
 # Cross-Tool Synchronization Rules (Antigravity ↔ Google AI Studio)
 
 - **Session Start:** Always read `PROJECT_SYNC.md` at the repo root before planning, debugging, or modifying any files, treating the newest entries in `Recent Session Log` as the latest source of truth (including commits pushed from Google AI Studio).

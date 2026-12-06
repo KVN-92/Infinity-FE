@@ -25,12 +25,12 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 - `app/build.gradle.kts` — `:app` build config (`compileSdk 35`, `minSdk 29`), `debugConfig` signing (`${rootDir}/debug.keystore`), and dependencies.
 - `app/proguard-rules.pro` — Release R8/ProGuard rules.
 - `app/src/main/AndroidManifest.xml` — Permissions (`INTERNET`, storage), emulator `<queries>`, `usesCleartextTraffic="true"`, activities, opt-in `HomeLauncherAlias`, and `FileProvider`.
-- `.github/workflows/android-debug-apk.yml` — GitHub Actions CI workflow generating `debug.keystore` via `keytool`, running `./gradlew assembleDebug`, and uploading the APK artifact.
+- `.github/workflows/android-debug-apk.yml` — GitHub Actions CI workflow (`push`/`pull_request` on `main`, `workflow_dispatch`) that generates `debug.keystore` via `keytool`, builds `./gradlew assembleDebug`, and uploads `app/build/outputs/apk/debug/app-debug.apk`.
 - `.gitignore` — Excludes Gradle/build caches, IDE files, and binary keystores (`debug.keystore`, `*.keystore`, `*.jks`).
 - `README.md` — Project overview, 5-page summary, gamepad controls table, and build commands.
 - `PROJECT_SYNC.md` — Shared cross-tool state ledger between Antigravity and AI Studio.
-- `GEMINI.md` — Root agent instructions enforcing the cross-tool sync workflow.
-- `.agents/rules/sync.md` — Standing Antigravity sync rules mirroring `GEMINI.md`.
+- `GEMINI.md` — Root agent instructions (plain Markdown) enforcing the cross-tool sync workflow.
+- `.agents/rules/sync.md` — Standing Antigravity sync rules (`trigger: always_on` YAML frontmatter) mirroring `GEMINI.md`.
 
 ### App Entry & DI (`app/src/main/java/com/infinityfe/app/`)
 - `InfinityApplication.kt` — `Application` subclass holding the singleton `AppContainer`.
@@ -124,7 +124,9 @@ Shared source of truth between **Google Antigravity** and **Google AI Studio** v
 ---
 
 ## Recent Session Log
-- `2026-12-06` `[Antigravity]` — Added `PROJECT_SYNC.md`, `GEMINI.md`, and `.agents/rules/sync.md` for Antigravity ↔ AI Studio GitHub sync; ensured `debug.keystore` and `*.keystore` are listed in `.gitignore`; added `keytool` `debug.keystore` generation step to `.github/workflows/android-debug-apk.yml`.
+- `2026-12-06` `[Antigravity]` — Added `trigger: always_on` YAML frontmatter to `.agents/rules/sync.md`, verified plain-Markdown `GEMINI.md` and `.gitignore` keystore exclusions, and synced `PROJECT_SYNC.md` with remote CI workflow updates.
+- `2026-12-06` `[GitHub]` (`ad7d91d`, `29ea23d`) — Updated `.github/workflows/android-debug-apk.yml` to run on `pull_request` to `main` and upload `app/build/outputs/apk/debug/app-debug.apk`.
+- `2026-12-06` `[Antigravity]` (`c08691d`) — Added `PROJECT_SYNC.md`, `GEMINI.md`, and `.agents/rules/sync.md` for Antigravity ↔ AI Studio GitHub sync; ensured `debug.keystore` and `*.keystore` are listed in `.gitignore`; added `keytool` `debug.keystore` generation step to `.github/workflows/android-debug-apk.yml`.
 - `2026-12-06` `[AI Studio]` (`cb01009`) — Added `debugConfig` signing block in `app/build.gradle.kts` pointing to `${rootDir}/debug.keystore` for consistent debug APK signing.
 - `2026-12-06` `[Antigravity]` (`e0a855c`) — Implemented 5-fundamental-page architecture (`LocalLibraryComponents.kt`, `RommServerScreen.kt`, `RetroAchievementsScreen.kt`, `DownloadsScreen.kt`, `SettingsScreen.kt`, `SettingsStructure.kt`, `romm/*`, `retroachievements/*`, `downloads/RomDownloadManager.kt`), Room DB v2 (`InfinityDatabase.kt`, `Entities.kt`, `Daos.kt`), dual/single-screen wiring, and 29 passing unit tests.
 - `2026-12-06` `[Initial]` (`a6f4d0e`, `c5d52a8`) — Initial dual-screen Android ROM frontend implementation for AYN Thor Max and GitHub Actions Debug APK workflow.
