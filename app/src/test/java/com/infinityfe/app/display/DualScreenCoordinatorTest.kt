@@ -297,4 +297,57 @@ class DualScreenCoordinatorTest {
         assertEquals("Super Nintendo Entertainment System", byId.getValue("snes").displayName)
         assertEquals("snes", byId.getValue("snes").primaryEsdeFolder())
     }
+
+    @Test
+    fun thorDisplayMetricsClassifiesTopWideAndBottomCompactDimensions() {
+        val top420 = computeThorDisplayMetrics(widthDp = 731, heightDp = 411)
+        assertEquals(ThorScreenClass.TOP_WIDE, top420.screenClass)
+        assertTrue(top420.useTwoPaneLandscape)
+        assertTrue(top420.isCompactHeight)
+        assertFalse(top420.compactHud)
+
+        val top480 = computeThorDisplayMetrics(widthDp = 640, heightDp = 360)
+        assertEquals(ThorScreenClass.TOP_WIDE, top480.screenClass)
+        assertTrue(top480.useTwoPaneLandscape)
+        assertTrue(top480.isCompactHeight)
+        assertTrue(top480.compactHud)
+
+        val bottom420 = computeThorDisplayMetrics(widthDp = 472, heightDp = 411)
+        assertEquals(ThorScreenClass.BOTTOM_COMPACT, bottom420.screenClass)
+        assertFalse(bottom420.useTwoPaneLandscape)
+        assertTrue(bottom420.isCompactHeight)
+        assertTrue(bottom420.compactHud)
+
+        val bottom480 = computeThorDisplayMetrics(widthDp = 413, heightDp = 360)
+        assertEquals(ThorScreenClass.BOTTOM_COMPACT, bottom480.screenClass)
+        assertFalse(bottom480.useTwoPaneLandscape)
+        assertTrue(bottom480.isCompactHeight)
+        assertTrue(bottom480.compactHud)
+
+        assertEquals(
+            1.0f,
+            AynThorDisplays.SPLIT_PREVIEW_TOP_WEIGHT + AynThorDisplays.SPLIT_PREVIEW_BOTTOM_WEIGHT,
+            0.0001f
+        )
+        assertEquals(1920f / 3160f, AynThorDisplays.SPLIT_PREVIEW_TOP_WEIGHT, 0.0001f)
+        assertEquals(1240f / 3160f, AynThorDisplays.SPLIT_PREVIEW_BOTTOM_WEIGHT, 0.0001f)
+    }
+
+    @Test
+    fun displayDescriptorNormalizesPortraitNativeAynThorPanelsToLandscape() {
+        val topPanel = DisplayDescriptor(0, "Built-in Top", 1080, 1920, 120f, 420, isDefault = true, isPresentation = false)
+        assertEquals(1920, topPanel.landscapeWidthPx)
+        assertEquals(1080, topPanel.landscapeHeightPx)
+        assertEquals("16:9", topPanel.aspectLabel)
+        assertEquals(ThorHardwareRole.THOR_TOP_16_9, classifyThorDisplay(topPanel))
+
+        val bottomPanel = DisplayDescriptor(4, "Built-in Bottom", 1080, 1240, 60f, 420, isDefault = false, isPresentation = false)
+        assertEquals(1240, bottomPanel.landscapeWidthPx)
+        assertEquals(1080, bottomPanel.landscapeHeightPx)
+        assertEquals("31:27 (1.15:1)", bottomPanel.aspectLabel)
+        assertEquals(ThorHardwareRole.THOR_BOTTOM_31_27, classifyThorDisplay(bottomPanel))
+
+        val external = DisplayDescriptor(5, "HDMI", 2560, 1440, 60f, 320, isDefault = false, isPresentation = true)
+        assertEquals(ThorHardwareRole.EXTERNAL_LANDSCAPE, classifyThorDisplay(external))
+    }
 }

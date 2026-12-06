@@ -2,16 +2,28 @@ package com.infinityfe.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.prefs.DualScreenPreset
+import com.infinityfe.app.display.AynThorDisplays
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.parseCustomFolderId
@@ -34,6 +46,8 @@ import com.infinityfe.app.ui.screens.SettingsSubcategoryDetailPane
 import com.infinityfe.app.ui.screens.ShowcaseTopScreen
 import com.infinityfe.app.ui.screens.SingleScreenHomeScreen
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 
@@ -214,6 +228,7 @@ fun SingleScreenRootHost(
         viewModel.resolveEmulator(selectedGame, selectedPlatform)
     } else null
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
+    val metrics = LocalThorDisplayMetrics.current
 
     SingleScreenHomeScreen(
         uiState = uiState,
@@ -240,15 +255,19 @@ fun SingleScreenRootHost(
         onDismissStatus = viewModel::dismissStatus,
         androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
         rommContent = {
-            SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
+            SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = !metrics.useTwoPaneLandscape)
         },
         raContent = {
-            SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
+            SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = !metrics.useTwoPaneLandscape)
         },
         downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
         settingsContent = {
-            SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = true)
+            SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
         },
+        rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
+        raDetailContent = { SharedRaTopContent(uiState, viewModel) },
+        downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
+        settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
         modifier = modifier
     )
 }
@@ -260,29 +279,110 @@ fun SplitPreviewHost(
     callbacks: ActivityCallbacks,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(InfinityColors.OledBlack)
     ) {
-        Box(modifier = Modifier.weight(0.52f).fillMaxWidth()) {
-            if (uiState.settings.isScreenSwapped) {
-                BottomRoleContent(uiState, viewModel, callbacks)
-            } else {
-                TopRoleContent(uiState, viewModel, callbacks)
+        val isLandscape = maxWidth >= maxHeight
+        if (isLandscape) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                val leftLabel = if (uiState.settings.isScreenSwapped) {
+                    "BOTTOM ROLE • 1920×1080 (16:9)"
+                } else {
+                    "TOP • 1920×1080 (16:9)"
+                }
+                val rightLabel = if (uiState.settings.isScreenSwapped) {
+                    "TOP ROLE • 1240×1080 (31:27)"
+                } else {
+                    "BOTTOM • 1240×1080 (31:27)"
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(AynThorDisplays.SPLIT_PREVIEW_TOP_WEIGHT)
+                        .fillMaxHeight()
+                ) {
+                    SplitPreviewPaneHeader(label = leftLabel)
+                    ProvideThorDisplayMetrics(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        if (uiState.settings.isScreenSwapped) {
+                            BottomRoleContent(uiState, viewModel, callbacks)
+                        } else {
+                            TopRoleContent(uiState, viewModel, callbacks)
+                        }
+                    }
+                }
+
+                VerticalDivider(
+                    thickness = 2.dp,
+                    color = InfinityColors.BorderSubtle,
+                    modifier = Modifier.fillMaxHeight().width(2.dp)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(AynThorDisplays.SPLIT_PREVIEW_BOTTOM_WEIGHT)
+                        .fillMaxHeight()
+                ) {
+                    SplitPreviewPaneHeader(label = rightLabel)
+                    ProvideThorDisplayMetrics(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        if (uiState.settings.isScreenSwapped) {
+                            TopRoleContent(uiState, viewModel, callbacks)
+                        } else {
+                            BottomRoleContent(uiState, viewModel, callbacks)
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ProvideThorDisplayMetrics(modifier = Modifier.weight(0.52f).fillMaxWidth()) {
+                    if (uiState.settings.isScreenSwapped) {
+                        BottomRoleContent(uiState, viewModel, callbacks)
+                    } else {
+                        TopRoleContent(uiState, viewModel, callbacks)
+                    }
+                }
+                HorizontalDivider(
+                    thickness = 2.dp,
+                    color = InfinityColors.BorderSubtle,
+                    modifier = Modifier.fillMaxWidth().height(2.dp)
+                )
+                ProvideThorDisplayMetrics(modifier = Modifier.weight(0.48f).fillMaxWidth()) {
+                    if (uiState.settings.isScreenSwapped) {
+                        TopRoleContent(uiState, viewModel, callbacks)
+                    } else {
+                        BottomRoleContent(uiState, viewModel, callbacks)
+                    }
+                }
             }
         }
-        HorizontalDivider(
-            thickness = 2.dp,
-            color = InfinityColors.BorderSubtle,
-            modifier = Modifier.fillMaxWidth().height(2.dp)
-        )
-        Box(modifier = Modifier.weight(0.48f).fillMaxWidth()) {
-            if (uiState.settings.isScreenSwapped) {
-                TopRoleContent(uiState, viewModel, callbacks)
-            } else {
-                BottomRoleContent(uiState, viewModel, callbacks)
-            }
+    }
+}
+
+@Composable
+private fun SplitPreviewPaneHeader(
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = InfinityColors.SurfaceObsidian,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(18.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = InfinityColors.TextMuted
+            )
         }
     }
 }

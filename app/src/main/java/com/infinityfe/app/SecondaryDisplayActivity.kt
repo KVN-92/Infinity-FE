@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -39,6 +40,7 @@ import com.infinityfe.app.ui.input.GamepadKeyMapper
 import com.infinityfe.app.ui.screens.InGameCompanionScreen
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
+import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 
 class SecondaryDisplayActivity : ComponentActivity() {
@@ -102,6 +104,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
         )
         super.onCreate(savedInstanceState)
+        applyImmersiveLandscapeSystemBars(window)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -143,36 +146,45 @@ class SecondaryDisplayActivity : ComponentActivity() {
             }
 
             InfinityTheme(accentColorArgb = coord.dynamicAccentColorArgb) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(InfinityColors.OledBlack)
-                        .systemBarsPadding()
-                        .onPreviewKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
-                ) {
-                    val activeSession = coord.activeSession
-                    if (activeSession != null && !coord.secondarySuppressedForSession) {
-                        InGameCompanionScreen(
-                            session = activeSession,
-                            telemetry = uiState.telemetry,
-                            isBlackout = coord.isCompanionBlackout,
-                            inputMode = coord.inputMode,
-                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                            onToggleBlackout = viewModel::toggleCompanionBlackout,
-                            onSaveNotes = viewModel::updateNotes,
-                            onEndSession = viewModel::endActiveSession
-                        )
-                    } else {
-                        if (uiState.settings.isScreenSwapped) {
-                            TopRoleContent(uiState, viewModel, callbacks)
+                ProvideThorDisplayMetrics {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(InfinityColors.OledBlack)
+                            .systemBarsPadding()
+                            .onPreviewKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
+                    ) {
+                        val activeSession = coord.activeSession
+                        if (activeSession != null && !coord.secondarySuppressedForSession) {
+                            InGameCompanionScreen(
+                                session = activeSession,
+                                telemetry = uiState.telemetry,
+                                isBlackout = coord.isCompanionBlackout,
+                                inputMode = coord.inputMode,
+                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                onToggleBlackout = viewModel::toggleCompanionBlackout,
+                                onSaveNotes = viewModel::updateNotes,
+                                onEndSession = viewModel::endActiveSession
+                            )
                         } else {
-                            BottomRoleContent(uiState, viewModel, callbacks)
+                            if (uiState.settings.isScreenSwapped) {
+                                TopRoleContent(uiState, viewModel, callbacks)
+                            } else {
+                                BottomRoleContent(uiState, viewModel, callbacks)
+                            }
                         }
-                    }
 
-                    GameDetailHostModal(uiState, viewModel, callbacks)
+                        GameDetailHostModal(uiState, viewModel, callbacks)
+                    }
                 }
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyImmersiveLandscapeSystemBars(window)
         }
     }
 

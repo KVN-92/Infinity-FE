@@ -64,6 +64,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.InfinityFE">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -90,6 +91,7 @@
             android:label="@string/secondary_display_title"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
             android:taskAffinity="com.infinityfe.app.secondary"
             android:theme="@style/Theme.InfinityFE" />
 

@@ -93,11 +93,13 @@ import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
+import com.infinityfe.app.display.classifyThorDisplay
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.ui.components.CustomEmulatorDialog
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
@@ -675,12 +677,36 @@ fun SettingsSubcategoryDetailPane(
             }
 
             SettingsSubcategory.DISPLAY_DIAGNOSTICS -> {
+                val metrics = LocalThorDisplayMetrics.current
                 SettingsCard("Live Display Diagnostics (AYN Thor Max)") {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = InfinityColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Active Viewport: ${metrics.widthDp}×${metrics.heightDp} dp • ${metrics.screenClass.label} • Landscape Locked",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = accent
+                            )
+                            Text(
+                                text = "AYN Thor Target: Top 6.0\" 1920×1080 (16:9, 120Hz) • Bottom 3.92\" 1240×1080 (31:27, 60Hz)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+                    }
                     if (uiState.topology.allDisplays.isEmpty()) {
                         Text("Detecting displays...", color = InfinityColors.TextMuted)
                     } else {
                         uiState.topology.allDisplays.forEach { d ->
                             val isChosenSecondary = uiState.topology.secondaryDisplay?.id == d.id
+                            val thorRole = classifyThorDisplay(d)
                             val dispFocused = registerAction {
                                 if (!d.isDefault) actions.onSetPreferredSecondaryDisplayId(d.id)
                             }
@@ -704,7 +730,7 @@ fun SettingsSubcategoryDetailPane(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = "Display ${d.id}: ${d.name}" +
                                                 (if (d.isDefault) " [PRIMARY]" else "") +
@@ -713,10 +739,22 @@ fun SettingsSubcategoryDetailPane(
                                             color = if (isChosenSecondary || dispFocused) accent else InfinityColors.TextPrimary
                                         )
                                         Text(
-                                            text = "${d.widthPx}×${d.heightPx} (${d.aspectLabel}) @ ${d.refreshRateHz.toInt()}Hz • ${d.densityDpi}dpi" +
+                                            text = "${d.landscapeWidthPx}×${d.landscapeHeightPx} (${d.aspectLabel}) @ ${d.refreshRateHz.toInt()}Hz • ${d.densityDpi}dpi" +
                                                 if (d.isPresentation) " • FLAG_PRESENTATION" else "",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = InfinityColors.TextSecondary
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = InfinityColors.SurfaceObsidian,
+                                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
+                                    ) {
+                                        Text(
+                                            text = thorRole.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                                         )
                                     }
                                 }

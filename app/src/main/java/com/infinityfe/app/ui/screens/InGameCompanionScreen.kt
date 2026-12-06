@@ -61,6 +61,7 @@ import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -77,6 +78,8 @@ fun InGameCompanionScreen(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
+    val isCompact = metrics.isCompactHeight
     val isControllerMode = inputMode == InputMode.CONTROLLER
     var elapsedSec by remember(session.gameId, session.startedAtMs) {
         mutableLongStateOf(((System.currentTimeMillis() - session.startedAtMs).coerceAtLeast(0L)) / 1000L)
@@ -126,8 +129,8 @@ fun InGameCompanionScreen(
         modifier = modifier
             .fillMaxSize()
             .background(InfinityColors.OledBlack)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(if (isCompact) 10.dp else 14.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
     ) {
         // Companion Header
         Row(
@@ -193,8 +196,8 @@ fun InGameCompanionScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(if (isCompact) 10.dp else 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val art = artworkModel(session.coverArtPath ?: session.heroArtPath)
@@ -204,7 +207,7 @@ fun InGameCompanionScreen(
                         contentDescription = session.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(72.dp)
+                            .width(if (isCompact) 56.dp else 72.dp)
                             .aspectRatio(0.72f)
                             .clip(RoundedCornerShape(8.dp))
                     )
@@ -218,7 +221,7 @@ fun InGameCompanionScreen(
                     )
                     Text(
                         text = session.title,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                         color = InfinityColors.TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -226,7 +229,9 @@ fun InGameCompanionScreen(
                     Text(
                         text = "Running on ${session.emulatorName}",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextSecondary
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -241,18 +246,21 @@ fun InGameCompanionScreen(
                 icon = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
                 label = "Battery",
                 value = "${telemetry.batteryPercent}%",
+                compact = isCompact,
                 modifier = Modifier.weight(1f)
             )
             TelemetryTile(
                 icon = Icons.Rounded.Thermostat,
                 label = "Temp",
                 value = if (telemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius) else "—",
+                compact = isCompact,
                 modifier = Modifier.weight(1f)
             )
             TelemetryTile(
                 icon = Icons.Rounded.Memory,
                 label = "RAM Used",
                 value = if (telemetry.ramTotalMb > 0L) "${telemetry.ramUsedMb / 1024} / ${telemetry.ramTotalMb / 1024} GB" else "—",
+                compact = isCompact,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -290,8 +298,8 @@ fun InGameCompanionScreen(
                 value = notesDraft,
                 onValueChange = { notesDraft = it },
                 placeholder = { Text("Keep boss strats, puzzle codes, or walkthrough notes handy while playing...") },
-                minLines = 4,
-                maxLines = 10,
+                minLines = if (isCompact) 3 else 4,
+                maxLines = if (isCompact) 6 else 10,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -314,6 +322,7 @@ private fun TelemetryTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     value: String,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -324,7 +333,10 @@ private fun TelemetryTile(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 8.dp else 10.dp,
+                vertical = if (compact) 6.dp else 8.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

@@ -3,6 +3,7 @@ package com.infinityfe.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -99,29 +99,53 @@ fun LocalLibraryModeStrip(
     onSelectViewMode: (LocalLibraryViewMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAccentColor.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 3.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LocalLibraryViewMode.entries.forEach { mode ->
+            val selected = viewMode == mode
             val icon = when (mode) {
                 LocalLibraryViewMode.CONSOLES -> Icons.Rounded.SportsEsports
                 LocalLibraryViewMode.FAVORITES -> Icons.Rounded.Favorite
                 LocalLibraryViewMode.RECENT -> Icons.Rounded.History
                 LocalLibraryViewMode.COLLECTIONS -> Icons.Rounded.CollectionsBookmark
             }
-            FilterChip(
-                selected = viewMode == mode,
-                onClick = { onSelectViewMode(mode) },
-                leadingIcon = {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
-                },
-                label = { Text(mode.label) }
-            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (selected) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceObsidian,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (selected) accent else InfinityColors.BorderSubtle
+                ),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSelectViewMode(mode) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (selected) accent else InfinityColors.TextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = mode.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary
+                    )
+                }
+            }
         }
     }
 }
@@ -139,14 +163,14 @@ fun ConsoleHierarchyBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (!isControllerMode) {
             OutlinedButton(
                 onClick = onNavigateBack,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 modifier = Modifier.testTag("hierarchy_back_button")
             ) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(16.dp))
@@ -193,14 +217,14 @@ fun ConsoleDetailHeaderBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (!isControllerMode) {
             OutlinedButton(
                 onClick = onBackToConsoles,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 modifier = Modifier.testTag("console_detail_back_button")
             ) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = backLabel, modifier = Modifier.size(16.dp))
@@ -402,9 +426,21 @@ fun ConsolesCarouselView(
                     .fillMaxWidth()
                     .testTag("consoles_carousel")
             ) {
-                val cardWidth = (maxWidth * 0.56f).coerceIn(210.dp, 320.dp)
+                val compactHeight = maxHeight < 290.dp
+                val isWideCanvas = maxWidth >= 540.dp &&
+                    (maxWidth.value / maxHeight.value.coerceAtLeast(1f)) >= 1.45f
+                val cardWidth = if (isWideCanvas) {
+                    (maxWidth * 0.42f).coerceIn(220.dp, 320.dp)
+                } else {
+                    (maxWidth * 0.62f).coerceIn(200.dp, 272.dp)
+                }
                 val sidePadding = ((maxWidth - cardWidth) / 2f).coerceAtLeast(16.dp)
-                val compactHeight = maxHeight < 270.dp
+                val maxCoverHeight = when {
+                    maxHeight < 210.dp -> 48.dp
+                    maxHeight < 260.dp -> 64.dp
+                    maxHeight < 310.dp -> 80.dp
+                    else -> 100.dp
+                }
 
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -415,7 +451,10 @@ fun ConsolesCarouselView(
                         state = pagerState,
                         pageSize = PageSize.Fixed(cardWidth),
                         pageSpacing = 12.dp,
-                        contentPadding = PaddingValues(horizontal = sidePadding, vertical = if (compactHeight) 10.dp else 18.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = sidePadding,
+                            vertical = if (compactHeight) 6.dp else 14.dp
+                        ),
                         beyondViewportPageCount = 2,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -425,8 +464,8 @@ fun ConsolesCarouselView(
                         val console = consoles[page]
                         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
                         val focusFraction = (1f - pageOffset.coerceIn(0f, 1f))
-                        val scale = lerp(0.84f, 1.09f, focusFraction)
-                        val liftPx = lerp(10f, -14f, focusFraction)
+                        val scale = lerp(0.84f, if (compactHeight) 1.05f else 1.08f, focusFraction)
+                        val liftPx = lerp(6f, if (compactHeight) -6f else -10f, focusFraction)
                         val cardAlpha = lerp(0.55f, 1f, focusFraction)
                         val isCentered = page == pagerState.currentPage &&
                             pagerState.currentPageOffsetFraction.absoluteValue < 0.25f
@@ -457,6 +496,8 @@ fun ConsolesCarouselView(
                                     }
                                 },
                                 onDoubleClickOrOpen = { onOpenConsole(console.id) },
+                                compact = compactHeight,
+                                maxPreviewCoverHeight = maxCoverHeight,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("carousel_card_${console.id}")

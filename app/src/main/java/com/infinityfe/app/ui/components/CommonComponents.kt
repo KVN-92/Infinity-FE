@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Android
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -59,11 +62,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -80,6 +85,7 @@ import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -138,11 +144,17 @@ fun StatusHudBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
+    val isCompactBar = compact || metrics.compactHud
+    val isNarrowBottom = metrics.widthDp < 480
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(
+                    horizontal = if (isCompactBar) 8.dp else 12.dp,
+                    vertical = if (isCompactBar) 4.dp else 5.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -165,7 +177,7 @@ fun StatusHudBar(
                             tint = accent,
                             modifier = Modifier.size(16.dp)
                         )
-                        if (!compact) {
+                        if (!isCompactBar) {
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 text = "INFINITY",
@@ -177,11 +189,11 @@ fun StatusHudBar(
                     }
                 }
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(if (isNarrowBottom) 6.dp else 8.dp))
 
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FrontendSection.entries.forEach { section ->
@@ -211,8 +223,8 @@ fun StatusHudBar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(
-                                    horizontal = if (compact) 8.dp else 10.dp,
-                                    vertical = 5.dp
+                                    horizontal = if (isCompactBar) 7.dp else 10.dp,
+                                    vertical = if (isCompactBar) 4.dp else 5.dp
                                 )
                             ) {
                                 Icon(
@@ -222,7 +234,7 @@ fun StatusHudBar(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = if (compact) section.shortLabel else section.label,
+                                    text = if (isCompactBar) section.shortLabel else section.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     color = txtColor
@@ -247,11 +259,11 @@ fun StatusHudBar(
                 }
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(if (isNarrowBottom) 6.dp else 8.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 5.dp else 8.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -268,16 +280,18 @@ fun StatusHudBar(
                             tint = if (isDualScreen) accent else InfinityColors.TextSecondary,
                             modifier = Modifier.size(12.dp)
                         )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = when {
-                                isDualScreen -> "DUAL"
-                                isSplitPreview -> "SPLIT"
-                                else -> "SINGLE"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InfinityColors.TextSecondary
-                        )
+                        if (!isNarrowBottom) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = when {
+                                    isDualScreen -> "DUAL"
+                                    isSplitPreview -> "SPLIT"
+                                    else -> "SINGLE"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
                     }
                 }
 
@@ -726,13 +740,14 @@ fun ButtonPromptBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
 
     Row(
         modifier = modifier
             .testTag("button_prompt_bar")
             .fillMaxWidth()
             .background(InfinityColors.SurfaceObsidian)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = if (metrics.isCompactHeight) 4.dp else 6.dp)
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -800,6 +815,8 @@ fun ConsoleCard(
     isSelected: Boolean,
     onClick: () -> Unit,
     onDoubleClickOrOpen: (() -> Unit)? = null,
+    compact: Boolean = false,
+    maxPreviewCoverHeight: Dp = 96.dp,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -842,8 +859,8 @@ fun ConsoleCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(if (compact) 10.dp else 14.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -933,7 +950,9 @@ fun ConsoleCard(
 
                 if (console.previewCovers.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxPreviewCoverHeight),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         console.previewCovers.take(3).forEach { artPath ->
@@ -946,6 +965,7 @@ fun ConsoleCard(
                                     modifier = Modifier
                                         .weight(1f)
                                         .aspectRatio(0.75f)
+                                        .heightIn(max = maxPreviewCoverHeight)
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(InfinityColors.SurfaceElevated)
                                 )
@@ -955,6 +975,75 @@ fun ConsoleCard(
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CompactLandscapeSearchBar(
+    query: String,
+    placeholder: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentColor.current
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = InfinityColors.SurfaceObsidian,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (query.isNotEmpty()) accent.copy(alpha = 0.6f) else InfinityColors.BorderSubtle
+        ),
+        modifier = modifier.height(38.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = if (query.isNotEmpty()) accent else InfinityColors.TextMuted,
+                modifier = Modifier.size(16.dp)
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = InfinityColors.TextPrimary),
+                    cursorBrush = SolidColor(accent),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.size(22.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear",
+                        tint = InfinityColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }

@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -38,6 +39,7 @@ import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.GamepadKeyMapper
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
+import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
@@ -103,6 +105,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
         )
         super.onCreate(savedInstanceState)
+        applyImmersiveLandscapeSystemBars(window)
 
         val callbacks = ActivityCallbacks(
             onPickRomRootTree = { pickRomRootLauncher.launch(null) },
@@ -143,32 +146,41 @@ class MainActivity : ComponentActivity() {
             }
 
             InfinityTheme(accentColorArgb = coord.dynamicAccentColorArgb) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(InfinityColors.OledBlack)
-                        .systemBarsPadding()
-                        .onPreviewKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
-                ) {
-                    when {
-                        uiState.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> {
-                            SplitPreviewHost(uiState, viewModel, callbacks)
-                        }
-                        uiState.isDualScreenActive -> {
-                            if (uiState.settings.isScreenSwapped) {
-                                BottomRoleContent(uiState, viewModel, callbacks)
-                            } else {
-                                TopRoleContent(uiState, viewModel, callbacks)
+                ProvideThorDisplayMetrics {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(InfinityColors.OledBlack)
+                            .systemBarsPadding()
+                            .onPreviewKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
+                    ) {
+                        when {
+                            uiState.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> {
+                                SplitPreviewHost(uiState, viewModel, callbacks)
+                            }
+                            uiState.isDualScreenActive -> {
+                                if (uiState.settings.isScreenSwapped) {
+                                    BottomRoleContent(uiState, viewModel, callbacks)
+                                } else {
+                                    TopRoleContent(uiState, viewModel, callbacks)
+                                }
+                            }
+                            else -> {
+                                SingleScreenRootHost(uiState, viewModel, callbacks)
                             }
                         }
-                        else -> {
-                            SingleScreenRootHost(uiState, viewModel, callbacks)
-                        }
-                    }
 
-                    GameDetailHostModal(uiState, viewModel, callbacks)
+                        GameDetailHostModal(uiState, viewModel, callbacks)
+                    }
                 }
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyImmersiveLandscapeSystemBars(window)
         }
     }
 

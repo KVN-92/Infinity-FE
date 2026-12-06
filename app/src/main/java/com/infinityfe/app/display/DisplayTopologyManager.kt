@@ -21,14 +21,23 @@ data class DisplayDescriptor(
     val isDefault: Boolean,
     val isPresentation: Boolean
 ) {
+    val landscapeWidthPx: Int
+        get() = maxOf(widthPx, heightPx)
+
+    val landscapeHeightPx: Int
+        get() = minOf(widthPx, heightPx)
+
+    val landscapeAspectRatio: Float
+        get() = if (landscapeHeightPx > 0) landscapeWidthPx.toFloat() / landscapeHeightPx.toFloat() else 0f
+
     val aspectLabel: String
         get() {
-            if (heightPx <= 0) return ""
-            val ratio = widthPx.toFloat() / heightPx.toFloat()
+            if (landscapeHeightPx <= 0) return ""
+            val ratio = landscapeAspectRatio
             return when {
-                ratio > 1.7f -> "16:9"
-                ratio in 1.1f..1.25f -> "1.15:1"
-                ratio in 1.3f..1.4f -> "4:3"
+                ratio >= 1.70f -> "16:9"
+                ratio in 1.10f..1.20f -> "31:27 (1.15:1)"
+                ratio in 1.30f..1.40f -> "4:3"
                 else -> String.format(Locale.US, "%.2f:1", ratio)
             }
         }
@@ -97,8 +106,10 @@ class DisplayTopologyManager(private val context: Context) {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             display.getRealMetrics(metrics)
-            val width = mode?.physicalWidth?.takeIf { it > 0 } ?: metrics.widthPixels
-            val height = mode?.physicalHeight?.takeIf { it > 0 } ?: metrics.heightPixels
+            val rawW = mode?.physicalWidth?.takeIf { it > 0 } ?: metrics.widthPixels
+            val rawH = mode?.physicalHeight?.takeIf { it > 0 } ?: metrics.heightPixels
+            val width = maxOf(rawW, rawH)
+            val height = minOf(rawW, rawH)
             val refresh = mode?.refreshRate ?: display.refreshRate
             val dpi = metrics.densityDpi.takeIf { it > 0 }
                 ?: runCatching {

@@ -61,6 +61,7 @@ import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 @Composable
@@ -86,6 +87,8 @@ fun ShowcaseTopScreen(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
+    val compactHeight = metrics.isCompactHeight
     val game = uiState.selectedGame
     val platform: PlatformEntity? = uiState.selectedPlatform
     val coord = uiState.coordinator
@@ -233,9 +236,12 @@ fun ShowcaseTopScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                                    .padding(
+                                        horizontal = if (compactHeight) 18.dp else 24.dp,
+                                        vertical = if (compactHeight) 8.dp else 12.dp
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                                horizontalArrangement = Arrangement.spacedBy(if (compactHeight) 18.dp else 24.dp)
                             ) {
                                 val coverModel = artworkModel(game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath)
                                 val platColor = DynamicPaletteExtractor.parseColorSafe(platform?.accentHex, accent)
@@ -244,7 +250,7 @@ fun ShowcaseTopScreen(
                                     color = InfinityColors.SurfaceObsidian,
                                     border = BorderStroke(2.dp, accent.copy(alpha = 0.7f)),
                                     modifier = Modifier
-                                        .fillMaxHeight(0.84f)
+                                        .fillMaxHeight(if (compactHeight) 0.88f else 0.84f)
                                         .aspectRatio(0.70f)
                                 ) {
                                     if (coverModel != null) {
@@ -309,7 +315,7 @@ fun ShowcaseTopScreen(
                                         }
                                     }
 
-                                    Spacer(Modifier.height(10.dp))
+                                    Spacer(Modifier.height(if (compactHeight) 6.dp else 10.dp))
 
                                     val logoModel = artworkModel(game.logoPath)
                                     if (logoModel != null) {
@@ -318,14 +324,18 @@ fun ShowcaseTopScreen(
                                             contentDescription = game.title,
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier
-                                                .height(64.dp)
+                                                .height(if (compactHeight) 48.dp else 64.dp)
                                                 .fillMaxWidth(0.75f)
                                         )
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(if (compactHeight) 4.dp else 6.dp))
                                     } else {
                                         Text(
                                             text = game.title,
-                                            style = MaterialTheme.typography.displaySmall,
+                                            style = if (compactHeight) {
+                                                MaterialTheme.typography.headlineMedium
+                                            } else {
+                                                MaterialTheme.typography.displaySmall
+                                            },
                                             color = InfinityColors.TextPrimary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -339,7 +349,7 @@ fun ShowcaseTopScreen(
                                         if (game.launchCount > 0) "${game.launchCount} launches" else null
                                     ).joinToString("  •  ")
                                     if (subLine.isNotBlank()) {
-                                        Spacer(Modifier.height(6.dp))
+                                        Spacer(Modifier.height(if (compactHeight) 4.dp else 6.dp))
                                         Text(
                                             text = subLine,
                                             style = MaterialTheme.typography.bodyMedium,
@@ -350,18 +360,21 @@ fun ShowcaseTopScreen(
                                     }
 
                                     if (!game.synopsis.isNullOrBlank()) {
-                                        Spacer(Modifier.height(10.dp))
+                                        Spacer(Modifier.height(if (compactHeight) 6.dp else 10.dp))
                                         Text(
                                             text = game.synopsis,
-                                            style = MaterialTheme.typography.bodyLarge,
+                                            style = if (compactHeight) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
                                             color = InfinityColors.TextSecondary,
-                                            maxLines = 3,
+                                            maxLines = when {
+                                                compactHeight && !isControllerMode -> 2
+                                                else -> 3
+                                            },
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
 
                                     if (!isControllerMode) {
-                                        Spacer(Modifier.height(14.dp))
+                                        Spacer(Modifier.height(if (compactHeight) 8.dp else 14.dp))
 
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp),
