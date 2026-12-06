@@ -1,5 +1,6 @@
 package com.infinityfe.app
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -10,6 +11,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,10 +21,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FrontendSection
@@ -54,6 +58,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private val analogRepeater = AnalogStickRepeater()
+    private val consumedKeyCodes = mutableSetOf<Int>()
+    private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
     private var pendingArtworkTarget: Pair<Long, String>? = null
 
@@ -107,6 +113,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         applyImmersiveLandscapeSystemBars(window)
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
+            }
+        })
+
         val callbacks = ActivityCallbacks(
             onPickRomRootTree = { pickRomRootLauncher.launch(null) },
             onPickMediaRootTree = { pickMediaRootLauncher.launch(null) },
@@ -124,6 +136,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val coord = uiState.coordinator
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+
+            DisposableEffect(focusManager, keyboardController) {
+                clearFocusAndKeyboard = {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                }
+                onDispose {
+                    clearFocusAndKeyboard = null
+                }
+            }
 
             // Manage SecondaryDisplayActivity launch safely without stealing focus when user dismissed it
             LaunchedEffect(
@@ -152,7 +176,6 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .background(InfinityColors.OledBlack)
                             .systemBarsPadding()
-                            .onPreviewKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
                     ) {
                         when {
                             uiState.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> {
@@ -200,22 +223,35 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (handleKeyEvent(event)) return true
-        return super.onKeyDown(keyCode, event)
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && consumedKeyCodes.remove(event.keyCode)) {
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && handleKeyEvent(event)) {
+            consumedKeyCodes.add(event.keyCode)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
         }
-        val action = GamepadKeyMapper.mapKeyEvent(event)
-        if (action != null && shouldConsumeGamepadAction(event, action)) {
-            if (viewModel.handleGamepadAction(action, currentGridColumns())) {
-                return true
-            }
+        val action = GamepadKeyMapper.mapKeyEvent(event) ?: return false
+        if (!shouldConsumeGamepadAction(event, action)) return false
+        if (event.repeatCount > 0 && !action.allowsKeyRepeat) return true
+        if ((action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) &&
+            !analogRepeater.shouldAcceptDigitalTrigger(action)
+        ) {
+            return true
         }
-        return false
+        if (action != GamepadAction.CONFIRM) {
+            clearFocusAndKeyboard?.invoke()
+        }
+        val handled = viewModel.handleGamepadAction(action, currentGridColumns())
+        return handled || isAlwaysConsumedControllerKey(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -223,6 +259,7 @@ class MainActivity : ComponentActivity() {
         if (action != null) {
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
+                clearFocusAndKeyboard?.invoke()
                 if (viewModel.handleGamepadAction(action, currentGridColumns())) {
                     return true
                 }
@@ -236,6 +273,18 @@ class MainActivity : ComponentActivity() {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
         return state.detailGame != null && action == GamepadAction.CONFIRM
+    }
+
+    private fun isAlwaysConsumedControllerKey(event: KeyEvent): Boolean {
+        if (KeyEvent.isGamepadButton(event.keyCode)) return true
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER -> true
+            else -> false
+        }
     }
 
     private fun shouldConsumeAnalogDirection(): Boolean = true

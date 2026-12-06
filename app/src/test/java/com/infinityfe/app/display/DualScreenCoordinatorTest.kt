@@ -1,6 +1,8 @@
 package com.infinityfe.app.display
 
 import com.infinityfe.app.data.catalog.DefaultPlatforms
+import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -349,5 +351,50 @@ class DualScreenCoordinatorTest {
 
         val external = DisplayDescriptor(5, "HDMI", 2560, 1440, 60f, 320, isDefault = false, isPresentation = true)
         assertEquals(ThorHardwareRole.EXTERNAL_LANDSCAPE, classifyThorDisplay(external))
+    }
+
+    @Test
+    fun settingsSubcategorySelectionOpensMenuAndSingleBackReturnsToSubcategories() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSettingsCategory(SettingsCategory.ACCOUNTS_SERVICES)
+        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
+        assertFalse(coordinator.state.value.settingsDetailFocused)
+
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.selectedSettingsSubcategory)
+
+        assertTrue(coordinator.navigateSettingsBack())
+        assertFalse(coordinator.state.value.settingsDetailFocused)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.focusedSettingsSubcategory)
+    }
+
+    @Test
+    fun contextButtonPromptsUseLtRtPagesAndOmitBackAtPageRoots() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+
+        val rootPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertTrue(rootPrompts.any { it.key == "LT/RT" && it.label == "Pages" })
+        assertFalse(rootPrompts.any { it.key == "L2/R2" })
+        assertFalse(rootPrompts.any { it.key == "B" })
+        assertEquals("Open Category", rootPrompts.first().label)
+
+        coordinator.selectSettingsCategory(SettingsCategory.LIBRARY_STORAGE)
+        val subPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertEquals("Open Menu", subPrompts.first().label)
+        assertTrue(subPrompts.any { it.key == "B" && it.label == "Categories" })
+
+        coordinator.enterSettingsDetailFocus()
+        val detailPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertEquals("Select", detailPrompts.first().label)
+        assertTrue(detailPrompts.any { it.key == "B" && it.label == "Subcategories" })
+
+        coordinator.selectSection(FrontendSection.DOWNLOADS)
+        val dlPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertTrue(dlPrompts.any { it.key == "LT/RT" && it.label == "Pages" })
+        assertFalse(dlPrompts.any { it.key == "B" })
     }
 }

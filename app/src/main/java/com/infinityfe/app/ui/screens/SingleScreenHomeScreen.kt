@@ -132,7 +132,8 @@ fun SingleScreenHomeScreen(
             isSplitPreview = uiState.isSplitPreviewActive,
             activeActivityCount = uiState.activeActivityCount,
             statusMessage = coord.statusMessage,
-            onDismissStatus = onDismissStatus
+            onDismissStatus = onDismissStatus,
+            inputMode = coord.inputMode
         )
 
         when (coord.activeSection) {

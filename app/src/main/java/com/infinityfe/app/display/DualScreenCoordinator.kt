@@ -326,7 +326,7 @@ class DualScreenCoordinator {
                 selectedSettingsSubcategory = subcategory,
                 focusedSettingsCategory = parent ?: current.focusedSettingsCategory,
                 focusedSettingsSubcategory = subcategory ?: current.focusedSettingsSubcategory,
-                settingsDetailFocused = false,
+                settingsDetailFocused = subcategory != null,
                 focusedSettingsItemIndex = 0
             )
         }
@@ -413,16 +413,26 @@ class DualScreenCoordinator {
     fun navigateSettingsBack(): Boolean {
         val current = _state.value
         return when {
-            current.settingsDetailFocused -> {
-                _state.update { it.copy(settingsDetailFocused = false, focusedSettingsItemIndex = 0) }
-                true
-            }
-            current.selectedSettingsSubcategory != null -> {
-                _state.update { it.copy(selectedSettingsSubcategory = null, settingsDetailFocused = false, focusedSettingsItemIndex = 0) }
+            current.settingsDetailFocused || current.selectedSettingsSubcategory != null -> {
+                _state.update {
+                    it.copy(
+                        selectedSettingsSubcategory = null,
+                        settingsDetailFocused = false,
+                        focusedSettingsItemIndex = 0
+                    )
+                }
                 true
             }
             current.selectedSettingsCategory != null -> {
-                _state.update { it.copy(selectedSettingsCategory = null, focusedSettingsSubcategory = null) }
+                _state.update {
+                    it.copy(
+                        selectedSettingsCategory = null,
+                        selectedSettingsSubcategory = null,
+                        focusedSettingsSubcategory = null,
+                        settingsDetailFocused = false,
+                        focusedSettingsItemIndex = 0
+                    )
+                }
                 true
             }
             else -> false

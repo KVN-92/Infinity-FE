@@ -1,5 +1,6 @@
 package com.infinityfe.app
 
+import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
@@ -22,10 +23,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
@@ -53,6 +56,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     private val analogRepeater = AnalogStickRepeater()
+    private val consumedKeyCodes = mutableSetOf<Int>()
+    private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
     private var pendingArtworkTarget: Pair<Long, String>? = null
 
@@ -108,8 +113,13 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                appContainer.dualScreenCoordinator.markUserDismissedSecondary(true)
-                finish()
+                val state = viewModel.uiState.value
+                val inCompanion = state.coordinator.activeSession != null && !state.coordinator.secondarySuppressedForSession
+                if (inCompanion) {
+                    viewModel.handleCompanionGamepadAction(GamepadAction.BACK)
+                } else {
+                    viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
+                }
             }
         })
 
@@ -130,6 +140,18 @@ class SecondaryDisplayActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val coord = uiState.coordinator
+            val focusManager = LocalFocusManager.current
+            val keyboardController = LocalSoftwareKeyboardController.current
+
+            DisposableEffect(focusManager, keyboardController) {
+                clearFocusAndKeyboard = {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                }
+                onDispose {
+                    clearFocusAndKeyboard = null
+                }
+            }
 
             // Close cleanly if secondary display disconnects or user disables dual-screen mode
             LaunchedEffect(uiState.isDualScreenActive, uiState.topology.secondaryDisplay?.id) {
@@ -152,7 +174,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                             .fillMaxSize()
                             .background(InfinityColors.OledBlack)
                             .systemBarsPadding()
-                            .onPreviewKeyEvent { handleKeyEvent(it.nativeKeyEvent) }
                     ) {
                         val activeSession = coord.activeSession
                         if (activeSession != null && !coord.secondarySuppressedForSession) {
@@ -205,9 +226,16 @@ class SecondaryDisplayActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (handleKeyEvent(event)) return true
-        return super.onKeyDown(keyCode, event)
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && consumedKeyCodes.remove(event.keyCode)) {
+            return true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && handleKeyEvent(event)) {
+            consumedKeyCodes.add(event.keyCode)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {
@@ -215,20 +243,24 @@ class SecondaryDisplayActivity : ComponentActivity() {
             viewModel.onControllerInput()
         }
         val action = GamepadKeyMapper.mapKeyEvent(event) ?: return false
+        if (!shouldConsumeGamepadAction(event, action)) return false
+        if (event.repeatCount > 0 && !action.allowsKeyRepeat) return true
+        if ((action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) &&
+            !analogRepeater.shouldAcceptDigitalTrigger(action)
+        ) {
+            return true
+        }
+        if (action != GamepadAction.CONFIRM) {
+            clearFocusAndKeyboard?.invoke()
+        }
         val state = viewModel.uiState.value
         val inCompanion = state.coordinator.activeSession != null && !state.coordinator.secondarySuppressedForSession
-        if (inCompanion) {
-            if (shouldConsumeGamepadAction(event, action) && viewModel.handleCompanionGamepadAction(action)) {
-                return true
-            }
-            return false
+        val handled = if (inCompanion) {
+            viewModel.handleCompanionGamepadAction(action)
+        } else {
+            viewModel.handleGamepadAction(action, currentGridColumns())
         }
-        if (shouldConsumeGamepadAction(event, action)) {
-            if (viewModel.handleGamepadAction(action, currentGridColumns())) {
-                return true
-            }
-        }
-        return false
+        return handled || isAlwaysConsumedControllerKey(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -236,6 +268,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (action != null) {
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
+                clearFocusAndKeyboard?.invoke()
                 if (viewModel.handleGamepadAction(action, currentGridColumns())) {
                     return true
                 }
@@ -249,6 +282,18 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
         return state.detailGame != null && action == GamepadAction.CONFIRM
+    }
+
+    private fun isAlwaysConsumedControllerKey(event: KeyEvent): Boolean {
+        if (KeyEvent.isGamepadButton(event.keyCode)) return true
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER -> true
+            else -> false
+        }
     }
 
     private fun shouldConsumeAnalogDirection(): Boolean {

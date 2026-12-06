@@ -51,6 +51,7 @@ import com.infinityfe.app.romm.RommUiState
 import com.infinityfe.app.scanner.ScanProgress
 import com.infinityfe.app.scraper.ScrapeProgress
 import com.infinityfe.app.ui.input.GamepadAction
+import com.infinityfe.app.ui.input.handleSettingsGamepadAction
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -808,7 +809,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             FrontendSection.ROMM_SERVER -> handleRommGamepad(state, action, gridColumns)
             FrontendSection.RETRO_ACHIEVEMENTS -> handleRetroAchievementsGamepad(state, action)
             FrontendSection.DOWNLOADS -> handleDownloadsGamepad(state, action)
-            FrontendSection.SETTINGS -> handleSettingsGamepad(state, action)
+            FrontendSection.SETTINGS -> handleSettingsGamepad(action)
         }
     }
 
@@ -896,7 +897,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 GamepadAction.BACK -> when {
                     coord.searchQuery.isNotEmpty() -> { setSearchQuery(""); true }
                     coord.inConsolesFolder || coord.openedConsoleCategory != null -> { closeOpenedConsole(); true }
-                    else -> false
+                    else -> true
                 }
                 else -> false
             }
@@ -927,7 +928,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     setLocalLibraryViewMode(LocalLibraryViewMode.CONSOLES)
                     true
                 }
-                else -> false
+                else -> true
             }
             else -> false
         }
@@ -940,12 +941,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     ): Boolean {
         val romm = state.rommState
         if (!romm.isConnected) {
-            return if (action == GamepadAction.BACK) {
-                selectSection(FrontendSection.LOCAL_LIBRARY)
-                true
-            } else {
-                false
-            }
+            return action == GamepadAction.BACK
         }
 
         val showRomsList = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
@@ -985,7 +981,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 GamepadAction.CONFIRM -> romm.highlightedPlatform?.let { openRommPlatform(it.id); true } ?: false
                 GamepadAction.DETAILS -> { refreshRommPlatforms(); true }
-                GamepadAction.BACK -> { selectSection(FrontendSection.LOCAL_LIBRARY); true }
+                GamepadAction.BACK -> true
                 else -> false
             }
         }
@@ -1050,12 +1046,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     ): Boolean {
         val ra = state.raState
         if (!ra.isLoggedIn) {
-            return if (action == GamepadAction.BACK) {
-                selectSection(FrontendSection.LOCAL_LIBRARY)
-                true
-            } else {
-                false
-            }
+            return action == GamepadAction.BACK
         }
 
         val detail = ra.selectedGameDetail
@@ -1130,7 +1121,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
             GamepadAction.BACK -> {
                 if (ra.searchQuery.isNotBlank()) setRaSearchQuery("")
-                else selectSection(FrontendSection.LOCAL_LIBRARY)
                 true
             }
             GamepadAction.UP, GamepadAction.LEFT, GamepadAction.DOWN, GamepadAction.RIGHT,
@@ -1253,75 +1243,14 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 else if (state.allGamesCount > 0) triggerBatchScrape(onlyMissingCover = true)
                 true
             }
-            GamepadAction.BACK -> {
-                selectSection(FrontendSection.LOCAL_LIBRARY)
-                true
-            }
+            GamepadAction.BACK -> true
             else -> false
         }
     }
 
     private fun handleSettingsGamepad(
-        state: InfinityUiState,
         action: GamepadAction
-    ): Boolean {
-        val coord = state.coordinator
-        return when {
-            coord.selectedSettingsCategory == null -> when (action) {
-                GamepadAction.UP, GamepadAction.LEFT -> {
-                    coordinator.moveFocusedSettingsCategory(-1)
-                    true
-                }
-                GamepadAction.DOWN, GamepadAction.RIGHT -> {
-                    coordinator.moveFocusedSettingsCategory(1)
-                    true
-                }
-                GamepadAction.CONFIRM -> {
-                    coordinator.selectSettingsCategory(coord.focusedSettingsCategory)
-                    true
-                }
-                GamepadAction.BACK -> {
-                    selectSection(FrontendSection.LOCAL_LIBRARY)
-                    true
-                }
-                else -> false
-            }
-
-            !coord.settingsDetailFocused -> when (action) {
-                GamepadAction.UP, GamepadAction.LEFT -> {
-                    coordinator.moveFocusedSettingsSubcategory(-1)
-                    true
-                }
-                GamepadAction.DOWN -> {
-                    coordinator.moveFocusedSettingsSubcategory(1)
-                    true
-                }
-                GamepadAction.CONFIRM, GamepadAction.RIGHT -> {
-                    coordinator.enterSettingsDetailFocus()
-                    true
-                }
-                GamepadAction.BACK -> navigateSettingsBack()
-                else -> false
-            }
-
-            else -> when (action) {
-                GamepadAction.UP, GamepadAction.LEFT -> {
-                    coordinator.moveSettingsDetailFocus(-1)
-                    true
-                }
-                GamepadAction.DOWN, GamepadAction.RIGHT -> {
-                    coordinator.moveSettingsDetailFocus(1)
-                    true
-                }
-                GamepadAction.CONFIRM -> {
-                    coordinator.activateFocusedSettingsItem()
-                    true
-                }
-                GamepadAction.BACK -> navigateSettingsBack()
-                else -> false
-            }
-        }
-    }
+    ): Boolean = handleSettingsGamepadAction(coordinator, action)
 
     private fun findMatchingLocalGame(rom: RommRom, allGames: List<GameEntity>): GameEntity? {
         val romFile = rom.fileName.trim()

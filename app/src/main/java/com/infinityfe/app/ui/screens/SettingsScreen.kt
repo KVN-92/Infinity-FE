@@ -69,16 +69,22 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -154,6 +160,77 @@ data class SettingsActions(
     val onTouchInput: () -> Unit
 )
 
+internal class SettingsDetailFocusRegistry {
+    private data class Entry(
+        val key: String,
+        val order: Int,
+        val action: () -> Unit
+    )
+
+    private val entries = linkedMapOf<String, Entry>()
+    private var sortedKeys: List<String> = emptyList()
+
+    var version by mutableIntStateOf(0)
+        private set
+
+    val itemCount: Int
+        get() = sortedKeys.size
+
+    fun register(key: String, order: Int, action: () -> Unit) {
+        val prev = entries[key]
+        entries[key] = Entry(key = key, order = order, action = action)
+        if (prev == null || prev.order != order) {
+            rebuildOrder()
+        }
+    }
+
+    fun unregister(key: String) {
+        if (entries.remove(key) != null) {
+            rebuildOrder()
+        }
+    }
+
+    fun indexOf(key: String): Int = sortedKeys.indexOf(key)
+
+    fun activate(index: Int): Boolean {
+        val key = sortedKeys.getOrNull(index) ?: return false
+        val entry = entries[key] ?: return false
+        entry.action()
+        return true
+    }
+
+    private fun rebuildOrder() {
+        sortedKeys = entries.values
+            .sortedWith(compareBy<Entry> { it.order }.thenBy { it.key })
+            .map { it.key }
+        version++
+    }
+}
+
+@Composable
+private fun rememberSettingsDetailItem(
+    registry: SettingsDetailFocusRegistry,
+    key: String,
+    order: Int,
+    isControllerMode: Boolean,
+    settingsDetailFocused: Boolean,
+    focusedItemIndex: Int,
+    onActivate: () -> Unit
+): Boolean {
+    val currentAction by rememberUpdatedState(onActivate)
+    DisposableEffect(registry, key, order) {
+        registry.register(key, order) { currentAction() }
+        onDispose {
+            registry.unregister(key)
+        }
+    }
+    @Suppress("UNUSED_EXPRESSION")
+    registry.version
+    val idx = registry.indexOf(key)
+    return isControllerMode && settingsDetailFocused && idx >= 0 && focusedItemIndex == idx
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsCategoryNavigatorPane(
     uiState: InfinityUiState,
@@ -186,7 +263,9 @@ fun SettingsCategoryNavigatorPane(
                     OutlinedButton(
                         onClick = { actions.onSelectSubcategory(null) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("settings_inline_back_button")
+                        modifier = Modifier
+                            .testTag("settings_inline_back_button")
+                            .focusProperties { canFocus = false }
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -208,11 +287,16 @@ fun SettingsCategoryNavigatorPane(
         return
     }
 
+    val navScrollState = rememberScrollState()
+    LaunchedEffect(selectedCategory) {
+        navScrollState.scrollTo(0)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(InfinityColors.OledBlack)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(navScrollState)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -226,6 +310,12 @@ fun SettingsCategoryNavigatorPane(
             )
             SettingsCategory.entries.forEach { category ->
                 val isFocused = isControllerMode && coord.focusedSettingsCategory == category
+                val requester = remember(category) { BringIntoViewRequester() }
+                LaunchedEffect(isFocused) {
+                    if (isFocused) {
+                        requester.bringIntoView()
+                    }
+                }
                 val catIcon = when (category) {
                     SettingsCategory.LIBRARY_STORAGE -> Icons.Rounded.Storage
                     SettingsCategory.DISPLAY_DUAL_SCREEN -> Icons.Rounded.Devices
@@ -235,18 +325,15 @@ fun SettingsCategoryNavigatorPane(
                 }
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isFocused) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, if (isFocused) accent else InfinityColors.BorderSubtle),
+                    color = if (isFocused) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
+                    border = BorderStroke(if (isFocused) 2.dp else 1.dp, if (isFocused) accent else InfinityColors.BorderSubtle),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_category_${category.name.lowercase()}")
+                        .bringIntoViewRequester(requester)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            actions.onSelectCategory(category)
-                            if (!inlineDetail) {
-                                actions.onSelectSubcategory(category.subcategories.first())
-                            }
-                        }
+                        .focusProperties { canFocus = false }
+                        .clickable { actions.onSelectCategory(category) }
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -298,7 +385,9 @@ fun SettingsCategoryNavigatorPane(
                     OutlinedButton(
                         onClick = { actions.onSelectCategory(null) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("settings_categories_back_button")
+                        modifier = Modifier
+                            .testTag("settings_categories_back_button")
+                            .focusProperties { canFocus = false }
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Categories", modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -314,23 +403,45 @@ fun SettingsCategoryNavigatorPane(
             }
 
             val highlightedSub = when {
-                isControllerMode && !coord.settingsDetailFocused ->
-                    coord.focusedSettingsSubcategory?.takeIf { it in selectedCategory.subcategories }
-                        ?: selectedSubcategory?.takeIf { it in selectedCategory.subcategories }
-                        ?: selectedCategory.subcategories.firstOrNull()
+                isControllerMode -> coord.focusedSettingsSubcategory?.takeIf { it in selectedCategory.subcategories }
+                    ?: selectedSubcategory?.takeIf { it in selectedCategory.subcategories }
+                    ?: selectedCategory.subcategories.firstOrNull()
                 else -> selectedSubcategory
             }
 
             selectedCategory.subcategories.forEach { sub ->
-                val isSelected = sub == highlightedSub
+                val isBrightFocused = if (isControllerMode) {
+                    !coord.settingsDetailFocused && sub == highlightedSub
+                } else {
+                    sub == selectedSubcategory
+                }
+                val isMutedActive = isControllerMode &&
+                    coord.settingsDetailFocused &&
+                    sub == (selectedSubcategory ?: highlightedSub)
+                val requester = remember(sub) { BringIntoViewRequester() }
+                LaunchedEffect(isBrightFocused, isMutedActive) {
+                    if (isBrightFocused || isMutedActive) {
+                        requester.bringIntoView()
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+                    color = when {
+                        isBrightFocused -> accent.copy(alpha = 0.16f)
+                        isMutedActive -> accent.copy(alpha = 0.08f)
+                        else -> InfinityColors.SurfaceObsidian
+                    },
+                    border = when {
+                        isBrightFocused -> BorderStroke(2.dp, accent)
+                        isMutedActive -> BorderStroke(1.dp, accent.copy(alpha = 0.50f))
+                        else -> BorderStroke(1.dp, InfinityColors.BorderSubtle)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_subcategory_${sub.name.lowercase()}")
+                        .bringIntoViewRequester(requester)
                         .clip(RoundedCornerShape(12.dp))
+                        .focusProperties { canFocus = false }
                         .clickable { actions.onSelectSubcategory(sub) }
                 ) {
                     Row(
@@ -342,7 +453,10 @@ fun SettingsCategoryNavigatorPane(
                             Text(
                                 text = sub.label,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (isSelected) accent else InfinityColors.TextPrimary,
+                                color = when {
+                                    isBrightFocused -> accent
+                                    else -> InfinityColors.TextPrimary
+                                },
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
@@ -354,12 +468,36 @@ fun SettingsCategoryNavigatorPane(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = if (isSelected) accent else InfinityColors.TextMuted
+                            tint = when {
+                                isBrightFocused -> accent
+                                isMutedActive -> accent.copy(alpha = 0.7f)
+                                else -> InfinityColors.TextMuted
+                            }
                         )
                     }
                 }
             }
         }
+    }
+}
+
+private class DetailFocusScope(
+    val registry: SettingsDetailFocusRegistry,
+    val isControllerMode: Boolean,
+    val settingsDetailFocused: Boolean,
+    val focusedItemIndex: Int
+) {
+    @Composable
+    fun item(key: String, order: Int, onActivate: () -> Unit): Boolean {
+        return rememberSettingsDetailItem(
+            registry = registry,
+            key = key,
+            order = order,
+            isControllerMode = isControllerMode,
+            settingsDetailFocused = settingsDetailFocused,
+            focusedItemIndex = focusedItemIndex,
+            onActivate = onActivate
+        )
     }
 }
 
@@ -384,18 +522,31 @@ fun SettingsSubcategoryDetailPane(
     var editingAppFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
     var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
 
-    val detailActions = mutableListOf<() -> Unit>()
-    fun registerAction(action: () -> Unit): Boolean {
-        val idx = detailActions.size
-        detailActions += action
-        return isControllerMode && coord.settingsDetailFocused && coord.focusedSettingsItemIndex == idx
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val registry = remember(subcategory) { SettingsDetailFocusRegistry() }
+    val focusScope = remember(
+        registry,
+        isControllerMode,
+        coord.settingsDetailFocused,
+        coord.focusedSettingsItemIndex
+    ) {
+        DetailFocusScope(
+            registry = registry,
+            isControllerMode = isControllerMode,
+            settingsDetailFocused = coord.settingsDetailFocused,
+            focusedItemIndex = coord.focusedSettingsItemIndex
+        )
+    }
+    val detailScrollState = rememberScrollState()
+    LaunchedEffect(subcategory) {
+        detailScrollState.scrollTo(0)
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(InfinityColors.OledBlack)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(detailScrollState)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -410,6 +561,22 @@ fun SettingsSubcategoryDetailPane(
             Text(category.label, style = MaterialTheme.typography.labelMedium, color = InfinityColors.TextSecondary)
             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = InfinityColors.TextMuted, modifier = Modifier.size(14.dp))
             Text(subcategory.label, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
+            if (isControllerMode && coord.settingsDetailFocused) {
+                Spacer(Modifier.width(4.dp))
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = accent.copy(alpha = 0.20f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.65f))
+                ) {
+                    Text(
+                        text = "ACTIVE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
         }
 
         when (subcategory) {
@@ -425,6 +592,8 @@ fun SettingsSubcategoryDetailPane(
                 var manualMediaPath by remember(uiState.settings.mediaRootPath) {
                     mutableStateOf(uiState.settings.mediaRootPath ?: "/storage/emulated/0/InfinityFE/Media")
                 }
+                val manualRomFocusRequester = remember { FocusRequester() }
+                val manualMediaFocusRequester = remember { FocusRequester() }
 
                 SettingsCard("Storage Permissions & Root ROM Folder") {
                     Row(
@@ -441,10 +610,12 @@ fun SettingsSubcategoryDetailPane(
                             )
                         }
                         if (!hasAllFiles) {
-                            val grantFocused = registerAction(actions.onRequestAllFilesAccess)
+                            val grantFocused = focusScope.item("storage_grant", 10, actions.onRequestAllFilesAccess)
                             Button(
                                 onClick = actions.onRequestAllFilesAccess,
-                                modifier = Modifier.settingsFocusIndicator(grantFocused, accent)
+                                modifier = Modifier
+                                    .settingsFocusIndicator(grantFocused, accent)
+                                    .focusProperties { canFocus = false }
                             ) {
                                 Text("Grant")
                             }
@@ -460,7 +631,7 @@ fun SettingsSubcategoryDetailPane(
                     Spacer(Modifier.height(8.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val pickFocused = registerAction(actions.onPickRomRootTree)
+                        val pickFocused = focusScope.item("storage_pick_rom", 20, actions.onPickRomRootTree)
                         Button(
                             onClick = actions.onPickRomRootTree,
                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
@@ -468,18 +639,24 @@ fun SettingsSubcategoryDetailPane(
                                 .weight(1f)
                                 .testTag("pick_rom_folder_button")
                                 .settingsFocusIndicator(pickFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Pick ROM Folder", fontWeight = FontWeight.Bold)
                         }
-                        val scanFocused = registerAction {
-                            if (!uiState.scanProgress.isScanning) actions.onTriggerScan()
+                        val scanFocused = if (!uiState.scanProgress.isScanning) {
+                            focusScope.item("storage_rescan", 30) { actions.onTriggerScan() }
+                        } else {
+                            false
                         }
                         OutlinedButton(
                             onClick = actions.onTriggerScan,
                             enabled = !uiState.scanProgress.isScanning,
-                            modifier = Modifier.weight(1f).settingsFocusIndicator(scanFocused, accent)
+                            modifier = Modifier
+                                .weight(1f)
+                                .settingsFocusIndicator(scanFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -492,17 +669,26 @@ fun SettingsSubcategoryDetailPane(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val manualRomFieldFocused = focusScope.item("storage_manual_rom_field", 40) {
+                            manualRomFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                         OutlinedTextField(
                             value = manualPath,
                             onValueChange = { manualPath = it },
                             label = { Text("Direct ROM Folder Path") },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(manualRomFocusRequester)
+                                .settingsFocusIndicator(manualRomFieldFocused, accent)
                         )
-                        val manualFocused = registerAction { actions.onSetManualRomRootPath(manualPath) }
+                        val manualFocused = focusScope.item("storage_use_scan", 50) { actions.onSetManualRomRootPath(manualPath) }
                         OutlinedButton(
                             onClick = { actions.onSetManualRomRootPath(manualPath) },
-                            modifier = Modifier.settingsFocusIndicator(manualFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(manualFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text("Use & Scan")
                         }
@@ -524,7 +710,7 @@ fun SettingsSubcategoryDetailPane(
                     Spacer(Modifier.height(8.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val pickMediaFocused = registerAction(actions.onPickMediaRootTree)
+                        val pickMediaFocused = focusScope.item("storage_pick_media", 60, actions.onPickMediaRootTree)
                         Button(
                             onClick = actions.onPickMediaRootTree,
                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
@@ -532,19 +718,24 @@ fun SettingsSubcategoryDetailPane(
                                 .weight(1f)
                                 .testTag("pick_media_folder_button")
                                 .settingsFocusIndicator(pickMediaFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Pick Media Folder", fontWeight = FontWeight.Bold)
                         }
                         val hasCustomMedia = uiState.settings.mediaRootPath != null || uiState.settings.mediaRootTreeUri != null
-                        val clearMediaFocused = registerAction {
-                            if (hasCustomMedia) actions.onClearMediaRoot()
+                        val clearMediaFocused = if (hasCustomMedia) {
+                            focusScope.item("storage_clear_media", 70) { actions.onClearMediaRoot() }
+                        } else {
+                            false
                         }
                         OutlinedButton(
                             onClick = actions.onClearMediaRoot,
                             enabled = hasCustomMedia,
-                            modifier = Modifier.settingsFocusIndicator(clearMediaFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(clearMediaFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Icon(Icons.Rounded.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -557,17 +748,26 @@ fun SettingsSubcategoryDetailPane(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val manualMediaFieldFocused = focusScope.item("storage_manual_media_field", 80) {
+                            manualMediaFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                         OutlinedTextField(
                             value = manualMediaPath,
                             onValueChange = { manualMediaPath = it },
                             label = { Text("Direct Scraped Media Path") },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(manualMediaFocusRequester)
+                                .settingsFocusIndicator(manualMediaFieldFocused, accent)
                         )
-                        val manualMediaFocused = registerAction { actions.onSetManualMediaRootPath(manualMediaPath) }
+                        val manualMediaFocused = focusScope.item("storage_save_media", 90) { actions.onSetManualMediaRootPath(manualMediaPath) }
                         OutlinedButton(
                             onClick = { actions.onSetManualMediaRootPath(manualMediaPath) },
-                            modifier = Modifier.settingsFocusIndicator(manualMediaFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(manualMediaFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text("Save Path")
                         }
@@ -577,14 +777,16 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.PLATFORM_FOLDERS -> {
                 SettingsCard("Per-Platform Folder Overrides") {
-                    uiState.platforms.forEach { pwc ->
+                    uiState.platforms.forEachIndexed { idx, pwc ->
                         val p = pwc.platform
-                        val rowFocused = registerAction { actions.onPickPlatformFolder(p.id) }
+                        val rowFocused = focusScope.item("plat_folder_${p.id}", idx) { actions.onPickPlatformFolder(p.id) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
+                                .then(if (rowFocused) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
                                 .settingsFocusIndicator(rowFocused, accent)
+                                .focusProperties { canFocus = false }
                                 .clickable { actions.onPickPlatformFolder(p.id) }
                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -603,7 +805,10 @@ fun SettingsSubcategoryDetailPane(
                                 )
                             }
                             if (!isControllerMode) {
-                                OutlinedButton(onClick = { actions.onPickPlatformFolder(p.id) }) {
+                                OutlinedButton(
+                                    onClick = { actions.onPickPlatformFolder(p.id) },
+                                    modifier = Modifier.focusProperties { canFocus = false }
+                                ) {
                                     Text("Set Folder")
                                 }
                             }
@@ -614,14 +819,18 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.LIBRARY_SCANNING_VISIBILITY -> {
                 SettingsCard("Library Scan & Visibility") {
-                    val scanFocused = registerAction {
-                        if (!uiState.scanProgress.isScanning) actions.onTriggerScan()
+                    val scanFocused = if (!uiState.scanProgress.isScanning) {
+                        focusScope.item("scan_trigger", 10) { actions.onTriggerScan() }
+                    } else {
+                        false
                     }
                     Button(
                         onClick = actions.onTriggerScan,
                         enabled = !uiState.scanProgress.isScanning,
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                        modifier = Modifier.settingsFocusIndicator(scanFocused, accent)
+                        modifier = Modifier
+                            .settingsFocusIndicator(scanFocused, accent)
+                            .focusProperties { canFocus = false }
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -647,7 +856,7 @@ fun SettingsSubcategoryDetailPane(
                     }
 
                     Spacer(Modifier.height(8.dp))
-                    val sortedViewFocused = registerAction {
+                    val sortedViewFocused = focusScope.item("scan_sorted_consoles", 20) {
                         actions.onSetUseSortedConsolesFolder(!uiState.settings.useSortedConsolesFolder)
                     }
                     SettingSwitchRow(
@@ -657,7 +866,9 @@ fun SettingsSubcategoryDetailPane(
                         onCheckedChange = actions.onSetUseSortedConsolesFolder,
                         isFocused = sortedViewFocused
                     )
-                    val hiddenFocused = registerAction { actions.onSetShowHiddenGames(!uiState.settings.showHiddenGames) }
+                    val hiddenFocused = focusScope.item("scan_show_hidden", 30) {
+                        actions.onSetShowHiddenGames(!uiState.settings.showHiddenGames)
+                    }
                     SettingSwitchRow(
                         title = "Show Hidden Games",
                         subtitle = "Reveal games hidden from the main Local Library",
@@ -665,7 +876,9 @@ fun SettingsSubcategoryDetailPane(
                         onCheckedChange = actions.onSetShowHiddenGames,
                         isFocused = hiddenFocused
                     )
-                    val compactFocused = registerAction { actions.onSetDeckCompactListMode(!uiState.settings.deckCompactListMode) }
+                    val compactFocused = focusScope.item("scan_compact_deck", 40) {
+                        actions.onSetDeckCompactListMode(!uiState.settings.deckCompactListMode)
+                    }
                     SettingSwitchRow(
                         title = "Compact Deck List Mode",
                         subtitle = "Show games in a dense list on the bottom Control Deck instead of a 3-column grid",
@@ -704,11 +917,13 @@ fun SettingsSubcategoryDetailPane(
                     if (uiState.topology.allDisplays.isEmpty()) {
                         Text("Detecting displays...", color = InfinityColors.TextMuted)
                     } else {
-                        uiState.topology.allDisplays.forEach { d ->
+                        uiState.topology.allDisplays.forEachIndexed { idx, d ->
                             val isChosenSecondary = uiState.topology.secondaryDisplay?.id == d.id
                             val thorRole = classifyThorDisplay(d)
-                            val dispFocused = registerAction {
-                                if (!d.isDefault) actions.onSetPreferredSecondaryDisplayId(d.id)
+                            val dispFocused = if (!d.isDefault) {
+                                focusScope.item("disp_${d.id}", idx) { actions.onSetPreferredSecondaryDisplayId(d.id) }
+                            } else {
+                                false
                             }
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -721,9 +936,14 @@ fun SettingsSubcategoryDetailPane(
                                     .fillMaxWidth()
                                     .padding(vertical = 3.dp)
                                     .settingsFocusIndicator(dispFocused, accent)
-                                    .clickable {
-                                        if (!d.isDefault) actions.onSetPreferredSecondaryDisplayId(d.id)
-                                    }
+                                    .focusProperties { canFocus = false }
+                                    .then(
+                                        if (!d.isDefault) {
+                                            Modifier.clickable { actions.onSetPreferredSecondaryDisplayId(d.id) }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(10.dp),
@@ -763,17 +983,23 @@ fun SettingsSubcategoryDetailPane(
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val autoFocused = registerAction { actions.onSetPreferredSecondaryDisplayId(null) }
+                        val autoFocused = focusScope.item("disp_auto_2nd", 1000) {
+                            actions.onSetPreferredSecondaryDisplayId(null)
+                        }
                         OutlinedButton(
                             onClick = { actions.onSetPreferredSecondaryDisplayId(null) },
-                            modifier = Modifier.settingsFocusIndicator(autoFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(autoFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text("Auto Select 2nd Display")
                         }
-                        val reopenFocused = registerAction(actions.onReopenSecondaryScreen)
+                        val reopenFocused = focusScope.item("disp_reopen_bottom", 1010, actions.onReopenSecondaryScreen)
                         OutlinedButton(
                             onClick = actions.onReopenSecondaryScreen,
-                            modifier = Modifier.settingsFocusIndicator(reopenFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(reopenFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text("Reopen Bottom Screen")
                         }
@@ -785,8 +1011,8 @@ fun SettingsSubcategoryDetailPane(
                 SettingsCard("Screen Mode & Layout Presets") {
                     Text("Display Mode", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ScreenMode.entries.forEach { mode ->
-                            val chipFocused = registerAction { actions.onSetScreenMode(mode) }
+                        ScreenMode.entries.forEachIndexed { idx, mode ->
+                            val chipFocused = focusScope.item("layout_mode_${mode.name}", idx) { actions.onSetScreenMode(mode) }
                             FilterChip(
                                 selected = uiState.settings.screenMode == mode,
                                 onClick = { actions.onSetScreenMode(mode) },
@@ -799,7 +1025,9 @@ fun SettingsSubcategoryDetailPane(
                                         }
                                     )
                                 },
-                                modifier = Modifier.settingsFocusIndicator(chipFocused, accent)
+                                modifier = Modifier
+                                    .settingsFocusIndicator(chipFocused, accent)
+                                    .focusProperties { canFocus = false }
                             )
                         }
                     }
@@ -807,24 +1035,32 @@ fun SettingsSubcategoryDetailPane(
                     Spacer(Modifier.height(8.dp))
                     Text("Dual-Screen Preset", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val p1Focused = registerAction { actions.onSetDualScreenPreset(DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM) }
+                        val p1Focused = focusScope.item("layout_preset_showcase", 100) {
+                            actions.onSetDualScreenPreset(DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM)
+                        }
                         FilterChip(
                             selected = uiState.settings.dualScreenPreset == DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM,
                             onClick = { actions.onSetDualScreenPreset(DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM) },
                             label = { Text("Showcase Top + Control Deck Bottom") },
-                            modifier = Modifier.settingsFocusIndicator(p1Focused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(p1Focused, accent)
+                                .focusProperties { canFocus = false }
                         )
-                        val p2Focused = registerAction { actions.onSetDualScreenPreset(DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM) }
+                        val p2Focused = focusScope.item("layout_preset_library", 101) {
+                            actions.onSetDualScreenPreset(DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM)
+                        }
                         FilterChip(
                             selected = uiState.settings.dualScreenPreset == DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM,
                             onClick = { actions.onSetDualScreenPreset(DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM) },
                             label = { Text("Library Top + Companion Details Bottom") },
-                            modifier = Modifier.settingsFocusIndicator(p2Focused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(p2Focused, accent)
+                                .focusProperties { canFocus = false }
                         )
                     }
 
                     Spacer(Modifier.height(6.dp))
-                    val swapFocused = registerAction(actions.onToggleScreenSwap)
+                    val swapFocused = focusScope.item("layout_swap", 200, actions.onToggleScreenSwap)
                     SettingSwitchRow(
                         title = "Swap Top & Bottom Screens",
                         subtitle = "Flips which UI role renders on the 6\" Top vs 3.92\" Bottom screen",
@@ -837,7 +1073,9 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.IN_GAME_COMPANION -> {
                 SettingsCard("In-Game Bottom Companion") {
-                    val f0 = registerAction { actions.onSetCompanionEnabled(!uiState.settings.companionEnabled) }
+                    val f0 = focusScope.item("companion_enabled", 10) {
+                        actions.onSetCompanionEnabled(!uiState.settings.companionEnabled)
+                    }
                     SettingSwitchRow(
                         title = "Enable In-Game Companion",
                         subtitle = "Shows cover, session timer, telemetry, and game notes on bottom while playing single-screen games",
@@ -845,7 +1083,9 @@ fun SettingsSubcategoryDetailPane(
                         onCheckedChange = actions.onSetCompanionEnabled,
                         isFocused = f0
                     )
-                    val f1 = registerAction { actions.onSetAutoYieldDualScreenEmulators(!uiState.settings.autoYieldDualScreenEmulators) }
+                    val f1 = focusScope.item("companion_auto_yield", 20) {
+                        actions.onSetAutoYieldDualScreenEmulators(!uiState.settings.autoYieldDualScreenEmulators)
+                    }
                     SettingSwitchRow(
                         title = "Auto-yield for Dual-Screen Emulators",
                         subtitle = "Automatically minimizes bottom companion when launching MelonDS, Azahar, DraStic, or Cemu",
@@ -853,7 +1093,9 @@ fun SettingsSubcategoryDetailPane(
                         onCheckedChange = actions.onSetAutoYieldDualScreenEmulators,
                         isFocused = f1
                     )
-                    val f2 = registerAction { actions.onSetCompanionDimOled(!uiState.settings.companionDimOled) }
+                    val f2 = focusScope.item("companion_dim_oled", 30) {
+                        actions.onSetCompanionDimOled(!uiState.settings.companionDimOled)
+                    }
                     SettingSwitchRow(
                         title = "Start Companion in OLED Blackout",
                         subtitle = "Launches bottom screen dimmed black (#000000) to save battery; double-tap wakes UI",
@@ -873,6 +1115,11 @@ fun SettingsSubcategoryDetailPane(
                 var password by remember(uiState.settings.rommPassword) { mutableStateOf(uiState.settings.rommPassword) }
                 var token by remember(uiState.settings.rommApiToken) { mutableStateOf(uiState.settings.rommApiToken) }
 
+                val urlFocusRequester = remember { FocusRequester() }
+                val userFocusRequester = remember { FocusRequester() }
+                val passFocusRequester = remember { FocusRequester() }
+                val tokenFocusRequester = remember { FocusRequester() }
+
                 SettingsCard("RomM Server Connection") {
                     val romm = uiState.rommState
                     Text(
@@ -881,62 +1128,118 @@ fun SettingsSubcategoryDetailPane(
                         color = if (romm.isConnected) InfinityColors.Success else InfinityColors.TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
+                    val urlFocused = focusScope.item("romm_url_field", 10) {
+                        urlFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
                     OutlinedTextField(
                         value = serverUrl,
                         onValueChange = { serverUrl = it },
                         label = { Text("RomM Server URL") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(urlFocusRequester)
+                            .settingsFocusIndicator(urlFocused, accent)
                     )
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val credFocused = registerAction { authMode = RommAuthMode.CREDENTIALS }
+                        val credFocused = focusScope.item("romm_auth_cred", 20) { authMode = RommAuthMode.CREDENTIALS }
                         FilterChip(
                             selected = authMode == RommAuthMode.CREDENTIALS,
                             onClick = { authMode = RommAuthMode.CREDENTIALS },
                             label = { Text("Username & Password") },
-                            modifier = Modifier.settingsFocusIndicator(credFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(credFocused, accent)
+                                .focusProperties { canFocus = false }
                         )
-                        val tokFocused = registerAction { authMode = RommAuthMode.API_TOKEN }
+                        val tokFocused = focusScope.item("romm_auth_token", 30) { authMode = RommAuthMode.API_TOKEN }
                         FilterChip(
                             selected = authMode == RommAuthMode.API_TOKEN,
                             onClick = { authMode = RommAuthMode.API_TOKEN },
                             label = { Text("Client API Token") },
-                            modifier = Modifier.settingsFocusIndicator(tokFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(tokFocused, accent)
+                                .focusProperties { canFocus = false }
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     if (authMode == RommAuthMode.CREDENTIALS) {
-                        OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        val userFieldFocused = focusScope.item("romm_user_field", 40) {
+                            userFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = { username = it },
+                            label = { Text("Username") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(userFocusRequester)
+                                .settingsFocusIndicator(userFieldFocused, accent)
+                        )
                         Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                        val passFieldFocused = focusScope.item("romm_pass_field", 50) {
+                            passFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("Password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(passFocusRequester)
+                                .settingsFocusIndicator(passFieldFocused, accent)
+                        )
                     } else {
-                        OutlinedTextField(value = token, onValueChange = { token = it }, label = { Text("Client API Token") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                        val tokenFieldFocused = focusScope.item("romm_token_field", 40) {
+                            tokenFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
+                        OutlinedTextField(
+                            value = token,
+                            onValueChange = { token = it },
+                            label = { Text("Client API Token") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(tokenFocusRequester)
+                                .settingsFocusIndicator(tokenFieldFocused, accent)
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val connectFocused = registerAction {
+                        val connectFocused = focusScope.item("romm_connect", 60) {
                             actions.onConnectRomm(serverUrl, authMode, username, password, token)
                         }
                         Button(
                             onClick = { actions.onConnectRomm(serverUrl, authMode, username, password, token) },
                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                            modifier = Modifier.settingsFocusIndicator(connectFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(connectFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text(if (romm.isConnected) "Reconnect" else "Connect", fontWeight = FontWeight.Bold)
                         }
                         if (romm.isConnected) {
-                            val disconnectFocused = registerAction(actions.onDisconnectRomm)
+                            val disconnectFocused = focusScope.item("romm_disconnect", 70, actions.onDisconnectRomm)
                             OutlinedButton(
                                 onClick = actions.onDisconnectRomm,
-                                modifier = Modifier.settingsFocusIndicator(disconnectFocused, accent)
+                                modifier = Modifier
+                                    .settingsFocusIndicator(disconnectFocused, accent)
+                                    .focusProperties { canFocus = false }
                             ) {
                                 Text("Disconnect")
                             }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    val autoScrapeFocused = registerAction {
+                    val autoScrapeFocused = focusScope.item("romm_auto_scrape", 80) {
                         actions.onSetRommAutoScrapeAfterDownload(!uiState.settings.rommAutoScrapeAfterDownload)
                     }
                     SettingSwitchRow(
@@ -952,6 +1255,8 @@ fun SettingsSubcategoryDetailPane(
             SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT -> {
                 var raUser by remember(uiState.settings.raUsername) { mutableStateOf(uiState.settings.raUsername) }
                 var raKey by remember(uiState.settings.raWebApiKey) { mutableStateOf(uiState.settings.raWebApiKey) }
+                val raUserFocusRequester = remember { FocusRequester() }
+                val raKeyFocusRequester = remember { FocusRequester() }
 
                 SettingsCard("RetroAchievements Account") {
                     val ra = uiState.raState
@@ -961,24 +1266,55 @@ fun SettingsSubcategoryDetailPane(
                         color = if (ra.isLoggedIn) InfinityColors.Success else InfinityColors.TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = raUser, onValueChange = { raUser = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val raUserFocused = focusScope.item("ra_user_field", 10) {
+                        raUserFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
+                    OutlinedTextField(
+                        value = raUser,
+                        onValueChange = { raUser = it },
+                        label = { Text("Username") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(raUserFocusRequester)
+                            .settingsFocusIndicator(raUserFocused, accent)
+                    )
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = raKey, onValueChange = { raKey = it }, label = { Text("Web API Key") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    val raKeyFocused = focusScope.item("ra_key_field", 20) {
+                        raKeyFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
+                    OutlinedTextField(
+                        value = raKey,
+                        onValueChange = { raKey = it },
+                        label = { Text("Web API Key") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(raKeyFocusRequester)
+                            .settingsFocusIndicator(raKeyFocused, accent)
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val loginFocused = registerAction { actions.onLoginRa(raUser, raKey) }
+                        val loginFocused = focusScope.item("ra_login", 30) { actions.onLoginRa(raUser, raKey) }
                         Button(
                             onClick = { actions.onLoginRa(raUser, raKey) },
                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                            modifier = Modifier.settingsFocusIndicator(loginFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(loginFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text(if (ra.isLoggedIn) "Re-sync Account" else "Sign In", fontWeight = FontWeight.Bold)
                         }
                         if (ra.isLoggedIn) {
-                            val logoutFocused = registerAction(actions.onLogoutRa)
+                            val logoutFocused = focusScope.item("ra_logout", 40, actions.onLogoutRa)
                             OutlinedButton(
                                 onClick = actions.onLogoutRa,
-                                modifier = Modifier.settingsFocusIndicator(logoutFocused, accent)
+                                modifier = Modifier
+                                    .settingsFocusIndicator(logoutFocused, accent)
+                                    .focusProperties { canFocus = false }
                             ) {
                                 Text("Sign Out")
                             }
@@ -991,9 +1327,12 @@ fun SettingsSubcategoryDetailPane(
                 var sgdbKey by remember(uiState.settings.steamGridDbApiKey) { mutableStateOf(uiState.settings.steamGridDbApiKey) }
                 var ssUser by remember(uiState.settings.screenScraperUser) { mutableStateOf(uiState.settings.screenScraperUser) }
                 var ssPass by remember(uiState.settings.screenScraperPassword) { mutableStateOf(uiState.settings.screenScraperPassword) }
+                val sgdbFocusRequester = remember { FocusRequester() }
+                val ssUserFocusRequester = remember { FocusRequester() }
+                val ssPassFocusRequester = remember { FocusRequester() }
 
                 SettingsCard("Local Media & Online Scrapers") {
-                    val autoImportFocused = registerAction {
+                    val autoImportFocused = focusScope.item("scraper_auto_import", 10) {
                         actions.onSetAutoImportLocalMedia(!uiState.settings.autoImportLocalMedia)
                     }
                     SettingSwitchRow(
@@ -1011,36 +1350,61 @@ fun SettingsSubcategoryDetailPane(
                         color = InfinityColors.TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
+                    val sgdbFocused = focusScope.item("scraper_sgdb_field", 20) {
+                        sgdbFocusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
                     OutlinedTextField(
                         value = sgdbKey,
                         onValueChange = { sgdbKey = it },
                         label = { Text("SteamGridDB API Key (optional)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(sgdbFocusRequester)
+                            .settingsFocusIndicator(sgdbFocused, accent)
                     )
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val ssUserFocused = focusScope.item("scraper_ss_user_field", 30) {
+                            ssUserFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                         OutlinedTextField(
                             value = ssUser,
                             onValueChange = { ssUser = it },
                             label = { Text("ScreenScraper Username") },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(ssUserFocusRequester)
+                                .settingsFocusIndicator(ssUserFocused, accent)
                         )
+                        val ssPassFocused = focusScope.item("scraper_ss_pass_field", 40) {
+                            ssPassFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                         OutlinedTextField(
                             value = ssPass,
                             onValueChange = { ssPass = it },
                             label = { Text("Password") },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(ssPassFocusRequester)
+                                .settingsFocusIndicator(ssPassFocused, accent)
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    val saveCredFocused = registerAction { actions.onSaveScraperCredentials(sgdbKey, ssUser, ssPass) }
+                    val saveCredFocused = focusScope.item("scraper_save_creds", 50) {
+                        actions.onSaveScraperCredentials(sgdbKey, ssUser, ssPass)
+                    }
                     Button(
                         onClick = { actions.onSaveScraperCredentials(sgdbKey, ssUser, ssPass) },
-                        modifier = Modifier.settingsFocusIndicator(saveCredFocused, accent)
+                        modifier = Modifier
+                            .settingsFocusIndicator(saveCredFocused, accent)
+                            .focusProperties { canFocus = false }
                     ) {
                         Text("Save Credentials")
                     }
@@ -1048,32 +1412,42 @@ fun SettingsSubcategoryDetailPane(
 
                 SettingsCard("Batch Artwork Scraping") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val missingFocused = registerAction {
-                            if (!uiState.scrapeProgress.isScraping) actions.onTriggerBatchScrape(true)
+                        val missingFocused = if (!uiState.scrapeProgress.isScraping) {
+                            focusScope.item("scraper_batch_missing", 60) { actions.onTriggerBatchScrape(true) }
+                        } else {
+                            false
                         }
                         Button(
                             onClick = { actions.onTriggerBatchScrape(true) },
                             enabled = !uiState.scrapeProgress.isScraping,
                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                            modifier = Modifier.settingsFocusIndicator(missingFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(missingFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text("Scrape Missing Covers", fontWeight = FontWeight.Bold)
                         }
-                        val allFocused = registerAction {
-                            if (!uiState.scrapeProgress.isScraping) actions.onTriggerBatchScrape(false)
+                        val allFocused = if (!uiState.scrapeProgress.isScraping) {
+                            focusScope.item("scraper_batch_all", 70) { actions.onTriggerBatchScrape(false) }
+                        } else {
+                            false
                         }
                         OutlinedButton(
                             onClick = { actions.onTriggerBatchScrape(false) },
                             enabled = !uiState.scrapeProgress.isScraping,
-                            modifier = Modifier.settingsFocusIndicator(allFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(allFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Text("Rescrape All")
                         }
                         if (uiState.scrapeProgress.isScraping) {
-                            val cancelFocused = registerAction(actions.onCancelBatchScrape)
+                            val cancelFocused = focusScope.item("scraper_cancel", 80, actions.onCancelBatchScrape)
                             OutlinedButton(
                                 onClick = actions.onCancelBatchScrape,
-                                modifier = Modifier.settingsFocusIndicator(cancelFocused, accent)
+                                modifier = Modifier
+                                    .settingsFocusIndicator(cancelFocused, accent)
+                                    .focusProperties { canFocus = false }
                             ) {
                                 Text("Cancel")
                             }
@@ -1106,7 +1480,7 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.PLATFORM_EMULATORS -> {
                 SettingsCard("Platform Default Emulators") {
-                    uiState.platforms.forEach { pwc ->
+                    uiState.platforms.forEachIndexed { pIdx, pwc ->
                         val p = pwc.platform
                         val compatible = EmulatorCatalog.profilesForPlatform(p.id, uiState.customEmulators)
                         Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -1120,14 +1494,18 @@ fun SettingsSubcategoryDetailPane(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                compatible.forEach { prof ->
+                                compatible.forEachIndexed { cIdx, prof ->
                                     val installed = prof.allCandidatePackages().any { it in uiState.installedPackages }
-                                    val chipFocused = registerAction { actions.onSetPlatformDefaultEmulator(p.id, prof.id) }
+                                    val chipFocused = focusScope.item("plat_emu_${p.id}_${prof.id}", pIdx * 100 + cIdx) {
+                                        actions.onSetPlatformDefaultEmulator(p.id, prof.id)
+                                    }
                                     FilterChip(
                                         selected = p.defaultEmulatorId == prof.id,
                                         onClick = { actions.onSetPlatformDefaultEmulator(p.id, prof.id) },
                                         label = { Text(if (installed) "${prof.name} ✓" else prof.name) },
-                                        modifier = Modifier.settingsFocusIndicator(chipFocused, accent)
+                                        modifier = Modifier
+                                            .settingsFocusIndicator(chipFocused, accent)
+                                            .focusProperties { canFocus = false }
                                     )
                                 }
                             }
@@ -1138,10 +1516,12 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.CUSTOM_EMULATORS -> {
                 SettingsCard("Custom Emulator Profiles") {
-                    val addFocused = registerAction { showCreateCustomEmu = true }
+                    val addFocused = focusScope.item("custom_emu_add", 10) { showCreateCustomEmu = true }
                     Button(
                         onClick = { showCreateCustomEmu = true },
-                        modifier = Modifier.settingsFocusIndicator(addFocused, accent)
+                        modifier = Modifier
+                            .settingsFocusIndicator(addFocused, accent)
+                            .focusProperties { canFocus = false }
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -1155,13 +1535,17 @@ fun SettingsSubcategoryDetailPane(
                             color = InfinityColors.TextMuted
                         )
                     } else {
-                        uiState.customEmulators.forEach { custom ->
-                            val rowFocused = registerAction { editingCustomEmu = custom }
+                        uiState.customEmulators.forEachIndexed { idx, custom ->
+                            val rowFocused = focusScope.item("custom_emu_${custom.id}", 100 + idx) {
+                                editingCustomEmu = custom
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
+                                    .then(if (rowFocused) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
                                     .settingsFocusIndicator(rowFocused, accent)
+                                    .focusProperties { canFocus = false }
                                     .clickable { editingCustomEmu = custom }
                                     .padding(horizontal = 6.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1180,10 +1564,16 @@ fun SettingsSubcategoryDetailPane(
                                     )
                                 }
                                 if (!isControllerMode) {
-                                    IconButton(onClick = { editingCustomEmu = custom }) {
+                                    IconButton(
+                                        onClick = { editingCustomEmu = custom },
+                                        modifier = Modifier.focusProperties { canFocus = false }
+                                    ) {
                                         Icon(Icons.Rounded.Edit, contentDescription = "Edit")
                                     }
-                                    IconButton(onClick = { actions.onDeleteCustomEmulator(custom.id) }) {
+                                    IconButton(
+                                        onClick = { actions.onDeleteCustomEmulator(custom.id) },
+                                        modifier = Modifier.focusProperties { canFocus = false }
+                                    ) {
                                         Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = InfinityColors.Danger)
                                     }
                                 }
@@ -1195,6 +1585,7 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> {
                 var appQuery by remember { mutableStateOf("") }
+                val appSearchFocusRequester = remember { FocusRequester() }
 
                 SettingsCard("Custom Console Menu Folders") {
                     Text(
@@ -1203,13 +1594,14 @@ fun SettingsSubcategoryDetailPane(
                         color = InfinityColors.TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
-                    val createFolderFocused = registerAction { showCreateAppFolder = true }
+                    val createFolderFocused = focusScope.item("android_create_folder", 10) { showCreateAppFolder = true }
                     Button(
                         onClick = { showCreateAppFolder = true },
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
                         modifier = Modifier
                             .testTag("create_custom_folder_button")
                             .settingsFocusIndicator(createFolderFocused, accent)
+                            .focusProperties { canFocus = false }
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1224,10 +1616,12 @@ fun SettingsSubcategoryDetailPane(
                             color = InfinityColors.TextMuted
                         )
                     } else {
-                        uiState.appFolders.forEach { folderInfo ->
+                        uiState.appFolders.forEachIndexed { idx, folderInfo ->
                             val f = folderInfo.entity
                             val folderColor = DynamicPaletteExtractor.parseColorSafe(f.accentHex, accent)
-                            val rowFocused = registerAction { pickingAppsForFolderId = f.id }
+                            val rowFocused = focusScope.item("android_folder_${f.id}", 100 + idx) {
+                                pickingAppsForFolderId = f.id
+                            }
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (rowFocused) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceElevated,
@@ -1239,6 +1633,7 @@ fun SettingsSubcategoryDetailPane(
                                     .fillMaxWidth()
                                     .padding(vertical = 3.dp)
                                     .settingsFocusIndicator(rowFocused, accent)
+                                    .focusProperties { canFocus = false }
                                     .clickable { pickingAppsForFolderId = f.id }
                             ) {
                                 Row(
@@ -1272,17 +1667,24 @@ fun SettingsSubcategoryDetailPane(
                                     }
                                     OutlinedButton(
                                         onClick = { pickingAppsForFolderId = f.id },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.focusProperties { canFocus = false }
                                     ) {
                                         Icon(Icons.Rounded.FolderSpecial, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("Apps")
                                     }
                                     if (!isControllerMode) {
-                                        IconButton(onClick = { editingAppFolder = folderInfo }) {
+                                        IconButton(
+                                            onClick = { editingAppFolder = folderInfo },
+                                            modifier = Modifier.focusProperties { canFocus = false }
+                                        ) {
                                             Icon(Icons.Rounded.Edit, contentDescription = "Rename Folder")
                                         }
-                                        IconButton(onClick = { actions.onDeleteAppFolder(f.id) }) {
+                                        IconButton(
+                                            onClick = { actions.onDeleteAppFolder(f.id) },
+                                            modifier = Modifier.focusProperties { canFocus = false }
+                                        ) {
                                             Icon(Icons.Rounded.Delete, contentDescription = "Delete Folder", tint = InfinityColors.Danger)
                                         }
                                     }
@@ -1305,6 +1707,10 @@ fun SettingsSubcategoryDetailPane(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val searchFieldFocused = focusScope.item("android_app_search_field", 10000) {
+                            appSearchFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        }
                         OutlinedTextField(
                             value = appQuery,
                             onValueChange = { appQuery = it },
@@ -1312,18 +1718,26 @@ fun SettingsSubcategoryDetailPane(
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             trailingIcon = {
                                 if (appQuery.isNotEmpty()) {
-                                    IconButton(onClick = { appQuery = "" }) {
+                                    IconButton(
+                                        onClick = { appQuery = "" },
+                                        modifier = Modifier.focusProperties { canFocus = false }
+                                    ) {
                                         Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
                                     }
                                 }
                             },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(appSearchFocusRequester)
+                                .settingsFocusIndicator(searchFieldFocused, accent)
                         )
-                        val refreshFocused = registerAction(actions.onRefreshInstalledApps)
+                        val refreshFocused = focusScope.item("android_refresh_apps", 10010, actions.onRefreshInstalledApps)
                         OutlinedButton(
                             onClick = actions.onRefreshInstalledApps,
-                            modifier = Modifier.settingsFocusIndicator(refreshFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(refreshFocused, accent)
+                                .focusProperties { canFocus = false }
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
@@ -1345,9 +1759,9 @@ fun SettingsSubcategoryDetailPane(
                             color = InfinityColors.TextMuted
                         )
                     } else {
-                        filteredApps.forEach { app ->
+                        filteredApps.forEachIndexed { idx, app ->
                             val included = app.isAutoDetectedGame || app.isPinnedGame
-                            val appFocused = registerAction {
+                            val appFocused = focusScope.item("android_app_${app.packageName}", 20000 + idx) {
                                 if (!app.isAutoDetectedGame) {
                                     actions.onSetAppPinnedGame(app.packageName, !app.isPinnedGame)
                                 } else {
@@ -1358,7 +1772,9 @@ fun SettingsSubcategoryDetailPane(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
+                                    .then(if (appFocused) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
                                     .settingsFocusIndicator(appFocused, accent)
+                                    .focusProperties { canFocus = false }
                                     .clickable {
                                         if (!app.isAutoDetectedGame) {
                                             actions.onSetAppPinnedGame(app.packageName, !app.isPinnedGame)
@@ -1396,7 +1812,10 @@ fun SettingsSubcategoryDetailPane(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                IconButton(onClick = { actions.onToggleAppHidden(app.packageName) }) {
+                                IconButton(
+                                    onClick = { actions.onToggleAppHidden(app.packageName) },
+                                    modifier = Modifier.focusProperties { canFocus = false }
+                                ) {
                                     Icon(
                                         imageVector = if (app.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                         contentDescription = if (app.isHidden) "Unhide App" else "Hide App",
@@ -1409,7 +1828,8 @@ fun SettingsSubcategoryDetailPane(
                                     enabled = !app.isAutoDetectedGame,
                                     onCheckedChange = { checked ->
                                         actions.onSetAppPinnedGame(app.packageName, checked)
-                                    }
+                                    },
+                                    modifier = Modifier.focusProperties { canFocus = false }
                                 )
                             }
                         }
@@ -1419,7 +1839,9 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.ANDROID_HOME_LAUNCHER -> {
                 SettingsCard("Android Home Launcher Mode") {
-                    val toggleFocused = registerAction { actions.onSetHomeLauncherEnabled(!uiState.settings.homeLauncherEnabled) }
+                    val toggleFocused = focusScope.item("home_enable", 10) {
+                        actions.onSetHomeLauncherEnabled(!uiState.settings.homeLauncherEnabled)
+                    }
                     SettingSwitchRow(
                         title = "Enable Infinity-FE as Home Launcher Option",
                         subtitle = "Disabled by default so it won't hijack your launcher until enabled",
@@ -1428,10 +1850,12 @@ fun SettingsSubcategoryDetailPane(
                         isFocused = toggleFocused
                     )
                     Spacer(Modifier.height(6.dp))
-                    val openFocused = registerAction(actions.onOpenSystemHomeSettings)
+                    val openFocused = focusScope.item("home_open_settings", 20, actions.onOpenSystemHomeSettings)
                     OutlinedButton(
                         onClick = actions.onOpenSystemHomeSettings,
-                        modifier = Modifier.settingsFocusIndicator(openFocused, accent)
+                        modifier = Modifier
+                            .settingsFocusIndicator(openFocused, accent)
+                            .focusProperties { canFocus = false }
                     ) {
                         Icon(Icons.Rounded.Home, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1443,19 +1867,27 @@ fun SettingsSubcategoryDetailPane(
             SettingsSubcategory.GAMEPAD_PROMPTS -> {
                 SettingsCard("Gamepad Face Button Prompts") {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val xboxFocused = registerAction { actions.onSetButtonGlyphStyle(ButtonGlyphStyle.XBOX) }
+                        val xboxFocused = focusScope.item("prompts_xbox", 10) {
+                            actions.onSetButtonGlyphStyle(ButtonGlyphStyle.XBOX)
+                        }
                         FilterChip(
                             selected = uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX,
                             onClick = { actions.onSetButtonGlyphStyle(ButtonGlyphStyle.XBOX) },
                             label = { Text("Xbox (A Confirm / B Back)") },
-                            modifier = Modifier.settingsFocusIndicator(xboxFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(xboxFocused, accent)
+                                .focusProperties { canFocus = false }
                         )
-                        val nintendoFocused = registerAction { actions.onSetButtonGlyphStyle(ButtonGlyphStyle.NINTENDO) }
+                        val nintendoFocused = focusScope.item("prompts_nintendo", 20) {
+                            actions.onSetButtonGlyphStyle(ButtonGlyphStyle.NINTENDO)
+                        }
                         FilterChip(
                             selected = uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.NINTENDO,
                             onClick = { actions.onSetButtonGlyphStyle(ButtonGlyphStyle.NINTENDO) },
                             label = { Text("Nintendo (B Confirm / A Back)") },
-                            modifier = Modifier.settingsFocusIndicator(nintendoFocused, accent)
+                            modifier = Modifier
+                                .settingsFocusIndicator(nintendoFocused, accent)
+                                .focusProperties { canFocus = false }
                         )
                     }
                 }
@@ -1463,7 +1895,9 @@ fun SettingsSubcategoryDetailPane(
 
             SettingsSubcategory.THEME_ACCENTS -> {
                 SettingsCard("AMOLED Theme & Accent Colors") {
-                    val dynFocused = registerAction { actions.onSetDynamicAccentEnabled(!uiState.settings.dynamicAccentEnabled) }
+                    val dynFocused = focusScope.item("theme_dynamic_accent", 10) {
+                        actions.onSetDynamicAccentEnabled(!uiState.settings.dynamicAccentEnabled)
+                    }
                     SettingSwitchRow(
                         title = "Dynamic OLED Accent Colors",
                         subtitle = "Adapts highlights smoothly to selected console or game box art",
@@ -1479,22 +1913,24 @@ fun SettingsSubcategoryDetailPane(
                             modifier = Modifier.padding(top = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            listOf("#38BDF8", "#6366F1", "#EC4899", "#22C55E", "#F59E0B", "#EF4444").forEach { hex ->
+                            listOf("#38BDF8", "#6366F1", "#EC4899", "#22C55E", "#F59E0B", "#EF4444").forEachIndexed { idx, hex ->
                                 val c = DynamicPaletteExtractor.parseColorSafe(hex)
-                                val swatchFocused = registerAction { actions.onSetFixedAccentHex(hex) }
+                                val swatchFocused = focusScope.item("theme_swatch_$hex", 100 + idx) {
+                                    actions.onSetFixedAccentHex(hex)
+                                }
                                 val isCurrent = uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
-                                        .size(32.dp)
+                                        .settingsFocusIndicator(swatchFocused, accent)
+                                        .padding(3.dp)
+                                        .size(30.dp)
                                         .clip(CircleShape)
                                         .background(c)
                                         .then(
-                                            when {
-                                                swatchFocused -> Modifier.border(2.5.dp, InfinityColors.TextPrimary, CircleShape)
-                                                isCurrent -> Modifier.border(2.dp, InfinityColors.TextSecondary, CircleShape)
-                                                else -> Modifier
-                                            }
+                                            if (isCurrent) Modifier.border(2.dp, InfinityColors.TextPrimary, CircleShape)
+                                            else Modifier
                                         )
+                                        .focusProperties { canFocus = false }
                                         .clickable { actions.onSetFixedAccentHex(hex) }
                                 )
                             }
@@ -1505,16 +1941,15 @@ fun SettingsSubcategoryDetailPane(
         }
     }
 
-    val currentItemCount = detailActions.size
-    LaunchedEffect(subcategory, currentItemCount) {
-        actions.onSetSettingsDetailItemCount(currentItemCount)
+    LaunchedEffect(subcategory, registry.version) {
+        actions.onSetSettingsDetailItemCount(registry.itemCount)
     }
 
     var handledActivateNonce by remember { mutableIntStateOf(coord.settingsActivateNonce) }
     LaunchedEffect(coord.settingsActivateNonce) {
         if (coord.settingsActivateNonce > handledActivateNonce) {
             handledActivateNonce = coord.settingsActivateNonce
-            detailActions.getOrNull(coord.focusedSettingsItemIndex)?.invoke()
+            registry.activate(coord.focusedSettingsItemIndex)
         }
     }
 
@@ -1825,7 +2260,9 @@ private fun SettingSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
+            .then(if (isFocused) Modifier.background(accent.copy(alpha = 0.14f)) else Modifier)
             .settingsFocusIndicator(isFocused, accent)
+            .focusProperties { canFocus = false }
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1839,6 +2276,10 @@ private fun SettingSwitchRow(
             )
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = InfinityColors.TextSecondary)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.focusProperties { canFocus = false }
+        )
     }
 }

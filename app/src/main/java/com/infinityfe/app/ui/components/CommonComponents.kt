@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -78,6 +79,7 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.retroachievements.RaSubTab
@@ -141,12 +143,22 @@ fun StatusHudBar(
     activeActivityCount: Int = 0,
     statusMessage: String? = null,
     onDismissStatus: (() -> Unit)? = null,
+    inputMode: InputMode = InputMode.TOUCH,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
     val isCompactBar = compact || metrics.compactHud
     val isNarrowBottom = metrics.widthDp < 480
+    val sectionListState = rememberLazyListState()
+
+    LaunchedEffect(activeSection) {
+        val idx = FrontendSection.entries.indexOf(activeSection)
+        if (idx >= 0) {
+            sectionListState.animateScrollToItem(idx)
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -191,12 +203,20 @@ fun StatusHudBar(
 
                 Spacer(Modifier.width(if (isNarrowBottom) 6.dp else 8.dp))
 
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                if (inputMode == InputMode.CONTROLLER) {
+                    HudTriggerBadge(label = "LT", accent = accent)
+                    Spacer(Modifier.width(4.dp))
+                }
+
+                LazyRow(
+                    state = sectionListState,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .focusProperties { canFocus = false },
                     horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FrontendSection.entries.forEach { section ->
+                    items(FrontendSection.entries, key = { it.name }) { section ->
                         val selected = section == activeSection
                         val bgColor by animateColorAsState(
                             targetValue = if (selected) accent else InfinityColors.SurfaceElevated,
@@ -217,6 +237,7 @@ fun StatusHudBar(
                             modifier = Modifier
                                 .testTag("hud_section_${section.name.lowercase()}")
                                 .clip(RoundedCornerShape(8.dp))
+                                .focusProperties { canFocus = false }
                                 .clickable { onSelectSection(section) }
                         ) {
                             Row(
@@ -256,6 +277,11 @@ fun StatusHudBar(
                             }
                         }
                     }
+                }
+
+                if (inputMode == InputMode.CONTROLLER) {
+                    Spacer(Modifier.width(4.dp))
+                    HudTriggerBadge(label = "RT", accent = accent)
                 }
             }
 
@@ -346,7 +372,9 @@ fun StatusHudBar(
                     if (onDismissStatus != null) {
                         IconButton(
                             onClick = onDismissStatus,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier
+                                .size(20.dp)
+                                .focusProperties { canFocus = false }
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -359,6 +387,26 @@ fun StatusHudBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HudTriggerBadge(
+    label: String,
+    accent: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = InfinityColors.SurfaceCard,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+        )
     }
 }
 
@@ -619,7 +667,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.favorite, "Favorite"),
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt("L1/R1", "Tab"),
-                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", swapLabel)
                 )
                 coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && coord.openedConsoleId == null -> buildList {
@@ -629,16 +677,16 @@ fun contextButtonPromptsFor(
                         coord.inConsolesFolder -> add(ButtonPrompt(glyphs.back, "Library"))
                     }
                     add(ButtonPrompt("L1/R1", "View Mode"))
-                    add(ButtonPrompt("L2/R2", "Section"))
+                    add(ButtonPrompt("LT/RT", "Pages"))
                     add(ButtonPrompt("SEL", swapLabel))
                 }
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
                     ButtonPrompt(glyphs.favorite, "Favorite"),
                     ButtonPrompt(glyphs.details, "Details"),
-                    ButtonPrompt(glyphs.back, if (coord.openedConsoleId != null) "Back" else "Back"),
+                    ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt("L1/R1", if (coord.openedConsoleId != null) "System" else "Mode"),
-                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", swapLabel)
                 )
             }
@@ -648,25 +696,23 @@ fun contextButtonPromptsFor(
             val romm = uiState.rommState
             when {
                 !romm.isConnected -> listOf(
-                    ButtonPrompt(glyphs.back, "Back"),
-                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", swapLabel)
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true),
                     ButtonPrompt(glyphs.details, "Refresh"),
-                    ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt("L1/R1", "Console"),
-                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", swapLabel)
                 )
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play / Get", highlighted = true),
                     ButtonPrompt(glyphs.favorite, "Download"),
                     ButtonPrompt(glyphs.details, if (romm.canLoadMore) "Load More" else "Refresh"),
-                    ButtonPrompt(glyphs.back, "Consoles"),
+                    ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear Search" else "Consoles"),
                     ButtonPrompt("L1/R1", "Console"),
-                    ButtonPrompt("L2/R2", "Section")
+                    ButtonPrompt("LT/RT", "Pages")
                 )
             }
         }
@@ -675,8 +721,7 @@ fun contextButtonPromptsFor(
             val ra = uiState.raState
             when {
                 !ra.isLoggedIn -> listOf(
-                    ButtonPrompt(glyphs.back, "Back"),
-                    ButtonPrompt("L2/R2", "Section"),
+                    ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", swapLabel)
                 )
                 ra.selectedGameId != null -> listOf(
@@ -684,7 +729,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.details, "Sort"),
                     ButtonPrompt(glyphs.back, "Games"),
                     ButtonPrompt("L1/R1", "Filter"),
-                    ButtonPrompt("L2/R2", "Section")
+                    ButtonPrompt("LT/RT", "Pages")
                 )
                 else -> buildList {
                     add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
@@ -694,9 +739,11 @@ fun contextButtonPromptsFor(
                         add(ButtonPrompt(glyphs.favorite, "Filter"))
                     }
                     add(ButtonPrompt(glyphs.details, "Refresh"))
-                    add(ButtonPrompt(glyphs.back, "Back"))
+                    if (ra.searchQuery.isNotBlank()) {
+                        add(ButtonPrompt(glyphs.back, "Clear Search"))
+                    }
                     add(ButtonPrompt("L1/R1", "Subtab"))
-                    add(ButtonPrompt("L2/R2", "Section"))
+                    add(ButtonPrompt("LT/RT", "Pages"))
                 }
             }
         }
@@ -705,32 +752,33 @@ fun contextButtonPromptsFor(
             ButtonPrompt(glyphs.confirm, "Launch / Retry", highlighted = true),
             ButtonPrompt(glyphs.favorite, "Cancel / Clear"),
             ButtonPrompt(glyphs.details, "Scrape Missing"),
-            ButtonPrompt(glyphs.back, "Back"),
             ButtonPrompt("L1/R1", "Tab"),
-            ButtonPrompt("L2/R2", "Section")
+            ButtonPrompt("LT/RT", "Pages")
         )
 
-        FrontendSection.SETTINGS -> listOf(
-            ButtonPrompt(
-                glyphs.confirm,
-                when {
-                    coord.selectedSettingsCategory == null -> "Open Category"
-                    !coord.settingsDetailFocused -> "Edit"
-                    else -> "Activate"
-                },
-                highlighted = true
-            ),
-            ButtonPrompt(
-                glyphs.back,
-                when {
-                    coord.settingsDetailFocused -> "Subcategories"
-                    coord.selectedSettingsCategory != null -> "Categories"
-                    else -> "Back"
-                }
-            ),
-            ButtonPrompt("L2/R2", "Section"),
-            ButtonPrompt("SEL", swapLabel)
-        )
+        FrontendSection.SETTINGS -> buildList {
+            add(
+                ButtonPrompt(
+                    glyphs.confirm,
+                    when {
+                        coord.selectedSettingsCategory == null -> "Open Category"
+                        !coord.settingsDetailFocused -> "Open Menu"
+                        else -> "Select"
+                    },
+                    highlighted = true
+                )
+            )
+            if (coord.settingsDetailFocused || coord.selectedSettingsCategory != null) {
+                add(
+                    ButtonPrompt(
+                        glyphs.back,
+                        if (coord.settingsDetailFocused || coord.selectedSettingsSubcategory != null) "Subcategories" else "Categories"
+                    )
+                )
+            }
+            add(ButtonPrompt("LT/RT", "Pages"))
+            add(ButtonPrompt("SEL", swapLabel))
+        }
     }
 }
 
@@ -776,7 +824,7 @@ fun ButtonPromptBar(
             ButtonPrompt(glyphs.details, "Details"),
             ButtonPrompt(glyphs.back, "Back"),
             ButtonPrompt("L1/R1", "System"),
-            ButtonPrompt("L2/R2", "Section"),
+            ButtonPrompt("LT/RT", "Pages"),
             ButtonPrompt("SEL", if (isDualScreen) "Swap" else "Layout")
         ),
         modifier = modifier

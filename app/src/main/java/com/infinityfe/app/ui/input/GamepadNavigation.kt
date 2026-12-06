@@ -4,18 +4,19 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.display.DualScreenCoordinator
 
-enum class GamepadAction {
-    UP,
-    DOWN,
-    LEFT,
-    RIGHT,
+enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
+    UP(allowsKeyRepeat = true),
+    DOWN(allowsKeyRepeat = true),
+    LEFT(allowsKeyRepeat = true),
+    RIGHT(allowsKeyRepeat = true),
     CONFIRM,
     BACK,
     FAVORITE,
     DETAILS,
-    PREV_PLATFORM,
-    NEXT_PLATFORM,
+    PREV_PLATFORM(allowsKeyRepeat = true),
+    NEXT_PLATFORM(allowsKeyRepeat = true),
     PREV_SECTION,
     NEXT_SECTION,
     SETTINGS,
@@ -43,6 +44,73 @@ fun buttonGlyphsFor(style: ButtonGlyphStyle): ButtonGlyphLabels {
             favorite = "Y",
             details = "X"
         )
+    }
+}
+
+fun handleSettingsGamepadAction(
+    coordinator: DualScreenCoordinator,
+    action: GamepadAction
+): Boolean {
+    val coord = coordinator.state.value
+    return when {
+        coord.selectedSettingsCategory == null -> when (action) {
+            GamepadAction.UP -> {
+                coordinator.moveFocusedSettingsCategory(-1)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.moveFocusedSettingsCategory(1)
+                true
+            }
+            GamepadAction.CONFIRM, GamepadAction.RIGHT -> {
+                coordinator.selectSettingsCategory(coord.focusedSettingsCategory)
+                true
+            }
+            GamepadAction.LEFT -> true
+            GamepadAction.BACK -> true
+            else -> false
+        }
+
+        !coord.settingsDetailFocused -> when (action) {
+            GamepadAction.UP -> {
+                coordinator.moveFocusedSettingsSubcategory(-1)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.moveFocusedSettingsSubcategory(1)
+                true
+            }
+            GamepadAction.CONFIRM, GamepadAction.RIGHT -> {
+                coordinator.enterSettingsDetailFocus()
+                true
+            }
+            GamepadAction.LEFT -> true
+            GamepadAction.BACK -> {
+                coordinator.navigateSettingsBack()
+                true
+            }
+            else -> false
+        }
+
+        else -> when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                coordinator.moveSettingsDetailFocus(-1)
+                true
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                coordinator.moveSettingsDetailFocus(1)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                coordinator.activateFocusedSettingsItem()
+                true
+            }
+            GamepadAction.BACK -> {
+                coordinator.navigateSettingsBack()
+                true
+            }
+            else -> false
+        }
     }
 }
 
@@ -96,10 +164,18 @@ object GamepadKeyMapper {
 
 class AnalogStickRepeater(
     private val threshold: Float = 0.55f,
-    private val repeatIntervalMs: Long = 180L
+    private val repeatIntervalMs: Long = 180L,
+    private val triggerReleaseThreshold: Float = 0.25f,
+    private val triggerDedupWindowMs: Long = 250L
 ) {
     private var lastAction: GamepadAction? = null
     private var lastTriggerMs: Long = 0L
+    private var leftTriggerPressed: Boolean = false
+    private var rightTriggerPressed: Boolean = false
+    private var lastAnalogPrevSectionMs: Long? = null
+    private var lastAnalogNextSectionMs: Long? = null
+    private var lastDigitalPrevSectionMs: Long? = null
+    private var lastDigitalNextSectionMs: Long? = null
 
     fun onMotionEvent(event: MotionEvent, nowMs: Long = System.currentTimeMillis()): GamepadAction? {
         if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK &&
@@ -113,6 +189,63 @@ class AnalogStickRepeater(
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
         val stickX = event.getAxisValue(MotionEvent.AXIS_X)
         val stickY = event.getAxisValue(MotionEvent.AXIS_Y)
+        val leftTrigger = maxOf(
+            event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+            event.getAxisValue(MotionEvent.AXIS_BRAKE)
+        )
+        val rightTrigger = maxOf(
+            event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+            event.getAxisValue(MotionEvent.AXIS_GAS)
+        )
+
+        return evaluateAxes(
+            hatX = hatX,
+            hatY = hatY,
+            stickX = stickX,
+            stickY = stickY,
+            leftTrigger = leftTrigger,
+            rightTrigger = rightTrigger,
+            nowMs = nowMs
+        )
+    }
+
+    fun evaluateAxes(
+        hatX: Float,
+        hatY: Float,
+        stickX: Float,
+        stickY: Float,
+        leftTrigger: Float = 0f,
+        rightTrigger: Float = 0f,
+        nowMs: Long = System.currentTimeMillis()
+    ): GamepadAction? {
+        if (leftTrigger <= triggerReleaseThreshold) {
+            leftTriggerPressed = false
+        }
+        if (rightTrigger <= triggerReleaseThreshold) {
+            rightTriggerPressed = false
+        }
+
+        if (!leftTriggerPressed && leftTrigger >= threshold) {
+            leftTriggerPressed = true
+            val recentDigital = lastDigitalPrevSectionMs?.let {
+                (nowMs - it) in 0L until triggerDedupWindowMs
+            } == true
+            if (!recentDigital) {
+                lastAnalogPrevSectionMs = nowMs
+                return GamepadAction.PREV_SECTION
+            }
+        }
+
+        if (!rightTriggerPressed && rightTrigger >= threshold) {
+            rightTriggerPressed = true
+            val recentDigital = lastDigitalNextSectionMs?.let {
+                (nowMs - it) in 0L until triggerDedupWindowMs
+            } == true
+            if (!recentDigital) {
+                lastAnalogNextSectionMs = nowMs
+                return GamepadAction.NEXT_SECTION
+            }
+        }
 
         val x = if (kotlin.math.abs(hatX) > kotlin.math.abs(stickX)) hatX else stickX
         val y = if (kotlin.math.abs(hatY) > kotlin.math.abs(stickY)) hatY else stickY
@@ -136,5 +269,36 @@ class AnalogStickRepeater(
             return currentAction
         }
         return null
+    }
+
+    fun shouldAcceptDigitalTrigger(
+        action: GamepadAction,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        return when (action) {
+            GamepadAction.PREV_SECTION -> {
+                val recentAnalog = lastAnalogPrevSectionMs?.let {
+                    (nowMs - it) in 0L until triggerDedupWindowMs
+                } == true
+                if (recentAnalog) {
+                    false
+                } else {
+                    lastDigitalPrevSectionMs = nowMs
+                    true
+                }
+            }
+            GamepadAction.NEXT_SECTION -> {
+                val recentAnalog = lastAnalogNextSectionMs?.let {
+                    (nowMs - it) in 0L until triggerDedupWindowMs
+                } == true
+                if (recentAnalog) {
+                    false
+                } else {
+                    lastDigitalNextSectionMs = nowMs
+                    true
+                }
+            }
+            else -> true
+        }
     }
 }
