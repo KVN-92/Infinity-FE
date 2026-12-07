@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -48,8 +46,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.LaunchFallbackState
 import com.infinityfe.app.emulator.LaunchFailureKind
@@ -158,205 +154,199 @@ fun LaunchFallbackDialog(
     val glyphs = remember(buttonGlyphStyle) { buttonGlyphsFor(buttonGlyphStyle) }
     val scrollState = rememberScrollState()
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ConsoleModalBackdrop(
+        onDismiss = onDismiss,
+        maxWidthDp = 560,
+        maxHeightFraction = 0.88f,
+        modifier = modifier
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.75f)),
-            modifier = modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = 560.dp)
-                .heightIn(max = 540.dp)
-                .testTag("launch_fallback_dialog")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .testTag("launch_fallback_dialog"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(InfinityColors.Warning.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(InfinityColors.Warning.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Warning,
-                            contentDescription = null,
-                            tint = InfinityColors.Warning,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Launch Issue • ${fallback.platformName}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InfinityColors.Warning,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = fallback.gameTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() }
-                        )
-                    }
-                    if (!isControllerMode) {
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.testTag("fallback_close_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Dismiss",
-                                tint = InfinityColors.TextMuted
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = InfinityColors.SurfaceElevated,
-                    border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = fallback.failureReason,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InfinityColors.TextSecondary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    Icon(
+                        imageVector = Icons.Rounded.Warning,
+                        contentDescription = null,
+                        tint = InfinityColors.Warning,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Launch Issue • ${fallback.platformName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = InfinityColors.Warning,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = fallback.gameTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                }
+                if (!isControllerMode) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("fallback_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            tint = InfinityColors.TextMuted
+                        )
+                    }
+                }
+            }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    actions.forEachIndexed { idx, action ->
-                        val focused = isControllerMode && focusIndex == idx
-                        val bringIntoView = remember(action.id) { BringIntoViewRequester() }
-                        LaunchedEffect(isControllerMode, focusIndex, actions.size) {
-                            if (focused) {
-                                bringIntoView.bringIntoView()
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = InfinityColors.SurfaceElevated,
+                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = fallback.failureReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                actions.forEachIndexed { idx, action ->
+                    val focused = isControllerMode && focusIndex == idx
+                    val bringIntoView = remember(action.id) { BringIntoViewRequester() }
+                    LaunchedEffect(isControllerMode, focusIndex, actions.size) {
+                        if (focused) {
+                            bringIntoView.bringIntoView()
+                        }
+                    }
+
+                    val icon = when (action) {
+                        is LaunchWithProfileAction -> Icons.Rounded.PlayArrow
+                        is OpenStoreForPackageAction -> Icons.AutoMirrored.Rounded.OpenInNew
+                        is OpenStorageSettingsAction -> Icons.Rounded.FolderOpen
+                        is OpenGameDetailsAction -> Icons.Rounded.Info
+                        is DismissFallbackAction -> Icons.Rounded.Close
+                    }
+                    val tint = when (action) {
+                        is LaunchWithProfileAction -> accent
+                        is OpenStoreForPackageAction -> InfinityColors.Warning
+                        is OpenStorageSettingsAction -> accent
+                        is OpenGameDetailsAction -> InfinityColors.TextPrimary
+                        is DismissFallbackAction -> InfinityColors.TextMuted
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (focused) {
+                            accent.copy(alpha = 0.22f)
+                        } else {
+                            InfinityColors.SurfaceElevated
+                        },
+                        border = BorderStroke(
+                            width = if (focused) 2.dp else 1.dp,
+                            color = if (focused) accent else InfinityColors.BorderSubtle
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewRequester(bringIntoView)
+                            .clip(RoundedCornerShape(10.dp))
+                            .focusProperties { canFocus = false }
+                            .semantics {
+                                role = Role.Button
+                                selected = focused
                             }
-                        }
-
-                        val icon = when (action) {
-                            is LaunchWithProfileAction -> Icons.Rounded.PlayArrow
-                            is OpenStoreForPackageAction -> Icons.AutoMirrored.Rounded.OpenInNew
-                            is OpenStorageSettingsAction -> Icons.Rounded.FolderOpen
-                            is OpenGameDetailsAction -> Icons.Rounded.Info
-                            is DismissFallbackAction -> Icons.Rounded.Close
-                        }
-                        val tint = when (action) {
-                            is LaunchWithProfileAction -> accent
-                            is OpenStoreForPackageAction -> InfinityColors.Warning
-                            is OpenStorageSettingsAction -> accent
-                            is OpenGameDetailsAction -> InfinityColors.TextPrimary
-                            is DismissFallbackAction -> InfinityColors.TextMuted
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (focused) {
-                                accent.copy(alpha = 0.22f)
-                            } else {
-                                InfinityColors.SurfaceElevated
-                            },
-                            border = BorderStroke(
-                                width = if (focused) 2.dp else 1.dp,
-                                color = if (focused) accent else InfinityColors.BorderSubtle
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bringIntoViewRequester(bringIntoView)
-                                .clip(RoundedCornerShape(10.dp))
-                                .focusProperties { canFocus = false }
-                                .semantics {
-                                    role = Role.Button
-                                    selected = focused
-                                }
-                                .clickable { onExecuteAction(action) }
-                                .testTag("fallback_action_${action.id}")
+                            .clickable { onExecuteAction(action) }
+                            .testTag("fallback_action_${action.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = tint,
-                                    modifier = Modifier.size(18.dp)
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = action.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (focused) InfinityColors.TextPrimary else tint,
+                                    fontWeight = if (focused || action is LaunchWithProfileAction) {
+                                        FontWeight.Bold
+                                    } else {
+                                        FontWeight.Medium
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
+                                val sub = action.subtitle
+                                if (!sub.isNullOrBlank()) {
                                     Text(
-                                        text = action.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (focused) InfinityColors.TextPrimary else tint,
-                                        fontWeight = if (focused || action is LaunchWithProfileAction) {
-                                            FontWeight.Bold
-                                        } else {
-                                            FontWeight.Medium
-                                        },
+                                        text = sub,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InfinityColors.TextMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    val sub = action.subtitle
-                                    if (!sub.isNullOrBlank()) {
-                                        Text(
-                                            text = sub,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = InfinityColors.TextMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
                                 }
-                                if (focused) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = accent
-                                    ) {
-                                        Text(
-                                            text = glyphs.confirm,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = InfinityColors.OledBlack,
-                                            fontWeight = FontWeight.Black,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                } else {
-                                    Spacer(Modifier.width(4.dp))
+                            }
+                            if (focused) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = accent
+                                ) {
+                                    Text(
+                                        text = glyphs.confirm,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InfinityColors.OledBlack,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
                                 }
+                            } else {
+                                Spacer(Modifier.width(4.dp))
                             }
                         }
                     }
                 }
+            }
 
-                if (isControllerMode) {
-                    ButtonPromptBar(
-                        prompts = listOf(
-                            ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
-                            ButtonPrompt("D-Pad", "Choose Option"),
-                            ButtonPrompt(glyphs.back, "Dismiss")
-                        )
+            if (isControllerMode) {
+                ButtonPromptBar(
+                    prompts = listOf(
+                        ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
+                        ButtonPrompt("D-Pad", "Choose Option"),
+                        ButtonPrompt(glyphs.back, "Dismiss")
                     )
-                }
+                )
             }
         }
     }

@@ -27,8 +27,10 @@ import androidx.compose.ui.unit.dp
 import com.infinityfe.app.display.AynThorDisplays
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
+import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.screens.AndroidAppsScreen
@@ -50,6 +52,7 @@ import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import com.infinityfe.app.ui.viewmodel.buildPageOptions
 
 data class ActivityCallbacks(
     val onPickRomRootTree: () -> Unit,
@@ -118,6 +121,10 @@ fun TopRoleContent(
         settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
         isDualScreenPrimary = true,
         onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+        onBeginTextEdit = viewModel::beginTextEdit,
+        onEndTextEdit = viewModel::endTextEdit,
+        onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+        onTouchInput = viewModel::onTouchInput,
         modifier = modifier
     )
 }
@@ -155,6 +162,9 @@ fun BottomRoleContent(
         onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
         onCloseAppActionMenu = viewModel::closeAppDrawerActionMenu,
         onExecuteAppQuickAction = viewModel::executeAppQuickAction,
+        onBeginTextEdit = viewModel::beginTextEdit,
+        onEndTextEdit = viewModel::endTextEdit,
+        onTouchInput = viewModel::onTouchInput,
         modifier = modifier
     )
 }
@@ -217,6 +227,10 @@ fun SingleScreenRootHost(
             settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
             isDualScreenPrimary = false,
             onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+            onBeginTextEdit = viewModel::beginTextEdit,
+            onEndTextEdit = viewModel::endTextEdit,
+            onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+            onTouchInput = viewModel::onTouchInput,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -243,6 +257,9 @@ fun SingleScreenRootHost(
                         onAssignDockSlot = viewModel::setBottomDockSlot,
                         onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
                         onCloseDrawer = viewModel::closeAppDrawer,
+                        onBeginTextEdit = viewModel::beginTextEdit,
+                        onEndTextEdit = viewModel::endTextEdit,
+                        onTouchInput = viewModel::onTouchInput,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -406,7 +423,13 @@ fun SharedAndroidAppsContent(
         onSelectApp = viewModel::selectAndroidApp,
         onRefresh = viewModel::refreshAndroidApps,
         onLaunchApp = viewModel::launchAndroidApp,
-        onToggleFavorite = viewModel::toggleAppFavorite
+        onToggleFavorite = viewModel::toggleAppFavorite,
+        activeTextEditId = coord.activeTextEditId,
+        isSearchBarFocused = coord.pageSearchBarFocused,
+        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+        onBeginTextEdit = viewModel::beginTextEdit,
+        onEndTextEdit = viewModel::endTextEdit,
+        onTouchInput = viewModel::onTouchInput
     )
 }
 
@@ -429,7 +452,11 @@ fun SharedRommNavigatorContent(
         onLoadMoreRoms = viewModel::loadMoreRommRoms,
         onSelectRom = viewModel::selectRommRom,
         onDownloadRom = viewModel::downloadRommRom,
-        onLaunchLocalGame = viewModel::launchLocalGameById
+        onLaunchLocalGame = viewModel::launchLocalGameById,
+        onSetLoginItemCount = viewModel::setRommLoginItemCount,
+        onBeginTextEdit = viewModel::beginTextEdit,
+        onEndTextEdit = viewModel::endTextEdit,
+        onTouchInput = viewModel::onTouchInput
     )
 }
 
@@ -468,7 +495,10 @@ fun SharedRaNavigatorContent(
         onTogglePlan = viewModel::togglePlanAchievement,
         onUpdatePlanPriority = viewModel::updatePlannedPriority,
         onUpdatePlanNote = viewModel::updatePlannedNote,
-        onRemovePlan = viewModel::removePlannedAchievement
+        onRemovePlan = viewModel::removePlannedAchievement,
+        onBeginTextEdit = viewModel::beginTextEdit,
+        onEndTextEdit = viewModel::endTextEdit,
+        onTouchInput = viewModel::onTouchInput
     )
 }
 
@@ -584,7 +614,11 @@ fun rememberSettingsActions(
             onImportBackup = callbacks.onImportBackup,
             onExportDiagnosticsLog = callbacks.onExportDiagnosticsLog,
             onClearDiagnosticLogs = viewModel::clearDiagnosticLogs,
-            onTouchInput = viewModel::onTouchInput
+            onTouchInput = viewModel::onTouchInput,
+            onBeginTextEdit = viewModel::beginTextEdit,
+            onEndTextEdit = viewModel::endTextEdit,
+            onUpdateFocusedSettingsMeta = viewModel::setFocusedSettingsItemMeta,
+            onSetActiveOverlayModal = viewModel::setActiveOverlayModal
         )
     }
 }
@@ -644,7 +678,14 @@ fun GameDetailHostModal(
         onPickCustomArtwork = { kind -> callbacks.onPickCustomArtwork(detailGame.id, kind) },
         romVerification = uiState.detailRomVerification,
         isVerifyingRom = uiState.isVerifyingDetailRom,
-        onVerifyRom = viewModel::verifyDetailGameRom
+        onVerifyRom = viewModel::verifyDetailGameRom,
+        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+        activeTextEditId = uiState.coordinator.activeTextEditId,
+        modalActionNonce = uiState.coordinator.overlayModalActionNonce,
+        modalLastAction = uiState.coordinator.overlayModalLastAction,
+        onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+        onBeginTextEdit = viewModel::beginTextEdit,
+        onEndTextEdit = viewModel::endTextEdit
     )
 }
 
@@ -661,5 +702,33 @@ fun LaunchFallbackHostModal(
         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
         onExecuteAction = viewModel::executeLaunchFallbackAction,
         onDismiss = viewModel::dismissLaunchFallback
+    )
+}
+
+@Composable
+fun PageOptionsHostOverlay(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val coord = uiState.coordinator
+    val menuKind = coord.activePageOptionsMenu ?: return
+    val options = remember(uiState, menuKind) { buildPageOptions(uiState, menuKind) }
+    val (title, subtitle) = when (menuKind) {
+        PageOptionsMenuKind.LOCAL_LIBRARY -> "Library Options" to "Sort, filter, and search controls"
+        PageOptionsMenuKind.ANDROID_FOLDER -> "Folder Options" to (uiState.openedFolderTile?.displayName ?: "Android Apps")
+        PageOptionsMenuKind.ROMM -> "RomM Options" to (uiState.rommState.serverUrl.ifBlank { "RomM Server" })
+        PageOptionsMenuKind.RETRO_ACHIEVEMENTS -> "RetroAchievements Options" to uiState.raState.username.ifBlank { "Account" }
+        PageOptionsMenuKind.DOWNLOADS -> "Downloads & Scraping" to "${uiState.allGamesCount} indexed ROMs"
+    }
+    ConsoleOptionsOverlay(
+        title = title,
+        subtitle = subtitle,
+        options = options,
+        isControllerMode = coord.inputMode == InputMode.CONTROLLER,
+        focusedIndex = coord.pageOptionsFocusIndex,
+        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+        onSelectOption = { opt -> viewModel.executePageOption(menuKind, opt.id) },
+        onDismiss = viewModel::closePageOptionsMenu,
+        onTouchInput = viewModel::onTouchInput
     )
 }

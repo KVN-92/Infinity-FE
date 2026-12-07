@@ -1,8 +1,11 @@
 package com.infinityfe.app.ui.input
 
 import com.infinityfe.app.display.DualScreenCoordinator
+import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.SettingsCategory
+import com.infinityfe.app.display.SettingsControlKind
+import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.screens.SettingsDetailFocusRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,15 +54,27 @@ class GamepadNavigationTest {
             coordinator.state.value.selectedSettingsSubcategory
         )
 
+        // Level 3: UP/DOWN moves focused row, LEFT/RIGHT steps value, X/Y/L1/R1 emit action nonces
         coordinator.setSettingsDetailItemCount(3)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
-        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(1, coordinator.state.value.settingsStepNonce)
+        assertEquals(1, coordinator.state.value.settingsStepDelta)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(2, coordinator.state.value.settingsStepNonce)
+        assertEquals(-1, coordinator.state.value.settingsStepDelta)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.FAVORITE))
+        assertEquals(1, coordinator.state.value.settingsSecondaryNonce)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DETAILS))
+        assertEquals(1, coordinator.state.value.settingsOptionsNonce)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        assertEquals(1, coordinator.state.value.settingsJumpNonce)
+        assertEquals(1, coordinator.state.value.settingsJumpDelta)
 
         // Single BACK from Menus returns to Subcategories (keeping highlighted subcategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
@@ -71,8 +86,8 @@ class GamepadNavigationTest {
             coordinator.state.value.focusedSettingsSubcategory
         )
 
-        // Single BACK from Subcategories returns to Categories
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
+        // LEFT from Subcategories returns cleanly to Categories
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsCategory.DISPLAY_DUAL_SCREEN, coordinator.state.value.focusedSettingsCategory)
 
@@ -80,6 +95,49 @@ class GamepadNavigationTest {
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
         assertNull(coordinator.state.value.selectedSettingsCategory)
+    }
+
+    @Test
+    fun settingsImeGuardFocusMemoryAndSmartWrappingBehaveConsistently() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_APPEARANCE)
+        coordinator.selectSettingsSubcategory(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1])
+
+        // Short menu (<= 5): wraps cleanly
+        coordinator.setSettingsDetailItemCount(3)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Long list (> 5): clamps at top & bottom boundaries
+        coordinator.setSettingsDetailItemCount(8)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+        repeat(10) { assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN)) }
+        assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Active text edit IME guard swallows directional nav & closes keyboard on BACK without exiting menu
+        coordinator.beginTextEdit("settings_romm_url")
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals("settings_romm_url", coordinator.state.value.activeTextEditId)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
+        assertNull(coordinator.state.value.activeTextEditId)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+
+        // Focus memory restores both subcategory & row index when navigating back and re-entering
+        coordinator.navigateSettingsBack()
+        assertEquals(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1], coordinator.state.value.focusedSettingsSubcategory)
+        coordinator.navigateSettingsBack()
+        assertNull(coordinator.state.value.selectedSettingsCategory)
+
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_APPEARANCE)
+        assertEquals(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1], coordinator.state.value.focusedSettingsSubcategory)
+        coordinator.selectSettingsSubcategory(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1])
+        coordinator.setSettingsDetailItemCount(8)
+        assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
     }
 
     @Test
@@ -160,6 +218,35 @@ class GamepadNavigationTest {
         assertTrue(registry.activate(1))
         assertEquals(listOf("second-v2", "third"), calls)
         assertFalse(registry.activate(5))
+
+        // Extended callbacks: step, secondary, options, and metadata tracking
+        var stepperValue = 10
+        var secondaryCount = 0
+        var optionsCount = 0
+        val sampleMeta = FocusedSettingsItemMeta(
+            key = "deadzone",
+            title = "Analog Deadzone",
+            currentValue = "55%",
+            kind = SettingsControlKind.STEPPER,
+            secondaryLabel = "Reset",
+            optionsLabel = "More"
+        )
+        registry.register(
+            key = "deadzone",
+            order = 40,
+            meta = sampleMeta,
+            onStep = { delta -> stepperValue += delta },
+            onSecondary = { secondaryCount++ },
+            onOptions = { optionsCount++ },
+            action = { calls += "deadzone" }
+        )
+        assertEquals(sampleMeta, registry.metaAt(2))
+        assertTrue(registry.step(2, -1))
+        assertEquals(9, stepperValue)
+        assertTrue(registry.secondary(2))
+        assertEquals(1, secondaryCount)
+        assertTrue(registry.options(2))
+        assertEquals(1, optionsCount)
     }
 
     @Test

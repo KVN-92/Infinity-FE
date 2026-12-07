@@ -31,12 +31,10 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,26 +44,27 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.PlannedAchievementEntity
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.retroachievements.AchievementPlanner
 import com.infinityfe.app.retroachievements.RaAchievement
@@ -77,6 +76,10 @@ import com.infinityfe.app.retroachievements.RaGameProgressSummary
 import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.retroachievements.RaWantToPlayGame
 import com.infinityfe.app.retroachievements.raBadgeUrl
+import com.infinityfe.app.ui.components.ConsoleActionRow
+import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -100,11 +103,15 @@ fun RaNavigatorPane(
     onUpdatePlanPriority: (Int, Int) -> Unit,
     onUpdatePlanNote: (Int, String) -> Unit,
     onRemovePlan: (Int) -> Unit,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    onTouchInput: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val ra = uiState.raState
-    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
+    val coord = uiState.coordinator
+    val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
     if (!ra.isLoggedIn) {
         RaLoginCard(
@@ -112,6 +119,14 @@ fun RaNavigatorPane(
             initialApiKey = uiState.settings.raWebApiKey,
             isLoading = ra.isLoadingAuth,
             errorMessage = ra.errorMessage,
+            isControllerMode = isControllerMode,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            focusIndex = coord.raLoginFocusIndex,
+            activateNonce = coord.raLoginActivateNonce,
+            activeTextEditId = coord.activeTextEditId,
+            onBeginTextEdit = onBeginTextEdit,
+            onEndTextEdit = onEndTextEdit,
+            onTouchInput = onTouchInput,
             onLogin = onLogin,
             modifier = modifier
         )
@@ -272,20 +287,17 @@ fun RaNavigatorPane(
 
         when (ra.activeSubTab) {
             RaSubTab.MY_GAMES -> {
-                OutlinedTextField(
-                    value = ra.searchQuery,
-                    onValueChange = onSetSearchQuery,
-                    placeholder = { Text("Search games or consoles...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = {
-                        if (ra.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSetSearchQuery("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                ControllerSearchBar(
+                    fieldId = "ra_search",
+                    query = ra.searchQuery,
+                    onQueryChange = onSetSearchQuery,
+                    placeholder = "Search games or consoles...",
+                    activeTextEditId = coord.activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && coord.pageSearchBarFocused,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    onTouchInput = onTouchInput,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -299,7 +311,8 @@ fun RaNavigatorPane(
                         FilterChip(
                             selected = ra.gameFilter == filter,
                             onClick = { onSetGameFilter(filter) },
-                            label = { Text(filter.label) }
+                            label = { Text(filter.label) },
+                            modifier = Modifier.focusProperties { canFocus = false }
                         )
                     }
                 }
@@ -329,7 +342,7 @@ fun RaNavigatorPane(
                         state = listState,
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
                     ) {
                         items(ra.filteredGames, key = { it.gameId }) { game ->
                             RaGameRow(
@@ -364,13 +377,18 @@ fun RaNavigatorPane(
                         state = planListState,
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
                     ) {
                         items(ra.plannedAchievements, key = { it.achievementId }) { item ->
                             PlannedAchievementCard(
                                 item = item,
                                 isSelected = item.achievementId == selectedPlanId,
                                 isControllerMode = isControllerMode,
+                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                activeTextEditId = coord.activeTextEditId,
+                                onBeginTextEdit = onBeginTextEdit,
+                                onEndTextEdit = onEndTextEdit,
+                                onTouchInput = onTouchInput,
                                 onOpenGame = { onSelectGame(item.gameId) },
                                 onSetPriority = { prio -> onUpdatePlanPriority(item.achievementId, prio) },
                                 onSaveNote = { note -> onUpdatePlanNote(item.achievementId, note) },
@@ -382,13 +400,17 @@ fun RaNavigatorPane(
             }
 
             RaSubTab.WANT_TO_PLAY -> {
-                OutlinedTextField(
-                    value = ra.searchQuery,
-                    onValueChange = onSetSearchQuery,
-                    placeholder = { Text("Search Want to Play backlog...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                ControllerSearchBar(
+                    fieldId = "ra_search",
+                    query = ra.searchQuery,
+                    onQueryChange = onSetSearchQuery,
+                    placeholder = "Search Want to Play backlog...",
+                    activeTextEditId = coord.activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && coord.pageSearchBarFocused,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    onTouchInput = onTouchInput,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (ra.filteredWantToPlay.isEmpty()) {
@@ -839,12 +861,36 @@ private fun RaLoginCard(
     initialApiKey: String,
     isLoading: Boolean,
     errorMessage: String?,
+    isControllerMode: Boolean,
+    buttonGlyphStyle: ButtonGlyphStyle,
+    focusIndex: Int,
+    activateNonce: Int,
+    activeTextEditId: String?,
+    onBeginTextEdit: (String) -> Unit,
+    onEndTextEdit: (String?) -> Unit,
+    onTouchInput: () -> Unit,
     onLogin: (String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
     var username by remember(initialUsername) { mutableStateOf(initialUsername) }
     var apiKey by remember(initialApiKey) { mutableStateOf(initialApiKey) }
+    val safeFocus = focusIndex.coerceIn(0, 2)
+
+    var handledActivateNonce by remember { mutableIntStateOf(activateNonce) }
+    LaunchedEffect(activateNonce) {
+        if (activateNonce > handledActivateNonce) {
+            handledActivateNonce = activateNonce
+            when (safeFocus) {
+                0 -> onBeginTextEdit("ra_login_user")
+                1 -> onBeginTextEdit("ra_login_key")
+                else -> if (!isLoading && username.isNotBlank() && apiKey.isNotBlank()) {
+                    onLogin(username, apiKey)
+                }
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -872,38 +918,53 @@ private fun RaLoginCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = InfinityColors.TextSecondary
                 )
-                OutlinedTextField(
+                ControllerTextFieldRow(
+                    fieldId = "ra_login_user",
+                    label = "RetroAchievements Username",
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("RetroAchievements Username") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    activeTextEditId = activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && safeFocus == 0,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    placeholder = "Enter RetroAchievements username",
+                    onTouchInput = onTouchInput
                 )
-                OutlinedTextField(
+                ControllerTextFieldRow(
+                    fieldId = "ra_login_key",
+                    label = "Web API Key",
                     value = apiKey,
                     onValueChange = { apiKey = it },
-                    label = { Text("Web API Key") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    activeTextEditId = activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && safeFocus == 1,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    isPassword = true,
+                    placeholder = "Paste Web API Key",
+                    onDone = {
+                        if (username.isNotBlank() && apiKey.isNotBlank()) {
+                            onLogin(username, apiKey)
+                        }
+                    },
+                    onTouchInput = onTouchInput
                 )
                 if (!errorMessage.isNullOrBlank()) {
                     Text(errorMessage, style = MaterialTheme.typography.bodyMedium, color = InfinityColors.Danger)
                 }
-                Button(
-                    onClick = { onLogin(username, apiKey) },
+                ConsoleActionRow(
+                    title = if (isLoading) "Signing In..." else "Sign In & Sync Achievements",
+                    subtitle = username.ifBlank { "Enter username and Web API Key above" },
+                    icon = Icons.Rounded.EmojiEvents,
+                    isFocused = isControllerMode && safeFocus == 2,
                     enabled = !isLoading && username.isNotBlank() && apiKey.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = InfinityColors.OledBlack, strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Signing In...", fontWeight = FontWeight.Bold)
-                    } else {
-                        Text("Sign In & Sync Achievements", fontWeight = FontWeight.Bold)
+                    actionBadgeLabel = "${glyphs.confirm} Sign In",
+                    onClick = {
+                        onTouchInput()
+                        onLogin(username, apiKey)
                     }
-                }
+                )
             }
         }
     }
@@ -1138,6 +1199,11 @@ private fun PlannedAchievementCard(
     item: PlannedAchievementEntity,
     isSelected: Boolean,
     isControllerMode: Boolean,
+    buttonGlyphStyle: ButtonGlyphStyle,
+    activeTextEditId: String?,
+    onBeginTextEdit: (String) -> Unit,
+    onEndTextEdit: (String?) -> Unit,
+    onTouchInput: () -> Unit,
     onOpenGame: () -> Unit,
     onSetPriority: (Int) -> Unit,
     onSaveNote: (String) -> Unit,
@@ -1160,6 +1226,7 @@ private fun PlannedAchievementCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
+            .focusProperties { canFocus = false }
             .clickable(onClick = onOpenGame)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1179,10 +1246,10 @@ private fun PlannedAchievementCard(
                     )
                 }
                 if (!isControllerMode) {
-                    IconButton(onClick = onOpenGame, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onOpenGame, modifier = Modifier.size(30.dp).focusProperties { canFocus = false }) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Game", tint = accent, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onRemove, modifier = Modifier.size(30.dp)) {
+                    IconButton(onClick = onRemove, modifier = Modifier.size(30.dp).focusProperties { canFocus = false }) {
                         Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = InfinityColors.Danger, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -1195,7 +1262,8 @@ private fun PlannedAchievementCard(
                     FilterChip(
                         selected = item.priority == prio,
                         onClick = { onSetPriority(prio) },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.focusProperties { canFocus = false }
                     )
                 }
                 if (item.isCompleted) {
@@ -1203,21 +1271,32 @@ private fun PlannedAchievementCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = noteDraft,
-                    onValueChange = { noteDraft = it },
-                    placeholder = { Text("Strategy or reminder note...") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                if (noteDraft != item.note && !isControllerMode) {
-                    OutlinedButton(onClick = { onSaveNote(noteDraft) }) {
-                        Text("Save")
+            ControllerTextFieldRow(
+                fieldId = "ra_plan_note_${item.achievementId}",
+                label = "Strategy Note",
+                value = noteDraft,
+                onValueChange = { noteDraft = it },
+                activeTextEditId = activeTextEditId,
+                onBeginEdit = onBeginTextEdit,
+                onEndEdit = { fid ->
+                    onEndTextEdit(fid)
+                    if (noteDraft != item.note) {
+                        onSaveNote(noteDraft)
+                    }
+                },
+                isFocused = false,
+                buttonGlyphStyle = buttonGlyphStyle,
+                placeholder = "Strategy or reminder note...",
+                onDone = { onSaveNote(noteDraft) },
+                onTouchInput = onTouchInput
+            )
+            if (noteDraft != item.note && !isControllerMode) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    OutlinedButton(
+                        onClick = { onSaveNote(noteDraft) },
+                        modifier = Modifier.focusProperties { canFocus = false }
+                    ) {
+                        Text("Save Note")
                     }
                 }
             }

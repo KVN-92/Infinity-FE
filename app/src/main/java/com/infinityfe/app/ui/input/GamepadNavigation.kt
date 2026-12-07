@@ -52,6 +52,14 @@ fun handleSettingsGamepadAction(
     action: GamepadAction
 ): Boolean {
     val coord = coordinator.state.value
+    if (coord.activeTextEditId != null) {
+        return if (action == GamepadAction.BACK) {
+            coordinator.endTextEdit()
+            true
+        } else {
+            true
+        }
+    }
     return when {
         coord.selectedSettingsCategory == null -> when (action) {
             GamepadAction.UP -> {
@@ -84,8 +92,7 @@ fun handleSettingsGamepadAction(
                 coordinator.enterSettingsDetailFocus()
                 true
             }
-            GamepadAction.LEFT -> true
-            GamepadAction.BACK -> {
+            GamepadAction.LEFT, GamepadAction.BACK -> {
                 coordinator.navigateSettingsBack()
                 true
             }
@@ -93,16 +100,40 @@ fun handleSettingsGamepadAction(
         }
 
         else -> when (action) {
-            GamepadAction.UP, GamepadAction.LEFT -> {
+            GamepadAction.UP -> {
                 coordinator.moveSettingsDetailFocus(-1)
                 true
             }
-            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+            GamepadAction.DOWN -> {
                 coordinator.moveSettingsDetailFocus(1)
+                true
+            }
+            GamepadAction.LEFT -> {
+                coordinator.stepFocusedSettingsItem(-1)
+                true
+            }
+            GamepadAction.RIGHT -> {
+                coordinator.stepFocusedSettingsItem(1)
                 true
             }
             GamepadAction.CONFIRM -> {
                 coordinator.activateFocusedSettingsItem()
+                true
+            }
+            GamepadAction.FAVORITE -> {
+                coordinator.secondaryFocusedSettingsItem()
+                true
+            }
+            GamepadAction.DETAILS -> {
+                coordinator.optionsFocusedSettingsItem()
+                true
+            }
+            GamepadAction.PREV_PLATFORM -> {
+                coordinator.jumpSettingsDetail(-1)
+                true
+            }
+            GamepadAction.NEXT_PLATFORM -> {
+                coordinator.jumpSettingsDetail(1)
                 true
             }
             GamepadAction.BACK -> {

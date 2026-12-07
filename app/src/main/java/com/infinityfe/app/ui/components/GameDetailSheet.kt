@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -70,16 +69,17 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.CollectionWithCount
 import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.RomAccessStatus
 import com.infinityfe.app.emulator.RomVerificationReport
@@ -112,7 +112,14 @@ fun GameDetailDialog(
     onPickCustomArtwork: (String) -> Unit,
     romVerification: RomVerificationReport? = null,
     isVerifyingRom: Boolean = false,
-    onVerifyRom: () -> Unit = {}
+    onVerifyRom: () -> Unit = {},
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    activeTextEditId: String? = null,
+    modalActionNonce: Int = 0,
+    modalLastAction: ModalGamepadCommand? = null,
+    onSetActiveOverlayModal: (String?) -> Unit = {},
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val isControllerMode = inputMode == InputMode.CONTROLLER
@@ -124,17 +131,15 @@ fun GameDetailDialog(
         EmulatorCatalog.profilesForPlatform(game.platformId, customEmulators)
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ConsoleModalBackdrop(
+        onDismiss = onDismiss,
+        onTouchInput = onTouchInput,
+        maxWidthDp = 960,
+        maxHeightFraction = 0.92f
     ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.92f)
+                .fillMaxSize()
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
@@ -258,7 +263,12 @@ fun GameDetailDialog(
                                     onPickCustomArtwork = onPickCustomArtwork,
                                     romVerification = romVerification,
                                     isVerifyingRom = isVerifyingRom,
-                                    onVerifyRom = onVerifyRom
+                                    onVerifyRom = onVerifyRom,
+                                    buttonGlyphStyle = buttonGlyphStyle,
+                                    activeTextEditId = activeTextEditId,
+                                    onBeginTextEdit = onBeginTextEdit,
+                                    onEndTextEdit = onEndTextEdit,
+                                    onTouchInput = onTouchInput
                                 )
                             }
                         }
@@ -323,7 +333,12 @@ fun GameDetailDialog(
                                     onPickCustomArtwork = onPickCustomArtwork,
                                     romVerification = romVerification,
                                     isVerifyingRom = isVerifyingRom,
-                                    onVerifyRom = onVerifyRom
+                                    onVerifyRom = onVerifyRom,
+                                    buttonGlyphStyle = buttonGlyphStyle,
+                                    activeTextEditId = activeTextEditId,
+                                    onBeginTextEdit = onBeginTextEdit,
+                                    onEndTextEdit = onEndTextEdit,
+                                    onTouchInput = onTouchInput
                                 )
                             }
                         }
@@ -342,6 +357,15 @@ fun GameDetailDialog(
             title = "New Collection",
             initialName = "",
             initialDescription = "",
+            isControllerMode = isControllerMode,
+            buttonGlyphStyle = buttonGlyphStyle,
+            activeTextEditId = activeTextEditId,
+            modalActionNonce = modalActionNonce,
+            modalLastAction = modalLastAction,
+            onSetActiveOverlayModal = onSetActiveOverlayModal,
+            onBeginTextEdit = onBeginTextEdit,
+            onEndTextEdit = onEndTextEdit,
+            onTouchInput = onTouchInput,
             onDismiss = { showNewCollection = false },
             onConfirm = { name, _ ->
                 onCreateCollection(name)
@@ -756,7 +780,12 @@ private fun DetailConfigBody(
     onPickCustomArtwork: (String) -> Unit,
     romVerification: RomVerificationReport? = null,
     isVerifyingRom: Boolean = false,
-    onVerifyRom: () -> Unit = {}
+    onVerifyRom: () -> Unit = {},
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    activeTextEditId: String? = null,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    onTouchInput: () -> Unit = {}
 ) {
     if (!game.synopsis.isNullOrBlank()) {
         Text(
@@ -886,26 +915,42 @@ private fun DetailConfigBody(
         }
     }
 
-    // Editable Companion Notes
+    // Editable Companion Notes (Hover-then-A)
+    val notesSlotIndex = verifySlotIndex + 1
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = "Companion Notes / Guide",
             style = MaterialTheme.typography.titleMedium,
             color = InfinityColors.TextPrimary
         )
-        OutlinedTextField(
+        ControllerTextFieldRow(
+            fieldId = "detail_notes_${game.id}",
+            label = "Notes",
             value = notesDraft,
             onValueChange = onNotesDraftChange,
-            placeholder = { Text("Add boss notes, button combos, or quest reminders...") },
+            activeTextEditId = activeTextEditId,
+            onBeginEdit = onBeginTextEdit,
+            onEndEdit = { fid ->
+                onEndTextEdit(fid)
+                if (notesDraft != game.notes) {
+                    onUpdateNotes(notesDraft)
+                }
+            },
+            isFocused = isControllerMode && focusIndex == notesSlotIndex,
+            buttonGlyphStyle = buttonGlyphStyle,
+            placeholder = "Add boss notes, button combos, or quest reminders...",
+            singleLine = false,
             minLines = 2,
             maxLines = 5,
-            modifier = Modifier.fillMaxWidth()
+            imeAction = ImeAction.Done,
+            onDone = { onUpdateNotes(notesDraft) },
+            onTouchInput = onTouchInput
         )
-        if (!isControllerMode) {
+        if (!isControllerMode && notesDraft != game.notes) {
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = { onUpdateNotes(notesDraft) },
-                    enabled = notesDraft != game.notes
+                    modifier = Modifier.focusProperties { canFocus = false }
                 ) {
                     Text("Save Notes")
                 }
@@ -913,42 +958,45 @@ private fun DetailConfigBody(
         }
     }
 
-    // Artwork & Scraping
-    if (!isControllerMode) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Artwork & Scraper",
-                style = MaterialTheme.typography.titleMedium,
-                color = InfinityColors.TextPrimary
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = scrapeQuery,
-                    onValueChange = onScrapeQueryChange,
-                    singleLine = true,
-                    label = { Text("Search Title") },
-                    modifier = Modifier.weight(1f)
-                )
+    // Artwork & Scraping (Hover-then-A Search Title + Scrape)
+    val scrapeSlotIndex = verifySlotIndex + 2
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Artwork & Scraper",
+            style = MaterialTheme.typography.titleMedium,
+            color = InfinityColors.TextPrimary
+        )
+        ControllerTextFieldRow(
+            fieldId = "detail_scrape_query_${game.id}",
+            label = "Scraper Search Title",
+            value = scrapeQuery,
+            onValueChange = onScrapeQueryChange,
+            activeTextEditId = activeTextEditId,
+            onBeginEdit = onBeginTextEdit,
+            onEndEdit = onEndTextEdit,
+            isFocused = isControllerMode && focusIndex == scrapeSlotIndex,
+            buttonGlyphStyle = buttonGlyphStyle,
+            placeholder = game.title,
+            onDone = { onScrapeGame(scrapeQuery) },
+            onTouchInput = onTouchInput
+        )
+        if (!isControllerMode) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onScrapeGame(scrapeQuery) },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = accent,
                         contentColor = InfinityColors.OledBlack
-                    )
+                    ),
+                    modifier = Modifier.focusProperties { canFocus = false }
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Scrape")
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { onPickCustomArtwork("cover") },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).focusProperties { canFocus = false }
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -956,7 +1004,7 @@ private fun DetailConfigBody(
                 }
                 OutlinedButton(
                     onClick = { onPickCustomArtwork("hero") },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).focusProperties { canFocus = false }
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))

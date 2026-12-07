@@ -42,6 +42,9 @@ import com.infinityfe.app.display.shouldSecondaryActivityFinish
 import com.infinityfe.app.display.shouldSecondaryMoveToBackground
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
+import com.infinityfe.app.ui.GameDetailHostModal
+import com.infinityfe.app.ui.LaunchFallbackHostModal
+import com.infinityfe.app.ui.PageOptionsHostOverlay
 import com.infinityfe.app.ui.TopRoleContent
 import com.infinityfe.app.ui.input.AnalogStickRepeater
 import com.infinityfe.app.ui.input.GamepadAction
@@ -183,6 +186,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
             override fun handleOnBackPressed() {
                 val state = viewModel.uiState.value
                 val coord = state.coordinator
+                if (coord.activeTextEditId != null) {
+                    clearFocusAndKeyboard?.invoke()
+                    viewModel.endTextEdit()
+                    return
+                }
                 val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
                 val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
                 if (!drawerFocused && inCompanion) {
@@ -280,6 +288,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     ) {
                         if (uiState.settings.isScreenSwapped) {
                             TopRoleContent(uiState, viewModel, callbacks)
+                            GameDetailHostModal(uiState, viewModel, callbacks)
+                            LaunchFallbackHostModal(uiState, viewModel)
+                            PageOptionsHostOverlay(uiState, viewModel)
                         } else {
                             BottomRoleContent(uiState, viewModel, callbacks)
                         }
@@ -351,10 +362,26 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {
+        val state = viewModel.uiState.value
+        val settings = state.settings
+        if (state.coordinator.activeTextEditId != null) {
+            val action = GamepadKeyMapper.mapKeyEvent(
+                event = event,
+                swapConfirmBack = settings.swapConfirmBackButtons
+            )
+            if (action == GamepadAction.BACK) {
+                clearFocusAndKeyboard?.invoke()
+                viewModel.endTextEdit()
+                return true
+            }
+            if (KeyEvent.isGamepadButton(event.keyCode)) {
+                return true
+            }
+            return false
+        }
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
         }
-        val settings = viewModel.uiState.value.settings
         analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = GamepadKeyMapper.mapKeyEvent(
             event = event,
@@ -370,7 +397,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (action != GamepadAction.CONFIRM) {
             clearFocusAndKeyboard?.invoke()
         }
-        val state = viewModel.uiState.value
         val coord = state.coordinator
         val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
         val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
@@ -386,14 +412,17 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        val settings = viewModel.uiState.value.settings
+        val state = viewModel.uiState.value
+        if (state.coordinator.activeTextEditId != null) {
+            return false
+        }
+        val settings = state.settings
         analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = analogRepeater.onMotionEvent(event)
         if (action != null) {
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
                 clearFocusAndKeyboard?.invoke()
-                val state = viewModel.uiState.value
                 val coord = state.coordinator
                 val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
                 val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
@@ -430,6 +459,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
         val state = viewModel.uiState.value
         val inFocusModal = state.detailGame != null ||
             state.coordinator.launchFallback != null ||
+            state.coordinator.activeOverlayModalKey != null ||
+            state.coordinator.activePageOptionsMenu != null ||
             (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
         return inFocusModal && action == GamepadAction.CONFIRM
     }

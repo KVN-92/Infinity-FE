@@ -13,10 +13,14 @@ import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.LaunchFailureKind
+import com.infinityfe.app.retroachievements.RaSubTab
+import com.infinityfe.app.retroachievements.RaUiState
+import com.infinityfe.app.romm.RommUiState
 import com.infinityfe.app.session.PlaytimePolicy
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.buildAppQuickActions
+import com.infinityfe.app.ui.viewmodel.buildPageOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -787,5 +791,110 @@ class DualScreenCoordinatorTest {
         assertFalse(afterHome.secondaryHiddenForBackground)
         assertTrue(afterHome.reopenSecondaryNonce > prevNonce)
         assertFalse(shouldSecondaryMoveToBackground(afterHome))
+    }
+
+    @Test
+    fun contextButtonPromptsAdaptForTextEditSearchBarSteppersPageOptionsAndDetailModal() {
+        val coordinator = DualScreenCoordinator()
+
+        // 1. Active Text Edit Mode
+        coordinator.beginTextEdit("settings_romm_url")
+        val editPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertEquals(2, editPrompts.size)
+        assertEquals("Done", editPrompts[0].label)
+        assertEquals("Close Keyboard", editPrompts[1].label)
+        coordinator.endTextEdit()
+
+        // 2. Page Options Menu active
+        coordinator.openPageOptionsMenu(PageOptionsMenuKind.LOCAL_LIBRARY)
+        val menuPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertTrue(menuPrompts.any { it.label == "Select" })
+        assertTrue(menuPrompts.any { it.label == "Close" })
+        coordinator.closePageOptionsMenu()
+
+        // 3. Page Search Bar focused (RomM connected)
+        coordinator.selectSection(FrontendSection.ROMM_SERVER)
+        coordinator.setPageSearchBarFocused(true)
+        val rommSearchPrompts = contextButtonPromptsFor(
+            InfinityUiState(
+                coordinator = coordinator.state.value,
+                rommState = RommUiState(isConnected = true)
+            )
+        )
+        assertEquals("Keyboard", rommSearchPrompts.first().label)
+        assertTrue(rommSearchPrompts.any { it.key == "D-Pad ↓" })
+        coordinator.setPageSearchBarFocused(false)
+
+        // 4. Settings Level 3 focused item metadata: TEXT_FIELD and STEPPER
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_APPEARANCE)
+        coordinator.selectSettingsSubcategory(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1])
+
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(
+                key = "deadzone",
+                title = "Deadzone",
+                kind = SettingsControlKind.STEPPER,
+                secondaryLabel = "Reset"
+            )
+        )
+        val stepperPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertTrue(stepperPrompts.any { it.key == "◀/▶" && it.label == "Adjust" })
+        assertTrue(stepperPrompts.any { it.key == "X" && it.label == "Reset" })
+
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(
+                key = "rom_path",
+                title = "ROM Path",
+                kind = SettingsControlKind.TEXT_FIELD
+            )
+        )
+        val textFieldPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertEquals("Keyboard", textFieldPrompts.first().label)
+
+        // 5. Game Detail Modal Notes & Scrape Title slots
+        val sampleGame = GameEntity(
+            id = 5L,
+            platformId = "snes",
+            uniqueKey = "snes:/roms/snes/Super Metroid.sfc",
+            title = "Super Metroid",
+            sortTitle = "Super Metroid",
+            romPath = "/roms/snes/Super Metroid.sfc",
+            fileName = "Super Metroid.sfc"
+        )
+        val compatCount = EmulatorCatalog.profilesForPlatform("snes", emptyList()).size
+        val verifyIdx = 2 + compatCount
+        coordinator.openDetailModal(5L)
+        repeat(verifyIdx + 1) { coordinator.moveDetailModalFocus(1, 5 + compatCount) }
+        val notesModalPrompts = contextButtonPromptsFor(
+            InfinityUiState(coordinator = coordinator.state.value, detailGame = sampleGame),
+            inDetailModal = true
+        )
+        assertEquals("Keyboard", notesModalPrompts.first().label)
+    }
+
+    @Test
+    fun buildPageOptionsProducesContextSpecificOptionIds() {
+        val base = InfinityUiState(
+            allGamesCount = 12,
+            availableRegions = listOf("USA", "JPN"),
+            rommState = RommUiState(isConnected = true, serverUrl = "https://romm.local", totalRoms = 10),
+            raState = RaUiState(isLoggedIn = true, username = "player1", activeSubTab = RaSubTab.MY_GAMES)
+        )
+
+        val libraryOpts = buildPageOptions(base, PageOptionsMenuKind.LOCAL_LIBRARY).map { it.id }
+        assertTrue(libraryOpts.containsAll(listOf("cycle_sort", "toggle_favorites", "cycle_region", "close")))
+
+        val androidOpts = buildPageOptions(base, PageOptionsMenuKind.ANDROID_FOLDER).map { it.id }
+        assertTrue(androidOpts.containsAll(listOf("toggle_tab", "search", "refresh_apps", "close")))
+
+        val rommOpts = buildPageOptions(base, PageOptionsMenuKind.ROMM).map { it.id }
+        assertTrue(rommOpts.containsAll(listOf("search", "refresh", "load_more", "disconnect", "close")))
+
+        val raOpts = buildPageOptions(base, PageOptionsMenuKind.RETRO_ACHIEVEMENTS).map { it.id }
+        assertTrue(raOpts.containsAll(listOf("search", "cycle_filter", "refresh", "logout", "close")))
+
+        val dlOpts = buildPageOptions(base, PageOptionsMenuKind.DOWNLOADS).map { it.id }
+        assertTrue(dlOpts.containsAll(listOf("scrape_missing", "rescrape_all", "clear_finished", "close")))
     }
 }

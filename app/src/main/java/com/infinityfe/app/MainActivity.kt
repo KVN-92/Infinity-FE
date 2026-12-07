@@ -47,6 +47,7 @@ import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
 import com.infinityfe.app.ui.LaunchFallbackHostModal
+import com.infinityfe.app.ui.PageOptionsHostOverlay
 import com.infinityfe.app.ui.SplitPreviewHost
 import com.infinityfe.app.ui.SingleScreenRootHost
 import com.infinityfe.app.ui.TopRoleContent
@@ -179,7 +180,12 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
+                if (viewModel.uiState.value.coordinator.activeTextEditId != null) {
+                    clearFocusAndKeyboard?.invoke()
+                    viewModel.endTextEdit()
+                } else {
+                    viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
+                }
             }
         })
 
@@ -373,6 +379,7 @@ class MainActivity : ComponentActivity() {
 
                         GameDetailHostModal(uiState, viewModel, callbacks)
                         LaunchFallbackHostModal(uiState, viewModel)
+                        PageOptionsHostOverlay(uiState, viewModel)
                     }
                 }
             }
@@ -455,10 +462,26 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleKeyEvent(event: KeyEvent): Boolean {
+        val state = viewModel.uiState.value
+        val settings = state.settings
+        if (state.coordinator.activeTextEditId != null) {
+            val action = GamepadKeyMapper.mapKeyEvent(
+                event = event,
+                swapConfirmBack = settings.swapConfirmBackButtons
+            )
+            if (action == GamepadAction.BACK) {
+                clearFocusAndKeyboard?.invoke()
+                viewModel.endTextEdit()
+                return true
+            }
+            if (KeyEvent.isGamepadButton(event.keyCode)) {
+                return true
+            }
+            return false
+        }
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
         }
-        val settings = viewModel.uiState.value.settings
         analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = GamepadKeyMapper.mapKeyEvent(
             event = event,
@@ -482,7 +505,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        val settings = viewModel.uiState.value.settings
+        val state = viewModel.uiState.value
+        if (state.coordinator.activeTextEditId != null) {
+            return false
+        }
+        val settings = state.settings
         analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = analogRepeater.onMotionEvent(event)
         if (action != null) {
@@ -517,6 +544,8 @@ class MainActivity : ComponentActivity() {
         val state = viewModel.uiState.value
         val inFocusModal = state.detailGame != null ||
             state.coordinator.launchFallback != null ||
+            state.coordinator.activeOverlayModalKey != null ||
+            state.coordinator.activePageOptionsMenu != null ||
             (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
         return inFocusModal && action == GamepadAction.CONFIRM
     }

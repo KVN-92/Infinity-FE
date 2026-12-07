@@ -58,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.ui.components.ControllerSearchBar
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -74,7 +76,6 @@ import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
 import com.infinityfe.app.ui.components.ButtonPromptBar
-import com.infinityfe.app.ui.components.CompactLandscapeSearchBar
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -294,6 +295,9 @@ fun AppDrawerSheetContent(
     onAssignDockSlot: (slotIndex: Int, packageName: String) -> Unit,
     onOpenAppActionMenu: (packageName: String, slotIndex: Int?) -> Unit,
     onCloseDrawer: () -> Unit,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    onTouchInput: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -393,10 +397,17 @@ fun AppDrawerSheetContent(
             }
 
             // Search bar
-            CompactLandscapeSearchBar(
+            ControllerSearchBar(
+                fieldId = "app_drawer_search",
                 query = searchQuery,
-                placeholder = "Search installed apps...",
                 onQueryChange = onSearchQueryChange,
+                placeholder = "Search installed apps...",
+                activeTextEditId = coord.activeTextEditId,
+                onBeginEdit = onBeginTextEdit,
+                onEndEdit = onEndTextEdit,
+                isFocused = isControllerFocused && coord.pageSearchBarFocused,
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                onTouchInput = onTouchInput,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)

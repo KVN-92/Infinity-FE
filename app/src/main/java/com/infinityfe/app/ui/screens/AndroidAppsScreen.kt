@@ -23,11 +23,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
@@ -52,8 +50,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.AndroidAppFilterTab
+import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 
@@ -73,6 +73,12 @@ fun AndroidAppsScreen(
     onRefresh: () -> Unit,
     onLaunchApp: (packageName: String, onBottomScreen: Boolean) -> Unit,
     onToggleFavorite: (packageName: String) -> Unit,
+    activeTextEditId: String? = null,
+    isSearchBarFocused: Boolean = false,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    onTouchInput: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -111,50 +117,66 @@ fun AndroidAppsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(InfinityColors.OledBlack)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = false },
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = { Text("Search $folderName...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+            ControllerSearchBar(
+                fieldId = "android_apps_search",
+                query = searchQuery,
+                onQueryChange = onSearchQueryChange,
+                placeholder = "Search $folderName...",
+                activeTextEditId = activeTextEditId,
+                onBeginEdit = onBeginTextEdit,
+                onEndEdit = onEndTextEdit,
+                isFocused = isControllerMode && isSearchBarFocused,
+                buttonGlyphStyle = buttonGlyphStyle,
+                onTouchInput = onTouchInput,
                 modifier = Modifier.weight(1f)
             )
             if (!isControllerMode) {
-                IconButton(onClick = onRefresh) {
+                IconButton(
+                    onClick = {
+                        onTouchInput()
+                        onRefresh()
+                    },
+                    modifier = Modifier.focusProperties { canFocus = false }
+                ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Refresh apps", tint = accent)
                 }
             }
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = false },
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(
                 selected = effectiveTab == AndroidAppFilterTab.ALL,
-                onClick = { onSelectTab(AndroidAppFilterTab.ALL) },
-                label = { Text("All (${apps.size})") }
+                onClick = {
+                    onTouchInput()
+                    onSelectTab(AndroidAppFilterTab.ALL)
+                },
+                label = { Text("All (${apps.size})") },
+                modifier = Modifier.focusProperties { canFocus = false }
             )
             FilterChip(
                 selected = effectiveTab == AndroidAppFilterTab.FAVORITES,
-                onClick = { onSelectTab(AndroidAppFilterTab.FAVORITES) },
-                label = { Text("Favorites") }
+                onClick = {
+                    onTouchInput()
+                    onSelectTab(AndroidAppFilterTab.FAVORITES)
+                },
+                label = { Text("Favorites") },
+                modifier = Modifier.focusProperties { canFocus = false }
             )
         }
 
@@ -180,10 +202,13 @@ fun AndroidAppsScreen(
                 state = listState,
                 contentPadding = PaddingValues(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth()
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .focusProperties { canFocus = false }
             ) {
                 items(filtered, key = { it.packageName }) { app ->
-                    val isSelected = app.packageName == effectiveSelectedPkg
+                    val isSelected = (!isControllerMode || !isSearchBarFocused) && app.packageName == effectiveSelectedPkg
                     AndroidAppRow(
                         app = app,
                         accent = accent,
@@ -191,15 +216,25 @@ fun AndroidAppsScreen(
                         isControllerMode = isControllerMode,
                         isDualScreenActive = isDualScreenActive,
                         onRowClick = {
-                            if (isSelected) {
+                            onTouchInput()
+                            if (app.packageName == effectiveSelectedPkg && !isSearchBarFocused) {
                                 onLaunchApp(app.packageName, false)
                             } else {
                                 onSelectApp(app.packageName)
                             }
                         },
-                        onLaunchTop = { onLaunchApp(app.packageName, false) },
-                        onLaunchBottom = { onLaunchApp(app.packageName, true) },
-                        onToggleFavorite = { onToggleFavorite(app.packageName) }
+                        onLaunchTop = {
+                            onTouchInput()
+                            onLaunchApp(app.packageName, false)
+                        },
+                        onLaunchBottom = {
+                            onTouchInput()
+                            onLaunchApp(app.packageName, true)
+                        },
+                        onToggleFavorite = {
+                            onTouchInput()
+                            onToggleFavorite(app.packageName)
+                        }
                     )
                 }
             }
@@ -231,6 +266,7 @@ private fun AndroidAppRow(
             .testTag("android_app_row_${app.packageName}")
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
+            .focusProperties { canFocus = false }
             .clickable(onClick = onRowClick)
     ) {
         Row(
@@ -287,7 +323,10 @@ private fun AndroidAppRow(
                     )
                 }
             } else {
-                IconButton(onClick = onToggleFavorite) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.focusProperties { canFocus = false }
+                ) {
                     Icon(
                         imageVector = if (app.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = "Favorite",
@@ -303,13 +342,15 @@ private fun AndroidAppRow(
                             containerColor = accent,
                             contentColor = InfinityColors.OledBlack
                         ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.focusProperties { canFocus = false }
                     ) {
                         Text("Top", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = onLaunchBottom,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.focusProperties { canFocus = false }
                     ) {
                         Text("Bottom")
                     }
@@ -320,7 +361,8 @@ private fun AndroidAppRow(
                             containerColor = accent,
                             contentColor = InfinityColors.OledBlack
                         ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.focusProperties { canFocus = false }
                     ) {
                         Text("Open", fontWeight = FontWeight.Bold)
                     }

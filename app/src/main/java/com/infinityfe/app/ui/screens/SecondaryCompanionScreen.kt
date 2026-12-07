@@ -66,6 +66,9 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.SettingsCategory
+import com.infinityfe.app.display.SettingsControlKind
+import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.emulator.EmulatorCatalog
@@ -74,6 +77,7 @@ import com.infinityfe.app.retroachievements.raBadgeUrl
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -102,6 +106,9 @@ fun SecondaryCompanionHost(
     onOpenAppActionMenu: (packageName: String, slotIndex: Int?) -> Unit,
     onCloseAppActionMenu: () -> Unit,
     onExecuteAppQuickAction: (com.infinityfe.app.data.repository.AndroidAppInfo, AppQuickActionItem) -> Unit,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    onTouchInput: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coord = uiState.coordinator
@@ -122,7 +129,7 @@ fun SecondaryCompanionHost(
                     .fillMaxWidth()
                     .focusProperties { canFocus = false }
             ) {
-                if (inActiveCompanion && activeSession != null) {
+                if (inActiveCompanion) {
                     InGameCompanionScreen(
                         session = activeSession,
                         telemetry = uiState.telemetry,
@@ -133,7 +140,11 @@ fun SecondaryCompanionHost(
                         onSaveNotes = onSaveNotes,
                         onEndSession = onEndSession,
                         onTogglePause = onTogglePause,
-                        onHeartbeat = onHeartbeat
+                        onHeartbeat = onHeartbeat,
+                        activeTextEditId = coord.activeTextEditId,
+                        onBeginTextEdit = onBeginTextEdit,
+                        onEndTextEdit = onEndTextEdit,
+                        onTouchInput = onTouchInput
                     )
                 } else {
                     SecondaryPageCompanionContent(
@@ -174,6 +185,9 @@ fun SecondaryCompanionHost(
                 onAssignDockSlot = onSetBottomDockSlot,
                 onOpenAppActionMenu = onOpenAppActionMenu,
                 onCloseDrawer = onCloseAppDrawer,
+                onBeginTextEdit = onBeginTextEdit,
+                onEndTextEdit = onEndTextEdit,
+                onTouchInput = onTouchInput,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1314,6 +1328,9 @@ private fun CompanionSettingsOverview(
     }
     val focusedCategory = coord.selectedSettingsCategory ?: coord.focusedSettingsCategory
     val focusedSubcat = coord.selectedSettingsSubcategory ?: coord.focusedSettingsSubcategory
+    val meta = coord.focusedSettingsItemMeta
+    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val isEditingText = coord.activeTextEditId != null && meta?.fieldId == coord.activeTextEditId
 
     Column(
         modifier = modifier
@@ -1346,29 +1363,326 @@ private fun CompanionSettingsOverview(
             )
         }
 
-        // Focused Settings Context Help
+        // Live Per-Setting Inspector Card
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            color = if (isEditingText) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
+            border = BorderStroke(
+                width = if (isEditingText) 1.5.dp else 1.dp,
+                color = accent.copy(alpha = if (isEditingText) 0.9f else 0.55f)
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                     Text(
-                        text = focusedSubcat?.label ?: focusedCategory.label,
-                        style = MaterialTheme.typography.titleMedium,
+                        text = buildString {
+                            append(focusedCategory.label)
+                            if (focusedSubcat != null) append(" › ${focusedSubcat.label}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (coord.settingsDetailFocused && meta != null) {
+                        val badgeLabel = when {
+                            isEditingText -> "EDITING TEXT"
+                            meta.kind == SettingsControlKind.TEXT_FIELD -> "TEXT INPUT"
+                            meta.kind == SettingsControlKind.STEPPER -> "STEPPER"
+                            meta.kind == SettingsControlKind.TOGGLE -> "TOGGLE"
+                            meta.kind == SettingsControlKind.ACTION -> "ACTION"
+                            else -> "INFO"
+                        }
+                        CompanionBadge(
+                            text = badgeLabel,
+                            color = if (isEditingText) InfinityColors.Success else accent,
+                            filled = true
+                        )
+                    }
                 }
+
                 Text(
-                    text = focusedSubcat?.description ?: focusedCategory.description,
+                    text = if (coord.settingsDetailFocused && meta != null) {
+                        meta.title
+                    } else {
+                        focusedSubcat?.label ?: focusedCategory.label
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = if (coord.settingsDetailFocused && meta != null && meta.description.isNotBlank()) {
+                        meta.description
+                    } else {
+                        focusedSubcat?.description ?: focusedCategory.description
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = InfinityColors.TextSecondary
                 )
+
+                if (coord.settingsDetailFocused && meta != null && meta.currentValue.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Current Value:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextMuted
+                        )
+                        CompanionBadge(
+                            text = meta.currentValue,
+                            color = accent,
+                            filled = false
+                        )
+                    }
+                }
+
+                if (coord.settingsDetailFocused && meta != null) {
+                    val hintLine = meta.hint ?: when {
+                        isEditingText -> "Type value on keyboard. Press Enter/Done to apply, or ${glyphs.back} to close keyboard."
+                        meta.kind == SettingsControlKind.TEXT_FIELD -> "Press ${glyphs.confirm} to open the on-screen keyboard."
+                        meta.kind == SettingsControlKind.STEPPER -> "Use D-Pad ◀ / ▶ or ${glyphs.confirm} to cycle values."
+                        meta.kind == SettingsControlKind.TOGGLE -> "Press ${glyphs.confirm} to toggle this setting."
+                        else -> null
+                    }
+                    if (!hintLine.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = InfinityColors.SurfaceElevated,
+                            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = hintLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.TextPrimary.copy(alpha = 0.9f),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
             }
+        }
+
+        // Contextual Visual Preview Card
+        when (focusedSubcat) {
+            SettingsSubcategory.THEME_ACCENTS -> {
+                val swatches = remember {
+                    listOf(
+                        "#38BDF8" to "Cyan Glow",
+                        "#6366F1" to "Indigo Pulse",
+                        "#EC4899" to "Neon Rose",
+                        "#22C55E" to "Emerald OLED",
+                        "#F59E0B" to "Amber Gold",
+                        "#EF4444" to "Crimson Edge"
+                    )
+                }
+                val activeHex = meta?.accentHex ?: uiState.settings.fixedAccentHex
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = InfinityColors.SurfaceObsidian,
+                    border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (uiState.settings.dynamicAccentEnabled) "Theme Preview • Dynamic Artwork" else "OLED Accent Swatches",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary
+                            )
+                            CompanionBadge(
+                                text = if (uiState.settings.dynamicAccentEnabled) "DYNAMIC" else activeHex.uppercase(),
+                                color = accent,
+                                filled = true
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            swatches.forEach { (hex, _) ->
+                                val swatchColor = DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                                val selected = !uiState.settings.dynamicAccentEnabled &&
+                                    activeHex.equals(hex, ignoreCase = true)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = swatchColor,
+                                    border = BorderStroke(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) InfinityColors.TextPrimary else InfinityColors.BorderSubtle
+                                    ),
+                                    modifier = Modifier.size(if (selected) 28.dp else 22.dp)
+                                ) {}
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsSubcategory.GAMEPAD_PROMPTS -> {
+                val deadzoneFraction = (meta?.deadzoneFraction ?: uiState.settings.analogDeadzone).coerceIn(0.05f, 0.90f)
+                val deadzonePct = (deadzoneFraction * 100f).toInt()
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = InfinityColors.SurfaceObsidian,
+                    border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            val glyphStyleLabel = when (uiState.settings.buttonGlyphStyle) {
+                                com.infinityfe.app.data.prefs.ButtonGlyphStyle.XBOX -> "Xbox"
+                                com.infinityfe.app.data.prefs.ButtonGlyphStyle.NINTENDO -> "Nintendo"
+                            }
+                            Text(
+                                text = "Controller Glyph Preview ($glyphStyleLabel)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary
+                            )
+                            if (uiState.settings.swapConfirmBackButtons) {
+                                CompanionBadge(text = "SWAPPED A/B", color = InfinityColors.Warning, filled = false)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CompanionBadge(text = "${glyphs.confirm}: Confirm", color = accent, filled = true)
+                            CompanionBadge(text = "${glyphs.back}: Back", color = InfinityColors.TextSecondary, filled = false)
+                            CompanionBadge(text = "${glyphs.favorite}: Secondary", color = InfinityColors.TextSecondary, filled = false)
+                            CompanionBadge(text = "${glyphs.details}: Options", color = InfinityColors.TextSecondary, filled = false)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Left-Stick Analog Deadzone",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InfinityColors.TextSecondary
+                                )
+                                Text(
+                                    text = "$deadzonePct%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { deadzoneFraction },
+                                color = accent,
+                                trackColor = InfinityColors.SurfaceElevated,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                            )
+                        }
+                    }
+                }
+            }
+
+            SettingsSubcategory.DUAL_SCREEN_LAYOUT,
+            SettingsSubcategory.IN_GAME_COMPANION -> {
+                val dockApps = uiState.settings.bottomDockPackages
+                val activeMode = when (uiState.settings.screenMode) {
+                    com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL -> "Auto Dual"
+                    com.infinityfe.app.data.prefs.ScreenMode.FORCE_SINGLE -> "Single Screen"
+                    com.infinityfe.app.data.prefs.ScreenMode.SPLIT_PREVIEW -> "Split Preview"
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = InfinityColors.SurfaceObsidian,
+                    border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Screen Mode & 5-Slot Dock Preview",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary
+                            )
+                            CompanionBadge(
+                                text = if (uiState.settings.isScreenSwapped) "$activeMode (Swapped)" else activeMode,
+                                color = accent,
+                                filled = true
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            dockApps.forEachIndexed { idx, pkg ->
+                                val appLabel = uiState.androidApps.firstOrNull { it.packageName == pkg }?.label
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (appLabel != null) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceElevated,
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (appLabel != null) accent.copy(alpha = 0.55f) else InfinityColors.BorderSubtle
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "S${idx + 1}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (appLabel != null) accent else InfinityColors.TextMuted
+                                        )
+                                        Text(
+                                            text = appLabel ?: "Empty",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (appLabel != null) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> Unit
         }
 
         // Displays & Storage Health

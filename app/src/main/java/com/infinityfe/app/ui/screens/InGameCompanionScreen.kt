@@ -31,7 +31,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +58,7 @@ import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.ui.components.ButtonPrompt
 import com.infinityfe.app.ui.components.ButtonPromptBar
+import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -80,6 +80,10 @@ fun InGameCompanionScreen(
     onEndSession: () -> Unit,
     onTogglePause: () -> Unit = {},
     onHeartbeat: () -> Unit = {},
+    activeTextEditId: String? = null,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    onTouchInput: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -355,13 +359,27 @@ fun InGameCompanionScreen(
                     }
                 }
             }
-            OutlinedTextField(
+            ControllerTextFieldRow(
+                fieldId = "companion_notes_${session.gameId}",
+                label = "Game Notes",
                 value = notesDraft,
                 onValueChange = { notesDraft = it },
-                placeholder = { Text("Keep boss strats, puzzle codes, or walkthrough notes handy while playing...") },
+                activeTextEditId = activeTextEditId,
+                onBeginEdit = onBeginTextEdit,
+                onEndEdit = { fid ->
+                    onEndTextEdit(fid)
+                    if (notesDraft != session.notes) {
+                        onSaveNotes(session.gameId, notesDraft)
+                    }
+                },
+                isFocused = false,
+                buttonGlyphStyle = buttonGlyphStyle,
+                placeholder = "Keep boss strats, puzzle codes, or walkthrough notes handy while playing...",
+                singleLine = false,
                 minLines = if (isCompact) 3 else 4,
                 maxLines = if (isCompact) 6 else 10,
-                modifier = Modifier.fillMaxWidth()
+                onDone = { onSaveNotes(session.gameId, notesDraft) },
+                onTouchInput = onTouchInput
             )
         }
 

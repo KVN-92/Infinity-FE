@@ -88,6 +88,8 @@ import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.PageOptionsMenuKind
+import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -692,11 +694,26 @@ fun contextButtonPromptsFor(
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val coord = uiState.coordinator
 
+    if (coord.activeTextEditId != null) {
+        return listOf(
+            ButtonPrompt("Enter", "Done", highlighted = true),
+            ButtonPrompt(glyphs.back, "Close Keyboard")
+        )
+    }
+
     if (coord.launchFallback != null) {
         return listOf(
             ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
             ButtonPrompt("D-Pad", "Choose"),
             ButtonPrompt(glyphs.back, "Dismiss")
+        )
+    }
+
+    if (coord.activePageOptionsMenu != null) {
+        return listOf(
+            ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
+            ButtonPrompt("D-Pad", "Choose"),
+            ButtonPrompt(glyphs.back, "Close")
         )
     }
 
@@ -707,9 +724,12 @@ fun contextButtonPromptsFor(
                 .size
         } ?: 0
         val verifySlotIndex = 2 + compatCount
-        val confirmLabel = when {
-            coord.detailModalFocusIndex == 0 -> "Launch"
-            coord.detailModalFocusIndex == verifySlotIndex -> "Verify ROM"
+        val notesSlotIndex = verifySlotIndex + 1
+        val scrapeSlotIndex = verifySlotIndex + 2
+        val confirmLabel = when (coord.detailModalFocusIndex) {
+            0 -> "Launch"
+            verifySlotIndex -> "Verify ROM"
+            notesSlotIndex, scrapeSlotIndex -> "Keyboard"
             else -> "Set Emu"
         }
         return listOf(
@@ -730,6 +750,14 @@ fun contextButtonPromptsFor(
                 ButtonPrompt("SEL", "Close Drawer")
             )
         }
+        if (coord.pageSearchBarFocused) {
+            return listOf(
+                ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                ButtonPrompt("D-Pad ↓", "Apps"),
+                ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
+                ButtonPrompt("SEL", "Close")
+            )
+        }
         return listOf(
             ButtonPrompt(
                 glyphs.confirm,
@@ -748,16 +776,29 @@ fun contextButtonPromptsFor(
             val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
                 parseCustomFolderId(coord.openedConsoleId) != null
             when {
-                isAndroidOrCustomFolderOpen -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Open", highlighted = true),
-                    ButtonPrompt(glyphs.favorite, "Favorite"),
-                    ButtonPrompt(glyphs.back, "Back"),
-                    ButtonPrompt("L1/R1", "Tab"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
-                )
+                isAndroidOrCustomFolderOpen -> if (coord.pageSearchBarFocused) {
+                    listOf(
+                        ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                        ButtonPrompt("D-Pad ↓", "Back to Apps"),
+                        ButtonPrompt(glyphs.details, "Options"),
+                        ButtonPrompt(glyphs.back, if (coord.androidAppSearchQuery.isNotBlank()) "Clear" else "Back"),
+                        ButtonPrompt("LT/RT", "Pages"),
+                        ButtonPrompt("SEL", "Apps")
+                    )
+                } else {
+                    listOf(
+                        ButtonPrompt(glyphs.confirm, "Open", highlighted = true),
+                        ButtonPrompt(glyphs.favorite, "Favorite"),
+                        ButtonPrompt(glyphs.details, "Options"),
+                        ButtonPrompt(glyphs.back, "Back"),
+                        ButtonPrompt("L1/R1", "Tab"),
+                        ButtonPrompt("LT/RT", "Pages"),
+                        ButtonPrompt("SEL", "Apps")
+                    )
+                }
                 coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && coord.openedConsoleId == null -> buildList {
                     add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
+                    add(ButtonPrompt(glyphs.details, "Options"))
                     when {
                         coord.openedConsoleCategory != null -> add(ButtonPrompt(glyphs.back, "Consoles"))
                         coord.inConsolesFolder -> add(ButtonPrompt(glyphs.back, "Library"))
@@ -766,6 +807,14 @@ fun contextButtonPromptsFor(
                     add(ButtonPrompt("LT/RT", "Pages"))
                     add(ButtonPrompt("SEL", "Apps"))
                 }
+                coord.pageSearchBarFocused -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                    ButtonPrompt("D-Pad ↓", "Games"),
+                    ButtonPrompt(glyphs.details, "Options"),
+                    ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Back"),
+                    ButtonPrompt("LT/RT", "Pages"),
+                    ButtonPrompt("SEL", "Apps")
+                )
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
                     ButtonPrompt(glyphs.favorite, "Favorite"),
@@ -781,13 +830,37 @@ fun contextButtonPromptsFor(
         FrontendSection.ROMM_SERVER -> {
             val romm = uiState.rommState
             when {
-                !romm.isConnected -> listOf(
+                !romm.isConnected -> {
+                    val focusedLogin = coord.rommLoginFocusIndex
+                    val lastLoginIndex = (coord.rommLoginItemCount - 1).coerceAtLeast(0)
+                    val isSignInRow = focusedLogin >= lastLoginIndex && coord.rommLoginItemCount > 0
+                    val isAuthStepper = focusedLogin == 1
+                    listOf(
+                        ButtonPrompt(
+                            glyphs.confirm,
+                            when {
+                                isSignInRow -> "Connect"
+                                isAuthStepper -> "Auth Mode"
+                                else -> "Keyboard"
+                            },
+                            highlighted = true
+                        ),
+                        ButtonPrompt("D-Pad", if (isAuthStepper) "Step / Move" else "Navigate"),
+                        ButtonPrompt("LT/RT", "Pages"),
+                        ButtonPrompt("SEL", "Apps")
+                    )
+                }
+                coord.pageSearchBarFocused -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                    ButtonPrompt("D-Pad ↓", "Browse"),
+                    ButtonPrompt(glyphs.details, "Options"),
+                    ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Consoles"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true),
-                    ButtonPrompt(glyphs.details, "Refresh"),
+                    ButtonPrompt(glyphs.details, "Options"),
                     ButtonPrompt("L1/R1", "Console"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
@@ -795,7 +868,7 @@ fun contextButtonPromptsFor(
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play / Get", highlighted = true),
                     ButtonPrompt(glyphs.favorite, "Download"),
-                    ButtonPrompt(glyphs.details, if (romm.canLoadMore) "Load More" else "Refresh"),
+                    ButtonPrompt(glyphs.details, "Options"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear Search" else "Consoles"),
                     ButtonPrompt("L1/R1", "Console"),
                     ButtonPrompt("LT/RT", "Pages"),
@@ -808,6 +881,12 @@ fun contextButtonPromptsFor(
             val ra = uiState.raState
             when {
                 !ra.isLoggedIn -> listOf(
+                    ButtonPrompt(
+                        glyphs.confirm,
+                        if (coord.raLoginFocusIndex >= 2) "Sign In" else "Keyboard",
+                        highlighted = true
+                    ),
+                    ButtonPrompt("D-Pad", "Navigate"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
                 )
@@ -819,6 +898,14 @@ fun contextButtonPromptsFor(
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
                 )
+                coord.pageSearchBarFocused -> listOf(
+                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                    ButtonPrompt("D-Pad ↓", "Games"),
+                    ButtonPrompt(glyphs.details, "Options"),
+                    ButtonPrompt(glyphs.back, "Clear"),
+                    ButtonPrompt("LT/RT", "Pages"),
+                    ButtonPrompt("SEL", "Apps")
+                )
                 else -> buildList {
                     add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
                     if (ra.activeSubTab == RaSubTab.PLANNER) {
@@ -826,7 +913,7 @@ fun contextButtonPromptsFor(
                     } else if (ra.activeSubTab == RaSubTab.MY_GAMES) {
                         add(ButtonPrompt(glyphs.favorite, "Filter"))
                     }
-                    add(ButtonPrompt(glyphs.details, "Refresh"))
+                    add(ButtonPrompt(glyphs.details, "Options"))
                     if (ra.searchQuery.isNotBlank()) {
                         add(ButtonPrompt(glyphs.back, "Clear Search"))
                     }
@@ -840,24 +927,34 @@ fun contextButtonPromptsFor(
         FrontendSection.DOWNLOADS -> listOf(
             ButtonPrompt(glyphs.confirm, "Launch / Retry", highlighted = true),
             ButtonPrompt(glyphs.favorite, "Cancel / Clear"),
-            ButtonPrompt(glyphs.details, "Scrape Missing"),
+            ButtonPrompt(glyphs.details, "Options"),
             ButtonPrompt("L1/R1", "Tab"),
             ButtonPrompt("LT/RT", "Pages"),
             ButtonPrompt("SEL", "Apps")
         )
 
         FrontendSection.SETTINGS -> buildList {
-            add(
-                ButtonPrompt(
-                    glyphs.confirm,
-                    when {
-                        coord.selectedSettingsCategory == null -> "Open Category"
-                        !coord.settingsDetailFocused -> "Open Menu"
-                        else -> "Select"
-                    },
-                    highlighted = true
-                )
-            )
+            val meta = coord.focusedSettingsItemMeta
+            val confirmText = when {
+                coord.selectedSettingsCategory == null -> "Open Category"
+                !coord.settingsDetailFocused -> "Open Menu"
+                meta == null -> "Select"
+                meta.kind == SettingsControlKind.TEXT_FIELD -> "Keyboard"
+                meta.kind == SettingsControlKind.TOGGLE -> meta.confirmLabel ?: "Toggle"
+                meta.kind == SettingsControlKind.STEPPER -> meta.confirmLabel ?: "Step"
+                else -> meta.confirmLabel ?: "Select"
+            }
+            add(ButtonPrompt(glyphs.confirm, confirmText, highlighted = true))
+            if (coord.settingsDetailFocused && meta != null) {
+                if (meta.kind == SettingsControlKind.STEPPER) {
+                    add(ButtonPrompt("◀/▶", "Adjust"))
+                }
+                meta.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
+                meta.optionsLabel?.let { add(ButtonPrompt(glyphs.details, it)) }
+            }
+            if (coord.selectedSettingsCategory != null && !coord.settingsDetailFocused) {
+                add(ButtonPrompt("◀", "Categories"))
+            }
             if (coord.settingsDetailFocused || coord.selectedSettingsCategory != null) {
                 add(
                     ButtonPrompt(

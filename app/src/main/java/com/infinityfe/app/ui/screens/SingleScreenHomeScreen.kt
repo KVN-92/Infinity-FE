@@ -29,7 +29,6 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -37,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -65,7 +63,7 @@ import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.CollectionsHeaderStrip
-import com.infinityfe.app.ui.components.CompactLandscapeSearchBar
+import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.StatusHudBar
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
@@ -107,9 +105,13 @@ fun SingleScreenHomeScreen(
     rommDetailContent: (@Composable () -> Unit)? = null,
     raDetailContent: (@Composable () -> Unit)? = null,
     downloadsDetailContent: (@Composable () -> Unit)? = null,
-    settingsDetailContent: (@Composable () -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") settingsDetailContent: (@Composable () -> Unit)? = null,
     isDualScreenPrimary: Boolean = false,
     onOpenAppDrawer: (() -> Unit)? = null,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    onSetActiveOverlayModal: (String?) -> Unit = {},
+    onTouchInput: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -187,19 +189,7 @@ fun SingleScreenHomeScreen(
                 }
             }
             FrontendSection.SETTINGS -> {
-                if (useTwoPane && settingsDetailContent != null) {
-                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        Box(modifier = Modifier.weight(0.40f).fillMaxHeight()) { settingsContent() }
-                        VerticalDivider(
-                            thickness = 1.dp,
-                            color = InfinityColors.BorderSubtle,
-                            modifier = Modifier.fillMaxHeight().width(1.dp)
-                        )
-                        Box(modifier = Modifier.weight(0.60f).fillMaxHeight()) { settingsDetailContent() }
-                    }
-                } else {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) { settingsContent() }
-                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) { settingsContent() }
             }
             FrontendSection.LOCAL_LIBRARY -> {
                 val isAtConsoleLevel1 = coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
@@ -258,7 +248,16 @@ fun SingleScreenHomeScreen(
                             onSelectCollection = onSelectCollection,
                             onCreateCollection = onCreateCollection,
                             onRenameCollection = onRenameCollection,
-                            onDeleteCollection = onDeleteCollection
+                            onDeleteCollection = onDeleteCollection,
+                            isControllerMode = isControllerMode,
+                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                            activeTextEditId = coord.activeTextEditId,
+                            modalActionNonce = coord.overlayModalActionNonce,
+                            modalLastAction = coord.overlayModalLastAction,
+                            onSetActiveOverlayModal = onSetActiveOverlayModal,
+                            onBeginTextEdit = onBeginTextEdit,
+                            onEndTextEdit = onEndTextEdit,
+                            onTouchInput = onTouchInput
                         )
                     }
 
@@ -272,10 +271,17 @@ fun SingleScreenHomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                CompactLandscapeSearchBar(
+                                ControllerSearchBar(
+                                    fieldId = "library_search",
                                     query = coord.searchQuery,
-                                    placeholder = "Search ROMs...",
                                     onQueryChange = onSearchQueryChange,
+                                    placeholder = "Search ROMs...",
+                                    activeTextEditId = coord.activeTextEditId,
+                                    onBeginEdit = onBeginTextEdit,
+                                    onEndEdit = onEndTextEdit,
+                                    isFocused = isControllerMode && coord.pageSearchBarFocused,
+                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                    onTouchInput = onTouchInput,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Row(
@@ -339,10 +345,17 @@ fun SingleScreenHomeScreen(
                                     .weight(0.56f)
                                     .fillMaxHeight()
                             ) {
-                                CompactLandscapeSearchBar(
+                                ControllerSearchBar(
+                                    fieldId = "library_search",
                                     query = coord.searchQuery,
-                                    placeholder = "Search ROMs...",
                                     onQueryChange = onSearchQueryChange,
+                                    placeholder = "Search ROMs...",
+                                    activeTextEditId = coord.activeTextEditId,
+                                    onBeginEdit = onBeginTextEdit,
+                                    onEndEdit = onEndTextEdit,
+                                    isFocused = isControllerMode && coord.pageSearchBarFocused,
+                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                    onTouchInput = onTouchInput,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 10.dp, vertical = 3.dp)
@@ -548,20 +561,17 @@ fun SingleScreenHomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedTextField(
-                                value = coord.searchQuery,
-                                onValueChange = onSearchQueryChange,
-                                placeholder = { Text("Search ROMs...") },
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                trailingIcon = {
-                                    if (coord.searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { onSearchQueryChange("") }) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
-                                        }
-                                    }
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(10.dp),
+                            ControllerSearchBar(
+                                fieldId = "library_search",
+                                query = coord.searchQuery,
+                                onQueryChange = onSearchQueryChange,
+                                placeholder = "Search ROMs...",
+                                activeTextEditId = coord.activeTextEditId,
+                                onBeginEdit = onBeginTextEdit,
+                                onEndEdit = onEndTextEdit,
+                                isFocused = isControllerMode && coord.pageSearchBarFocused,
+                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                onTouchInput = onTouchInput,
                                 modifier = Modifier.weight(1f)
                             )
                             Row(
