@@ -70,7 +70,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
@@ -83,7 +82,6 @@ import com.infinityfe.app.ui.components.ConsoleActionBadge
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
-import com.infinityfe.app.ui.components.CustomEmulatorDialog
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -133,8 +131,6 @@ data class SettingsActions(
     val onAutoDetectEmulators: () -> Unit = {},
     val onAssignManualAppToPlatform: (platformId: String, app: AndroidAppInfo) -> Unit = { _, _ -> },
     val onAssignManualCoreToPlatform: (platformId: String, corePath: String, coreLabel: String?) -> Unit = { _, _, _ -> },
-    val onSaveCustomEmulator: (CustomEmulatorEntity) -> Unit,
-    val onDeleteCustomEmulator: (String) -> Unit,
     val onRefreshInstalledApps: () -> Unit,
     val onSetAppPinnedGame: (packageName: String, pinned: Boolean) -> Unit,
     val onToggleAppHidden: (packageName: String) -> Unit,
@@ -407,16 +403,12 @@ fun SettingsHostScreen(
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
     // Single unified modal host across both inline categories and slide-in subpages
-    var showCreateCustomEmu by remember { mutableStateOf(false) }
-    var editingCustomEmu by remember { mutableStateOf<CustomEmulatorEntity?>(null) }
     var showCreateFolder by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
     var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
     var rowOptions by remember { mutableStateOf<RowOptionsState?>(null) }
 
-    val modalOverlayActive = showCreateCustomEmu ||
-        editingCustomEmu != null ||
-        showCreateFolder ||
+    val modalOverlayActive = showCreateFolder ||
         editingFolder != null ||
         pickingAppsForFolderId != null ||
         rowOptions != null
@@ -508,9 +500,6 @@ fun SettingsHostScreen(
                                 isActivePane = (targetCategory == activeCategory && selectedSubcategory == null),
                                 dimUnfocused = isControllerMode && !coord.settingsDetailFocused,
                                 modalOverlayActive = modalOverlayActive,
-                                onShowCreateCustomEmu = { showCreateCustomEmu = true },
-                                onEditCustomEmu = { editingCustomEmu = it },
-                                onShowRowOptions = { rowOptions = it },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -523,16 +512,10 @@ fun SettingsHostScreen(
         SettingsModalsOverlay(
             uiState = uiState,
             actions = actions,
-            showCreateCustomEmu = showCreateCustomEmu,
-            editingCustomEmu = editingCustomEmu,
             showCreateFolder = showCreateFolder,
             editingFolder = editingFolder,
             pickingAppsForFolderId = pickingAppsForFolderId,
             rowOptions = rowOptions,
-            onDismissCustomEmu = {
-                showCreateCustomEmu = false
-                editingCustomEmu = null
-            },
             onDismissFolderEditor = {
                 showCreateFolder = false
                 editingFolder = null
@@ -588,13 +571,10 @@ fun SettingsSubcategoryDetailPane(
         SettingsModalsOverlay(
             uiState = uiState,
             actions = actions,
-            showCreateCustomEmu = false,
-            editingCustomEmu = null,
             showCreateFolder = showCreateFolder,
             editingFolder = editingFolder,
             pickingAppsForFolderId = pickingAppsForFolderId,
             rowOptions = rowOptions,
-            onDismissCustomEmu = {},
             onDismissFolderEditor = {
                 showCreateFolder = false
                 editingFolder = null
@@ -619,8 +599,8 @@ private fun SettingsSubcategoryContent(
     modifier: Modifier = Modifier
 ) {
     when (subcategory) {
-        SettingsSubcategory.PLATFORM_EMULATORS -> {
-            SettingsEmulatorSelectorPane(
+        SettingsSubcategory.MANAGE_ALL_EMULATORS -> {
+            ManageAllEmulatorsSubpage(
                 uiState = uiState,
                 actions = actions,
                 isActivePane = isActivePane,
@@ -663,43 +643,16 @@ private fun SettingsSubcategoryContent(
 private fun SettingsModalsOverlay(
     uiState: InfinityUiState,
     actions: SettingsActions,
-    showCreateCustomEmu: Boolean,
-    editingCustomEmu: CustomEmulatorEntity?,
     showCreateFolder: Boolean,
     editingFolder: AppFolderInfo?,
     pickingAppsForFolderId: Long?,
     rowOptions: RowOptionsState?,
-    onDismissCustomEmu: () -> Unit,
     onDismissFolderEditor: () -> Unit,
     onDismissFolderPicker: () -> Unit,
     onDismissRowOptions: () -> Unit
 ) {
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val platformsList = remember(uiState.platforms) { uiState.platforms.map { it.platform } }
-
-    if (showCreateCustomEmu || editingCustomEmu != null) {
-        CustomEmulatorDialog(
-            initial = editingCustomEmu,
-            installedApps = uiState.androidApps,
-            detectedCores = uiState.emulatorScanResult.detectedCores,
-            platforms = platformsList,
-            isControllerMode = isControllerMode,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            activeTextEditId = coord.activeTextEditId,
-            modalActionNonce = coord.overlayModalActionNonce,
-            modalLastAction = coord.overlayModalLastAction,
-            onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
-            onBeginTextEdit = actions.onBeginTextEdit,
-            onEndTextEdit = actions.onEndTextEdit,
-            onTouchInput = actions.onTouchInput,
-            onDismiss = onDismissCustomEmu,
-            onSave = { entity ->
-                actions.onSaveCustomEmulator(entity)
-                onDismissCustomEmu()
-            }
-        )
-    }
 
     if (showCreateFolder || editingFolder != null) {
         FolderEditorDialog(
@@ -889,7 +842,6 @@ private fun SettingsAnimatedSidebar(
     val summaries = remember(
         uiState.allGamesCount,
         uiState.platforms,
-        uiState.customEmulators.size,
         uiState.emulatorScanResult,
         uiState.settings.screenMode,
         uiState.isVerticalTestActive,
@@ -909,7 +861,7 @@ private fun SettingsAnimatedSidebar(
                 scan.detectedCoreCount > 0 -> "${scan.detectedCoreCount} cores • ${scan.detectedStandaloneCount} apps"
                 scan.detectedStandaloneCount > 0 -> "${scan.detectedStandaloneCount} apps • $emuOverrides set"
                 emuOverrides > 0 -> "$emuOverrides assigned"
-                else -> "Auto • ${uiState.customEmulators.size} custom"
+                else -> "Auto-Assign Ready"
             },
             SettingsCategory.DISPLAY to when {
                 uiState.isVerticalTestActive -> "Portrait Test"

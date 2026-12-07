@@ -1071,6 +1071,24 @@ class DualScreenCoordinatorTest {
         assertEquals("Default Home Launcher", itemGuide.headline)
         assertTrue(itemGuide.explanation.contains("Home App", ignoreCase = true))
         assertNotNull(itemGuide.tip)
+
+        assertEquals(listOf(SettingsSubcategory.MANAGE_ALL_EMULATORS), SettingsCategory.EMULATORS.subcategories)
+        assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.MANAGE_ALL_EMULATORS))
+        listOf("emu_auto_detect", "emu_manage_all", "emu_console_snes").forEach { key ->
+            val emuGuide = plainEnglishGuideFor(
+                category = SettingsCategory.EMULATORS,
+                subcategory = if (key == "emu_console_snes") SettingsSubcategory.MANAGE_ALL_EMULATORS else null,
+                focusedMeta = FocusedSettingsItemMeta(
+                    key = key,
+                    title = key,
+                    kind = SettingsControlKind.ACTION
+                ),
+                isDetailFocused = true,
+                isEditingText = false,
+                glyphs = glyphs
+            )
+            assertTrue(emuGuide.explanation.length > 25)
+        }
     }
 
     @Test
@@ -1080,12 +1098,13 @@ class DualScreenCoordinatorTest {
 
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsCategory(SettingsCategory.EMULATORS)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_EMULATORS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
         coordinator.openEmulatorPickerForPlatform("snes")
         assertEquals(EmulatorPickerTarget.Platform("snes"), coordinator.state.value.emulatorPickerTarget)
 
         coordinator.closeEmulatorPicker()
         assertNull(coordinator.state.value.emulatorPickerTarget)
+        assertEquals(SettingsSubcategory.MANAGE_ALL_EMULATORS, coordinator.state.value.selectedSettingsSubcategory)
 
         coordinator.openEmulatorPickerForPlatform("gba")
         coordinator.exitSettingsDetailFocus()

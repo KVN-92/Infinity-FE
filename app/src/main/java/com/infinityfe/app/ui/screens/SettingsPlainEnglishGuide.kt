@@ -66,7 +66,7 @@ fun friendlyExplanationForCategory(category: SettingsCategory): String = when (c
     SettingsCategory.LIBRARY ->
         "Choose where your games and box art live on your device or SD card, scan for newly added games, and manage custom console folders."
     SettingsCategory.EMULATORS ->
-        "Pick which emulator app launches each game console, or add your own custom emulator apps and RetroArch cores."
+        "Automatically detect RetroArch cores and standalone apps across your handheld, or pick a specific core or emulator for each console."
     SettingsCategory.DISPLAY ->
         "Control how both screens work together, pick your accent color theme, customize the bottom quick-launch app dock, and adjust in-game screen dimming."
     SettingsCategory.CONTROLS ->
@@ -80,8 +80,8 @@ fun friendlyExplanationForCategory(category: SettingsCategory): String = when (c
 fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String? = when (subcategory) {
     SettingsSubcategory.PLATFORM_FOLDERS ->
         "Normally Infinity-FE looks for each console inside its standard folder name (like snes, gba, or psx). Use this list if any console's games are stored in a different folder."
-    SettingsSubcategory.PLATFORM_EMULATORS ->
-        "Choose your preferred emulator for each system. Leaving a system on Auto lets Infinity-FE automatically pick the best installed emulator for you."
+    SettingsSubcategory.MANAGE_ALL_EMULATORS ->
+        "Browse every supported console alphabetically across the full screen. Each console shows its assigned RetroArch core or standalone emulator—press confirm or tap Change to pick a new one, or press X to reset back to Auto."
     SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
         "Pin up to 5 favorite Android apps (like a browser, music player, or Discord) to the quick-launch bar along the bottom of the companion screen."
     SettingsSubcategory.DISPLAY_DIAGNOSTICS ->
@@ -118,18 +118,12 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Temporarily reveals games you previously marked as hidden so you can play or unhide them again."
     key == "lib_sub_platform_folders" ->
         "Open the per-console folder list if one or more consoles keep their games outside your main ROMs folder."
-    key == "emu_auto_detect" || key == "emu_sel_auto_detect" ->
+    key == "emu_auto_detect" ->
         "Scans your handheld for installed RetroArch cores first and assigns them automatically. If no RetroArch core is found for a console, it scans standalone emulator apps like Azahar or Eden Duo and assigns them instead."
-    key == "emu_sub_platform_emulators" || key == "emu_plat_sub" ->
-        "Review which RetroArch core or standalone app was auto-assigned to each console, or manually change any console using the Core Selector or App Picker."
-    key == "emu_sel_search" ->
-        "Filter the console list by typing a system name, or press L1 and R1 to switch between hardware categories."
-    key.startsWith("emu_sel_") ->
-        "Press confirm to switch tabs between Auto & Detected, the RetroArch Core Selector, or the Android App Picker for this console. Press X anytime to reset back to Auto."
-    key == "emu_add_custom" || key == "custom_emu_add" ->
-        "Add a standalone emulator app or custom RetroArch core profile with custom launch options."
-    key.startsWith("emu_custom_") || key.startsWith("custom_emu_") ->
-        "Edit or delete this custom emulator profile, including which consoles it supports."
+    key == "emu_manage_all" ->
+        "Opens a dedicated full-width page listing every console in alphabetical order so you have plenty of room to inspect and change each console's core or emulator."
+    key.startsWith("emu_console_") ->
+        "Shows the core or emulator currently assigned beside this console's name. Press confirm or tap Change to open the full-screen Core & Emulator window, or press X to reset back to Auto."
     key == "disp_screen_mode" ->
         "Choose Dual Screen to use both displays together on dual-screen handhelds, or Single Screen to run everything on one display."
     key == "disp_swap_screens" ->

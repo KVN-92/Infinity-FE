@@ -126,10 +126,9 @@ enum class SettingsSubcategory(
     ),
 
     // Emulators
-    PLATFORM_EMULATORS(
-        label = "Console Emulator Selector",
-        description = "Categorized per-console default emulators across installed standalone apps and RetroArch cores",
-        supportsScopeJump = true
+    MANAGE_ALL_EMULATORS(
+        label = "Manage All Emulator Cores/Emulators",
+        description = "Full-width alphabetical list of all consoles to inspect and change RetroArch cores or standalone emulators"
     ),
 
     // Display & Theme
@@ -183,9 +182,9 @@ enum class SettingsCategory(
     ),
     EMULATORS(
         label = "Emulators",
-        description = "Controller-first per-console emulator selector and custom Android Intent profiles",
+        description = "Auto-assign RetroArch cores & standalone apps, or manage all console emulators on a dedicated page",
         subcategories = listOf(
-            SettingsSubcategory.PLATFORM_EMULATORS
+            SettingsSubcategory.MANAGE_ALL_EMULATORS
         )
     ),
     DISPLAY(
