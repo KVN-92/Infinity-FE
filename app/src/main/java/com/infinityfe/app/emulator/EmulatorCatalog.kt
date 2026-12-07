@@ -15,7 +15,7 @@ object EmulatorCatalog {
             id = id,
             name = displayName,
             packageName = "com.retroarch.aarch64",
-            packageAliases = listOf("com.retroarch", "com.retroarch.ra32"),
+            packageAliases = listOf("com.retroarch", "com.retroarch.ra32", "com.retroarch.plus"),
             activityName = "com.retroarch.browser.retroactivity.RetroActivityFuture",
             action = "android.intent.action.MAIN",
             uriMode = LaunchUriMode.RETROARCH_CORE,
@@ -115,6 +115,12 @@ object EmulatorCatalog {
             id = "azahar",
             name = "Azahar (3DS)",
             packageName = "io.github.lime3ds.android",
+            packageAliases = listOf(
+                "org.azahar_emu.azahar",
+                "io.github.azahar_emu.azahar",
+                "io.github.azaharplus.android",
+                "io.github.azaharplus.android.nightly"
+            ),
             activityName = "org.citra.citra_emu.activities.EmulationActivity",
             action = "android.intent.action.VIEW",
             uriMode = LaunchUriMode.CONTENT_URI_DATA,
@@ -221,10 +227,29 @@ object EmulatorCatalog {
             usesDualScreen = true
         ),
         EmulatorProfile(
+            id = "eden_duo",
+            name = "Eden Duo (Switch / Dual-Screen)",
+            packageName = "dev.eden.eden_duo",
+            packageAliases = listOf(
+                "dev.eden.eden_emulator.duo",
+                "dev.eden.duo",
+                "org.eden.eden_duo"
+            ),
+            activityName = "org.yuzu.yuzu_emu.activities.EmulationActivity",
+            action = "android.intent.action.VIEW",
+            uriMode = LaunchUriMode.CONTENT_URI_DATA,
+            supportedPlatformIds = setOf("switch"),
+            usesDualScreen = true
+        ),
+        EmulatorProfile(
             id = "eden",
             name = "Eden (Switch)",
             packageName = "dev.eden.eden_emulator",
-            packageAliases = listOf("dev.eden.eden_emulator.nightly"),
+            packageAliases = listOf(
+                "dev.eden.eden_emulator.nightly",
+                "dev.eden.eden_emulator.optimized",
+                "dev.eden.eden_emulator.legacy"
+            ),
             activityName = "org.yuzu.yuzu_emu.activities.EmulationActivity",
             action = "android.intent.action.VIEW",
             uriMode = LaunchUriMode.CONTENT_URI_DATA,

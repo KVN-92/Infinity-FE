@@ -22,11 +22,16 @@
         <package android:name="com.retroarch" />
         <package android:name="com.retroarch.aarch64" />
         <package android:name="com.retroarch.ra32" />
+        <package android:name="com.retroarch.plus" />
         <package android:name="me.magnum.melonds" />
         <package android:name="me.magnum.melondualds" />
         <package android:name="me.magnum.melondualds.nightly" />
         <package android:name="com.dsemu.drastic" />
         <package android:name="io.github.lime3ds.android" />
+        <package android:name="org.azahar_emu.azahar" />
+        <package android:name="io.github.azahar_emu.azahar" />
+        <package android:name="io.github.azaharplus.android" />
+        <package android:name="io.github.azaharplus.android.nightly" />
         <package android:name="org.citra.emu" />
         <package android:name="org.citra.citra_emu" />
         <package android:name="org.dolphinemu.dolphinemu" />
@@ -39,8 +44,14 @@
         <package android:name="org.ppsspp.ppssppgold" />
         <package android:name="info.cemu.cemu" />
         <package android:name="info.cemu.Cemu" />
+        <package android:name="dev.eden.eden_duo" />
+        <package android:name="dev.eden.eden_emulator.duo" />
+        <package android:name="dev.eden.duo" />
+        <package android:name="org.eden.eden_duo" />
         <package android:name="dev.eden.eden_emulator" />
         <package android:name="dev.eden.eden_emulator.nightly" />
+        <package android:name="dev.eden.eden_emulator.optimized" />
+        <package android:name="dev.eden.eden_emulator.legacy" />
         <package android:name="org.sudachi.sudachi_emu" />
         <package android:name="org.yuzu.yuzu_emu" />
         <package android:name="org.mupen64plusae.v3.fzurita" />
@@ -48,6 +59,7 @@
         <package android:name="com.flycast.emulator" />
         <package android:name="io.recompiled.redream" />
         <package android:name="org.vita3k.emulator" />
+        <package android:name="net.rpcsx" />
     </queries>
 
     <application

@@ -118,11 +118,17 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Temporarily reveals games you previously marked as hidden so you can play or unhide them again."
     key == "lib_sub_platform_folders" ->
         "Open the per-console folder list if one or more consoles keep their games outside your main ROMs folder."
-    key == "emu_sub_platform_emulators" ->
-        "Pick a specific emulator or RetroArch core for each console, or leave it on Auto to let Infinity-FE choose automatically."
-    key == "emu_add_custom" ->
-        "Add a standalone emulator app or custom RetroArch core that isn't already in the built-in list."
-    key.startsWith("emu_custom_") ->
+    key == "emu_auto_detect" || key == "emu_sel_auto_detect" ->
+        "Scans your handheld for installed RetroArch cores first and assigns them automatically. If no RetroArch core is found for a console, it scans standalone emulator apps like Azahar or Eden Duo and assigns them instead."
+    key == "emu_sub_platform_emulators" || key == "emu_plat_sub" ->
+        "Review which RetroArch core or standalone app was auto-assigned to each console, or manually change any console using the Core Selector or App Picker."
+    key == "emu_sel_search" ->
+        "Filter the console list by typing a system name, or press L1 and R1 to switch between hardware categories."
+    key.startsWith("emu_sel_") ->
+        "Press confirm to switch tabs between Auto & Detected, the RetroArch Core Selector, or the Android App Picker for this console. Press X anytime to reset back to Auto."
+    key == "emu_add_custom" || key == "custom_emu_add" ->
+        "Add a standalone emulator app or custom RetroArch core profile with custom launch options."
+    key.startsWith("emu_custom_") || key.startsWith("custom_emu_") ->
         "Edit or delete this custom emulator profile, including which consoles it supports."
     key == "disp_screen_mode" ->
         "Choose Dual Screen to use both displays together on dual-screen handhelds, or Single Screen to run everything on one display."

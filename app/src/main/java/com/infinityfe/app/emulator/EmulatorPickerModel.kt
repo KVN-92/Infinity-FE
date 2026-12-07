@@ -7,7 +7,9 @@ data class EmulatorPickerItem(
     val profile: EmulatorProfile,
     val isInstalled: Boolean,
     val matchedPackage: String?,
-    val kindLabel: String
+    val kindLabel: String,
+    val isCoreDetectedOnDisk: Boolean = false,
+    val detectionSource: DetectionSource = DetectionSource.NONE
 ) {
     val isRetroArch: Boolean
         get() = profile.uriMode == LaunchUriMode.RETROARCH_CORE
@@ -133,40 +135,64 @@ fun buildGroupedEmulatorOptions(
     customEmulators: List<CustomEmulatorEntity>,
     installedPackages: Set<String>,
     platformDefaultId: String? = null,
-    autoTitle: String = "Auto (Best Installed)"
+    autoTitle: String = "Auto-Detect (Core → App)",
+    scanResult: SystemEmulatorScanResult? = null
 ): GroupedEmulatorOptions {
+    val detectedCoreProfileIds = scanResult?.detectedCoreProfileIds.orEmpty()
+    val detectedStandaloneById = scanResult?.detectedStandaloneApps?.associateBy { it.profileId }.orEmpty()
     val compatible = EmulatorCatalog.profilesForPlatform(platformId, customEmulators)
     val items = compatible.map { profile ->
         val matched = profile.allCandidatePackages().firstOrNull { it in installedPackages }
+            ?: detectedStandaloneById[profile.id]?.packageName
+        val isRa = profile.uriMode == LaunchUriMode.RETROARCH_CORE
+        val isCoreDetected = isRa && matched != null && profile.id in detectedCoreProfileIds
+        val source = when {
+            isCoreDetected -> DetectionSource.RETROARCH_CORE
+            !isRa && !profile.isCustom && matched != null -> DetectionSource.STANDALONE_APP
+            profile.isCustom && matched != null -> DetectionSource.CUSTOM_EMULATOR
+            else -> DetectionSource.NONE
+        }
         val kind = when {
             profile.isCustom -> "Custom"
-            profile.uriMode == LaunchUriMode.RETROARCH_CORE -> "RetroArch"
+            isCoreDetected -> "Detected Core"
+            isRa -> "RetroArch"
             else -> "Standalone"
         }
         EmulatorPickerItem(
             profile = profile,
             isInstalled = matched != null,
             matchedPackage = matched,
-            kindLabel = kind
+            kindLabel = kind,
+            isCoreDetectedOnDisk = isCoreDetected,
+            detectionSource = source
         )
     }
 
-    // Mirror EmulatorLauncher.resolveEmulatorForGame priority for the live Auto / Platform Default preview
+    // Priority mirrors EmulatorAutoDetector & EmulatorLauncher:
+    //  1) Explicit installed platformDefaultId (when passed for per-game picker)
+    //  2) Detected RetroArch core installed on disk
+    //  3) Installed standalone emulator app (Azahar, Eden Duo, Dolphin, etc.)
+    //  4) Installed custom emulator profile
+    //  5) Any other installed compatible profile
     val explicitPlatformDefault = platformDefaultId?.let { defId ->
         items.firstOrNull { it.profile.id == defId }
     }
     val resolvedAuto = when {
         explicitPlatformDefault != null && explicitPlatformDefault.isInstalled -> explicitPlatformDefault
-        else -> items.firstOrNull { it.isInstalled }
+        else -> items.firstOrNull { it.isCoreDetectedOnDisk }
+            ?: items.firstOrNull { it.isInstalled && !it.isRetroArch && !it.profile.isCustom }
+            ?: items.firstOrNull { it.isInstalled && it.profile.isCustom }
+            ?: items.firstOrNull { it.isInstalled }
             ?: explicitPlatformDefault
             ?: items.firstOrNull()
     }
 
     val installedItems = items.filter { it.isInstalled }.sortedBy { item ->
         when {
-            !item.profile.isCustom && !item.isRetroArch -> 0
-            item.profile.isCustom -> 1
-            else -> 2
+            item.isCoreDetectedOnDisk -> 0
+            !item.profile.isCustom && !item.isRetroArch -> 1
+            item.profile.isCustom -> 2
+            else -> 3
         }
     }
     val uninstalledStandalone = items.filter { !it.isInstalled && !it.profile.isCustom && !it.isRetroArch }
@@ -175,11 +201,16 @@ fun buildGroupedEmulatorOptions(
 
     val groups = buildList {
         if (installedItems.isNotEmpty()) {
+            val detectedCoresCount = installedItems.count { it.isCoreDetectedOnDisk }
+            val subtitle = when {
+                detectedCoresCount > 0 -> "$detectedCoresCount detected core${if (detectedCoresCount == 1) "" else "s"} • ${installedItems.size} ready"
+                else -> "${installedItems.size} ready to launch"
+            }
             add(
                 EmulatorPickerGroup(
                     id = "installed",
-                    title = "Installed on This Device",
-                    subtitle = "${installedItems.size} ready to launch",
+                    title = "Detected & Installed on Device",
+                    subtitle = subtitle,
                     items = installedItems
                 )
             )

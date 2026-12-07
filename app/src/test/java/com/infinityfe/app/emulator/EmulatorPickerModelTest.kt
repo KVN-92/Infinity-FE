@@ -114,4 +114,137 @@ class EmulatorPickerModelTest {
         val names = presets.map { it.displayName.lowercase() }
         assertEquals(names.sorted(), names)
     }
+
+    @Test
+    fun autoDetectorParsesCoreNamesAndRetroArchConfigDirectory() {
+        assertEquals(
+            "snes9x",
+            EmulatorAutoDetector.extractCoreBaseName("/data/user/0/com.retroarch.aarch64/cores/snes9x_libretro_android.so")
+        )
+        assertEquals(
+            "mgba",
+            EmulatorAutoDetector.extractCoreBaseName("mgba_libretro.so")
+        )
+
+        val cfg = """
+            # RetroArch config
+            libretro_directory = "/storage/emulated/0/RetroArch/cores"
+            video_driver = "vulkan"
+        """.trimIndent()
+        assertEquals(
+            "/storage/emulated/0/RetroArch/cores",
+            EmulatorAutoDetector.parseLibretroDirectoryFromConfig(cfg)
+        )
+        assertEquals(
+            null,
+            EmulatorAutoDetector.parseLibretroDirectoryFromConfig("libretro_directory = \"default\"")
+        )
+    }
+
+    @Test
+    fun autoDetectorPrioritizesRetroArchCoresThenFallsBackToAzaharAndEdenDuo() {
+        val snesCore = EmulatorAutoDetector.matchCoreFileToDetectedCore(
+            coreFileName = "snes9x_libretro_android.so",
+            fullPath = "/storage/emulated/0/RetroArch/cores/snes9x_libretro_android.so",
+            sourceLabel = "RetroArch/cores"
+        )
+        assertEquals("ra64_snes9x", snesCore.matchedProfileId)
+
+        // RetroArch + snes9x core detected, plus Azahar (3DS) and Eden Duo (Switch) installed as standalone apps
+        val scan = EmulatorAutoDetector.computeAutoDetectPlan(
+            platformIds = listOf("snes", "n3ds", "switch"),
+            installedPackages = setOf(
+                "com.retroarch.aarch64",
+                "org.azahar_emu.azahar",
+                "dev.eden.eden_duo"
+            ),
+            detectedCores = listOf(snesCore),
+            customEmulators = emptyList()
+        )
+
+        assertEquals(1, scan.detectedCoreCount)
+        assertEquals(2, scan.detectedStandaloneCount)
+
+        val snesAssign = scan.assignmentFor("snes")
+        assertNotNull(snesAssign)
+        assertEquals("ra64_snes9x", snesAssign!!.emulatorId)
+        assertEquals(DetectionSource.RETROARCH_CORE, snesAssign.source)
+
+        val n3dsAssign = scan.assignmentFor("n3ds")
+        assertNotNull(n3dsAssign)
+        assertEquals("azahar", n3dsAssign!!.emulatorId)
+        assertEquals(DetectionSource.STANDALONE_APP, n3dsAssign.source)
+
+        val switchAssign = scan.assignmentFor("switch")
+        assertNotNull(switchAssign)
+        assertEquals("eden_duo", switchAssign!!.emulatorId)
+        assertEquals(DetectionSource.STANDALONE_APP, switchAssign.source)
+
+        // Verify buildGroupedEmulatorOptions mirrors detected core priority & Azahar/Eden Duo fallback
+        val snesOptions = buildGroupedEmulatorOptions(
+            platformId = "snes",
+            customEmulators = emptyList(),
+            installedPackages = setOf("com.retroarch.aarch64"),
+            scanResult = scan
+        )
+        assertEquals("ra64_snes9x", snesOptions.resolvedAutoItem?.profile?.id)
+        assertTrue(snesOptions.resolvedAutoItem?.isCoreDetectedOnDisk == true)
+        assertEquals(DetectionSource.RETROARCH_CORE, snesOptions.resolvedAutoItem?.detectionSource)
+
+        val switchOptions = buildGroupedEmulatorOptions(
+            platformId = "switch",
+            customEmulators = emptyList(),
+            installedPackages = setOf("dev.eden.eden_duo"),
+            scanResult = scan
+        )
+        assertEquals("eden_duo", switchOptions.resolvedAutoItem?.profile?.id)
+        assertEquals(DetectionSource.STANDALONE_APP, switchOptions.resolvedAutoItem?.detectionSource)
+    }
+
+    @Test
+    fun autoDetectorMatchesCustomSignedForksByAppLabelWhenNoCoresDetected() {
+        val installedApps = listOf(
+            com.infinityfe.app.data.repository.AndroidAppInfo(
+                packageName = "custom.fork.azahar.nightly",
+                label = "Azahar Nightly",
+                isAutoDetectedGame = false,
+                isGame = false,
+                icon = null,
+                isFavorite = false,
+                isHidden = false,
+                isPinnedGame = false,
+                preferredDisplayMode = "AUTO",
+                launchCount = 0,
+                lastLaunchedAt = 0L
+            ),
+            com.infinityfe.app.data.repository.AndroidAppInfo(
+                packageName = "custom.fork.edenduo.release",
+                label = "Eden Duo",
+                isAutoDetectedGame = false,
+                isGame = false,
+                icon = null,
+                isFavorite = false,
+                isHidden = false,
+                isPinnedGame = false,
+                preferredDisplayMode = "AUTO",
+                launchCount = 0,
+                lastLaunchedAt = 0L
+            )
+        )
+
+        val scan = EmulatorAutoDetector.computeAutoDetectPlan(
+            platformIds = listOf("n3ds", "switch"),
+            installedPackages = installedApps.map { it.packageName }.toSet(),
+            detectedCores = emptyList(),
+            customEmulators = emptyList(),
+            installedAndroidApps = installedApps
+        )
+
+        assertEquals(0, scan.detectedCoreCount)
+        assertEquals("azahar", scan.assignmentFor("n3ds")?.emulatorId)
+        assertEquals("custom.fork.azahar.nightly", scan.assignmentFor("n3ds")?.packageName)
+        assertEquals("eden_duo", scan.assignmentFor("switch")?.emulatorId)
+        assertEquals("custom.fork.edenduo.release", scan.assignmentFor("switch")?.packageName)
+    }
 }
+

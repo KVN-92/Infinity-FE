@@ -669,6 +669,9 @@ fun rememberSettingsActions(
             onTriggerBatchScrape = viewModel::triggerBatchScrape,
             onCancelBatchScrape = viewModel::cancelBatchScrape,
             onSetPlatformDefaultEmulator = viewModel::setPlatformDefaultEmulator,
+            onAutoDetectEmulators = viewModel::autoDetectAndAssignEmulators,
+            onAssignManualAppToPlatform = viewModel::assignManualAppToPlatform,
+            onAssignManualCoreToPlatform = viewModel::assignManualCoreToPlatform,
             onSaveCustomEmulator = viewModel::saveCustomEmulator,
             onDeleteCustomEmulator = viewModel::deleteCustomEmulator,
             onRefreshInstalledApps = viewModel::refreshAndroidApps,
@@ -763,6 +766,13 @@ fun GameDetailHostModal(
             onToggleHidden = { viewModel.toggleHidden(detailGame.id) },
             onUpdateNotes = { notes -> viewModel.updateNotes(detailGame.id, notes) },
             onSelectEmulatorOverride = { emuId -> viewModel.setGameEmulatorOverride(detailGame.id, emuId) },
+            onSelectManualAppOverride = { app -> viewModel.assignManualAppToGame(detailGame.id, detailGame.platformId, app) },
+            onSelectManualCoreOverride = { corePath, coreLabel ->
+                viewModel.assignManualCoreToGame(detailGame.id, detailGame.platformId, corePath, coreLabel)
+            },
+            onPickCoreFile = callbacks.onPickCoreFile,
+            emulatorScanResult = uiState.emulatorScanResult,
+            installedAndroidApps = uiState.androidApps,
             onToggleCollection = { colId, member -> viewModel.toggleGameInCollection(colId, detailGame.id, member) },
             onCreateCollection = { name -> viewModel.createCollection(name) },
             onScrapeGame = { query -> viewModel.scrapeSingleGame(detailGame.id, query) },

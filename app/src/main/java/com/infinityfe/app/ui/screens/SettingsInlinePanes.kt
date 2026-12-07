@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
@@ -645,21 +646,148 @@ private fun EmulatorsInlineSection(
     onEditCustomEmu: (CustomEmulatorEntity) -> Unit,
     onShowRowOptions: (RowOptionsState) -> Unit
 ) {
-    val overrideCount = remember(uiState.platforms) {
+    val accent = LocalAccentColor.current
+    val scan = uiState.emulatorScanResult
+    val assignedCount = remember(uiState.platforms) {
         uiState.platforms.count { it.platform.defaultEmulatorId != null }
     }
-    val emuStatus = if (overrideCount == 0) "Auto (Installed First)" else "$overrideCount overrides"
+    val emuStatus = when {
+        assignedCount > 0 -> "$assignedCount assigned"
+        scan.assignedPlatformCount > 0 -> "${scan.assignedPlatformCount} ready"
+        else -> "Auto (Core → App)"
+    }
+    val detectedStandalonePreview = remember(scan.detectedStandaloneApps) {
+        scan.detectedStandaloneApps
+            .take(4)
+            .joinToString(", ") { it.displayName.substringBefore(" (") }
+    }
 
     ConsoleSettingsSectionHeader(
-        title = "Per-Console Emulator Assignments",
-        subtitle = "Organized by category with installed emulators listed first"
+        title = "Auto-Detect Emulators & Cores",
+        subtitle = "Scans installed RetroArch cores first, then falls back to standalone apps (Azahar, Eden Duo, Dolphin, etc.)"
+    )
+
+    // Live OLED Detection Telemetry Card
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = InfinityColors.SurfaceObsidian,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_emulator_detection_summary")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "RETROARCH CORES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextMuted
+                    )
+                    Text(
+                        text = "${scan.detectedCoreCount} detected",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (scan.detectedCoreCount > 0) InfinityColors.Success else InfinityColors.TextSecondary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "STANDALONE APPS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextMuted
+                    )
+                    Text(
+                        text = "${scan.detectedStandaloneCount} installed",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (scan.detectedStandaloneCount > 0) InfinityColors.NeonCyan else InfinityColors.TextSecondary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "CONSOLES READY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextMuted
+                    )
+                    Text(
+                        text = "${maxOf(assignedCount, scan.assignedPlatformCount)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                }
+            }
+            val summaryNote = when {
+                uiState.isScanningEmulators -> "Scanning RetroArch core folders and installed emulator apps..."
+                scan.detectedCoreCount > 0 && detectedStandalonePreview.isNotBlank() ->
+                    "Applying detected RetroArch cores first, with standalone fallback: $detectedStandalonePreview"
+                scan.detectedCoreCount > 0 ->
+                    "RetroArch cores found and prioritized automatically across matching systems."
+                detectedStandalonePreview.isNotBlank() ->
+                    "No RetroArch cores detected; using standalone apps: $detectedStandalonePreview"
+                scan.retroArchSandboxRestricted ->
+                    "RetroArch is installed (private cores folder sandboxed by Android). Use Core Selector or App Picker below."
+                else ->
+                    "Press Auto-Detect to scan for RetroArch cores and standalone emulators on this device."
+            }
+            Text(
+                text = summaryNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = InfinityColors.TextSecondary
+            )
+        }
+    }
+
+    val autoDetectSubtitle = if (uiState.isScanningEmulators) {
+        "Scanning device for RetroArch cores and standalone emulator apps..."
+    } else {
+        "Scan RetroArch cores first; if none found, assign standalone apps like Azahar or Eden Duo"
+    }
+    val fAutoDetect = if (!uiState.isScanningEmulators) {
+        focusScope.item(
+            "emu_auto_detect", 5,
+            meta = FocusedSettingsItemMeta(
+                key = "emu_auto_detect",
+                title = "Auto-Detect & Assign Emulators",
+                description = "Scans your device for installed RetroArch .so cores and assigns them automatically. For any system without a detected core, it scans standalone apps like Azahar or Eden Duo and assigns them.",
+                currentValue = if (scan.detectedCoreCount > 0) "${scan.detectedCoreCount} cores / ${scan.detectedStandaloneCount} apps" else "${scan.detectedStandaloneCount} apps",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Auto-Detect"
+            )
+        ) { actions.onAutoDetectEmulators() }
+    } else false
+    ConsoleActionRow(
+        title = if (uiState.isScanningEmulators) "Scanning Emulators & Cores..." else "Auto-Detect & Assign Emulators",
+        subtitle = autoDetectSubtitle,
+        valueBadge = if (uiState.isScanningEmulators) "Scanning" else "Auto-Scan",
+        icon = Icons.Rounded.AutoAwesome,
+        isFocused = fAutoDetect,
+        enabled = !uiState.isScanningEmulators,
+        actionBadgeLabel = "${glyphs.confirm} Scan",
+        onClick = {
+            actions.onTouchInput()
+            actions.onAutoDetectEmulators()
+        },
+        modifier = Modifier.testTag("settings_auto_detect_emulators_btn")
+    )
+
+    ConsoleSettingsSectionHeader(
+        title = "Manual Per-Console Selection",
+        subtitle = "Override any console with the App Picker or RetroArch Core Selector"
     )
     val fPlatEmus = focusScope.item(
         "emu_plat_sub", 10,
         meta = FocusedSettingsItemMeta(
             key = "emu_plat_sub",
             title = "Per-Console Emulator Selector",
-            description = "Browse consoles by hardware category, inspect live Auto winners, and pick Standalone, RetroArch, or Custom profiles.",
+            description = "Review auto-assigned emulators per console or manually override any system with an installed Android App Picker or RetroArch Core Selector.",
             currentValue = emuStatus,
             kind = SettingsControlKind.ACTION,
             confirmLabel = "Open",
@@ -671,7 +799,7 @@ private fun EmulatorsInlineSection(
     ) { actions.onSelectSubcategory(SettingsSubcategory.PLATFORM_EMULATORS) }
     ConsoleSubpageCardRow(
         title = "Per-Console Emulator Selector",
-        subtitle = "Filter by category, see installed status, and pick default emulators",
+        subtitle = "Manually override any console using Core Selector or App Picker",
         statusBadge = emuStatus,
         icon = Icons.Rounded.SportsEsports,
         isFocused = fPlatEmus,

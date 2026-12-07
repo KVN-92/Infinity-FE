@@ -47,7 +47,8 @@ class EmulatorLauncher(
         game: GameEntity,
         platform: PlatformEntity,
         customEmulators: List<CustomEmulatorEntity>,
-        installedPackages: Set<String>
+        installedPackages: Set<String>,
+        detectedCoreProfileIds: Set<String> = emptySet()
     ): ResolvedEmulator? {
         val overrideProfile = EmulatorCatalog.findById(game.emulatorOverrideId, customEmulators)
         if (overrideProfile != null) {
@@ -72,7 +73,16 @@ class EmulatorLauncher(
         }
 
         val compatible = EmulatorCatalog.profilesForPlatform(platform.id, customEmulators)
-        for (candidate in compatible) {
+        val prioritized = compatible.sortedBy { candidate ->
+            val isRa = candidate.uriMode == LaunchUriMode.RETROARCH_CORE
+            when {
+                isRa && candidate.id in detectedCoreProfileIds -> 0
+                !isRa && !candidate.isCustom -> 1
+                candidate.isCustom -> 2
+                else -> 3
+            }
+        }
+        for (candidate in prioritized) {
             val installedPkg = resolveInstalledPackage(candidate, installedPackages)
             if (installedPkg != null) {
                 return ResolvedEmulator(
@@ -181,7 +191,8 @@ class EmulatorLauncher(
         platform: PlatformEntity,
         customEmulators: List<CustomEmulatorEntity>,
         targetDisplayId: Int? = null,
-        explicitProfileOverride: EmulatorProfile? = null
+        explicitProfileOverride: EmulatorProfile? = null,
+        detectedCoreProfileIds: Set<String> = emptySet()
     ): LaunchResult {
         if (game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank()) {
             val msg = "No ROM file or URI found for ${game.title}. Rescan your ROM folder in Settings."
@@ -223,7 +234,13 @@ class EmulatorLauncher(
                 isInstalled = matchedPkg != null
             )
         } else {
-            resolveEmulatorForGame(game, platform, customEmulators, installed)
+            resolveEmulatorForGame(
+                game = game,
+                platform = platform,
+                customEmulators = customEmulators,
+                installedPackages = installed,
+                detectedCoreProfileIds = detectedCoreProfileIds
+            )
         }
 
         if (resolved == null) {

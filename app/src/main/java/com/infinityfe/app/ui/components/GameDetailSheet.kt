@@ -76,12 +76,14 @@ import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.emulator.GroupedEmulatorOptions
 import com.infinityfe.app.emulator.RomAccessStatus
 import com.infinityfe.app.emulator.RomVerificationReport
 import com.infinityfe.app.emulator.RomVerifier
+import com.infinityfe.app.emulator.SystemEmulatorScanResult
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -106,6 +108,11 @@ fun GameDetailDialog(
     onToggleHidden: () -> Unit,
     onUpdateNotes: (String) -> Unit,
     onSelectEmulatorOverride: (String?) -> Unit,
+    onSelectManualAppOverride: ((AndroidAppInfo) -> Unit)? = null,
+    onSelectManualCoreOverride: ((String, String?) -> Unit)? = null,
+    onPickCoreFile: (((String) -> Unit) -> Unit)? = null,
+    emulatorScanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
+    installedAndroidApps: List<AndroidAppInfo> = emptyList(),
     onToggleCollection: (Long, Boolean) -> Unit,
     onCreateCollection: (String) -> Unit,
     onScrapeGame: (String?) -> Unit,
@@ -132,14 +139,16 @@ fun GameDetailDialog(
         game.platformId,
         platform?.defaultEmulatorId,
         customEmulators,
-        installedPackages
+        installedPackages,
+        emulatorScanResult
     ) {
         buildGroupedEmulatorOptions(
             platformId = game.platformId,
             platformDefaultId = platform?.defaultEmulatorId,
             customEmulators = customEmulators,
             installedPackages = installedPackages,
-            autoTitle = "Platform Default"
+            autoTitle = "Platform Default",
+            scanResult = emulatorScanResult
         )
     }
 
@@ -370,6 +379,8 @@ fun GameDetailDialog(
             selectedEmulatorId = game.emulatorOverrideId,
             isControllerMode = isControllerMode,
             buttonGlyphStyle = buttonGlyphStyle,
+            scanResult = emulatorScanResult,
+            installedAndroidApps = installedAndroidApps,
             modalKey = "detail_emulator_picker",
             modalActionNonce = modalActionNonce,
             modalLastAction = modalLastAction,
@@ -379,6 +390,19 @@ fun GameDetailDialog(
                 onSelectEmulatorOverride(chosenId)
                 onSetActiveOverlayModal(null)
             },
+            onSelectManualCore = onSelectManualCoreOverride?.let { handler ->
+                { corePath, coreLabel ->
+                    handler(corePath, coreLabel)
+                    onSetActiveOverlayModal(null)
+                }
+            },
+            onSelectManualApp = onSelectManualAppOverride?.let { handler ->
+                { app ->
+                    handler(app)
+                    onSetActiveOverlayModal(null)
+                }
+            },
+            onBrowseCoreFile = onPickCoreFile,
             onDismiss = { onSetActiveOverlayModal(null) }
         )
     }

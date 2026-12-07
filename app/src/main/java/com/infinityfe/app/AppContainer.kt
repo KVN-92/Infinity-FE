@@ -110,6 +110,12 @@ class AppContainer(val appContext: Context) {
     private val _installedPackages = MutableStateFlow<Set<String>>(emptySet())
     val installedPackages: StateFlow<Set<String>> = _installedPackages.asStateFlow()
 
+    private val _emulatorScanResult = MutableStateFlow(com.infinityfe.app.emulator.SystemEmulatorScanResult())
+    val emulatorScanResult: StateFlow<com.infinityfe.app.emulator.SystemEmulatorScanResult> = _emulatorScanResult.asStateFlow()
+
+    private val _isScanningEmulators = MutableStateFlow(false)
+    val isScanningEmulators: StateFlow<Boolean> = _isScanningEmulators.asStateFlow()
+
     init {
         appScope.launch {
             libraryRepository.ensureSeeded()
@@ -155,5 +161,64 @@ class AppContainer(val appContext: Context) {
             emulatorLauncher.queryInstalledPackages(appContext)
         }.getOrDefault(emptySet())
         androidAppsRepository.refreshInstalledApps()
+        scanAndAutoAssignEmulators(overwriteExisting = false)
+    }
+
+    /**
+     * Scans installed RetroArch `.so` cores first, then falls back to installed standalone
+     * emulator apps (e.g. Azahar, Eden Duo, Dolphin, melonDS, DuckStation, PPSSPP), and
+     * automatically assigns detected emulators to consoles.
+     *
+     * @param overwriteExisting when false (startup), only assigns consoles that currently have
+     * no default emulator selected so user manual picks are respected; when true (explicit
+     * Auto-Detect button), updates all consoles to freshly detected defaults.
+     */
+    suspend fun scanAndAutoAssignEmulators(
+        overwriteExisting: Boolean
+    ): Pair<com.infinityfe.app.emulator.SystemEmulatorScanResult, Int> {
+        _isScanningEmulators.value = true
+        return try {
+            val installed = runCatching {
+                emulatorLauncher.queryInstalledPackages(appContext)
+            }.getOrDefault(_installedPackages.value)
+            _installedPackages.value = installed
+
+            val apps = androidAppsRepository.appsFlow.first()
+            val platforms = libraryRepository.platformsWithCount.first().map { it.platform }
+            val customEmulators = libraryRepository.customEmulators.first()
+
+            val scanResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.infinityfe.app.emulator.EmulatorAutoDetector.scanSystem(
+                    context = appContext,
+                    platformIds = platforms.map { it.id },
+                    installedPackages = installed,
+                    customEmulators = customEmulators,
+                    installedAndroidApps = apps
+                )
+            }
+            _emulatorScanResult.value = scanResult
+
+            var appliedCount = 0
+            for (platform in platforms) {
+                val detected = scanResult.recommendedByPlatform[platform.id]
+                val shouldWrite = when {
+                    overwriteExisting -> platform.defaultEmulatorId != detected?.emulatorId
+                    else -> platform.defaultEmulatorId == null && detected != null
+                }
+                if (shouldWrite) {
+                    libraryRepository.setPlatformDefaultEmulator(platform.id, detected?.emulatorId)
+                    if (detected != null) appliedCount++
+                }
+            }
+
+            diagnosticsLogStore.info(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorAutoDetect",
+                message = "Detected ${scanResult.detectedCoreCount} RetroArch core(s) and ${scanResult.detectedStandaloneCount} standalone app(s); assigned $appliedCount console(s)"
+            )
+            scanResult to appliedCount
+        } finally {
+            _isScanningEmulators.value = false
+        }
     }
 }

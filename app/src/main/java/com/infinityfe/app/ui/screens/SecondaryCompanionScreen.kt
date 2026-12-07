@@ -2286,28 +2286,53 @@ fun SettingsTopShowcasePane(
 
                 SettingsCategory.EMULATORS -> {
                     val explicitEmuCount = uiState.platforms.count { it.platform.defaultEmulatorId != null }
+                    val scan = uiState.emulatorScanResult
+                    val detectedNames = remember(scan.detectedStandaloneApps) {
+                        scan.detectedStandaloneApps
+                            .take(4)
+                            .joinToString(" • ") { it.displayName.substringBefore(" (") }
+                    }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = InfinityColors.SurfaceObsidian,
                         border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CompanionStatCard(
-                                label = "Platform Overrides",
-                                value = "$explicitEmuCount",
-                                color = accent,
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompanionStatCard(
-                                label = "Custom Profiles",
-                                value = "${uiState.customEmulators.size}",
-                                color = InfinityColors.TextPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CompanionStatCard(
+                                    label = "RA Cores",
+                                    value = "${scan.detectedCoreCount}",
+                                    color = if (scan.detectedCoreCount > 0) InfinityColors.Success else InfinityColors.TextMuted,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CompanionStatCard(
+                                    label = "Standalone Apps",
+                                    value = "${scan.detectedStandaloneCount}",
+                                    color = if (scan.detectedStandaloneCount > 0) InfinityColors.NeonCyan else InfinityColors.TextMuted,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                CompanionStatCard(
+                                    label = "Assigned",
+                                    value = "$explicitEmuCount",
+                                    color = accent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (detectedNames.isNotBlank()) {
+                                Text(
+                                    text = "Detected apps: $detectedNames",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InfinityColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

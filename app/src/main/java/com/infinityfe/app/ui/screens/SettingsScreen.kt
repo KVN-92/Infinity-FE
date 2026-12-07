@@ -74,6 +74,7 @@ import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsCategory
@@ -129,6 +130,9 @@ data class SettingsActions(
     val onTriggerBatchScrape: (onlyMissing: Boolean) -> Unit,
     val onCancelBatchScrape: () -> Unit,
     val onSetPlatformDefaultEmulator: (platformId: String, emulatorId: String?) -> Unit,
+    val onAutoDetectEmulators: () -> Unit = {},
+    val onAssignManualAppToPlatform: (platformId: String, app: AndroidAppInfo) -> Unit = { _, _ -> },
+    val onAssignManualCoreToPlatform: (platformId: String, corePath: String, coreLabel: String?) -> Unit = { _, _, _ -> },
     val onSaveCustomEmulator: (CustomEmulatorEntity) -> Unit,
     val onDeleteCustomEmulator: (String) -> Unit,
     val onRefreshInstalledApps: () -> Unit,
@@ -886,6 +890,7 @@ private fun SettingsAnimatedSidebar(
         uiState.allGamesCount,
         uiState.platforms,
         uiState.customEmulators.size,
+        uiState.emulatorScanResult,
         uiState.settings.screenMode,
         uiState.isVerticalTestActive,
         uiState.settings.dynamicAccentEnabled,
@@ -896,13 +901,15 @@ private fun SettingsAnimatedSidebar(
         uiState.diagnosticLogs.size
     ) {
         val emuOverrides = uiState.platforms.count { it.platform.defaultEmulatorId != null }
+        val scan = uiState.emulatorScanResult
         val connectedServices = (if (uiState.rommState.isConnected) 1 else 0) + (if (uiState.raState.isLoggedIn) 1 else 0)
         mapOf(
             SettingsCategory.LIBRARY to "${uiState.allGamesCount} ROMs indexed",
-            SettingsCategory.EMULATORS to if (emuOverrides == 0) {
-                "Auto • ${uiState.customEmulators.size} custom"
-            } else {
-                "$emuOverrides overrides"
+            SettingsCategory.EMULATORS to when {
+                scan.detectedCoreCount > 0 -> "${scan.detectedCoreCount} cores • ${scan.detectedStandaloneCount} apps"
+                scan.detectedStandaloneCount > 0 -> "${scan.detectedStandaloneCount} apps • $emuOverrides set"
+                emuOverrides > 0 -> "$emuOverrides assigned"
+                else -> "Auto • ${uiState.customEmulators.size} custom"
             },
             SettingsCategory.DISPLAY to when {
                 uiState.isVerticalTestActive -> "Portrait Test"

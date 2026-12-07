@@ -250,6 +250,8 @@ data class InfinityUiState(
     val isVerifyingDetailRom: Boolean = false,
     val isDefaultHomeLauncher: Boolean = false,
     val downloadSpeedHistory: List<Long> = emptyList(),
+    val emulatorScanResult: com.infinityfe.app.emulator.SystemEmulatorScanResult = com.infinityfe.app.emulator.SystemEmulatorScanResult(),
+    val isScanningEmulators: Boolean = false,
     val isHydrated: Boolean = false
 ) {
     val isDualScreenActive: Boolean
@@ -300,7 +302,9 @@ private data class AuxUiBundle(
     val detailRomVerification: RomVerificationReport?,
     val isVerifyingDetailRom: Boolean,
     val isDefaultHomeLauncher: Boolean,
-    val downloadSpeedHistory: List<Long>
+    val downloadSpeedHistory: List<Long>,
+    val emulatorScanResult: com.infinityfe.app.emulator.SystemEmulatorScanResult,
+    val isScanningEmulators: Boolean
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -377,17 +381,25 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     private val _downloadSpeedHistory = MutableStateFlow<List<Long>>(List(36) { 0L })
     private var verifyRomJob: Job? = null
 
+    private val emulatorScanPairFlow = combine(
+        container.emulatorScanResult,
+        container.isScanningEmulators
+    ) { scanResult, scanning -> scanResult to scanning }
+
     private val auxStateFlow = combine(
         _detailRomVerification,
         _isVerifyingDetailRom,
         _isDefaultHomeLauncher,
-        _downloadSpeedHistory
-    ) { report, verifying, isDefaultHome, speedHistory ->
+        _downloadSpeedHistory,
+        emulatorScanPairFlow
+    ) { report, verifying, isDefaultHome, speedHistory, scanPair ->
         AuxUiBundle(
             detailRomVerification = report,
             isVerifyingDetailRom = verifying,
             isDefaultHomeLauncher = isDefaultHome,
-            downloadSpeedHistory = speedHistory
+            downloadSpeedHistory = speedHistory,
+            emulatorScanResult = scanPair.first,
+            isScanningEmulators = scanPair.second
         )
     }
 
@@ -733,6 +745,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             isVerifyingDetailRom = aux.isVerifyingDetailRom,
             isDefaultHomeLauncher = aux.isDefaultHomeLauncher,
             downloadSpeedHistory = aux.downloadSpeedHistory,
+            emulatorScanResult = aux.emulatorScanResult,
+            isScanningEmulators = aux.isScanningEmulators,
             isHydrated = true
         )
     }.stateIn(
@@ -742,7 +756,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             topology = container.displayTopologyManager.topology.value,
             coordinator = container.dualScreenCoordinator.state.value,
             isDefaultHomeLauncher = container.homeLauncherManager.isDefaultHomeLauncher(),
-            downloadSpeedHistory = _downloadSpeedHistory.value
+            downloadSpeedHistory = _downloadSpeedHistory.value,
+            emulatorScanResult = container.emulatorScanResult.value,
+            isScanningEmulators = container.isScanningEmulators.value
         )
     )
 
@@ -2005,7 +2021,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             game = game,
             platform = platform,
             customEmulators = uiState.value.customEmulators,
-            installedPackages = uiState.value.installedPackages
+            installedPackages = uiState.value.installedPackages,
+            detectedCoreProfileIds = uiState.value.emulatorScanResult.detectedCoreProfileIds
         )
     }
 
@@ -2020,7 +2037,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             platform = platform,
             customEmulators = state.customEmulators,
             targetDisplayId = if (state.isDualScreenActive) primaryDisplayId else null,
-            explicitProfileOverride = explicitProfileOverride
+            explicitProfileOverride = explicitProfileOverride,
+            detectedCoreProfileIds = state.emulatorScanResult.detectedCoreProfileIds
         )
 
         when (result) {
@@ -2960,6 +2978,126 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {
         viewModelScope.launch { libraryRepo.setPlatformDefaultEmulator(platformId, emulatorId) }
+    }
+
+    fun autoDetectAndAssignEmulators() {
+        viewModelScope.launch {
+            coordinator.postStatus("Scanning RetroArch cores and standalone emulators...")
+            val (scan, applied) = container.scanAndAutoAssignEmulators(overwriteExisting = true)
+            val summary = when {
+                scan.detectedCoreCount > 0 && scan.detectedStandaloneCount > 0 ->
+                    "Auto-detected ${scan.detectedCoreCount} RetroArch core(s) & ${scan.detectedStandaloneCount} standalone app(s) — assigned ${scan.assignedPlatformCount} console(s)"
+                scan.detectedCoreCount > 0 ->
+                    "Auto-detected ${scan.detectedCoreCount} RetroArch core(s) — assigned ${scan.assignedPlatformCount} console(s)"
+                scan.detectedStandaloneCount > 0 ->
+                    "No RetroArch cores found; detected ${scan.detectedStandaloneCount} standalone app(s) — assigned ${scan.assignedPlatformCount} console(s)"
+                scan.hasRetroArchInstalled ->
+                    "RetroArch detected (cores sandboxed) — pick cores manually or install standalone apps like Azahar or Eden Duo"
+                else ->
+                    "No RetroArch cores or standalone emulators detected ($applied updated)"
+            }
+            coordinator.postStatus(summary)
+        }
+    }
+
+    fun assignManualAppToPlatform(platformId: String, app: AndroidAppInfo) {
+        viewModelScope.launch {
+            val profileId = ensureProfileIdForManualApp(platformId, app)
+            libraryRepo.setPlatformDefaultEmulator(platformId, profileId)
+            coordinator.postStatus("Assigned ${app.label} to ${platformId.uppercase()}")
+        }
+    }
+
+    fun assignManualAppToGame(gameId: Long, platformId: String, app: AndroidAppInfo) {
+        viewModelScope.launch {
+            val profileId = ensureProfileIdForManualApp(platformId, app)
+            libraryRepo.setGameEmulatorOverride(gameId, profileId)
+            coordinator.postStatus("Set game override to ${app.label}")
+        }
+    }
+
+    fun assignManualCoreToPlatform(platformId: String, corePath: String, coreLabel: String? = null) {
+        viewModelScope.launch {
+            val profileId = ensureProfileIdForManualCore(platformId, corePath, coreLabel)
+            libraryRepo.setPlatformDefaultEmulator(platformId, profileId)
+            val display = coreLabel?.takeIf { it.isNotBlank() } ?: corePath.substringAfterLast('/')
+            coordinator.postStatus("Assigned $display to ${platformId.uppercase()}")
+        }
+    }
+
+    fun assignManualCoreToGame(gameId: Long, platformId: String, corePath: String, coreLabel: String? = null) {
+        viewModelScope.launch {
+            val profileId = ensureProfileIdForManualCore(platformId, corePath, coreLabel)
+            libraryRepo.setGameEmulatorOverride(gameId, profileId)
+            val display = coreLabel?.takeIf { it.isNotBlank() } ?: corePath.substringAfterLast('/')
+            coordinator.postStatus("Set game core override to $display")
+        }
+    }
+
+    private suspend fun ensureProfileIdForManualApp(platformId: String, app: AndroidAppInfo): String {
+        val builtInMatch = EmulatorCatalog.builtInProfiles.firstOrNull { profile ->
+            profile.uriMode != com.infinityfe.app.emulator.LaunchUriMode.RETROARCH_CORE &&
+                app.packageName in profile.allCandidatePackages() &&
+                (profile.supportedPlatformIds.isEmpty() || platformId in profile.supportedPlatformIds)
+        }
+        if (builtInMatch != null) return builtInMatch.id
+
+        val anyCatalogMatch = EmulatorCatalog.builtInProfiles.firstOrNull { profile ->
+            profile.uriMode != com.infinityfe.app.emulator.LaunchUriMode.RETROARCH_CORE &&
+                app.packageName in profile.allCandidatePackages()
+        }
+        val cleanPkg = app.packageName.lowercase().replace(Regex("[^a-z0-9]+"), "_")
+        val customId = "manual_app_${platformId}_$cleanPkg"
+        val entity = CustomEmulatorEntity(
+            id = customId,
+            name = app.label.ifBlank { app.packageName },
+            packageName = app.packageName,
+            activityName = anyCatalogMatch?.activityName.orEmpty(),
+            action = anyCatalogMatch?.action ?: "android.intent.action.VIEW",
+            uriMode = (anyCatalogMatch?.uriMode ?: com.infinityfe.app.emulator.LaunchUriMode.CONTENT_URI_DATA).name,
+            pathExtraKey = anyCatalogMatch?.pathExtraKey,
+            corePath = null,
+            supportedPlatformIdsCsv = platformId,
+            usesDualScreen = anyCatalogMatch?.usesDualScreen ?: (platformId in setOf("nds", "n3ds", "wiiu"))
+        )
+        libraryRepo.saveCustomEmulator(entity)
+        return customId
+    }
+
+    private suspend fun ensureProfileIdForManualCore(
+        platformId: String,
+        corePath: String,
+        coreLabel: String?
+    ): String {
+        val base = com.infinityfe.app.emulator.EmulatorAutoDetector.extractCoreBaseName(corePath)
+        val builtInMatch = EmulatorCatalog.builtInProfiles.firstOrNull { profile ->
+            profile.uriMode == com.infinityfe.app.emulator.LaunchUriMode.RETROARCH_CORE &&
+                profile.corePath?.let { com.infinityfe.app.emulator.EmulatorAutoDetector.extractCoreBaseName(it) == base } == true &&
+                platformId in profile.supportedPlatformIds
+        }
+        if (builtInMatch != null) return builtInMatch.id
+
+        val preferredRaPkg = uiState.value.emulatorScanResult.preferredRetroArchPackage
+            ?: com.infinityfe.app.emulator.EmulatorAutoDetector.RETROARCH_PACKAGES.firstOrNull { it in uiState.value.installedPackages }
+            ?: "com.retroarch.aarch64"
+        val cleanBase = base.ifBlank { "core" }.replace(Regex("[^a-z0-9]+"), "_")
+        val customId = "manual_core_${platformId}_$cleanBase"
+        val prettyName = coreLabel?.takeIf { it.isNotBlank() }
+            ?: "RetroArch (${base.replace('_', ' ').replaceFirstChar { it.uppercase() }})"
+        val entity = CustomEmulatorEntity(
+            id = customId,
+            name = if (prettyName.startsWith("RetroArch", ignoreCase = true)) prettyName else "RetroArch ($prettyName)",
+            packageName = preferredRaPkg,
+            activityName = "com.retroarch.browser.retroactivity.RetroActivityFuture",
+            action = "android.intent.action.MAIN",
+            uriMode = com.infinityfe.app.emulator.LaunchUriMode.RETROARCH_CORE.name,
+            pathExtraKey = null,
+            corePath = corePath,
+            supportedPlatformIdsCsv = platformId,
+            usesDualScreen = false
+        )
+        libraryRepo.saveCustomEmulator(entity)
+        return customId
     }
 
     fun saveCustomEmulator(emulator: CustomEmulatorEntity) {

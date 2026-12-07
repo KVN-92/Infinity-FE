@@ -11,12 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +43,7 @@ import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsControlKind
+import com.infinityfe.app.emulator.DetectionSource
 import com.infinityfe.app.emulator.GroupedEmulatorOptions
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.components.ConsoleActionRow
@@ -71,15 +73,17 @@ private data class PlatformEmulatorRowModel(
     val options: GroupedEmulatorOptions,
     val badgeLabel: String,
     val subtitleText: String,
-    val hasExplicitOverride: Boolean
+    val hasExplicitOverride: Boolean,
+    val usesCore: Boolean
 )
 
 /**
- * Rewritten controller-first Per-Console Emulator Selector:
- * - L1/R1 category filter bar (Populated, Handheld, Home Console, Hybrid, Arcade, Computers, All 85)
- * - Memoized grouped emulator resolution showing live "Auto → Emulator ✓" status
- * - Pressing [A] opens the shared grouped EmulatorPickerOverlay (Installed first)
- * - Pressing [X] resets an explicit override straight back to Auto
+ * Controller-first Per-Console Emulator Selector:
+ * - Slot 0: Auto-Detect & Assign All button (RetroArch cores first -> standalone apps like Azahar / Eden Duo)
+ * - Slot 1: Search bar
+ * - Slots 2..N+1: Per-console rows showing Core vs App status
+ * - Pressing [A] opens the 3-tab EmulatorPickerOverlay (Auto & Detected, Core Selector, App Picker)
+ * - Pressing [X] resets an explicit assignment back to Auto
  */
 @Composable
 internal fun SettingsEmulatorSelectorPane(
@@ -94,6 +98,7 @@ internal fun SettingsEmulatorSelectorPane(
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val lazyListState = rememberLazyListState()
+    val scanResult = uiState.emulatorScanResult
 
     val hasAnyPopulated = remember(uiState.platforms) {
         uiState.platforms.any { it.gameCount > 0 }
@@ -110,6 +115,7 @@ internal fun SettingsEmulatorSelectorPane(
         uiState.platforms,
         uiState.customEmulators,
         uiState.installedPackages,
+        scanResult,
         scope,
         searchQuery
     ) {
@@ -134,33 +140,60 @@ internal fun SettingsEmulatorSelectorPane(
                     customEmulators = uiState.customEmulators,
                     installedPackages = uiState.installedPackages,
                     platformDefaultId = null,
-                    autoTitle = "Auto (Best Installed)"
+                    autoTitle = "Auto-Detect (Core → App)",
+                    scanResult = scanResult
                 )
                 val overrideItem = options.findItem(p.defaultEmulatorId)
                 val resolvedAuto = options.resolvedAutoItem
+                val recommended = scanResult.assignmentFor(p.id)
+                val activeItem = overrideItem ?: resolvedAuto
+                val usesCore = activeItem?.isRetroArch == true
+                val matchesAutoRecommendation = overrideItem != null &&
+                    recommended != null &&
+                    recommended.emulatorId == overrideItem.profile.id
+
                 val badgeLabel = when {
-                    overrideItem != null && overrideItem.isInstalled -> "${overrideItem.profile.name} ✓"
+                    overrideItem != null && overrideItem.isInstalled -> {
+                        val prefix = if (overrideItem.isRetroArch) "Core: " else "App: "
+                        val cleanName = overrideItem.profile.name
+                            .removePrefix("RetroArch (")
+                            .removeSuffix(")")
+                        "$prefix$cleanName ✓"
+                    }
                     overrideItem != null -> "${overrideItem.profile.name} (Missing)"
-                    resolvedAuto != null && resolvedAuto.isInstalled -> "Auto → ${resolvedAuto.profile.name} ✓"
+                    resolvedAuto != null && resolvedAuto.isCoreDetectedOnDisk -> {
+                        val cleanName = resolvedAuto.profile.name
+                            .removePrefix("RetroArch (")
+                            .removeSuffix(")")
+                        "Auto Core → $cleanName ✓"
+                    }
+                    resolvedAuto != null && resolvedAuto.isInstalled ->
+                        "Auto App → ${resolvedAuto.profile.name} ✓"
                     else -> "Auto (None Installed)"
                 }
                 val subtitleText = buildString {
                     append("${pwc.gameCount} ${if (pwc.gameCount == 1) "game" else "games"}")
-                    append(" • ${options.installedCount}/${options.totalCount} installed")
-                    if (overrideItem != null) append(" • Custom Override")
+                    append(" • ${options.installedCount}/${options.totalCount} ready")
+                    when {
+                        matchesAutoRecommendation -> append(" • Auto-Detected")
+                        overrideItem != null -> append(" • Manual Pick")
+                        resolvedAuto?.detectionSource == DetectionSource.RETROARCH_CORE -> append(" • Core Ready")
+                        resolvedAuto?.detectionSource == DetectionSource.STANDALONE_APP -> append(" • Standalone Ready")
+                    }
                 }
                 PlatformEmulatorRowModel(
                     pwc = pwc,
                     options = options,
                     badgeLabel = badgeLabel,
                     subtitleText = subtitleText,
-                    hasExplicitOverride = overrideItem != null
+                    hasExplicitOverride = overrideItem != null,
+                    usesCore = usesCore
                 )
             }
     }
 
-    // Slot 0 = Search bar; slots 1..rowModels.size = platform rows
-    val totalFocusCount = 1 + rowModels.size
+    // Slot 0 = Auto-Detect All button; Slot 1 = Search bar; Slots 2..rowModels.size + 1 = platform rows
+    val totalFocusCount = 2 + rowModels.size
     val safeFocusIdx = coord.focusedSettingsItemIndex.coerceIn(0, (totalFocusCount - 1).coerceAtLeast(0))
     val isPickerOpen = pickingPlatform != null
     val effectiveModalActive = modalOverlayActive || isPickerOpen
@@ -171,10 +204,28 @@ internal fun SettingsEmulatorSelectorPane(
         }
     }
 
-    val currentMeta = remember(isActivePane, coord.settingsDetailFocused, safeFocusIdx, rowModels, searchQuery, effectiveModalActive) {
+    val currentMeta = remember(
+        isActivePane,
+        coord.settingsDetailFocused,
+        safeFocusIdx,
+        rowModels,
+        searchQuery,
+        scanResult,
+        uiState.isScanningEmulators,
+        effectiveModalActive
+    ) {
         if (!isActivePane || !coord.settingsDetailFocused || effectiveModalActive) {
             null
         } else if (safeFocusIdx == 0) {
+            FocusedSettingsItemMeta(
+                key = "emu_sel_auto_detect",
+                title = "Auto-Detect & Assign All Emulators",
+                description = "Scans your device for installed RetroArch cores first, then falls back to standalone emulator apps like Azahar or Eden Duo and applies them automatically.",
+                currentValue = "${scanResult.detectedCoreCount} cores • ${scanResult.detectedStandaloneCount} apps",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = if (uiState.isScanningEmulators) "Scanning" else "Auto-Detect"
+            )
+        } else if (safeFocusIdx == 1) {
             FocusedSettingsItemMeta(
                 key = "emu_sel_search",
                 title = "Search Consoles",
@@ -185,14 +236,14 @@ internal fun SettingsEmulatorSelectorPane(
                 fieldId = "settings_plat_emu_search"
             )
         } else {
-            rowModels.getOrNull(safeFocusIdx - 1)?.let { row ->
+            rowModels.getOrNull(safeFocusIdx - 2)?.let { row ->
                 FocusedSettingsItemMeta(
                     key = "emu_sel_${row.pwc.platform.id}",
                     title = "${row.pwc.platform.displayName} Emulator",
-                    description = "Press ${glyphs.confirm} to open the grouped emulator selector (${row.options.installedCount} installed, ${row.options.totalCount} total).",
+                    description = "Press ${glyphs.confirm} to open the Core Selector & App Picker for ${row.pwc.platform.displayName} (${row.options.installedCount} ready).",
                     currentValue = row.badgeLabel,
                     kind = SettingsControlKind.ACTION,
-                    confirmLabel = "Choose Emulator",
+                    confirmLabel = "Pick Core / App",
                     secondaryLabel = if (row.hasExplicitOverride) "Reset Auto" else null
                 )
             }
@@ -205,8 +256,8 @@ internal fun SettingsEmulatorSelectorPane(
     }
 
     LaunchedEffect(isActivePane, coord.settingsDetailFocused, safeFocusIdx, rowModels.size) {
-        if (isActivePane && coord.settingsDetailFocused && safeFocusIdx >= 1) {
-            lazyListState.smartCenterScrollToItem(safeFocusIdx - 1)
+        if (isActivePane && coord.settingsDetailFocused && safeFocusIdx >= 2) {
+            lazyListState.smartCenterScrollToItem(safeFocusIdx - 2)
         }
     }
 
@@ -216,17 +267,20 @@ internal fun SettingsEmulatorSelectorPane(
     val currentRows by rememberUpdatedState(rowModels)
     val currentScope by rememberUpdatedState(scope)
     val currentJumpDelta by rememberUpdatedState(coord.settingsJumpDelta)
+    val currentScanning by rememberUpdatedState(uiState.isScanningEmulators)
 
     var handledActivateNonce by remember { mutableIntStateOf(coord.settingsActivateNonce) }
     LaunchedEffect(coord.settingsActivateNonce) {
         if (coord.settingsActivateNonce > handledActivateNonce) {
             handledActivateNonce = coord.settingsActivateNonce
             if (currentIsActive && !currentEffectiveModal) {
-                if (currentSafeFocus == 0) {
-                    actions.onBeginTextEdit("settings_plat_emu_search")
-                } else {
-                    currentRows.getOrNull(currentSafeFocus - 1)?.let { row ->
-                        pickingPlatform = row.pwc.platform
+                when (currentSafeFocus) {
+                    0 -> if (!currentScanning) actions.onAutoDetectEmulators()
+                    1 -> actions.onBeginTextEdit("settings_plat_emu_search")
+                    else -> {
+                        currentRows.getOrNull(currentSafeFocus - 2)?.let { row ->
+                            pickingPlatform = row.pwc.platform
+                        }
                     }
                 }
             }
@@ -237,8 +291,8 @@ internal fun SettingsEmulatorSelectorPane(
     LaunchedEffect(coord.settingsSecondaryNonce) {
         if (coord.settingsSecondaryNonce > handledSecondaryNonce) {
             handledSecondaryNonce = coord.settingsSecondaryNonce
-            if (currentIsActive && !currentEffectiveModal && currentSafeFocus >= 1) {
-                currentRows.getOrNull(currentSafeFocus - 1)?.let { row ->
+            if (currentIsActive && !currentEffectiveModal && currentSafeFocus >= 2) {
+                currentRows.getOrNull(currentSafeFocus - 2)?.let { row ->
                     if (row.hasExplicitOverride) {
                         actions.onSetPlatformDefaultEmulator(row.pwc.platform.id, null)
                     }
@@ -303,6 +357,29 @@ internal fun SettingsEmulatorSelectorPane(
             }
         }
 
+        // Slot 0: Auto-Detect & Assign All
+        val autoDetectFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !effectiveModalActive && safeFocusIdx == 0
+        ConsoleActionRow(
+            title = if (uiState.isScanningEmulators) "Scanning RetroArch Cores & Apps..." else "Auto-Detect & Assign All Emulators",
+            subtitle = "${scanResult.detectedCoreCount} RetroArch cores • ${scanResult.detectedStandaloneCount} standalone apps detected",
+            valueBadge = if (uiState.isScanningEmulators) "Scanning" else "Auto-Assign",
+            icon = Icons.Rounded.AutoAwesome,
+            isFocused = autoDetectFocused,
+            enabled = !uiState.isScanningEmulators,
+            accent = accent,
+            actionBadgeLabel = "${glyphs.confirm} Detect",
+            bringIntoViewOnFocus = false,
+            onClick = {
+                actions.onTouchInput()
+                actions.onAutoDetectEmulators()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+                .testTag("emu_selector_auto_detect_btn")
+        )
+
+        // Slot 1: Search Bar
         ControllerSearchBar(
             fieldId = "settings_plat_emu_search",
             query = searchQuery,
@@ -311,12 +388,12 @@ internal fun SettingsEmulatorSelectorPane(
             activeTextEditId = coord.activeTextEditId,
             onBeginEdit = actions.onBeginTextEdit,
             onEndEdit = actions.onEndTextEdit,
-            isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !effectiveModalActive && safeFocusIdx == 0,
+            isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !effectiveModalActive && safeFocusIdx == 1,
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
             onTouchInput = actions.onTouchInput,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
         )
 
         if (rowModels.isEmpty()) {
@@ -349,18 +426,22 @@ internal fun SettingsEmulatorSelectorPane(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {
-                items(rowModels, key = { it.pwc.platform.id }) { row ->
+                itemsIndexed(rowModels, key = { _, row -> row.pwc.platform.id }) { idx, row ->
                     val p = row.pwc.platform
-                    val itemSlot = rowModels.indexOf(row) + 1
+                    val itemSlot = idx + 2
                     val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !effectiveModalActive && safeFocusIdx == itemSlot
                     ConsoleActionRow(
                         title = "${p.displayName} (${p.shortName})",
                         subtitle = row.subtitleText,
                         valueBadge = row.badgeLabel,
-                        icon = if (row.hasExplicitOverride) Icons.Rounded.SportsEsports else Icons.Rounded.AutoAwesome,
+                        icon = when {
+                            row.usesCore -> Icons.Rounded.Memory
+                            row.hasExplicitOverride -> Icons.Rounded.SportsEsports
+                            else -> Icons.Rounded.AutoAwesome
+                        },
                         isFocused = isFocused,
                         accent = accent,
-                        actionBadgeLabel = "${glyphs.confirm} Choose",
+                        actionBadgeLabel = "${glyphs.confirm} Pick",
                         secondaryBadgeLabel = if (row.hasExplicitOverride) "${glyphs.favorite} Auto" else null,
                         bringIntoViewOnFocus = false,
                         onClick = {
@@ -379,22 +460,25 @@ internal fun SettingsEmulatorSelectorPane(
         val latestPlatform = uiState.platforms
             .firstOrNull { it.platform.id == activeTarget.id }
             ?.platform ?: activeTarget
-        val options = remember(latestPlatform.id, uiState.customEmulators, uiState.installedPackages) {
+        val options = remember(latestPlatform.id, uiState.customEmulators, uiState.installedPackages, scanResult) {
             buildGroupedEmulatorOptions(
                 platformId = latestPlatform.id,
                 customEmulators = uiState.customEmulators,
                 installedPackages = uiState.installedPackages,
                 platformDefaultId = null,
-                autoTitle = "Auto (Best Installed)"
+                autoTitle = "Auto-Detect (Core → App)",
+                scanResult = scanResult
             )
         }
         EmulatorPickerOverlay(
             title = latestPlatform.displayName,
-            subtitle = "Default Emulator",
+            subtitle = "Core Selector & App Picker",
             options = options,
             selectedEmulatorId = latestPlatform.defaultEmulatorId,
             isControllerMode = isControllerMode,
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            scanResult = scanResult,
+            installedAndroidApps = uiState.androidApps,
             modalKey = "settings_emulator_picker",
             modalActionNonce = coord.overlayModalActionNonce,
             modalLastAction = coord.overlayModalLastAction,
@@ -403,6 +487,13 @@ internal fun SettingsEmulatorSelectorPane(
             onSelect = { chosenId ->
                 actions.onSetPlatformDefaultEmulator(latestPlatform.id, chosenId)
             },
+            onSelectManualCore = { corePath, coreLabel ->
+                actions.onAssignManualCoreToPlatform(latestPlatform.id, corePath, coreLabel)
+            },
+            onSelectManualApp = { app ->
+                actions.onAssignManualAppToPlatform(latestPlatform.id, app)
+            },
+            onBrowseCoreFile = actions.onPickCoreFile,
             onDismiss = { pickingPlatform = null }
         )
     }
