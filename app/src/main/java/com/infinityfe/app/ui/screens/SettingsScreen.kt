@@ -145,7 +145,6 @@ data class SettingsActions(
     val onSetDynamicAccentEnabled: (Boolean) -> Unit,
     val onSetFixedAccentHex: (String) -> Unit,
     val onSetShowHiddenGames: (Boolean) -> Unit,
-    val onSetHomeLauncherEnabled: (Boolean) -> Unit,
     val onOpenSystemHomeSettings: () -> Unit,
     val onConnectRomm: (String, RommAuthMode, String, String, String) -> Unit,
     val onDisconnectRomm: () -> Unit,

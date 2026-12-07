@@ -248,6 +248,8 @@ data class InfinityUiState(
     val isBackgroundDownloadActive: Boolean = false,
     val detailRomVerification: RomVerificationReport? = null,
     val isVerifyingDetailRom: Boolean = false,
+    val isDefaultHomeLauncher: Boolean = false,
+    val downloadSpeedHistory: List<Long> = emptyList(),
     val isHydrated: Boolean = false
 ) {
     val isDualScreenActive: Boolean
@@ -292,6 +294,13 @@ private data class RemoteServicesBundle(
     val raState: RaUiState,
     val downloads: List<DownloadUiEntry>,
     val isBackgroundWorkerActive: Boolean
+)
+
+private data class AuxUiBundle(
+    val detailRomVerification: RomVerificationReport?,
+    val isVerifyingDetailRom: Boolean,
+    val isDefaultHomeLauncher: Boolean,
+    val downloadSpeedHistory: List<Long>
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -364,13 +373,22 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _detailRomVerification = MutableStateFlow<RomVerificationReport?>(null)
     private val _isVerifyingDetailRom = MutableStateFlow(false)
+    private val _isDefaultHomeLauncher = MutableStateFlow(container.homeLauncherManager.isDefaultHomeLauncher())
+    private val _downloadSpeedHistory = MutableStateFlow<List<Long>>(List(36) { 0L })
     private var verifyRomJob: Job? = null
 
-    private val detailVerificationFlow = combine(
+    private val auxStateFlow = combine(
         _detailRomVerification,
-        _isVerifyingDetailRom
-    ) { report, verifying ->
-        report to verifying
+        _isVerifyingDetailRom,
+        _isDefaultHomeLauncher,
+        _downloadSpeedHistory
+    ) { report, verifying, isDefaultHome, speedHistory ->
+        AuxUiBundle(
+            detailRomVerification = report,
+            isVerifyingDetailRom = verifying,
+            isDefaultHomeLauncher = isDefaultHome,
+            downloadSpeedHistory = speedHistory
+        )
     }
 
     private val opsDataFlow = combine(
@@ -397,8 +415,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         secondaryDataFlow,
         opsDataFlow,
         remoteServicesFlow,
-        detailVerificationFlow
-    ) { base, sec, ops, remote, verifyPair ->
+        auxStateFlow
+    ) { base, sec, ops, remote, aux ->
         val coord = base.coordinator
         val platformsList = base.platforms
         val gamesByPlatform = base.allGames.groupBy { it.platformId }
@@ -711,8 +729,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             activeActivityCount = activeDownloadsCount + activeScrapeCount,
             diagnosticLogs = ops.diagnosticLogs,
             isBackgroundDownloadActive = remote.isBackgroundWorkerActive || activeDownloadsCount > 0,
-            detailRomVerification = verifyPair.first,
-            isVerifyingDetailRom = verifyPair.second,
+            detailRomVerification = aux.detailRomVerification,
+            isVerifyingDetailRom = aux.isVerifyingDetailRom,
+            isDefaultHomeLauncher = aux.isDefaultHomeLauncher,
+            downloadSpeedHistory = aux.downloadSpeedHistory,
             isHydrated = true
         )
     }.stateIn(
@@ -720,12 +740,26 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         started = SharingStarted.WhileSubscribed(5000L),
         initialValue = InfinityUiState(
             topology = container.displayTopologyManager.topology.value,
-            coordinator = container.dualScreenCoordinator.state.value
+            coordinator = container.dualScreenCoordinator.state.value,
+            isDefaultHomeLauncher = container.homeLauncherManager.isDefaultHomeLauncher(),
+            downloadSpeedHistory = _downloadSpeedHistory.value
         )
     )
 
-    // Side effect: update dynamic accent color whenever selected game/console or accent setting changes
+    // Side effects: dynamic accent color & rolling live download throughput history
     init {
+        viewModelScope.launch {
+            while (true) {
+                val activeSpeed = uiState.value.downloads
+                    .filter { it.statusEnum == DownloadStatus.DOWNLOADING }
+                    .sumOf { it.liveProgress?.bytesPerSecond ?: 0L }
+                val current = _downloadSpeedHistory.value
+                if (activeSpeed > 0L || current.any { it > 0L }) {
+                    _downloadSpeedHistory.value = (current.drop(1) + activeSpeed)
+                }
+                kotlinx.coroutines.delay(500L)
+            }
+        }
         viewModelScope.launch {
             uiState
                 .map { state ->
@@ -1063,13 +1097,19 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-        // 6. App Drawer toggle & controller navigation
+        // 6. App Drawer toggle & controller navigation (strictly disabled on touch-only Bottom Companion in dual-screen mode)
         if (action == GamepadAction.TOGGLE_APP_DRAWER) {
-            coordinator.toggleAppDrawerFromController()
-            return true
+            if (!state.isDualSimulatedOrActive) {
+                coordinator.toggleAppDrawerFromController()
+                return true
+            }
+            return false
         }
 
-        if (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused) {
+        if (!state.isDualSimulatedOrActive &&
+            state.coordinator.isAppDrawerOpen &&
+            state.coordinator.appDrawerControllerFocused
+        ) {
             return handleAppDrawerGamepad(state, action)
         }
 
@@ -2220,7 +2260,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun openAppDrawer(controllerFocused: Boolean = false, assignDockSlot: Int? = null) {
-        coordinator.openAppDrawer(controllerFocused = controllerFocused, assignDockSlot = assignDockSlot)
+        val allowControllerFocus = controllerFocused && !uiState.value.isDualSimulatedOrActive
+        coordinator.openAppDrawer(controllerFocused = allowControllerFocus, assignDockSlot = assignDockSlot)
     }
 
     fun closeAppDrawer() {
@@ -2232,7 +2273,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         if (current.isAppDrawerOpen) {
             coordinator.closeAppDrawer()
         } else {
-            coordinator.openAppDrawer(controllerFocused = controllerFocused)
+            val allowControllerFocus = controllerFocused && !uiState.value.isDualSimulatedOrActive
+            coordinator.openAppDrawer(controllerFocused = allowControllerFocus)
         }
     }
 
@@ -2931,11 +2973,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { libraryRepo.deleteCustomEmulator(id) }
     }
 
-    fun setHomeLauncherEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            container.homeLauncherManager.setHomeAliasEnabled(enabled)
-            settingsRepo.setHomeLauncherEnabled(enabled)
-        }
+    fun refreshDefaultHomeStatus() {
+        _isDefaultHomeLauncher.value = container.homeLauncherManager.isDefaultHomeLauncher()
     }
 
     fun openSystemHomeSettings() {

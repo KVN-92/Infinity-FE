@@ -168,9 +168,7 @@ fun SingleScreenHomeScreen(
             when (targetSection) {
                 FrontendSection.ROMM_SERVER -> {
                     if (isDualScreenPrimary) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            (rommDetailContent ?: rommContent)()
-                        }
+                        Box(modifier = Modifier.fillMaxSize()) { rommContent() }
                     } else if (showInlineSidePreview && uiState.rommState.isConnected && rommDetailContent != null) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { rommContent() }
@@ -187,9 +185,7 @@ fun SingleScreenHomeScreen(
                 }
                 FrontendSection.RETRO_ACHIEVEMENTS -> {
                     if (isDualScreenPrimary) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            (raDetailContent ?: raContent)()
-                        }
+                        Box(modifier = Modifier.fillMaxSize()) { raContent() }
                     } else if (showInlineSidePreview && uiState.raState.isLoggedIn && raDetailContent != null) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             Box(modifier = Modifier.weight(0.46f).fillMaxHeight()) { raContent() }
@@ -206,9 +202,7 @@ fun SingleScreenHomeScreen(
                 }
                 FrontendSection.DOWNLOADS -> {
                     if (isDualScreenPrimary) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            (downloadsDetailContent ?: downloadsContent)()
-                        }
+                        Box(modifier = Modifier.fillMaxSize()) { downloadsContent() }
                     } else if (showInlineSidePreview && downloadsDetailContent != null) {
                         Row(modifier = Modifier.fillMaxSize()) {
                             Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { downloadsContent() }
@@ -224,11 +218,7 @@ fun SingleScreenHomeScreen(
                     }
                 }
                 FrontendSection.SETTINGS -> {
-                    if (isDualScreenPrimary && settingsDetailContent != null) {
-                        Box(modifier = Modifier.fillMaxSize()) { settingsDetailContent() }
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) { settingsContent() }
-                    }
+                    Box(modifier = Modifier.fillMaxSize()) { settingsContent() }
                 }
                 FrontendSection.LOCAL_LIBRARY -> {
                     val drillTier = LibraryDrillTier(

@@ -17,7 +17,13 @@ import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.retroachievements.RaUiState
 import com.infinityfe.app.romm.RommUiState
 import com.infinityfe.app.session.PlaytimePolicy
+import com.infinityfe.app.ui.components.StorageHealthLevel
+import com.infinityfe.app.ui.components.StorageVolumeInfo
+import com.infinityfe.app.ui.components.classifyStorageHealth
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.components.summarizeDownloadSpeeds
+import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.screens.plainEnglishGuideFor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.buildAppQuickActions
 import com.infinityfe.app.ui.viewmodel.buildPageOptions
@@ -848,20 +854,43 @@ class DualScreenCoordinatorTest {
         )
         assertFalse(shouldSecondaryMoveToBackground(coordinator.state.value))
 
-        // Home button reset returns Primary to Local Library, closes drawer/modals, and re-asserts Secondary
+        // Home button preserves current page/section while clearing transient blockers and re-asserting Secondary
         coordinator.endGameSession()
-        coordinator.openDetailModal(7L)
+        coordinator.beginTextEdit("settings_romm_url")
         val prevNonce = coordinator.state.value.reopenSecondaryNonce
         coordinator.handleHomeIntentReset()
 
         val afterHome = coordinator.state.value
-        assertEquals(FrontendSection.LOCAL_LIBRARY, afterHome.activeSection)
-        assertFalse(afterHome.isAppDrawerOpen)
-        assertNull(afterHome.detailModalGameId)
+        assertEquals(FrontendSection.SETTINGS, afterHome.activeSection)
+        assertNull(afterHome.activeTextEditId)
+        assertFalse(afterHome.appDrawerControllerFocused)
         assertFalse(afterHome.userDismissedSecondary)
         assertFalse(afterHome.secondaryHiddenForBackground)
+        assertFalse(afterHome.secondaryExternalActivityOpen)
         assertTrue(afterHome.reopenSecondaryNonce > prevNonce)
         assertFalse(shouldSecondaryMoveToBackground(afterHome))
+
+        // Foreground restore brings Secondary back to front even if secondaryActivityAlive is already true
+        coordinator.setSecondaryAlive(true)
+        assertTrue(
+            shouldRestoreSecondaryOnPrimaryForeground(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
+        coordinator.setSecondaryExternalActivityOpen(true)
+        assertFalse(
+            shouldRestoreSecondaryOnPrimaryForeground(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value
+            )
+        )
     }
 
     @Test
@@ -965,5 +994,82 @@ class DualScreenCoordinatorTest {
 
         val dlOpts = buildPageOptions(base, PageOptionsMenuKind.DOWNLOADS).map { it.id }
         assertTrue(dlOpts.containsAll(listOf("scrape_missing", "rescrape_all", "clear_finished", "close")))
+    }
+
+    @Test
+    fun companionDownloadSpeedSummaryAndStorageVolumeHealthBehaveDeterministically() {
+        val empty = summarizeDownloadSpeeds(emptyList())
+        assertEquals(0L, empty.currentBytesPerSec)
+        assertEquals(0L, empty.peakBytesPerSec)
+        assertEquals(0L, empty.averageActiveBytesPerSec)
+
+        val summary = summarizeDownloadSpeeds(listOf(0L, 1_000_000L, 5_000_000L, 3_000_000L))
+        assertEquals(3_000_000L, summary.currentBytesPerSec)
+        assertEquals(5_000_000L, summary.peakBytesPerSec)
+        assertEquals(3_000_000L, summary.averageActiveBytesPerSec)
+
+        assertEquals(StorageHealthLevel.NORMAL, classifyStorageHealth(0.55f))
+        assertEquals(StorageHealthLevel.WARNING, classifyStorageHealth(0.84f))
+        assertEquals(StorageHealthLevel.CRITICAL, classifyStorageHealth(0.95f))
+
+        val sdVolume = StorageVolumeInfo(
+            id = "sd_1",
+            label = "SD Card",
+            path = "/storage/1234-ABCD",
+            isRemovable = true,
+            isRomRoot = true,
+            usedBytes = 85L * 1024 * 1024 * 1024,
+            freeBytes = 15L * 1024 * 1024 * 1024,
+            totalBytes = 100L * 1024 * 1024 * 1024
+        )
+        assertEquals(85, sdVolume.usedPercentInt)
+        assertEquals(StorageHealthLevel.WARNING, sdVolume.healthLevel)
+    }
+
+    @Test
+    fun plainEnglishSettingsGuideCoversCategoriesSubpagesAndFocusedItems() {
+        val glyphs = buttonGlyphsFor(com.infinityfe.app.data.prefs.ButtonGlyphStyle.XBOX)
+        SettingsCategory.entries.forEach { cat ->
+            val guide = plainEnglishGuideFor(
+                category = cat,
+                subcategory = null,
+                focusedMeta = null,
+                isDetailFocused = false,
+                isEditingText = false,
+                glyphs = glyphs
+            )
+            assertEquals(cat.label, guide.headline)
+            assertTrue(guide.explanation.length > 30)
+            assertNotNull(guide.tip)
+        }
+
+        SettingsSubcategory.entries.forEach { sub ->
+            val guide = plainEnglishGuideFor(
+                category = SettingsCategory.entries.firstOrNull { sub in it.subcategories } ?: SettingsCategory.LIBRARY,
+                subcategory = sub,
+                focusedMeta = null,
+                isDetailFocused = false,
+                isEditingText = false,
+                glyphs = glyphs
+            )
+            assertEquals(sub.label, guide.headline)
+            assertTrue(guide.explanation.length > 30)
+        }
+
+        val itemGuide = plainEnglishGuideFor(
+            category = SettingsCategory.SYSTEM,
+            subcategory = null,
+            focusedMeta = FocusedSettingsItemMeta(
+                key = "sys_home_settings",
+                title = "Default Home Launcher",
+                kind = SettingsControlKind.ACTION
+            ),
+            isDetailFocused = true,
+            isEditingText = false,
+            glyphs = glyphs
+        )
+        assertEquals("Default Home Launcher", itemGuide.headline)
+        assertTrue(itemGuide.explanation.contains("Home App", ignoreCase = true))
+        assertNotNull(itemGuide.tip)
     }
 }

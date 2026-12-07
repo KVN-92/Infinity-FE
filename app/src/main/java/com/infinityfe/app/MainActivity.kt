@@ -47,6 +47,7 @@ import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.applySystemBars
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.display.shouldAutoLaunchSecondaryDisplay
+import com.infinityfe.app.display.shouldRestoreSecondaryOnPrimaryForeground
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -207,6 +208,11 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         applyImmersiveLandscapeSystemBars(window)
+        if (isHomeIntent(intent)) {
+            appContainer.displayTopologyManager.refresh()
+            viewModel.onHomeButtonPressed()
+            homeIntentNonce++
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -310,8 +316,9 @@ class MainActivity : ComponentActivity() {
             }
 
             var consecutiveLaunchAttempts by remember { mutableIntStateOf(0) }
-            LaunchedEffect(resumeNonce, coord.reopenSecondaryNonce, coord.secondaryActivityAlive) {
-                if (coord.secondaryActivityAlive || resumeNonce > 0 || coord.reopenSecondaryNonce > 0) {
+            var lastRestoredSignal by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(resumeNonce, homeIntentNonce, coord.reopenSecondaryNonce, coord.secondaryActivityAlive) {
+                if (coord.secondaryActivityAlive || resumeNonce > 0 || homeIntentNonce > 0 || coord.reopenSecondaryNonce > 0) {
                     consecutiveLaunchAttempts = 0
                 }
             }
@@ -319,47 +326,11 @@ class MainActivity : ComponentActivity() {
             val hostDisplayId = currentDisplayId()
             val targetSecondary = resolveTargetSecondaryDisplay(uiState.topology, hostDisplayId)
 
-            // Re-assert SecondaryDisplayActivity after Home button intent when acting as Default Launcher
-            LaunchedEffect(homeIntentNonce) {
-                if (homeIntentNonce > 0 &&
-                    isMainResumed &&
-                    uiState.isHydrated &&
-                    uiState.isDualScreenActive &&
-                    targetSecondary != null &&
-                    targetSecondary.isOn &&
-                    !coord.secondarySuppressedForSession
-                ) {
-                    SecondaryDisplayActivity.launchOnDisplay(
-                        context = this@MainActivity,
-                        displayId = targetSecondary.id,
-                        hostDisplayId = hostDisplayId,
-                        diagnostics = appContainer.diagnosticsLogStore
-                    )
-                    delay(200L)
-                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
-                        SecondaryDisplayActivity.launchOnDisplay(
-                            context = this@MainActivity,
-                            displayId = targetSecondary.id,
-                            hostDisplayId = hostDisplayId,
-                            diagnostics = appContainer.diagnosticsLogStore
-                        )
-                    }
-                    delay(250L)
-                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
-                        SecondaryDisplayActivity.launchOnDisplay(
-                            context = this@MainActivity,
-                            displayId = targetSecondary.id,
-                            hostDisplayId = hostDisplayId,
-                            diagnostics = appContainer.diagnosticsLogStore
-                        )
-                    }
-                }
-            }
-
-            // Manage SecondaryDisplayActivity launch safely without stealing focus when user dismissed it or external picker is active
+            // Unified race-free secondary display restoration on Resume, Home intent, Display wake, or Reopen request
             LaunchedEffect(
                 isMainResumed,
                 resumeNonce,
+                homeIntentNonce,
                 uiState.isHydrated,
                 uiState.isDualScreenActive,
                 targetSecondary?.id,
@@ -372,14 +343,51 @@ class MainActivity : ComponentActivity() {
                 coord.reopenSecondaryNonce,
                 coord.activeSession?.gameId
             ) {
-                if (shouldAutoLaunchSecondaryDisplay(
-                        isHostResumed = isMainResumed,
-                        isHydrated = uiState.isHydrated,
-                        isDualScreenActive = uiState.isDualScreenActive,
-                        targetDisplay = targetSecondary,
-                        coord = coord
-                    ) && targetSecondary != null && consecutiveLaunchAttempts < 3
-                ) {
+                val target = targetSecondary ?: return@LaunchedEffect
+                val restoreSignal = "$resumeNonce:$homeIntentNonce:${coord.reopenSecondaryNonce}:${target.id}:${target.isOn}"
+                val isNewForegroundSignal = restoreSignal != lastRestoredSignal
+                val canRestoreToFront = isNewForegroundSignal && shouldRestoreSecondaryOnPrimaryForeground(
+                    isHostResumed = isMainResumed,
+                    isHydrated = uiState.isHydrated,
+                    isDualScreenActive = uiState.isDualScreenActive,
+                    targetDisplay = target,
+                    coord = coord
+                )
+                val shouldAutoLaunchMissing = shouldAutoLaunchSecondaryDisplay(
+                    isHostResumed = isMainResumed,
+                    isHydrated = uiState.isHydrated,
+                    isDualScreenActive = uiState.isDualScreenActive,
+                    targetDisplay = target,
+                    coord = coord
+                ) && consecutiveLaunchAttempts < 3
+
+                if (canRestoreToFront) {
+                    lastRestoredSignal = restoreSignal
+                    SecondaryDisplayActivity.launchOnDisplay(
+                        context = this@MainActivity,
+                        displayId = target.id,
+                        hostDisplayId = hostDisplayId,
+                        diagnostics = appContainer.diagnosticsLogStore
+                    )
+                    delay(200L)
+                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                        SecondaryDisplayActivity.launchOnDisplay(
+                            context = this@MainActivity,
+                            displayId = target.id,
+                            hostDisplayId = hostDisplayId,
+                            diagnostics = appContainer.diagnosticsLogStore
+                        )
+                        delay(350L)
+                        if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                            SecondaryDisplayActivity.launchOnDisplay(
+                                context = this@MainActivity,
+                                displayId = target.id,
+                                hostDisplayId = hostDisplayId,
+                                diagnostics = appContainer.diagnosticsLogStore
+                            )
+                        }
+                    }
+                } else if (shouldAutoLaunchMissing) {
                     if (consecutiveLaunchAttempts > 0) {
                         delay(350L)
                     }
@@ -387,7 +395,7 @@ class MainActivity : ComponentActivity() {
                         consecutiveLaunchAttempts++
                         SecondaryDisplayActivity.launchOnDisplay(
                             context = this@MainActivity,
-                            displayId = targetSecondary.id,
+                            displayId = target.id,
                             hostDisplayId = hostDisplayId,
                             diagnostics = appContainer.diagnosticsLogStore
                         )
@@ -465,15 +473,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun isHomeIntent(intent: Intent?): Boolean {
+        if (intent == null) return false
+        return intent.action == Intent.ACTION_MAIN &&
+            (intent.hasCategory(Intent.CATEGORY_HOME) ||
+                intent.categories?.contains(Intent.CATEGORY_HOME) == true)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val isHomeIntent = intent.action == Intent.ACTION_MAIN &&
-            (intent.hasCategory(Intent.CATEGORY_HOME) ||
-                intent.categories?.contains(Intent.CATEGORY_HOME) == true)
-        if (isHomeIntent) {
+        if (isHomeIntent(intent)) {
             userLeftMain = false
             isLaunchingInternalExternalIntent = false
+            appContainer.displayTopologyManager.refresh()
             viewModel.onHomeButtonPressed()
             resumeNonce++
             homeIntentNonce++
@@ -489,10 +502,13 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         userLeftMain = false
         isLaunchingInternalExternalIntent = false
+        appContainer.displayTopologyManager.refresh()
         appContainer.dualScreenCoordinator.setSecondaryHiddenForBackground(false)
+        appContainer.dualScreenCoordinator.markUserDismissedSecondary(false)
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         isMainResumed = true
         resumeNonce++
-        appContainer.displayTopologyManager.refresh()
+        viewModel.refreshDefaultHomeStatus()
         viewModel.endActiveSession()
         lifecycleScope.launch {
             appContainer.refreshInstalledPackagesAndApps()

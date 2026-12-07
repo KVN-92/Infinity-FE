@@ -160,8 +160,6 @@ fun BottomRoleContent(
     val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
         viewModel.resolveEmulator(selectedGame, selectedPlatform)
     } else null
-    val settingsActions = rememberSettingsActions(viewModel, callbacks)
-    val metrics = LocalThorDisplayMetrics.current
 
     SecondaryCompanionHost(
         uiState = uiState,
@@ -171,8 +169,8 @@ fun BottomRoleContent(
         onEndSession = viewModel::endActiveSession,
         onTogglePause = viewModel::toggleActiveSessionPaused,
         onHeartbeat = viewModel::recordActiveSessionHeartbeat,
-        onOpenAppDrawer = { controllerFocused, slot ->
-            viewModel.openAppDrawer(controllerFocused = controllerFocused, assignDockSlot = slot)
+        onOpenAppDrawer = { _, slot ->
+            viewModel.openAppDrawer(controllerFocused = false, assignDockSlot = slot)
         },
         onCloseAppDrawer = viewModel::closeAppDrawer,
         onAppDrawerSearchChange = viewModel::setAppDrawerSearchQuery,
@@ -189,25 +187,13 @@ fun BottomRoleContent(
         onOpenDetails = viewModel::openDetails,
         onLaunchAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
         onDismissStatus = viewModel::dismissStatus,
-        rommNavigatorContent = {
-            SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
-        },
-        raNavigatorContent = {
-            SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = false)
-        },
-        downloadsNavigatorContent = {
-            SharedDownloadsNavigatorContent(uiState, viewModel)
-        },
-        settingsNavigatorContent = {
-            SharedSettingsNavigatorContent(
-                uiState = uiState,
-                settingsActions = settingsActions,
-                inlineDetail = !metrics.useTwoPaneLandscape
-            )
-        },
+        rommNavigatorContent = null,
+        raNavigatorContent = null,
+        downloadsNavigatorContent = null,
+        settingsNavigatorContent = null,
         onBeginTextEdit = viewModel::beginTextEdit,
         onEndTextEdit = viewModel::endTextEdit,
-        onTouchInput = viewModel::onTouchInput,
+        onTouchInput = {},
         modifier = modifier
     )
 }
@@ -670,7 +656,7 @@ fun rememberSettingsActions(
             onCancelScan = viewModel::cancelLibraryScan,
             onSetScreenMode = viewModel::setScreenMode,
             onToggleScreenSwap = viewModel::toggleScreenSwap,
-            onOpenDockSlotPicker = { slot -> viewModel.openAppDrawer(controllerFocused = true, assignDockSlot = slot) },
+            onOpenDockSlotPicker = { slot -> viewModel.openAppDrawer(controllerFocused = false, assignDockSlot = slot) },
             onClearBottomDockSlot = { slot -> viewModel.setBottomDockSlot(slot, null) },
             onClearAllBottomDockSlots = viewModel::clearAllBottomDockSlots,
             onSetPreferredSecondaryDisplayId = viewModel::setPreferredSecondaryDisplayId,
@@ -699,7 +685,6 @@ fun rememberSettingsActions(
             onSetDynamicAccentEnabled = viewModel::setDynamicAccentEnabled,
             onSetFixedAccentHex = viewModel::setFixedAccentHex,
             onSetShowHiddenGames = viewModel::setShowHiddenGames,
-            onSetHomeLauncherEnabled = viewModel::setHomeLauncherEnabled,
             onOpenSystemHomeSettings = viewModel::openSystemHomeSettings,
             onConnectRomm = viewModel::connectRomm,
             onDisconnectRomm = viewModel::disconnectRomm,

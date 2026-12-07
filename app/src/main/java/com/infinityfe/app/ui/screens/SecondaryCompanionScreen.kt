@@ -94,12 +94,13 @@ import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.retroachievements.raBadgeUrl
-import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
+import com.infinityfe.app.ui.components.MultiStorageVolumesCard
 import com.infinityfe.app.ui.components.artworkModel
-import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
+import com.infinityfe.app.ui.components.readAllStorageVolumes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
@@ -297,9 +298,6 @@ fun SecondaryCompanionHost(
                     onLaunchAppSmart = onLaunchAppSmart,
                     onOpenDockSlotAssign = { slot -> onOpenAppDrawer(false, slot) },
                     onOpenAppActionMenu = { pkg, slot -> onOpenAppActionMenu(pkg, slot) }
-                )
-                ButtonPromptBar(
-                    prompts = contextButtonPromptsFor(uiState)
                 )
             }
         }
@@ -1297,12 +1295,31 @@ private fun CompanionRommOverview(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CompanionBadge(text = formatBytes(rom.sizeBytes), color = InfinityColors.TextSecondary)
                         rom.releaseYear?.let { CompanionBadge(text = "$it", color = InfinityColors.TextSecondary) }
+                        rom.regions.firstOrNull()?.takeIf { it.isNotBlank() }?.let { region ->
+                            CompanionBadge(text = region.uppercase(), color = InfinityColors.TextSecondary)
+                        }
+                        if (rom.raGameId != null) {
+                            CompanionBadge(text = "RA Trophies", color = InfinityColors.Warning)
+                        }
                         if (localInstalled) {
                             CompanionBadge(text = "Installed Locally", color = InfinityColors.Success)
                         }
                         if (activeDl != null && (activeDl.statusEnum == DownloadStatus.DOWNLOADING || activeDl.statusEnum == DownloadStatus.QUEUED)) {
                             CompanionBadge(text = "Downloading ${(activeDl.fraction * 100).toInt()}%", color = accent)
                         }
+                    }
+                    val metaSubline = buildList {
+                        rom.companies.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
+                        if (rom.genres.isNotEmpty()) add(rom.genres.take(2).joinToString(" • "))
+                    }.joinToString("  •  ")
+                    if (metaSubline.isNotBlank()) {
+                        Text(
+                            text = metaSubline,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -1321,13 +1338,21 @@ private fun CompanionRommOverview(
                         .verticalScroll(rememberScrollState())
                         .focusProperties { canFocus = false }
                         .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text("REMOTE ROM INFO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
+                    Text("REMOTE ROM METADATA", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
                     Text(
-                        text = rom.summary?.takeIf { it.isNotBlank() } ?: "File: ${rom.fileName}",
+                        text = rom.summary?.takeIf { it.isNotBlank() } ?: "No synopsis provided on server.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InfinityColors.TextSecondary
+                    )
+                    Text(
+                        text = "File: ${rom.fileName}${if (rom.isMultiFile) " (Multi-File)" else ""}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        color = InfinityColors.TextMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1335,6 +1360,17 @@ private fun CompanionRommOverview(
             val totalServerRoms = remember(romm.platforms) { romm.platforms.sumOf { it.romCount } }
             val totalServerBytes = remember(romm.platforms) { romm.platforms.sumOf { it.sizeBytes } }
             val highlighted = romm.highlightedPlatform
+            val matchedLocalPlatform = remember(highlighted, uiState.platforms) {
+                if (highlighted == null) null
+                else uiState.platforms.firstOrNull { entry ->
+                    entry.platform.id.equals(highlighted.fsSlug, ignoreCase = true) ||
+                        entry.platform.id.equals(highlighted.slug, ignoreCase = true) ||
+                        entry.platform.folderAliases().any { folder ->
+                            folder.equals(highlighted.fsSlug, ignoreCase = true) ||
+                                folder.equals(highlighted.slug, ignoreCase = true)
+                        }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1349,12 +1385,28 @@ private fun CompanionRommOverview(
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("SELECTED REMOTE CONSOLE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
                         Text(highlighted.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            CompanionBadge(text = "${highlighted.romCount} Remote ROMs", color = accent)
+                            CompanionBadge(text = formatBytes(highlighted.sizeBytes), color = InfinityColors.TextSecondary)
+                            CompanionBadge(
+                                text = "Local: ${matchedLocalPlatform?.gameCount ?: 0}",
+                                color = if ((matchedLocalPlatform?.gameCount ?: 0) > 0) InfinityColors.Success else InfinityColors.TextMuted
+                            )
+                            CompanionBadge(
+                                text = "Folder: ${matchedLocalPlatform?.platform?.primaryEsdeFolder() ?: highlighted.fsSlug}",
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
                         Text(
-                            text = "${highlighted.romCount} ROMs • ${formatBytes(highlighted.sizeBytes)} • Slug: ${highlighted.fsSlug}",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = if (matchedLocalPlatform != null) {
+                                "Downloads from ${highlighted.name} sync directly into your local ${matchedLocalPlatform.platform.displayName} library folder."
+                            } else {
+                                "Folder slug '${highlighted.fsSlug}' — downloaded games will automatically map into your ROM directory."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
                             color = InfinityColors.TextSecondary
                         )
                     }
@@ -1570,8 +1622,16 @@ private fun CompanionDownloadsOverview(
         ?: activeList.firstOrNull()
         ?: downloads.firstOrNull()
 
-    val storageStats = remember(uiState.settings.romRootPath) {
-        readStorageHeadroom(uiState.settings.romRootPath)
+    val storageVolumes = remember(
+        uiState.settings.romRootPath,
+        uiState.settings.romRootTreeUri,
+        completedCount
+    ) {
+        readAllStorageVolumes(
+            context = context,
+            romRootPath = uiState.settings.romRootPath,
+            romRootTreeUri = uiState.settings.romRootTreeUri
+        )
     }
 
     Column(
@@ -1593,26 +1653,19 @@ private fun CompanionDownloadsOverview(
             )
         }
 
-        // Storage Headroom Card
-        if (storageStats != null) {
-            val (availBytes, totalBytes) = storageStats
-            val usedFraction = if (totalBytes > 0L) ((totalBytes - availBytes).toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Rounded.Storage, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                        Text("ROM Storage Volume", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, modifier = Modifier.weight(1f))
-                        Text("${formatBytes(availBytes)} free / ${formatBytes(totalBytes)}", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
-                    }
-                    LinearProgressIndicator(progress = { usedFraction }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
+        // Live rolling download speeds graph
+        LiveDownloadSpeedGraphCard(
+            samples = uiState.downloadSpeedHistory,
+            currentBytesPerSec = totalSpeed,
+            isActive = activeList.isNotEmpty() || totalSpeed > 0L,
+            accent = accent
+        )
+
+        // Internal Storage & SD Card usage bars
+        MultiStorageVolumesCard(
+            volumes = storageVolumes,
+            accent = accent
+        )
 
         // Selected Download Card
         if (selectedDownload != null) {
@@ -1709,7 +1762,7 @@ fun SettingsTopShowcasePane(
             )
         }
 
-        // Animated Live Per-Setting Inspector Card
+        // Animated Plain-English Live Guide Inspector Card
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = if (isEditingText) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
@@ -1717,13 +1770,23 @@ fun SettingsTopShowcasePane(
                 width = if (isEditingText) 1.5.dp else 1.dp,
                 color = accent.copy(alpha = if (isEditingText) 0.9f else 0.55f)
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("companion_settings_plain_english_guide")
         ) {
             AnimatedContent(
                 targetState = Triple(focusedCategory, activeSubpage, meta?.key ?: ""),
                 transitionSpec = { ConsoleMotion.crossfadeTransition() },
                 label = "companionSettingsInspector"
             ) { (cat, sub, _) ->
+                val guide = plainEnglishGuideFor(
+                    category = cat,
+                    subcategory = sub,
+                    focusedMeta = meta,
+                    isDetailFocused = coord.settingsDetailFocused,
+                    isEditingText = isEditingText,
+                    glyphs = glyphs
+                )
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1762,11 +1825,7 @@ fun SettingsTopShowcasePane(
                     }
 
                     Text(
-                        text = when {
-                            coord.settingsDetailFocused && meta != null -> meta.title
-                            sub != null -> sub.label
-                            else -> cat.label
-                        },
+                        text = guide.headline,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
@@ -1775,13 +1834,9 @@ fun SettingsTopShowcasePane(
                     )
 
                     Text(
-                        text = when {
-                            coord.settingsDetailFocused && meta != null && meta.description.isNotBlank() -> meta.description
-                            sub != null -> sub.description
-                            else -> cat.description
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InfinityColors.TextSecondary
+                        text = guide.explanation,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextPrimary.copy(alpha = 0.88f)
                     )
 
                     if (coord.settingsDetailFocused && meta != null && meta.currentValue.isNotBlank()) {
@@ -1791,7 +1846,7 @@ fun SettingsTopShowcasePane(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Current Value:",
+                                text = "Current Setting:",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InfinityColors.TextMuted
                             )
@@ -1803,18 +1858,8 @@ fun SettingsTopShowcasePane(
                         }
                     }
 
-                    val hintLine = when {
-                        coord.settingsDetailFocused && meta != null -> meta.hint ?: when {
-                            isEditingText -> "Type value on keyboard. Press Enter/Done to apply, or ${glyphs.back} to close keyboard."
-                            meta.opensSubpage -> "Press ${glyphs.confirm} or ▶ to open this sub-page."
-                            meta.kind == SettingsControlKind.TEXT_FIELD -> "Press ${glyphs.confirm} to open the on-screen keyboard."
-                            meta.kind == SettingsControlKind.STEPPER -> "Use D-Pad ◀ / ▶ or ${glyphs.confirm} to cycle values."
-                            meta.kind == SettingsControlKind.TOGGLE -> "Press ${glyphs.confirm} to toggle this setting."
-                            else -> null
-                        }
-                        else -> "Press ${glyphs.confirm} or ▶ to edit ${cat.label} settings, or L1/R1 to browse sections."
-                    }
-                    if (!hintLine.isNullOrBlank()) {
+                    val tipLine = guide.tip
+                    if (!tipLine.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = InfinityColors.SurfaceElevated,
@@ -1822,7 +1867,7 @@ fun SettingsTopShowcasePane(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = hintLine,
+                                text = tipLine,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InfinityColors.TextPrimary.copy(alpha = 0.9f),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
@@ -2293,8 +2338,8 @@ fun SettingsTopShowcasePane(
                                 )
                                 CompanionStatCard(
                                     label = "Home Mode",
-                                    value = if (uiState.settings.homeLauncherEnabled) "Enabled" else "Off",
-                                    color = if (uiState.settings.homeLauncherEnabled) InfinityColors.Success else InfinityColors.TextMuted,
+                                    value = if (uiState.isDefaultHomeLauncher) "Default" else "Ready",
+                                    color = if (uiState.isDefaultHomeLauncher) InfinityColors.Success else InfinityColors.TextMuted,
                                     modifier = Modifier.weight(1f)
                                 )
                             }

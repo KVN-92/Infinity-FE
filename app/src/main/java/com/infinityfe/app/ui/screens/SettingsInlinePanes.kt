@@ -1378,50 +1378,33 @@ private fun SystemInlineSection(
         modifier = Modifier.testTag("settings_subcard_android_apps")
     )
 
-    val fHomeToggle = focusScope.item(
-        "sys_home_enable", 20,
-        meta = FocusedSettingsItemMeta(
-            key = "sys_home_enable",
-            title = "Enable Infinity-FE as Home Launcher Option",
-            description = "Registers Infinity-FE in Android's Default Home chooser while preserving Secondary screen on Home presses.",
-            currentValue = if (uiState.settings.homeLauncherEnabled) "Enabled" else "Disabled",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle"
-        )
-    ) { actions.onSetHomeLauncherEnabled(!uiState.settings.homeLauncherEnabled) }
-    ConsoleToggleRow(
-        title = "Enable Infinity-FE as Home Launcher Option",
-        subtitle = "Registers Infinity-FE in Android's Default Home chooser",
-        checked = uiState.settings.homeLauncherEnabled,
-        onCheckedChange = {
-            actions.onTouchInput()
-            actions.onSetHomeLauncherEnabled(it)
-        },
-        isFocused = fHomeToggle,
-        confirmGlyph = glyphs.confirm
-    )
-
+    val defaultHomeStatus = if (uiState.isDefaultHomeLauncher) "Active Default" else "Not Default"
     val fHomeSystem = focusScope.item(
-        "sys_home_settings", 30,
+        "sys_home_settings", 20,
         meta = FocusedSettingsItemMeta(
             key = "sys_home_settings",
-            title = "Open Android Default Home Settings",
-            description = "Jumps directly to Android Settings to choose Infinity-FE as your active Home app.",
-            currentValue = "System Settings",
+            title = "Default Home Launcher",
+            description = "Makes Infinity-FE your main home screen so pressing the Home button always brings you back to both displays.",
+            currentValue = defaultHomeStatus,
             kind = SettingsControlKind.ACTION,
-            confirmLabel = "Open"
+            confirmLabel = "Choose Home App"
         )
     ) { actions.onOpenSystemHomeSettings() }
     ConsoleActionRow(
-        title = "Open Android Default Home Settings",
-        subtitle = "Choose Infinity-FE in Android's Home App selector",
+        title = "Default Home Launcher",
+        subtitle = if (uiState.isDefaultHomeLauncher) {
+            "Active Default — pressing Home returns directly to Infinity-FE"
+        } else {
+            "Not Default — tap to select Infinity-FE in Android Home settings"
+        },
         icon = Icons.Rounded.Home,
         isFocused = fHomeSystem,
-        actionBadgeLabel = "${glyphs.confirm} Open",
+        actionBadgeLabel = if (uiState.isDefaultHomeLauncher) "ACTIVE" else "${glyphs.confirm} Set Default",
         onClick = {
             actions.onTouchInput()
             actions.onOpenSystemHomeSettings()
-        }
+        },
+        modifier = Modifier.testTag("settings_default_home_row")
     )
 
     // 2. Non-Secret Backup & Restore

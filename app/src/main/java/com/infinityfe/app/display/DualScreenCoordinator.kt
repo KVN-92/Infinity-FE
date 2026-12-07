@@ -1170,25 +1170,18 @@ class DualScreenCoordinator(
         }
     }
 
+    /**
+     * Handles a Home button intent while preserving the user's current page and navigation position:
+     * clears transient text-input locks and secondary-hide/dismissal blockers and requests secondary
+     * display restoration.
+     */
     fun handleHomeIntentReset() {
         _state.update {
             it.copy(
-                activeSection = FrontendSection.LOCAL_LIBRARY,
-                detailModalGameId = null,
-                launchFallback = null,
-                launchFallbackFocusIndex = 0,
-                isAppDrawerOpen = false,
-                appDrawerControllerFocused = false,
-                appDrawerSearchQuery = "",
-                appDrawerActionMenuPackage = null,
-                appDrawerActionMenuSlotIndex = null,
-                appDrawerActionMenuFocusIndex = 0,
-                appDrawerAssigningDockSlot = null,
                 activeTextEditId = null,
                 textEditCloseNonce = if (it.activeTextEditId != null) it.textEditCloseNonce + 1 else it.textEditCloseNonce,
                 pageSearchBarFocused = false,
-                activePageOptionsMenu = null,
-                activeOverlayModalKey = null,
+                appDrawerControllerFocused = false,
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
                 secondaryExternalActivityOpen = false,
@@ -1251,6 +1244,27 @@ fun shouldAutoLaunchSecondaryDisplay(
         !coord.secondaryExternalActivityOpen &&
         !coord.secondaryHiddenForBackground &&
         !coord.secondaryActivityAlive
+}
+
+/**
+ * Policy for explicitly restoring / bringing SecondaryDisplayActivity to the front on Display 1
+ * whenever the primary launcher resumes or receives a Home button intent—even if the secondary
+ * activity is still alive behind another app on the secondary screen.
+ */
+fun shouldRestoreSecondaryOnPrimaryForeground(
+    isHostResumed: Boolean,
+    isHydrated: Boolean,
+    isDualScreenActive: Boolean,
+    targetDisplay: DisplayDescriptor?,
+    coord: DualScreenUiState
+): Boolean {
+    return isHostResumed &&
+        isHydrated &&
+        isDualScreenActive &&
+        targetDisplay != null &&
+        targetDisplay.isOn &&
+        !coord.secondarySuppressedForSession &&
+        !coord.secondaryExternalActivityOpen
 }
 
 fun shouldSecondaryMoveToBackground(coord: DualScreenUiState): Boolean {

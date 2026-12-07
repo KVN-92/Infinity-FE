@@ -117,10 +117,10 @@ fun VirtualThorControllerDeck(
         }
     }
 
-    val southAction = if (swapConfirmBackButtons) GamepadAction.BACK else GamepadAction.CONFIRM
-    val eastAction = if (swapConfirmBackButtons) GamepadAction.CONFIRM else GamepadAction.BACK
-    val southLabel = if (swapConfirmBackButtons) glyphs.back else glyphs.confirm
-    val eastLabel = if (swapConfirmBackButtons) glyphs.confirm else glyphs.back
+    val eastAction = if (swapConfirmBackButtons) GamepadAction.BACK else GamepadAction.CONFIRM
+    val southAction = if (swapConfirmBackButtons) GamepadAction.CONFIRM else GamepadAction.BACK
+    val eastLabel = if (swapConfirmBackButtons) glyphs.back else glyphs.confirm
+    val southLabel = if (swapConfirmBackButtons) glyphs.confirm else glyphs.back
 
     Column(
         modifier = modifier
@@ -236,17 +236,19 @@ fun VirtualThorControllerDeck(
                 VirtualAbxyCluster(
                     totalSize = abxySize,
                     buttonSize = faceBtnSize,
-                    northLabel = glyphs.details,
-                    westLabel = glyphs.favorite,
+                    northLabel = glyphs.favorite,
+                    westLabel = glyphs.details,
                     southLabel = southLabel,
                     eastLabel = eastLabel,
+                    eastHighlighted = !swapConfirmBackButtons,
+                    southHighlighted = swapConfirmBackButtons,
                     accent = accent,
                     yHoldProgress = yHoldProgress,
-                    onWestPress = { dispatchVirtualAction(GamepadAction.FAVORITE) },
+                    onNorthPress = { dispatchVirtualAction(GamepadAction.FAVORITE) },
                     onSouthPress = { dispatchVirtualAction(southAction) },
                     onEastPress = { dispatchVirtualAction(eastAction) },
-                    onNorthShortPress = { dispatchVirtualAction(GamepadAction.DETAILS) },
-                    onNorthSwapTriggered = {
+                    onWestShortPress = { dispatchVirtualAction(GamepadAction.DETAILS) },
+                    onWestSwapTriggered = {
                         currentOnControllerInput()
                         currentOnSwapScreens()
                         ControllerFeedback.dispatch(
@@ -256,7 +258,7 @@ fun VirtualThorControllerDeck(
                             audioTickEnabled = true
                         )
                     },
-                    onNorthHoldProgress = { progress ->
+                    onWestHoldProgress = { progress ->
                         if (progress > 0f) currentOnControllerInput()
                         currentOnYHoldProgress(progress)
                     },
@@ -585,59 +587,62 @@ private fun VirtualAbxyCluster(
     westLabel: String,
     southLabel: String,
     eastLabel: String,
+    eastHighlighted: Boolean,
+    southHighlighted: Boolean,
     accent: Color,
     yHoldProgress: Float,
-    onNorthShortPress: () -> Unit,
-    onNorthSwapTriggered: () -> Unit,
-    onNorthHoldProgress: (Float) -> Unit,
-    onWestPress: () -> Unit,
+    onNorthPress: () -> Unit,
+    onWestShortPress: () -> Unit,
+    onWestSwapTriggered: () -> Unit,
+    onWestHoldProgress: (Float) -> Unit,
     onSouthPress: () -> Unit,
     onEastPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.size(totalSize)) {
-        VirtualNorthYHoldButton(
+        VirtualFaceButton(
             label = northLabel,
+            contentDesc = "$northLabel Button",
+            size = buttonSize,
+            accent = accent,
+            onPress = onNorthPress,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .testTag("vpad_btn_favorite")
+        )
+        VirtualYHoldButton(
+            label = westLabel,
             size = buttonSize,
             accent = accent,
             yHoldProgress = yHoldProgress,
-            onShortPress = onNorthShortPress,
-            onSwapTriggered = onNorthSwapTriggered,
-            onHoldProgress = onNorthHoldProgress,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .testTag("vpad_btn_details")
-        )
-        VirtualFaceButton(
-            label = westLabel,
-            contentDesc = "$westLabel Button",
-            size = buttonSize,
-            accent = accent,
-            onPress = onWestPress,
+            onShortPress = onWestShortPress,
+            onSwapTriggered = onWestSwapTriggered,
+            onHoldProgress = onWestHoldProgress,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .testTag("vpad_btn_favorite")
+                .testTag("vpad_btn_details")
         )
         VirtualFaceButton(
             label = eastLabel,
             contentDesc = "$eastLabel Button",
             size = buttonSize,
             accent = accent,
+            highlighted = eastHighlighted,
             onPress = onEastPress,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .testTag("vpad_btn_back")
+                .testTag("vpad_btn_confirm")
         )
         VirtualFaceButton(
             label = southLabel,
             contentDesc = "$southLabel Button",
             size = buttonSize,
             accent = accent,
-            highlighted = true,
+            highlighted = southHighlighted,
             onPress = onSouthPress,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .testTag("vpad_btn_confirm")
+                .testTag("vpad_btn_back")
         )
     }
 }
@@ -715,7 +720,7 @@ private fun VirtualFaceButton(
 }
 
 @Composable
-private fun VirtualNorthYHoldButton(
+private fun VirtualYHoldButton(
     label: String,
     size: Dp,
     accent: Color,
@@ -736,7 +741,7 @@ private fun VirtualNorthYHoldButton(
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.91f else 1f,
         animationSpec = spring(dampingRatio = 0.70f, stiffness = 780f),
-        label = "vpad_north_scale"
+        label = "vpad_y_hold_scale"
     )
 
     Box(

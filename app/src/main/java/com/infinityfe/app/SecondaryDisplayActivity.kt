@@ -224,13 +224,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     viewModel.endTextEdit()
                     return
                 }
-                val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
-                val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
-                if (!drawerFocused && inCompanion) {
-                    viewModel.handleCompanionGamepadAction(GamepadAction.BACK)
-                } else {
-                    viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
-                }
+                viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
             }
         })
 
@@ -398,9 +392,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            viewModel.onTouchInput()
-        }
+        // Bottom companion is strictly touch-driven; do not switch Primary Top screen out of controller mode.
         return super.dispatchTouchEvent(ev)
     }
 
@@ -414,15 +406,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 viewModel.setYHoldProgress(0f)
                 if (yHoldTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_DETAILS) {
                     clearFocusAndKeyboard?.invoke()
-                    val state = viewModel.uiState.value
-                    val coord = state.coordinator
-                    val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
-                    val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
-                    val handled = if (!drawerFocused && inCompanion) {
-                        viewModel.handleCompanionGamepadAction(GamepadAction.DETAILS)
-                    } else {
-                        viewModel.handleGamepadAction(GamepadAction.DETAILS, currentGridColumns())
-                    }
+                    val handled = viewModel.handleGamepadAction(GamepadAction.DETAILS, currentGridColumns())
                     if (handled) {
                         performControllerFeedback(GamepadAction.DETAILS)
                     }
@@ -515,14 +499,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     private fun dispatchSecondaryAction(action: GamepadAction): Boolean {
-        val coord = viewModel.uiState.value.coordinator
-        val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
-        val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
-        return if (!drawerFocused && inCompanion && action != GamepadAction.TOGGLE_APP_DRAWER) {
-            viewModel.handleCompanionGamepadAction(action)
-        } else {
-            viewModel.handleGamepadAction(action, currentGridColumns())
-        }
+        // Controller navigation is strictly locked to the Primary Top screen.
+        return viewModel.handleGamepadAction(action, currentGridColumns())
     }
 
     private fun startKeyHoldRepeat(keyCode: Int, action: GamepadAction) {
