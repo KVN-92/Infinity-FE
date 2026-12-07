@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.DualScreenCoordinator
+import com.infinityfe.app.display.SettingsControlKind
 
 enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     UP(allowsKeyRepeat = true),
@@ -61,45 +62,24 @@ fun handleSettingsGamepadAction(
         }
     }
     return when {
-        coord.selectedSettingsCategory == null -> when (action) {
-            GamepadAction.UP -> {
+        !coord.settingsDetailFocused && coord.selectedSettingsSubcategory == null -> when (action) {
+            GamepadAction.UP, GamepadAction.PREV_PLATFORM -> {
                 coordinator.moveFocusedSettingsCategory(-1)
                 true
             }
-            GamepadAction.DOWN -> {
+            GamepadAction.DOWN, GamepadAction.NEXT_PLATFORM -> {
                 coordinator.moveFocusedSettingsCategory(1)
-                true
-            }
-            GamepadAction.CONFIRM, GamepadAction.RIGHT -> {
-                coordinator.selectSettingsCategory(coord.focusedSettingsCategory)
-                true
-            }
-            GamepadAction.LEFT -> true
-            GamepadAction.BACK -> true
-            else -> false
-        }
-
-        !coord.settingsDetailFocused -> when (action) {
-            GamepadAction.UP -> {
-                coordinator.moveFocusedSettingsSubcategory(-1)
-                true
-            }
-            GamepadAction.DOWN -> {
-                coordinator.moveFocusedSettingsSubcategory(1)
                 true
             }
             GamepadAction.CONFIRM, GamepadAction.RIGHT -> {
                 coordinator.enterSettingsDetailFocus()
                 true
             }
-            GamepadAction.LEFT, GamepadAction.BACK -> {
-                coordinator.navigateSettingsBack()
-                true
-            }
+            GamepadAction.LEFT, GamepadAction.BACK -> true
             else -> false
         }
 
-        else -> when (action) {
+        coord.selectedSettingsSubcategory != null -> when (action) {
             GamepadAction.UP -> {
                 coordinator.moveSettingsDetailFocus(-1)
                 true
@@ -134,6 +114,59 @@ fun handleSettingsGamepadAction(
             }
             GamepadAction.NEXT_PLATFORM -> {
                 coordinator.jumpSettingsDetail(1)
+                true
+            }
+            GamepadAction.BACK -> {
+                coordinator.navigateSettingsBack()
+                true
+            }
+            else -> false
+        }
+
+        else -> when (action) {
+            GamepadAction.UP -> {
+                coordinator.moveSettingsDetailFocus(-1)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.moveSettingsDetailFocus(1)
+                true
+            }
+            GamepadAction.LEFT -> {
+                if (coord.focusedSettingsItemMeta?.kind == SettingsControlKind.STEPPER) {
+                    coordinator.stepFocusedSettingsItem(-1)
+                } else {
+                    coordinator.exitSettingsDetailFocus()
+                }
+                true
+            }
+            GamepadAction.RIGHT -> {
+                val meta = coord.focusedSettingsItemMeta
+                if (meta?.kind == SettingsControlKind.STEPPER) {
+                    coordinator.stepFocusedSettingsItem(1)
+                } else if (meta?.opensSubpage == true) {
+                    coordinator.activateFocusedSettingsItem()
+                }
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                coordinator.activateFocusedSettingsItem()
+                true
+            }
+            GamepadAction.FAVORITE -> {
+                coordinator.secondaryFocusedSettingsItem()
+                true
+            }
+            GamepadAction.DETAILS -> {
+                coordinator.optionsFocusedSettingsItem()
+                true
+            }
+            GamepadAction.PREV_PLATFORM -> {
+                coordinator.cycleSettingsCategoryWhileInDetail(-1)
+                true
+            }
+            GamepadAction.NEXT_PLATFORM -> {
+                coordinator.cycleSettingsCategoryWhileInDetail(1)
                 true
             }
             GamepadAction.BACK -> {

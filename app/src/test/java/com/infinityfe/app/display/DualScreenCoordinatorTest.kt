@@ -146,21 +146,33 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun settingsCategoryAndSubcategoryNavigationStepsBackCleanly() {
+    fun settingsCategoryAndSubpageNavigationStepsBackCleanly() {
         val coordinator = DualScreenCoordinator()
         assertFalse(coordinator.navigateSettingsBack())
 
+        // Slide-in sub-page opens under ACCOUNTS
         coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
-        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.selectedSettingsSubcategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
 
+        // First BACK returns from slide-in sub-page to parent category inline settings
         assertTrue(coordinator.navigateSettingsBack())
-        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
 
+        // Second BACK returns from inline settings to left sidebar
         assertTrue(coordinator.navigateSettingsBack())
         assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertFalse(coordinator.state.value.settingsDetailFocused)
         assertFalse(coordinator.navigateSettingsBack())
+
+        // Deep link to inline non-subpage (STORAGE_PERMISSIONS_ROOT) opens LIBRARY inline directly
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.STORAGE_PERMISSIONS_ROOT)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
     }
 
     @Test
@@ -190,7 +202,7 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun raAndSettingsThreeLevelFocusNavigateCleanly() {
+    fun raAndSettingsTwoTierFocusAndL1R1CyclingNavigateCleanly() {
         val coordinator = DualScreenCoordinator()
         coordinator.highlightRaGame(101)
         coordinator.selectRaAchievement(202)
@@ -199,16 +211,14 @@ class DualScreenCoordinatorTest {
         assertEquals(202, coordinator.state.value.selectedRaAchievementId)
         assertEquals(303, coordinator.state.value.selectedPlannedAchievementId)
 
-        assertEquals(SettingsCategory.LIBRARY_STORAGE, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
         coordinator.moveFocusedSettingsCategory(1)
-        assertEquals(SettingsCategory.DISPLAY_DUAL_SCREEN, coordinator.state.value.focusedSettingsCategory)
-
-        coordinator.selectSettingsCategory(SettingsCategory.DISPLAY_DUAL_SCREEN)
-        coordinator.moveFocusedSettingsSubcategory(1)
-        assertEquals(SettingsSubcategory.DUAL_SCREEN_LAYOUT, coordinator.state.value.focusedSettingsSubcategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
         coordinator.enterSettingsDetailFocus()
         assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
         coordinator.setSettingsDetailItemCount(4)
         coordinator.moveSettingsDetailFocus(1)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
@@ -216,51 +226,70 @@ class DualScreenCoordinatorTest {
         coordinator.activateFocusedSettingsItem()
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
 
+        // L1/R1 flips categories while staying focused on right side and keeping row memory
+        coordinator.cycleSettingsCategoryWhileInDetail(1)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        coordinator.cycleSettingsCategoryWhileInDetail(-1)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
         assertTrue(coordinator.navigateSettingsBack())
         assertFalse(coordinator.state.value.settingsDetailFocused)
+        assertNull(coordinator.state.value.selectedSettingsCategory)
     }
 
     @Test
-    fun sortedConsolesFolderMultiTierNavigationStepsBackThroughAllTiers() {
+    fun flatSmartFolderAndPlatformNavigationReturnsDirectlyToCarousel() {
         val coordinator = DualScreenCoordinator()
 
-        coordinator.openConsole(CONSOLES_FOLDER_ID)
-        assertTrue(coordinator.state.value.inConsolesFolder)
-        assertNull(coordinator.state.value.openedConsoleCategory)
-        assertNull(coordinator.state.value.openedConsoleId)
+        assertTrue(isSmartLibraryFolderId(FAVORITES_FOLDER_ID))
+        assertTrue(isSmartLibraryFolderId(RECENT_FOLDER_ID))
+        assertTrue(isSmartLibraryFolderId(COLLECTIONS_FOLDER_ID))
+        assertFalse(isSmartLibraryFolderId("snes"))
+        assertFalse(isSmartLibraryFolderId(ANDROID_APPS_PLATFORM_ID))
 
-        coordinator.openConsole(ConsoleCategory.HANDHELD.id)
-        assertTrue(coordinator.state.value.inConsolesFolder)
-        assertEquals(ConsoleCategory.HANDHELD, coordinator.state.value.openedConsoleCategory)
+        coordinator.openConsole("snes")
+        assertEquals("snes", coordinator.state.value.selectedPlatformId)
+
+        coordinator.openConsole(FAVORITES_FOLDER_ID)
+        assertFalse(coordinator.state.value.inConsolesFolder)
+        assertNull(coordinator.state.value.openedConsoleCategory)
+        assertEquals(FAVORITES_FOLDER_ID, coordinator.state.value.openedConsoleId)
+        assertEquals(LocalLibraryViewMode.FAVORITES, coordinator.state.value.localLibraryViewMode)
+        assertEquals("snes", coordinator.state.value.selectedPlatformId)
+
+        coordinator.openConsole(RECENT_FOLDER_ID)
+        assertEquals(RECENT_FOLDER_ID, coordinator.state.value.openedConsoleId)
+        assertEquals(LocalLibraryViewMode.RECENT, coordinator.state.value.localLibraryViewMode)
+
+        coordinator.openConsole(COLLECTIONS_FOLDER_ID)
+        assertEquals(COLLECTIONS_FOLDER_ID, coordinator.state.value.openedConsoleId)
+        assertEquals(LocalLibraryViewMode.COLLECTIONS, coordinator.state.value.localLibraryViewMode)
+
+        coordinator.closeOpenedConsole()
         assertNull(coordinator.state.value.openedConsoleId)
+        assertEquals(COLLECTIONS_FOLDER_ID, coordinator.state.value.highlightedConsoleId)
+        assertEquals(LocalLibraryViewMode.CONSOLES, coordinator.state.value.localLibraryViewMode)
 
         coordinator.openConsole("gba")
-        assertTrue(coordinator.state.value.inConsolesFolder)
-        assertEquals(ConsoleCategory.HANDHELD, coordinator.state.value.openedConsoleCategory)
         assertEquals("gba", coordinator.state.value.openedConsoleId)
         assertEquals("gba", coordinator.state.value.selectedPlatformId)
 
         coordinator.closeOpenedConsole()
         assertNull(coordinator.state.value.openedConsoleId)
-        assertEquals(ConsoleCategory.HANDHELD, coordinator.state.value.openedConsoleCategory)
         assertEquals("gba", coordinator.state.value.highlightedConsoleId)
+        assertEquals(LocalLibraryViewMode.CONSOLES, coordinator.state.value.localLibraryViewMode)
 
-        coordinator.closeOpenedConsole()
-        assertNull(coordinator.state.value.openedConsoleCategory)
-        assertTrue(coordinator.state.value.inConsolesFolder)
-        assertEquals(ConsoleCategory.HANDHELD.id, coordinator.state.value.highlightedConsoleId)
-
-        coordinator.closeOpenedConsole()
-        assertFalse(coordinator.state.value.inConsolesFolder)
-        assertEquals(CONSOLES_FOLDER_ID, coordinator.state.value.highlightedConsoleId)
-
-        coordinator.openConsole(CONSOLES_FOLDER_ID)
-        coordinator.openConsole(ConsoleCategory.HOME_CONSOLE.id)
         coordinator.openConsole("snes")
         coordinator.resetConsoleNavigation()
         assertFalse(coordinator.state.value.inConsolesFolder)
         assertNull(coordinator.state.value.openedConsoleCategory)
         assertNull(coordinator.state.value.openedConsoleId)
+        assertNull(coordinator.state.value.highlightedConsoleId)
+        assertEquals(LocalLibraryViewMode.CONSOLES, coordinator.state.value.localLibraryViewMode)
     }
 
     @Test
@@ -372,20 +401,20 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun settingsSubcategorySelectionOpensMenuAndSingleBackReturnsToSubcategories() {
+    fun settingsSubpageSelectionOpensAndSingleBackReturnsToParentInlineSection() {
         val coordinator = DualScreenCoordinator()
-        coordinator.selectSettingsCategory(SettingsCategory.ACCOUNTS_SERVICES)
-        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
-        assertFalse(coordinator.state.value.settingsDetailFocused)
+        coordinator.selectSettingsCategory(SettingsCategory.ACCOUNTS)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
 
         coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.selectedSettingsSubcategory)
 
         assertTrue(coordinator.navigateSettingsBack())
-        assertFalse(coordinator.state.value.settingsDetailFocused)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.ACCOUNTS_SERVICES, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.focusedSettingsSubcategory)
     }
 
@@ -394,21 +423,28 @@ class DualScreenCoordinatorTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
+        // State 1: Sidebar root
         val rootPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertTrue(rootPrompts.any { it.key == "LT/RT" && it.label == "Pages" })
         assertFalse(rootPrompts.any { it.key == "L2/R2" })
         assertFalse(rootPrompts.any { it.key == "B" })
-        assertEquals("Open Category", rootPrompts.first().label)
+        assertEquals("Open Section", rootPrompts.first().label)
+        assertTrue(rootPrompts.any { it.key == "L1/R1" && it.label == "Section" })
 
-        coordinator.selectSettingsCategory(SettingsCategory.LIBRARY_STORAGE)
-        val subPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertEquals("Open Menu", subPrompts.first().label)
-        assertTrue(subPrompts.any { it.key == "B" && it.label == "Categories" })
+        // State 2: Inline Section Settings focused
+        coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
+        val inlinePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertEquals("Select", inlinePrompts.first().label)
+        assertTrue(inlinePrompts.any { it.key == "◀" && it.label == "Sidebar" })
+        assertTrue(inlinePrompts.any { it.key == "L1/R1" && it.label == "Section" })
+        assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Sidebar" })
 
-        coordinator.enterSettingsDetailFocus()
-        val detailPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertEquals("Select", detailPrompts.first().label)
-        assertTrue(detailPrompts.any { it.key == "B" && it.label == "Subcategories" })
+        // State 3: Slide-In Sub-Page focused (lazy list shows L1/R1 Filter)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
+        val subpagePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertEquals("Select", subpagePrompts.first().label)
+        assertTrue(subpagePrompts.any { it.key == "L1/R1" && it.label == "Filter" })
+        assertTrue(subpagePrompts.any { it.key == "B" && it.label == "Back" })
 
         coordinator.selectSection(FrontendSection.DOWNLOADS)
         val dlPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
@@ -825,10 +861,9 @@ class DualScreenCoordinatorTest {
         assertTrue(rommSearchPrompts.any { it.key == "D-Pad ↓" })
         coordinator.setPageSearchBarFocused(false)
 
-        // 4. Settings Level 3 focused item metadata: TEXT_FIELD and STEPPER
+        // 4. Settings focused item metadata: TEXT_FIELD and STEPPER
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_APPEARANCE)
-        coordinator.selectSettingsSubcategory(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1])
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_THEME)
 
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(
@@ -841,6 +876,7 @@ class DualScreenCoordinatorTest {
         val stepperPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertTrue(stepperPrompts.any { it.key == "◀/▶" && it.label == "Adjust" })
         assertTrue(stepperPrompts.any { it.key == "X" && it.label == "Reset" })
+        assertTrue(stepperPrompts.any { it.key == "L1/R1" && it.label == "Section" })
 
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(

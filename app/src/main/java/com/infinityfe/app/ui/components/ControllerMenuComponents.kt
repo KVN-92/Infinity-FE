@@ -1,5 +1,21 @@
 package com.infinityfe.app.ui.components
 
+import android.content.Context
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -20,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +54,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Keyboard
@@ -48,27 +66,40 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -81,16 +112,229 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.delay
 
 fun highContrastOnAccent(accent: Color): Color =
     if (accent.luminance() > 0.42f) InfinityColors.OledBlack else Color.White
+
+fun Modifier.neonCornerBrackets(
+    color: Color = InfinityColors.NeonCyan,
+    secondaryColor: Color = InfinityColors.NeonViolet,
+    strokeDp: Dp = 2.5.dp,
+    bracketLengthDp: Dp = 14.dp,
+    insetDp: Dp = 1.5.dp
+): Modifier = drawWithContent {
+    drawContent()
+    val stroke = strokeDp.toPx()
+    val glowStroke = stroke * 2.4f
+    val len = bracketLengthDp.toPx().coerceAtMost(minOf(size.width, size.height) * 0.28f)
+    val inset = insetDp.toPx()
+    val right = size.width - inset
+    val bottom = size.height - inset
+
+    fun drawBracket(cornerX: Float, cornerY: Float, dx: Float, dy: Float, tint: Color) {
+        val hEnd = Offset(cornerX + dx * len, cornerY)
+        val vEnd = Offset(cornerX, cornerY + dy * len)
+        val corner = Offset(cornerX, cornerY)
+        drawLine(
+            color = tint.copy(alpha = 0.28f),
+            start = corner,
+            end = hEnd,
+            strokeWidth = glowStroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint.copy(alpha = 0.28f),
+            start = corner,
+            end = vEnd,
+            strokeWidth = glowStroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = corner,
+            end = hEnd,
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = corner,
+            end = vEnd,
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+
+    drawBracket(inset, inset, 1f, 1f, color)
+    drawBracket(right, inset, -1f, 1f, color)
+    drawBracket(inset, bottom, 1f, -1f, secondaryColor)
+    drawBracket(right, bottom, -1f, -1f, secondaryColor)
+}
+
+@Composable
+fun NeonGradientActionPill(
+    label: String,
+    onClick: () -> Unit,
+    accent: Color = LocalAccentColor.current,
+    leadingIcon: ImageVector? = null,
+    buttonGlyph: String? = null,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val pillShape = RoundedCornerShape(999.dp)
+    val gradientColors = if (enabled) {
+        listOf(accent, InfinityColors.NeonViolet)
+    } else {
+        listOf(InfinityColors.SurfaceElevated, InfinityColors.SurfaceCard)
+    }
+    val textColor = if (enabled) InfinityColors.SpaceBase else InfinityColors.TextMuted
+    Surface(
+        shape = pillShape,
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (enabled) Color.White.copy(alpha = 0.28f) else InfinityColors.BorderSubtle
+        ),
+        modifier = modifier
+            .clip(pillShape)
+            .background(Brush.horizontalGradient(gradientColors), pillShape)
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+        ) {
+            if (!buttonGlyph.isNullOrBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = InfinityColors.SpaceBase.copy(alpha = 0.35f)
+                ) {
+                    Text(
+                        text = buttonGlyph,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = textColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+internal fun showAndroidSoftKeyboard(view: View, forceExplicit: Boolean) {
+    val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+    if (!view.hasFocus()) {
+        view.requestFocus()
+    }
+    val flags = if (forceExplicit) 0 else InputMethodManager.SHOW_IMPLICIT
+    imm.showSoftInput(view, flags)
+}
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun ControllerTextFieldEditEffect(
+    fieldId: String,
+    isEditing: Boolean,
+    isTextFieldPositioned: Boolean,
+    isTextFieldFocused: Boolean,
+    bringIntoViewOnFocus: Boolean,
+    focusRequester: FocusRequester,
+    bringIntoViewRequester: BringIntoViewRequester,
+    onEndEdit: (String?) -> Unit
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val view = LocalView.current
+    val currentOnEndEdit by rememberUpdatedState(onEndEdit)
+    val currentBringIntoView by rememberUpdatedState(bringIntoViewOnFocus)
+    val currentIsEditing by rememberUpdatedState(isEditing)
+    val currentIsFieldFocused by rememberUpdatedState(isTextFieldFocused)
+    val currentImeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
+
+    var imeWasVisible by remember(fieldId) { mutableStateOf(false) }
+    var wasEditing by remember(fieldId) { mutableStateOf(false) }
+    var editArmedAtMs by remember(fieldId) { mutableLongStateOf(0L) }
+
+    val imeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(isEditing, imeVisible) {
+        if (!isEditing) {
+            imeWasVisible = false
+        } else if (imeVisible) {
+            delay(180L)
+            if (currentIsEditing && System.currentTimeMillis() - editArmedAtMs >= 180L) {
+                imeWasVisible = true
+            }
+        } else if (imeWasVisible && System.currentTimeMillis() - editArmedAtMs >= 450L) {
+            imeWasVisible = false
+            focusManager.clearFocus(force = true)
+            currentOnEndEdit(fieldId)
+        }
+    }
+
+    LaunchedEffect(isEditing) {
+        if (isEditing) {
+            wasEditing = true
+            imeWasVisible = false
+            editArmedAtMs = System.currentTimeMillis()
+        } else if (wasEditing) {
+            wasEditing = false
+            imeWasVisible = false
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
+    LaunchedEffect(isEditing, isTextFieldPositioned) {
+        if (!isEditing || !isTextFieldPositioned) return@LaunchedEffect
+        withFrameNanos { }
+        if (currentBringIntoView) {
+            runCatching { bringIntoViewRequester.bringIntoView() }
+        }
+        for (attempt in 0 until 6) {
+            if (!currentIsEditing) break
+            if (!view.hasFocus()) {
+                view.requestFocus()
+            }
+            val focusedOk = runCatching {
+                focusRequester.requestFocus()
+                true
+            }.getOrDefault(false)
+            keyboardController?.show()
+            showAndroidSoftKeyboard(view = view, forceExplicit = attempt >= 2)
+            if (focusedOk && currentIsFieldFocused && currentImeVisible) {
+                break
+            }
+            delay(40L)
+        }
+    }
+}
 
 @Composable
 fun ConsoleActionBadge(
@@ -138,16 +382,56 @@ fun ConsoleFocusRowShell(
         }
     }
 
+    val rowScale by animateFloatAsState(
+        targetValue = if (isFocused) 1.012f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "rowScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceObsidian.copy(alpha = 0.90f),
+        animationSpec = tween(140),
+        label = "rowBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) accent else InfinityColors.BorderSubtle,
+        animationSpec = tween(140),
+        label = "rowBorder"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isFocused) 1.8.dp else 1.dp,
+        animationSpec = tween(140),
+        label = "rowBorderWidth"
+    )
+    val railWidth by animateDpAsState(
+        targetValue = if (isFocused) 4.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "rowRailWidth"
+    )
+    val railHeight by animateDpAsState(
+        targetValue = if (isFocused) 36.dp else 12.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        label = "rowRailHeight"
+    )
+    val railAlpha by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = tween(140),
+        label = "rowRailAlpha"
+    )
+
     val shape = RoundedCornerShape(12.dp)
     Surface(
         shape = shape,
-        color = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceObsidian,
+        color = bgColor,
         border = BorderStroke(
-            width = if (isFocused) 2.dp else 1.dp,
-            color = if (isFocused) accent else InfinityColors.BorderSubtle
+            width = borderWidth,
+            color = borderColor
         ),
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = rowScale
+                scaleY = rowScale
+            }
             .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
             .clip(shape)
             .focusProperties { canFocus = false }
@@ -163,11 +447,12 @@ fun ConsoleFocusRowShell(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isFocused) {
+            if (railWidth > 0.1.dp) {
                 Box(
                     modifier = Modifier
-                        .width(4.dp)
-                        .height(36.dp)
+                        .width(railWidth)
+                        .height(railHeight)
+                        .alpha(railAlpha)
                         .clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
                         .background(accent)
                 )
@@ -326,6 +611,54 @@ fun ConsoleActionRow(
 }
 
 @Composable
+private fun AnimatedNeonToggle(
+    checked: Boolean,
+    enabled: Boolean,
+    accent: Color,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val trackColor by animateColorAsState(
+        targetValue = if (checked && enabled) accent.copy(alpha = 0.34f) else InfinityColors.SurfaceElevated.copy(alpha = if (enabled) 0.95f else 0.45f),
+        animationSpec = tween(160),
+        label = "toggleTrack"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked && enabled) accent else if (enabled) InfinityColors.BorderSubtle else InfinityColors.BorderSubtle.copy(alpha = 0.4f),
+        animationSpec = tween(160),
+        label = "toggleBorder"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 24.dp else 4.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "toggleThumbOffset"
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked && enabled) accent else if (enabled) InfinityColors.TextSecondary else InfinityColors.TextMuted,
+        animationSpec = tween(160),
+        label = "toggleThumbColor"
+    )
+
+    Box(
+        modifier = modifier
+            .size(width = 46.dp, height = 26.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(width = if (checked && enabled) 1.5.dp else 1.dp, color = borderColor, shape = CircleShape)
+            .focusProperties { canFocus = false }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset, y = 4.dp)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(thumbColor)
+        )
+    }
+}
+
+@Composable
 fun ConsoleToggleRow(
     title: String,
     subtitle: String? = null,
@@ -378,11 +711,11 @@ fun ConsoleToggleRow(
                     solid = true
                 )
             }
-            Switch(
+            AnimatedNeonToggle(
                 checked = checked,
                 enabled = enabled,
-                onCheckedChange = onCheckedChange,
-                modifier = Modifier.focusProperties { canFocus = false }
+                accent = accent,
+                onCheckedChange = onCheckedChange
             )
         }
     }
@@ -401,11 +734,17 @@ fun ConsoleStepperRow(
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var lastDirection by remember { mutableIntStateOf(1) }
+    val triggerStep: (Int) -> Unit = { delta ->
+        lastDirection = if (delta >= 0) 1 else -1
+        onStep(delta)
+    }
+
     ConsoleFocusRowShell(
         isFocused = isFocused,
         accent = accent,
         bringIntoViewOnFocus = bringIntoViewOnFocus,
-        onClick = { onStep(1) },
+        onClick = { triggerStep(1) },
         modifier = modifier.semantics {
             role = Role.Button
             selected = isFocused
@@ -453,7 +792,7 @@ fun ConsoleStepperRow(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
                 ) {
                     IconButton(
-                        onClick = { onStep(-1) },
+                        onClick = { triggerStep(-1) },
                         modifier = Modifier
                             .size(28.dp)
                             .focusProperties { canFocus = false }
@@ -474,17 +813,32 @@ fun ConsoleStepperRow(
                                 .border(1.dp, InfinityColors.TextPrimary.copy(alpha = 0.6f), CircleShape)
                         )
                     }
-                    Text(
-                        text = currentValue,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isFocused) accent else InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(min = 56.dp, max = 180.dp)
-                    )
+                    AnimatedContent(
+                        targetState = currentValue,
+                        transitionSpec = {
+                            val dir = if (lastDirection >= 0) 1 else -1
+                            (slideInHorizontally(tween(120)) { dir * it / 3 } + fadeIn(tween(120)))
+                                .togetherWith(slideOutHorizontally(tween(90)) { -dir * it / 3 } + fadeOut(tween(90)))
+                                .using(SizeTransform(clip = false))
+                        },
+                        label = "stepperValueSlide"
+                    ) { targetVal ->
+                        Box(
+                            modifier = Modifier.widthIn(min = 56.dp, max = 180.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = targetVal,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isFocused) accent else InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     IconButton(
-                        onClick = { onStep(1) },
+                        onClick = { triggerStep(1) },
                         modifier = Modifier
                             .size(28.dp)
                             .focusProperties { canFocus = false }
@@ -498,6 +852,95 @@ fun ConsoleStepperRow(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ConsoleSubpageCardRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    statusBadge: String? = null,
+    statusColor: Color = LocalAccentColor.current,
+    isFocused: Boolean = false,
+    accent: Color = LocalAccentColor.current,
+    confirmGlyph: String = "A",
+    bringIntoViewOnFocus: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val chevronOffset by animateDpAsState(
+        targetValue = if (isFocused) 3.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        label = "subpageChevronOffset"
+    )
+    ConsoleFocusRowShell(
+        isFocused = isFocused,
+        accent = accent,
+        bringIntoViewOnFocus = bringIntoViewOnFocus,
+        onClick = onClick,
+        modifier = modifier.semantics {
+            role = Role.Button
+            selected = isFocused
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isFocused) accent else accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isFocused) highContrastOnAccent(accent) else accent,
+                    modifier = Modifier.padding(8.dp).size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!statusBadge.isNullOrBlank()) {
+                ConsoleActionBadge(
+                    text = statusBadge,
+                    accent = statusColor,
+                    solid = false
+                )
+            }
+            if (isFocused) {
+                ConsoleActionBadge(
+                    text = "$confirmGlyph Open",
+                    accent = accent,
+                    solid = true
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = if (isFocused) accent else InfinityColors.TextMuted,
+                modifier = Modifier.offset(x = chevronOffset).size(20.dp)
+            )
         }
     }
 }
@@ -534,39 +977,29 @@ fun ControllerTextFieldRow(
     val focusRequester = remember(fieldId) { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val view = LocalView.current
     val requester = remember(fieldId) { BringIntoViewRequester() }
     var showSecret by remember(fieldId) { mutableStateOf(false) }
-    var imeWasVisible by remember(fieldId) { mutableStateOf(false) }
+    var isTextFieldPositioned by remember(fieldId) { mutableStateOf(false) }
+    var isTextFieldFocused by remember(fieldId) { mutableStateOf(false) }
 
-    val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(isEditing, imeVisible) {
-        if (!isEditing) {
-            imeWasVisible = false
-        } else if (imeVisible) {
-            imeWasVisible = true
-        } else if (imeWasVisible) {
-            imeWasVisible = false
-            focusManager.clearFocus(force = true)
-            onEndEdit(fieldId)
-        }
-    }
-
-    var wasEditing by remember(fieldId) { mutableStateOf(false) }
     LaunchedEffect(isEditing) {
-        if (isEditing) {
-            wasEditing = true
-            if (bringIntoViewOnFocus) {
-                requester.bringIntoView()
-            }
-            yield()
-            runCatching { focusRequester.requestFocus() }
-            keyboardController?.show()
-        } else if (wasEditing) {
-            wasEditing = false
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
+        if (!isEditing) {
+            isTextFieldPositioned = false
+            isTextFieldFocused = false
         }
     }
+
+    ControllerTextFieldEditEffect(
+        fieldId = fieldId,
+        isEditing = isEditing,
+        isTextFieldPositioned = isTextFieldPositioned,
+        isTextFieldFocused = isTextFieldFocused,
+        bringIntoViewOnFocus = bringIntoViewOnFocus,
+        focusRequester = focusRequester,
+        bringIntoViewRequester = requester,
+        onEndEdit = onEndEdit
+    )
 
     if (bringIntoViewOnFocus) {
         LaunchedEffect(isFocused) {
@@ -665,6 +1098,15 @@ fun ControllerTextFieldRow(
             modifier = modifier
                 .fillMaxWidth()
                 .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    onTouchInput()
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.show()
+                    showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                }
                 .testTag("text_edit_$fieldId")
         ) {
             Column(
@@ -723,6 +1165,15 @@ fun ControllerTextFieldRow(
                     singleLine = singleLine,
                     minLines = minLines,
                     maxLines = maxLines,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = InfinityColors.BorderSubtle,
+                        focusedContainerColor = InfinityColors.SurfaceObsidian.copy(alpha = 0.85f),
+                        unfocusedContainerColor = InfinityColors.SurfaceObsidian.copy(alpha = 0.85f),
+                        cursorColor = accent,
+                        focusedTextColor = InfinityColors.TextPrimary,
+                        unfocusedTextColor = InfinityColors.TextPrimary
+                    ),
                     keyboardOptions = KeyboardOptions(
                         imeAction = imeAction,
                         keyboardType = keyboardType
@@ -760,6 +1211,8 @@ fun ControllerTextFieldRow(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onGloballyPositioned { isTextFieldPositioned = true }
+                        .onFocusChanged { isTextFieldFocused = it.isFocused }
                         .focusRequester(focusRequester)
                 )
             }
@@ -789,36 +1242,28 @@ fun ControllerSearchBar(
     val focusRequester = remember(fieldId) { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val view = LocalView.current
     val requester = remember(fieldId) { BringIntoViewRequester() }
-    var imeWasVisible by remember(fieldId) { mutableStateOf(false) }
+    var isTextFieldPositioned by remember(fieldId) { mutableStateOf(false) }
+    var isTextFieldFocused by remember(fieldId) { mutableStateOf(false) }
 
-    val imeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(isEditing, imeVisible) {
-        if (!isEditing) {
-            imeWasVisible = false
-        } else if (imeVisible) {
-            imeWasVisible = true
-        } else if (imeWasVisible) {
-            imeWasVisible = false
-            focusManager.clearFocus(force = true)
-            onEndEdit(fieldId)
-        }
-    }
-
-    var wasEditing by remember(fieldId) { mutableStateOf(false) }
     LaunchedEffect(isEditing) {
-        if (isEditing) {
-            wasEditing = true
-            requester.bringIntoView()
-            yield()
-            runCatching { focusRequester.requestFocus() }
-            keyboardController?.show()
-        } else if (wasEditing) {
-            wasEditing = false
-            focusManager.clearFocus(force = true)
-            keyboardController?.hide()
+        if (!isEditing) {
+            isTextFieldPositioned = false
+            isTextFieldFocused = false
         }
     }
+
+    ControllerTextFieldEditEffect(
+        fieldId = fieldId,
+        isEditing = isEditing,
+        isTextFieldPositioned = isTextFieldPositioned,
+        isTextFieldFocused = isTextFieldFocused,
+        bringIntoViewOnFocus = true,
+        focusRequester = focusRequester,
+        bringIntoViewRequester = requester,
+        onEndEdit = onEndEdit
+    )
 
     LaunchedEffect(isFocused) {
         if (isFocused) {
@@ -826,20 +1271,20 @@ fun ControllerSearchBar(
         }
     }
 
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(999.dp)
     Surface(
         shape = shape,
         color = when {
             isEditing -> InfinityColors.SurfaceCard
             isFocused -> accent.copy(alpha = 0.22f)
-            else -> InfinityColors.SurfaceObsidian
+            else -> InfinityColors.SurfaceObsidian.copy(alpha = 0.90f)
         },
         border = BorderStroke(
-            width = if (isEditing || isFocused) 2.dp else 1.dp,
+            width = if (isEditing || isFocused) 2.dp else 1.25.dp,
             color = when {
                 isEditing || isFocused -> accent
-                query.isNotEmpty() -> accent.copy(alpha = 0.6f)
-                else -> InfinityColors.BorderSubtle
+                query.isNotEmpty() -> accent.copy(alpha = 0.78f)
+                else -> accent.copy(alpha = 0.36f)
             }
         ),
         modifier = modifier
@@ -855,7 +1300,15 @@ fun ControllerSearchBar(
                             onBeginEdit(fieldId)
                         }
                 } else {
-                    Modifier
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        onTouchInput()
+                        runCatching { focusRequester.requestFocus() }
+                        keyboardController?.show()
+                        showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                    }
                 }
             )
             .testTag("search_bar_$fieldId")
@@ -863,14 +1316,14 @@ fun ControllerSearchBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = if (isEditing || isFocused || query.isNotEmpty()) accent else InfinityColors.TextMuted,
+                tint = if (isEditing || isFocused || query.isNotEmpty()) accent else accent.copy(alpha = 0.65f),
                 modifier = Modifier.size(16.dp)
             )
             Box(
@@ -912,6 +1365,8 @@ fun ControllerSearchBar(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onGloballyPositioned { isTextFieldPositioned = true }
+                            .onFocusChanged { isTextFieldFocused = it.isFocused }
                             .focusRequester(focusRequester)
                     )
                 }
@@ -977,8 +1432,8 @@ fun ConsoleModalBackdrop(
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
+            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
+            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .widthIn(max = maxWidthDp.dp)
@@ -988,7 +1443,6 @@ fun ConsoleModalBackdrop(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {}
-                .focusProperties { canFocus = false }
         ) {
             Box(modifier = Modifier.fillMaxSize(), content = content)
         }
@@ -1020,7 +1474,7 @@ fun ConsoleOptionsOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.76f))
+            .background(InfinityColors.SpaceBase.copy(alpha = 0.80f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -1033,8 +1487,8 @@ fun ConsoleOptionsOverlay(
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
+            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
+            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
@@ -1042,7 +1496,6 @@ fun ConsoleOptionsOverlay(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {}
-                .focusProperties { canFocus = false }
                 .testTag("console_options_overlay")
         ) {
             Column(

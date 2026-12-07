@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import java.util.Locale
 
@@ -137,7 +139,6 @@ fun RaNavigatorPane(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(InfinityColors.OledBlack)
         ) {
             Row(
                 modifier = Modifier
@@ -180,7 +181,6 @@ fun RaNavigatorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -377,7 +377,7 @@ fun RaNavigatorPane(
                         state = planListState,
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
                         items(ra.plannedAchievements, key = { it.achievementId }) { item ->
                             PlannedAchievementCard(
@@ -467,7 +467,6 @@ fun RaTopDetailPane(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(InfinityColors.OledBlack)
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -501,7 +500,6 @@ fun RaTopDetailPane(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(InfinityColors.OledBlack)
                 .verticalScroll(rememberScrollState())
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -611,7 +609,7 @@ fun RaTopDetailPane(
 
     if (ra.isLoadingGameDetail && detail == null) {
         Box(
-            modifier = modifier.fillMaxSize().background(InfinityColors.OledBlack),
+            modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(color = accent)
@@ -621,7 +619,7 @@ fun RaTopDetailPane(
 
     if (detail == null) {
         Box(
-            modifier = modifier.fillMaxSize().background(InfinityColors.OledBlack),
+            modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
             Text("Unable to load achievement details", color = InfinityColors.TextMuted)
@@ -662,7 +660,6 @@ fun RaTopDetailPane(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
     ) {
         // Game Header Card
         item(key = "header") {
@@ -878,15 +875,22 @@ private fun RaLoginCard(
     var apiKey by remember(initialApiKey) { mutableStateOf(initialApiKey) }
     val safeFocus = focusIndex.coerceIn(0, 2)
 
+    val currentSafeFocus by rememberUpdatedState(safeFocus)
+    val currentUsername by rememberUpdatedState(username)
+    val currentApiKey by rememberUpdatedState(apiKey)
+    val currentIsLoading by rememberUpdatedState(isLoading)
+    val currentOnBeginTextEdit by rememberUpdatedState(onBeginTextEdit)
+    val currentOnLogin by rememberUpdatedState(onLogin)
+
     var handledActivateNonce by remember { mutableIntStateOf(activateNonce) }
     LaunchedEffect(activateNonce) {
         if (activateNonce > handledActivateNonce) {
             handledActivateNonce = activateNonce
-            when (safeFocus) {
-                0 -> onBeginTextEdit("ra_login_user")
-                1 -> onBeginTextEdit("ra_login_key")
-                else -> if (!isLoading && username.isNotBlank() && apiKey.isNotBlank()) {
-                    onLogin(username, apiKey)
+            when (currentSafeFocus) {
+                0 -> currentOnBeginTextEdit("ra_login_user")
+                1 -> currentOnBeginTextEdit("ra_login_key")
+                else -> if (!currentIsLoading && currentUsername.isNotBlank() && currentApiKey.isNotBlank()) {
+                    currentOnLogin(currentUsername, currentApiKey)
                 }
             }
         }
@@ -895,7 +899,7 @@ private fun RaLoginCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .neonAmbientBackdrop(accent)
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
@@ -1226,7 +1230,6 @@ private fun PlannedAchievementCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .focusProperties { canFocus = false }
             .clickable(onClick = onOpenGame)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -55,6 +55,7 @@ import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
+import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
@@ -64,6 +65,7 @@ import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.CollectionsHeaderStrip
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.NeonGradientActionPill
 import com.infinityfe.app.ui.components.StatusHudBar
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
@@ -71,6 +73,7 @@ import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 @Composable
@@ -127,7 +130,7 @@ fun SingleScreenHomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .neonAmbientBackdrop(accent)
     ) {
         StatusHudBar(
             activeSection = coord.activeSection,
@@ -192,15 +195,9 @@ fun SingleScreenHomeScreen(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) { settingsContent() }
             }
             FrontendSection.LOCAL_LIBRARY -> {
-                val isAtConsoleLevel1 = coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
-                    coord.openedConsoleId == null
+                val isAtConsoleLevel1 = coord.openedConsoleId == null
                 val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
                     parseCustomFolderId(coord.openedConsoleId) != null
-
-                LocalLibraryModeStrip(
-                    viewMode = coord.localLibraryViewMode,
-                    onSelectViewMode = onSelectLocalViewMode
-                )
 
                 if (isAtConsoleLevel1) {
                     ConsolesCarouselView(
@@ -208,6 +205,7 @@ fun SingleScreenHomeScreen(
                         highlightedConsoleId = uiState.highlightedConsole?.id,
                         allGamesCount = uiState.allGamesCount,
                         isControllerMode = isControllerMode,
+                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                         inConsolesFolder = coord.inConsolesFolder,
                         openedCategory = coord.openedConsoleCategory,
                         onHighlightConsole = onHighlightConsole,
@@ -217,31 +215,33 @@ fun SingleScreenHomeScreen(
                         onOpenRommServer = onOpenRommServer,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
-                } else if (coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && isAndroidOrCustomFolderOpen) {
+                } else if (isAndroidOrCustomFolderOpen) {
                     val folderTile = uiState.openedFolderTile
                     if (folderTile != null) {
                         ConsoleDetailHeaderBar(
                             console = folderTile,
                             isControllerMode = isControllerMode,
                             onBackToConsoles = onCloseOpenedConsole,
-                            backLabel = "Back"
+                            backLabel = "Library"
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         androidAppsContent()
                     }
                 } else {
-                    if (coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && coord.openedConsoleId != null) {
-                        val openedTile = uiState.openedFolderTile ?: uiState.consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
-                        if (openedTile != null) {
-                            ConsoleDetailHeaderBar(
-                                console = openedTile,
-                                isControllerMode = isControllerMode,
-                                onBackToConsoles = onCloseOpenedConsole,
-                                backLabel = uiState.openedConsoleCategory?.displayName ?: "Back"
-                            )
-                        }
-                    } else if (coord.localLibraryViewMode == LocalLibraryViewMode.COLLECTIONS) {
+                    val openedTile = uiState.openedFolderTile
+                        ?: uiState.consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
+                    if (openedTile != null) {
+                        ConsoleDetailHeaderBar(
+                            console = openedTile,
+                            isControllerMode = isControllerMode,
+                            onBackToConsoles = onCloseOpenedConsole,
+                            backLabel = "Library"
+                        )
+                    }
+                    if (coord.openedConsoleId == COLLECTIONS_FOLDER_ID ||
+                        coord.localLibraryViewMode == LocalLibraryViewMode.COLLECTIONS
+                    ) {
                         CollectionsHeaderStrip(
                             collections = uiState.collections,
                             selectedCollectionId = coord.selectedCollectionId,
@@ -535,18 +535,12 @@ fun SingleScreenHomeScreen(
                                                 ) {
                                                     Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 }
-                                                Button(
-                                                    onClick = { onLaunchGame(selectedGame) },
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                    colors = ButtonDefaults.buttonColors(
-                                                        containerColor = accent,
-                                                        contentColor = InfinityColors.OledBlack
-                                                    )
-                                                ) {
-                                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("Play", fontWeight = FontWeight.Bold)
-                                                }
+                                                NeonGradientActionPill(
+                                                    label = "Play",
+                                                    leadingIcon = Icons.Rounded.PlayArrow,
+                                                    accent = accent,
+                                                    onClick = { onLaunchGame(selectedGame) }
+                                                )
                                             }
                                         }
                                     }
@@ -766,19 +760,13 @@ private fun SingleScreenLandscapeShowcasePane(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
+                        NeonGradientActionPill(
+                            label = "Play",
+                            leadingIcon = Icons.Rounded.PlayArrow,
+                            accent = accent,
                             onClick = { onLaunchGame(selectedGame) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accent,
-                                contentColor = InfinityColors.OledBlack
-                            ),
                             modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Play", fontWeight = FontWeight.Bold)
-                        }
+                        )
                         OutlinedButton(
                             onClick = { onToggleFavorite(selectedGame.id) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)

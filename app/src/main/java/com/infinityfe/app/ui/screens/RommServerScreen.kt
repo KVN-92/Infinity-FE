@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +87,7 @@ import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 fun rommImageRequest(context: Context, url: String?, authHeader: String?): Any? {
@@ -156,7 +158,6 @@ fun RommNavigatorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -391,7 +392,6 @@ fun RommTopShowcasePane(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(InfinityColors.OledBlack)
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -431,7 +431,6 @@ fun RommTopShowcasePane(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(InfinityColors.OledBlack)
         ) {
             val coverReq = rommImageRequest(context, selectedRom.coverUrl, romm.authHeader)
             if (coverReq != null) {
@@ -600,7 +599,6 @@ fun RommTopShowcasePane(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(InfinityColors.OledBlack)
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -705,18 +703,30 @@ private fun RommLoginCard(
         onSetItemCount(itemCount)
     }
 
+    val currentSafeFocus by rememberUpdatedState(safeFocus)
+    val currentAuthMode by rememberUpdatedState(authMode)
+    val currentServerUrl by rememberUpdatedState(serverUrl)
+    val currentUsername by rememberUpdatedState(username)
+    val currentPassword by rememberUpdatedState(password)
+    val currentApiToken by rememberUpdatedState(apiToken)
+    val currentIsConnecting by rememberUpdatedState(isConnecting)
+    val currentOnBeginTextEdit by rememberUpdatedState(onBeginTextEdit)
+    val currentOnConnect by rememberUpdatedState(onConnect)
+
     var handledActivateNonce by remember { mutableIntStateOf(activateNonce) }
     LaunchedEffect(activateNonce) {
         if (activateNonce > handledActivateNonce) {
             handledActivateNonce = activateNonce
+            val focus = currentSafeFocus
+            val mode = currentAuthMode
             when {
-                safeFocus == 0 -> onBeginTextEdit("romm_login_url")
-                safeFocus == 1 -> authMode = if (authMode == RommAuthMode.CREDENTIALS) RommAuthMode.API_TOKEN else RommAuthMode.CREDENTIALS
-                authMode == RommAuthMode.CREDENTIALS && safeFocus == 2 -> onBeginTextEdit("romm_login_user")
-                authMode == RommAuthMode.CREDENTIALS && safeFocus == 3 -> onBeginTextEdit("romm_login_pass")
-                authMode == RommAuthMode.API_TOKEN && safeFocus == 2 -> onBeginTextEdit("romm_login_token")
-                else -> if (!isConnecting && serverUrl.isNotBlank()) {
-                    onConnect(serverUrl, authMode, username, password, apiToken)
+                focus == 0 -> currentOnBeginTextEdit("romm_login_url")
+                focus == 1 -> authMode = if (mode == RommAuthMode.CREDENTIALS) RommAuthMode.API_TOKEN else RommAuthMode.CREDENTIALS
+                mode == RommAuthMode.CREDENTIALS && focus == 2 -> currentOnBeginTextEdit("romm_login_user")
+                mode == RommAuthMode.CREDENTIALS && focus == 3 -> currentOnBeginTextEdit("romm_login_pass")
+                mode == RommAuthMode.API_TOKEN && focus == 2 -> currentOnBeginTextEdit("romm_login_token")
+                else -> if (!currentIsConnecting && currentServerUrl.isNotBlank()) {
+                    currentOnConnect(currentServerUrl, mode, currentUsername, currentPassword, currentApiToken)
                 }
             }
         }
@@ -726,8 +736,8 @@ private fun RommLoginCard(
     LaunchedEffect(stepNonce) {
         if (stepNonce > handledStepNonce) {
             handledStepNonce = stepNonce
-            if (safeFocus == 1) {
-                authMode = if (authMode == RommAuthMode.CREDENTIALS) RommAuthMode.API_TOKEN else RommAuthMode.CREDENTIALS
+            if (currentSafeFocus == 1) {
+                authMode = if (currentAuthMode == RommAuthMode.CREDENTIALS) RommAuthMode.API_TOKEN else RommAuthMode.CREDENTIALS
             }
         }
     }
@@ -735,7 +745,7 @@ private fun RommLoginCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .neonAmbientBackdrop(accent)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)

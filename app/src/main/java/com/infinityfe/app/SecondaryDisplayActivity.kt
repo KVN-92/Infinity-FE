@@ -462,6 +462,15 @@ class SecondaryDisplayActivity : ComponentActivity() {
             state.coordinator.activeOverlayModalKey != null ||
             state.coordinator.activePageOptionsMenu != null ||
             (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && action == GamepadAction.CONFIRM) {
+            return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_ENTER &&
+            action == GamepadAction.CONFIRM &&
+            (inFocusModal || state.coordinator.inputMode == com.infinityfe.app.display.InputMode.CONTROLLER)
+        ) {
+            return true
+        }
         return inFocusModal && action == GamepadAction.CONFIRM
     }
 
@@ -487,7 +496,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private fun currentGridColumns(): Int {
         val state = viewModel.uiState.value
         val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
-            state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
             state.coordinator.openedConsoleId == null
         val onRommLevel1 = state.coordinator.activeSection == FrontendSection.ROMM_SERVER &&
             state.rommState.openedPlatformId == null &&

@@ -90,6 +90,7 @@ import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.SettingsControlKind
+import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -169,53 +170,49 @@ fun StatusHudBar(
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(InfinityColors.SpaceBase.copy(alpha = 0.65f))
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = if (isCompactBar) 8.dp else 12.dp,
-                    vertical = if (isCompactBar) 4.dp else 5.dp
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                    horizontal = if (isCompactBar) 10.dp else 14.dp,
+                    vertical = if (isCompactBar) 5.dp else 7.dp
+                )
         ) {
+            // Left: compact Infinity emblem only
+            Surface(
+                shape = CircleShape,
+                color = accent.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(if (isCompactBar) 28.dp else 32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.AllInclusive,
+                        contentDescription = "Infinity-FE",
+                        tint = accent,
+                        modifier = Modifier.size(if (isCompactBar) 16.dp else 18.dp)
+                    )
+                }
+            }
+
+            // Center: LT + icon-only inactive tabs / icon+title active tab + RT
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = if (isNarrowBottom) 52.dp else 96.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = accent.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AllInclusive,
-                            contentDescription = "Infinity-FE",
-                            tint = accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        if (!isCompactBar) {
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "INFINITY",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.width(if (isNarrowBottom) 6.dp else 8.dp))
-
                 if (inputMode == InputMode.CONTROLLER) {
                     HudTriggerBadge(label = "LT", accent = accent)
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(5.dp))
                 }
 
                 LazyRow(
@@ -223,17 +220,22 @@ fun StatusHudBar(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .focusProperties { canFocus = false },
-                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 4.dp else 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 5.dp else 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items(FrontendSection.entries, key = { it.name }) { section ->
                         val isTabSelected = section == activeSection
                         val bgColor by animateColorAsState(
-                            targetValue = if (isTabSelected) accent else InfinityColors.SurfaceElevated,
+                            targetValue = if (isTabSelected) accent else InfinityColors.SurfaceElevated.copy(alpha = 0.85f),
                             animationSpec = tween(180),
                             label = "secBg"
                         )
-                        val txtColor = if (isTabSelected) InfinityColors.OledBlack else InfinityColors.TextSecondary
+                        val borderColor by animateColorAsState(
+                            targetValue = if (isTabSelected) accent else InfinityColors.BorderSubtle,
+                            animationSpec = tween(180),
+                            label = "secBorder"
+                        )
+                        val txtColor = if (isTabSelected) InfinityColors.SpaceBase else InfinityColors.TextSecondary
                         val icon = when (section) {
                             FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
                             FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
@@ -242,11 +244,12 @@ fun StatusHudBar(
                             FrontendSection.SETTINGS -> Icons.Rounded.Settings
                         }
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = if (isTabSelected) RoundedCornerShape(999.dp) else CircleShape,
                             color = bgColor,
+                            border = BorderStroke(1.dp, borderColor),
                             modifier = Modifier
                                 .testTag("hud_section_${section.name.lowercase()}")
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(if (isTabSelected) RoundedCornerShape(999.dp) else CircleShape)
                                 .semantics {
                                     role = Role.Tab
                                     selected = isTabSelected
@@ -257,34 +260,38 @@ fun StatusHudBar(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 modifier = Modifier.padding(
-                                    horizontal = if (isCompactBar) 7.dp else 10.dp,
-                                    vertical = if (isCompactBar) 4.dp else 5.dp
+                                    horizontal = if (isTabSelected) (if (isCompactBar) 10.dp else 13.dp) else (if (isCompactBar) 8.dp else 9.dp),
+                                    vertical = if (isCompactBar) 5.dp else 6.dp
                                 )
                             ) {
                                 Icon(
                                     imageVector = icon,
-                                    contentDescription = null,
+                                    contentDescription = if (isTabSelected) null else section.label,
                                     tint = txtColor,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(if (isCompactBar) 14.dp else 15.dp)
                                 )
-                                Text(
-                                    text = if (isCompactBar) section.shortLabel else section.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isTabSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = txtColor
-                                )
+                                if (isTabSelected) {
+                                    Text(
+                                        text = if (isCompactBar) section.shortLabel else section.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = txtColor,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                                 if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = if (isTabSelected) InfinityColors.OledBlack else accent
+                                        color = if (isTabSelected) InfinityColors.SpaceBase else accent
                                     ) {
                                         Text(
                                             text = "$activeActivityCount",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isTabSelected) accent else InfinityColors.OledBlack,
+                                            color = if (isTabSelected) accent else InfinityColors.SpaceBase,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                         )
                                     }
@@ -295,75 +302,34 @@ fun StatusHudBar(
                 }
 
                 if (inputMode == InputMode.CONTROLLER) {
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(5.dp))
                     HudTriggerBadge(label = "RT", accent = accent)
                 }
             }
 
-            Spacer(Modifier.width(if (isNarrowBottom) 6.dp else 8.dp))
-
+            // Right: touch Apps icon, battery %, and clock (no DUAL/SINGLE pill)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 5.dp else 8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 6.dp else 9.dp),
+                modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 if (onOpenAppDrawer != null && inputMode == InputMode.TOUCH) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = CircleShape,
                         color = accent.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .size(28.dp)
+                            .clip(CircleShape)
                             .focusProperties { canFocus = false }
                             .clickable { onOpenAppDrawer() }
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
                                 imageVector = Icons.Rounded.Apps,
                                 contentDescription = "Open App Drawer",
                                 tint = accent,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            if (!isNarrowBottom) {
-                                Text(
-                                    text = "Apps",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = InfinityColors.SurfaceElevated,
-                    border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (isDualScreen || isSplitPreview) Icons.Rounded.Devices else Icons.Rounded.Smartphone,
-                            contentDescription = null,
-                            tint = if (isDualScreen) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        if (!isNarrowBottom) {
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = when {
-                                    isDualScreen -> "DUAL"
-                                    isSplitPreview -> "SPLIT"
-                                    else -> "SINGLE"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -394,6 +360,12 @@ fun StatusHudBar(
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(InfinityColors.BorderSubtle)
+        )
 
         if (!statusMessage.isNullOrBlank()) {
             Surface(
@@ -791,19 +763,15 @@ fun contextButtonPromptsFor(
                         ButtonPrompt(glyphs.favorite, "Favorite"),
                         ButtonPrompt(glyphs.details, "Options"),
                         ButtonPrompt(glyphs.back, "Back"),
-                        ButtonPrompt("L1/R1", "Tab"),
+                        ButtonPrompt("L1/R1", "Folder"),
                         ButtonPrompt("LT/RT", "Pages"),
                         ButtonPrompt("SEL", "Apps")
                     )
                 }
-                coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES && coord.openedConsoleId == null -> buildList {
+                coord.openedConsoleId == null -> buildList {
                     add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
                     add(ButtonPrompt(glyphs.details, "Options"))
-                    when {
-                        coord.openedConsoleCategory != null -> add(ButtonPrompt(glyphs.back, "Consoles"))
-                        coord.inConsolesFolder -> add(ButtonPrompt(glyphs.back, "Library"))
-                    }
-                    add(ButtonPrompt("L1/R1", "View Mode"))
+                    add(ButtonPrompt("L1/R1", "Group"))
                     add(ButtonPrompt("LT/RT", "Pages"))
                     add(ButtonPrompt("SEL", "Apps"))
                 }
@@ -820,7 +788,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.favorite, "Favorite"),
                     ButtonPrompt(glyphs.details, "Details"),
                     ButtonPrompt(glyphs.back, "Back"),
-                    ButtonPrompt("L1/R1", if (coord.openedConsoleId != null) "System" else "Mode"),
+                    ButtonPrompt("L1/R1", if (coord.openedConsoleId != null) "Folder" else "Group"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
                 )
@@ -935,33 +903,49 @@ fun contextButtonPromptsFor(
 
         FrontendSection.SETTINGS -> buildList {
             val meta = coord.focusedSettingsItemMeta
+            val isSubpage = coord.selectedSettingsSubcategory != null
+            val isSidebar = !coord.settingsDetailFocused && !isSubpage
             val confirmText = when {
-                coord.selectedSettingsCategory == null -> "Open Category"
-                !coord.settingsDetailFocused -> "Open Menu"
+                isSidebar -> "Open Section"
                 meta == null -> "Select"
                 meta.kind == SettingsControlKind.TEXT_FIELD -> "Keyboard"
                 meta.kind == SettingsControlKind.TOGGLE -> meta.confirmLabel ?: "Toggle"
                 meta.kind == SettingsControlKind.STEPPER -> meta.confirmLabel ?: "Step"
+                meta.opensSubpage -> meta.confirmLabel ?: "Open"
                 else -> meta.confirmLabel ?: "Select"
             }
             add(ButtonPrompt(glyphs.confirm, confirmText, highlighted = true))
-            if (coord.settingsDetailFocused && meta != null) {
-                if (meta.kind == SettingsControlKind.STEPPER) {
+            if (isSidebar) {
+                add(ButtonPrompt("▶", "Settings"))
+                add(ButtonPrompt("L1/R1", "Section"))
+            } else if (!isSubpage) {
+                if (meta?.kind == SettingsControlKind.STEPPER) {
+                    add(ButtonPrompt("◀/▶", "Adjust"))
+                } else {
+                    if (meta?.opensSubpage == true) {
+                        add(ButtonPrompt("▶", "Open"))
+                    }
+                    add(ButtonPrompt("◀", "Sidebar"))
+                }
+                meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
+                meta?.optionsLabel?.let { add(ButtonPrompt(glyphs.details, it)) }
+                add(ButtonPrompt("L1/R1", "Section"))
+                add(ButtonPrompt(glyphs.back, "Sidebar"))
+            } else {
+                if (meta?.kind == SettingsControlKind.STEPPER) {
                     add(ButtonPrompt("◀/▶", "Adjust"))
                 }
-                meta.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
-                meta.optionsLabel?.let { add(ButtonPrompt(glyphs.details, it)) }
-            }
-            if (coord.selectedSettingsCategory != null && !coord.settingsDetailFocused) {
-                add(ButtonPrompt("◀", "Categories"))
-            }
-            if (coord.settingsDetailFocused || coord.selectedSettingsCategory != null) {
-                add(
-                    ButtonPrompt(
-                        glyphs.back,
-                        if (coord.settingsDetailFocused || coord.selectedSettingsSubcategory != null) "Subcategories" else "Categories"
-                    )
-                )
+                meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
+                meta?.optionsLabel?.let { add(ButtonPrompt(glyphs.details, it)) }
+                val sub = coord.selectedSettingsSubcategory
+                val isLazySubpage = sub == SettingsSubcategory.PLATFORM_FOLDERS ||
+                    sub == SettingsSubcategory.PLATFORM_EMULATORS ||
+                    sub == SettingsSubcategory.DIAGNOSTICS_LOGS ||
+                    sub == SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS
+                if (isLazySubpage) {
+                    add(ButtonPrompt("L1/R1", "Filter"))
+                }
+                add(ButtonPrompt(glyphs.back, "Back"))
             }
             add(ButtonPrompt("LT/RT", "Pages"))
             add(ButtonPrompt("SEL", "Apps"))
@@ -1055,9 +1039,12 @@ fun ConsoleCard(
     onDoubleClickOrOpen: (() -> Unit)? = null,
     compact: Boolean = false,
     maxPreviewCoverHeight: Dp = 96.dp,
+    isControllerMode: Boolean = false,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
     val platColor = DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
     val borderWidth by animateDpAsState(
         targetValue = if (isSelected) 2.dp else 1.dp,
@@ -1072,11 +1059,23 @@ fun ConsoleCard(
 
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian,
+        color = if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian.copy(alpha = 0.88f),
         border = BorderStroke(borderWidth, borderColor),
         shadowElevation = if (isSelected) 12.dp else 0.dp,
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (isSelected) {
+                    Modifier.neonCornerBrackets(
+                        color = platColor,
+                        secondaryColor = InfinityColors.NeonViolet,
+                        strokeDp = 2.25.dp,
+                        bracketLengthDp = 13.dp
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .combinedClickable(
                 onClick = onClick,
                 onDoubleClick = onDoubleClickOrOpen
@@ -1088,8 +1087,8 @@ fun ConsoleCard(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            platColor.copy(alpha = if (isSelected) 0.28f else 0.12f),
-                            InfinityColors.SurfaceObsidian
+                            platColor.copy(alpha = if (isSelected) 0.30f else 0.12f),
+                            InfinityColors.SurfaceObsidian.copy(alpha = 0.94f)
                         )
                     )
                 )
@@ -1116,6 +1115,9 @@ fun ConsoleCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             val badgeIcon = when (console.kind) {
+                                ConsoleTileKind.FAVORITES_FOLDER -> Icons.Rounded.Favorite
+                                ConsoleTileKind.RECENT_FOLDER -> Icons.Rounded.Schedule
+                                ConsoleTileKind.COLLECTIONS_FOLDER -> Icons.Rounded.FolderSpecial
                                 ConsoleTileKind.ANDROID_GAMES -> Icons.Rounded.Android
                                 ConsoleTileKind.CONSOLES_FOLDER -> Icons.Rounded.SportsEsports
                                 ConsoleTileKind.CONSOLE_CATEGORY -> Icons.Rounded.Folder
@@ -1141,10 +1143,13 @@ fun ConsoleCard(
 
                     Surface(
                         shape = RoundedCornerShape(99.dp),
-                        color = InfinityColors.SurfaceElevated,
+                        color = InfinityColors.SurfaceElevated.copy(alpha = 0.85f),
                         border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
                     ) {
                         val countLabel = when (console.kind) {
+                            ConsoleTileKind.FAVORITES_FOLDER,
+                            ConsoleTileKind.RECENT_FOLDER,
+                            ConsoleTileKind.COLLECTIONS_FOLDER,
                             ConsoleTileKind.CONSOLES_FOLDER,
                             ConsoleTileKind.CONSOLE_CATEGORY,
                             ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
@@ -1170,6 +1175,9 @@ fun ConsoleCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     val meta = when (console.kind) {
+                        ConsoleTileKind.FAVORITES_FOLDER -> "Pinned favorite games"
+                        ConsoleTileKind.RECENT_FOLDER -> "Recently launched titles"
+                        ConsoleTileKind.COLLECTIONS_FOLDER -> "Curated game collections"
                         ConsoleTileKind.CONSOLES_FOLDER -> "${console.gameCount} games • ${console.manufacturer}"
                         ConsoleTileKind.CONSOLE_CATEGORY -> "${console.gameCount} games • ${console.manufacturer}"
                         ConsoleTileKind.ANDROID_GAMES -> "Detected Android Games & Selected Apps"
@@ -1212,6 +1220,24 @@ fun ConsoleCard(
                         repeat((3 - console.previewCovers.size).coerceAtLeast(0)) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+
+                if (isSelected && isControllerMode) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = platColor.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, platColor.copy(alpha = 0.60f)),
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(
+                            text = "PRESS ${glyphs.confirm} TO OPEN",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp,
+                            color = platColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }

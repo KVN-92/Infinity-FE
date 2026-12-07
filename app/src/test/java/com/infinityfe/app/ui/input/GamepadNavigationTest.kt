@@ -16,93 +16,106 @@ import org.junit.Test
 class GamepadNavigationTest {
 
     @Test
-    fun settingsThreeLevelGamepadNavigationStepsBackWithoutLeavingSettings() {
+    fun settingsTwoTierAndSubpageGamepadNavigationStepsCleanlyWithoutLeavingSettings() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // Level 1: Categories
+        // Root: Sidebar focused across 7 sections
+        assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.DISPLAY_DUAL_SCREEN, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
-        // LEFT is consumed without leaving Categories
+        // LEFT & BACK on sidebar do not leave Settings
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
-        assertNull(coordinator.state.value.selectedSettingsCategory)
-
-        // BACK at Categories stays in Settings Categories (does not jump to Local Library)
+        assertFalse(coordinator.state.value.settingsDetailFocused)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
-        assertNull(coordinator.state.value.selectedSettingsCategory)
 
-        // CONFIRM or RIGHT opens Level 2: Subcategories
+        // CONFIRM or RIGHT enters inline right-hand settings pane for DISPLAY
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
-        assertEquals(SettingsCategory.DISPLAY_DUAL_SCREEN, coordinator.state.value.selectedSettingsCategory)
-        assertFalse(coordinator.state.value.settingsDetailFocused)
-
-        // Navigate Subcategories UP/DOWN
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(
-            SettingsCategory.DISPLAY_DUAL_SCREEN.subcategories[1],
-            coordinator.state.value.focusedSettingsSubcategory
-        )
-
-        // RIGHT enters Level 3: Menus / Detail items
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(
-            SettingsCategory.DISPLAY_DUAL_SCREEN.subcategories[1],
-            coordinator.state.value.selectedSettingsSubcategory
-        )
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
 
-        // Level 3: UP/DOWN moves focused row, LEFT/RIGHT steps value, X/Y/L1/R1 emit action nonces
-        coordinator.setSettingsDetailItemCount(3)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        // Inside inline pane: STEPPER handles LEFT/RIGHT directly; ACTION + LEFT returns to sidebar
+        coordinator.setSettingsDetailItemCount(4)
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(key = "mode", title = "Mode", kind = SettingsControlKind.STEPPER)
+        )
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
         assertEquals(1, coordinator.state.value.settingsStepNonce)
         assertEquals(1, coordinator.state.value.settingsStepDelta)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
         assertEquals(2, coordinator.state.value.settingsStepNonce)
         assertEquals(-1, coordinator.state.value.settingsStepDelta)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+
+        // Move down to a sub-page card: RIGHT activates it, L1/R1 flips categories while staying focused right
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(
+                key = "disp_diag",
+                title = "Connected Displays",
+                kind = SettingsControlKind.ACTION,
+                opensSubpage = true
+            )
+        )
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.FAVORITE))
-        assertEquals(1, coordinator.state.value.settingsSecondaryNonce)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DETAILS))
-        assertEquals(1, coordinator.state.value.settingsOptionsNonce)
+
+        // L1/R1 cycles categories directly while keeping right pane focused + preserving row index
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Opening slide-in sub-page supports L1/R1 filter jumps and B pops back to parent inline row
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.DISPLAY_DIAGNOSTICS)
+        assertEquals(SettingsSubcategory.DISPLAY_DIAGNOSTICS, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(1, coordinator.state.value.settingsJumpNonce)
         assertEquals(1, coordinator.state.value.settingsJumpDelta)
 
-        // Single BACK from Menus returns to Subcategories (keeping highlighted subcategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
-        assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.DISPLAY_DUAL_SCREEN, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(
-            SettingsCategory.DISPLAY_DUAL_SCREEN.subcategories[1],
-            coordinator.state.value.focusedSettingsSubcategory
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Non-stepper LEFT returns cleanly to left sidebar (without overwriting remembered row 1)
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(key = "swap", title = "Swap", kind = SettingsControlKind.TOGGLE)
         )
-
-        // LEFT from Subcategories returns cleanly to Categories
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsCategory.DISPLAY_DUAL_SCREEN, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
-        // BACK again at Categories stays on Settings Categories
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
-        assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
-        assertNull(coordinator.state.value.selectedSettingsCategory)
+        // Re-entering restores remembered index 1 even if sidebar set item count
+        coordinator.setSettingsDetailItemCount(0)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
     }
 
     @Test
     fun settingsImeGuardFocusMemoryAndSmartWrappingBehaveConsistently() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_APPEARANCE)
-        coordinator.selectSettingsSubcategory(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1])
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_THEME)
 
         // Short menu (<= 5): wraps cleanly
         coordinator.setSettingsDetailItemCount(3)
@@ -127,17 +140,25 @@ class GamepadNavigationTest {
         assertNull(coordinator.state.value.activeTextEditId)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
-        // Focus memory restores both subcategory & row index when navigating back and re-entering
+        // Focus memory restores inline category row index across sidebar back and sub-page return
         coordinator.navigateSettingsBack()
-        assertEquals(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1], coordinator.state.value.focusedSettingsSubcategory)
-        coordinator.navigateSettingsBack()
+        assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
 
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_APPEARANCE)
-        assertEquals(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1], coordinator.state.value.focusedSettingsSubcategory)
-        coordinator.selectSettingsSubcategory(SettingsCategory.CONTROLS_APPEARANCE.subcategories[1])
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_THEME)
         coordinator.setSettingsDetailItemCount(8)
         assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Slide-in sub-page also remembers its own index separately
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+        coordinator.setSettingsDetailItemCount(6)
+        coordinator.moveSettingsDetailFocus(3)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+        coordinator.navigateSettingsBack()
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+        coordinator.setSettingsDetailItemCount(6)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
     }
 
     @Test

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +80,7 @@ import kotlin.math.absoluteValue
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.LocalLibraryViewMode
@@ -92,63 +94,6 @@ import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
-
-@Composable
-fun LocalLibraryModeStrip(
-    viewMode: LocalLibraryViewMode,
-    onSelectViewMode: (LocalLibraryViewMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LocalLibraryViewMode.entries.forEach { mode ->
-            val selected = viewMode == mode
-            val icon = when (mode) {
-                LocalLibraryViewMode.CONSOLES -> Icons.Rounded.SportsEsports
-                LocalLibraryViewMode.FAVORITES -> Icons.Rounded.Favorite
-                LocalLibraryViewMode.RECENT -> Icons.Rounded.History
-                LocalLibraryViewMode.COLLECTIONS -> Icons.Rounded.CollectionsBookmark
-            }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (selected) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceObsidian,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (selected) accent else InfinityColors.BorderSubtle
-                ),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSelectViewMode(mode) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) accent else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun ConsoleHierarchyBar(
@@ -258,6 +203,9 @@ fun ConsoleDetailHeaderBar(
         }
 
         val countLabel = when (console.kind) {
+            ConsoleTileKind.FAVORITES_FOLDER,
+            ConsoleTileKind.RECENT_FOLDER,
+            ConsoleTileKind.COLLECTIONS_FOLDER,
             ConsoleTileKind.CONSOLES_FOLDER,
             ConsoleTileKind.CONSOLE_CATEGORY,
             ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
@@ -278,6 +226,7 @@ fun ConsolesCarouselView(
     highlightedConsoleId: String?,
     allGamesCount: Int,
     isControllerMode: Boolean,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     inConsolesFolder: Boolean = false,
     openedCategory: ConsoleCategory? = null,
     onHighlightConsole: (String) -> Unit,
@@ -498,6 +447,8 @@ fun ConsolesCarouselView(
                                 onDoubleClickOrOpen = { onOpenConsole(console.id) },
                                 compact = compactHeight,
                                 maxPreviewCoverHeight = maxCoverHeight,
+                                isControllerMode = isControllerMode,
+                                buttonGlyphStyle = buttonGlyphStyle,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("carousel_card_${console.id}")
@@ -563,7 +514,6 @@ fun ConsoleShowcaseTopContent(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
             .padding(horizontal = 20.dp, vertical = 12.dp)
     ) {
         val bgArt = artworkModel(console.previewCovers.firstOrNull())
@@ -581,7 +531,7 @@ fun ConsoleShowcaseTopContent(
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = InfinityColors.SurfaceObsidian.copy(alpha = 0.88f),
-            border = BorderStroke(1.5.dp, platColor.copy(alpha = 0.55f)),
+            border = BorderStroke(1.5.dp, platColor.copy(alpha = 0.62f)),
             modifier = Modifier.fillMaxSize()
         ) {
             Row(
@@ -591,7 +541,7 @@ fun ConsoleShowcaseTopContent(
                         Brush.horizontalGradient(
                             listOf(
                                 platColor.copy(alpha = 0.16f),
-                                InfinityColors.SurfaceObsidian
+                                InfinityColors.SurfaceObsidian.copy(alpha = 0.92f)
                             )
                         )
                     )
@@ -618,6 +568,9 @@ fun ConsoleShowcaseTopContent(
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 val badgeIcon = when (console.kind) {
+                                    ConsoleTileKind.FAVORITES_FOLDER -> Icons.Rounded.Favorite
+                                    ConsoleTileKind.RECENT_FOLDER -> Icons.Rounded.Schedule
+                                    ConsoleTileKind.COLLECTIONS_FOLDER -> Icons.Rounded.FolderSpecial
                                     ConsoleTileKind.ANDROID_GAMES -> Icons.Rounded.Android
                                     ConsoleTileKind.CONSOLES_FOLDER -> Icons.Rounded.SportsEsports
                                     ConsoleTileKind.CONSOLE_CATEGORY -> Icons.Rounded.Folder
@@ -668,6 +621,12 @@ fun ConsoleShowcaseTopContent(
                     )
 
                     val detailsLine = when (console.kind) {
+                        ConsoleTileKind.FAVORITES_FOLDER ->
+                            "${console.subtitle ?: "${console.gameCount} games"} • Pinned favorite games"
+                        ConsoleTileKind.RECENT_FOLDER ->
+                            "${console.subtitle ?: ""} • Recently launched titles"
+                        ConsoleTileKind.COLLECTIONS_FOLDER ->
+                            "${console.subtitle ?: ""} • Curated custom game sets"
                         ConsoleTileKind.CONSOLES_FOLDER ->
                             "${console.subtitle ?: ""} • ${console.gameCount} total local games"
                         ConsoleTileKind.CONSOLE_CATEGORY ->
@@ -699,6 +658,9 @@ fun ConsoleShowcaseTopContent(
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             val openLabel = when (console.kind) {
+                                ConsoleTileKind.FAVORITES_FOLDER -> "Open Favorites"
+                                ConsoleTileKind.RECENT_FOLDER -> "Open Recent"
+                                ConsoleTileKind.COLLECTIONS_FOLDER -> "Browse Collections"
                                 ConsoleTileKind.CONSOLES_FOLDER -> "Open Consoles"
                                 ConsoleTileKind.CONSOLE_CATEGORY -> "Open ${console.displayName}"
                                 ConsoleTileKind.ANDROID_GAMES -> "Browse Android Games"
@@ -810,7 +772,7 @@ fun GameListRow(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
+        color = if (isSelected) accent.copy(alpha = 0.18f) else InfinityColors.SurfaceObsidian.copy(alpha = 0.88f),
         border = BorderStroke(
             if (isSelected) 1.5.dp else 1.dp,
             if (isSelected) accent else InfinityColors.BorderSubtle

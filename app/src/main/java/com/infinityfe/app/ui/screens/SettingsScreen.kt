@@ -2,6 +2,24 @@ package com.infinityfe.app.ui.screens
 
 import android.os.Build
 import android.os.Environment
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -70,6 +88,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +101,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -116,6 +137,7 @@ import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
+import com.infinityfe.app.ui.components.ConsoleSubpageCardRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
@@ -126,11 +148,21 @@ import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+internal val NEON_THEME_SWATCHES = listOf(
+    "#22D3EE" to "Neon Cyan",
+    "#A855F7" to "Neon Violet",
+    "#E879F9" to "Neon Magenta",
+    "#22C55E" to "Neon Lime",
+    "#F59E0B" to "Amber Gold",
+    "#EF4444" to "Crimson Edge"
+)
 
 data class SettingsActions(
     val onSelectCategory: (SettingsCategory?) -> Unit,
@@ -254,6 +286,13 @@ internal class SettingsDetailFocusRegistry {
         }
     }
 
+    fun updateMeta(key: String, meta: FocusedSettingsItemMeta?) {
+        val prev = entries[key] ?: return
+        if (prev.meta != meta) {
+            entries[key] = prev.copy(meta = meta)
+        }
+    }
+
     fun unregister(key: String) {
         if (entries.remove(key) != null) {
             rebuildOrder()
@@ -307,8 +346,18 @@ private class DetailFocusScope(
     val registry: SettingsDetailFocusRegistry,
     val isControllerMode: Boolean,
     val settingsDetailFocused: Boolean,
-    val focusedItemIndex: Int
+    val focusedItemIndex: Int,
+    val orderBase: Int = 0
 ) {
+    fun withOrderBase(base: Int): DetailFocusScope =
+        DetailFocusScope(
+            registry = registry,
+            isControllerMode = isControllerMode,
+            settingsDetailFocused = settingsDetailFocused,
+            focusedItemIndex = focusedItemIndex,
+            orderBase = base
+        )
+
     @Composable
     fun item(
         key: String,
@@ -324,11 +373,12 @@ private class DetailFocusScope(
         val currentSecondary by rememberUpdatedState(onSecondary)
         val currentOptions by rememberUpdatedState(onOptions)
         val currentMeta by rememberUpdatedState(meta)
+        val effectiveOrder = orderBase + order
 
-        DisposableEffect(registry, key, order, meta) {
+        DisposableEffect(registry, key, effectiveOrder) {
             registry.register(
                 key = key,
-                order = order,
+                order = effectiveOrder,
                 meta = currentMeta,
                 onStep = if (onStep != null) { delta -> currentStep?.invoke(delta) } else null,
                 onSecondary = if (onSecondary != null) { -> currentSecondary?.invoke() } else null,
@@ -338,6 +388,9 @@ private class DetailFocusScope(
             onDispose {
                 registry.unregister(key)
             }
+        }
+        SideEffect {
+            registry.updateMeta(key, currentMeta)
         }
         @Suppress("UNUSED_EXPRESSION")
         registry.version
@@ -423,112 +476,103 @@ fun SettingsHostScreen(
     actions: SettingsActions,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val selectedCategory = coord.selectedSettingsCategory
     val selectedSubcategory = coord.selectedSettingsSubcategory
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
-    if (selectedSubcategory != null) {
-        val parentCat = SettingsCategory.parentOf(selectedSubcategory)
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(InfinityColors.OledBlack)
-        ) {
-            SettingsDetailTopHeader(
-                parentCategory = parentCat,
-                subcategory = selectedSubcategory,
-                isControllerMode = isControllerMode,
-                isEditingText = coord.activeTextEditId != null,
-                onBackToSubcategories = {
-                    actions.onTouchInput()
-                    actions.onSelectSubcategory(null)
-                }
-            )
-            SettingsSubcategoryDetailPane(
-                uiState = uiState,
-                actions = actions,
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
-        }
-        return
-    }
-
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .neonAmbientBackdrop(accent)
     ) {
-        val useMasterDetail = maxWidth >= 560.dp
-        if (useMasterDetail) {
-            val activeCategory = selectedCategory ?: coord.focusedSettingsCategory
-            val leftActive = !isControllerMode || selectedCategory == null
-            val rightActive = !isControllerMode || (selectedCategory != null && !coord.settingsDetailFocused)
-
-            Row(modifier = Modifier.fillMaxSize()) {
-                SettingsCategoriesListPane(
-                    uiState = uiState,
-                    activeCategory = activeCategory,
-                    dimUnfocused = isControllerMode && !leftActive,
-                    onSelectCategory = { cat ->
-                        actions.onTouchInput()
-                        actions.onSelectCategory(cat)
-                    },
-                    modifier = Modifier
-                        .weight(0.42f)
-                        .fillMaxHeight()
-                )
-                VerticalDivider(
-                    thickness = 1.dp,
-                    color = InfinityColors.BorderSubtle,
-                    modifier = Modifier.fillMaxHeight().width(1.dp)
-                )
-                SettingsSubcategoriesListPane(
-                    uiState = uiState,
-                    category = activeCategory,
-                    showBackButton = false,
-                    dimUnfocused = isControllerMode && !rightActive,
-                    onBackToCategories = {
-                        actions.onTouchInput()
-                        actions.onSelectCategory(null)
-                    },
-                    onSelectSubcategory = { sub ->
-                        actions.onTouchInput()
-                        actions.onSelectSubcategory(sub)
-                    },
-                    modifier = Modifier
-                        .weight(0.58f)
-                        .fillMaxHeight()
-                )
-            }
-        } else {
-            if (selectedCategory == null) {
-                SettingsCategoriesListPane(
-                    uiState = uiState,
-                    activeCategory = coord.focusedSettingsCategory,
-                    dimUnfocused = false,
-                    onSelectCategory = { cat ->
-                        actions.onTouchInput()
-                        actions.onSelectCategory(cat)
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+        AnimatedContent(
+            targetState = selectedSubcategory,
+            transitionSpec = {
+                when {
+                    initialState == null && targetState != null -> {
+                        (slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(180)))
+                            .togetherWith(slideOutHorizontally(tween(180)) { -it / 6 } + fadeOut(tween(140)))
+                    }
+                    initialState != null && targetState == null -> {
+                        (slideInHorizontally(tween(220)) { -it / 6 } + fadeIn(tween(180)))
+                            .togetherWith(slideOutHorizontally(tween(180)) { it / 3 } + fadeOut(tween(140)))
+                    }
+                    else -> {
+                        (fadeIn(tween(160)) + slideInHorizontally(tween(160)) { it / 12 })
+                            .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -it / 12 })
+                    }
+                }.using(SizeTransform(clip = false))
+            },
+            label = "settingsSubpageSlideTransition"
+        ) { targetSubcategory ->
+            if (targetSubcategory != null) {
+                val parentCat = SettingsCategory.parentOf(targetSubcategory)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    SettingsDetailTopHeader(
+                        parentCategory = parentCat,
+                        subcategory = targetSubcategory,
+                        isControllerMode = isControllerMode,
+                        isEditingText = coord.activeTextEditId != null,
+                        onBackToSubcategories = {
+                            actions.onTouchInput()
+                            actions.onSelectSubcategory(null)
+                        }
+                    )
+                    SettingsSubcategoryDetailPane(
+                        uiState = uiState,
+                        actions = actions,
+                        subcategoryOverride = targetSubcategory,
+                        isActivePane = (targetSubcategory == selectedSubcategory),
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
             } else {
-                SettingsSubcategoriesListPane(
-                    uiState = uiState,
-                    category = selectedCategory,
-                    showBackButton = !isControllerMode,
-                    dimUnfocused = false,
-                    onBackToCategories = {
-                        actions.onTouchInput()
-                        actions.onSelectCategory(null)
-                    },
-                    onSelectSubcategory = { sub ->
-                        actions.onTouchInput()
-                        actions.onSelectSubcategory(sub)
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val activeCategory = selectedCategory ?: coord.focusedSettingsCategory
+                    val isCompact = maxWidth < 560.dp
+                    val collapseSidebar = isCompact || (isControllerMode && coord.settingsDetailFocused)
+
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        SettingsAnimatedSidebar(
+                            uiState = uiState,
+                            activeCategory = activeCategory,
+                            collapsed = collapseSidebar,
+                            onSelectCategory = { cat ->
+                                actions.onTouchInput()
+                                actions.onSelectCategory(cat)
+                            }
+                        )
+                        VerticalDivider(
+                            thickness = 1.dp,
+                            color = InfinityColors.BorderSubtle,
+                            modifier = Modifier.fillMaxHeight().width(1.dp)
+                        )
+                        AnimatedContent(
+                            targetState = activeCategory,
+                            transitionSpec = {
+                                val dir = targetState.ordinal.compareTo(initialState.ordinal).let {
+                                    if (it == 0) 1 else it
+                                }
+                                (slideInVertically(tween(190)) { dir * it / 8 } + fadeIn(tween(160)))
+                                    .togetherWith(slideOutVertically(tween(140)) { -dir * it / 10 } + fadeOut(tween(110)))
+                                    .using(SizeTransform(clip = false))
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            label = "settingsCategoryInlineContent"
+                        ) { targetCategory ->
+                            SettingsCategoryInlinePane(
+                                category = targetCategory,
+                                uiState = uiState,
+                                actions = actions,
+                                isActivePane = (targetCategory == activeCategory && selectedSubcategory == null),
+                                dimUnfocused = isControllerMode && !coord.settingsDetailFocused,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -603,71 +647,121 @@ private fun SettingsDetailTopHeader(
     }
 }
 
+private fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
+    SettingsCategory.LIBRARY -> Icons.Rounded.FolderOpen
+    SettingsCategory.DISPLAY -> Icons.Rounded.Devices
+    SettingsCategory.EMULATORS -> Icons.Rounded.SportsEsports
+    SettingsCategory.APPS -> Icons.Rounded.Apps
+    SettingsCategory.ACCOUNTS -> Icons.Rounded.AccountCircle
+    SettingsCategory.CONTROLS_THEME -> Icons.Rounded.Palette
+    SettingsCategory.SYSTEM -> Icons.Rounded.Settings
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SettingsCategoriesListPane(
+private fun SettingsAnimatedSidebar(
     uiState: InfinityUiState,
     activeCategory: SettingsCategory,
-    dimUnfocused: Boolean,
+    collapsed: Boolean,
     onSelectCategory: (SettingsCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val sidebarWidth by animateDpAsState(
+        targetValue = if (collapsed) 68.dp else 212.dp,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "settingsSidebarWidth"
+    )
     val scrollState = rememberScrollState()
 
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .alpha(if (dimUnfocused) 0.58f else 1f)
+            .width(sidebarWidth)
+            .fillMaxHeight()
+            .background(InfinityColors.SurfaceObsidian.copy(alpha = 0.65f))
             .verticalScroll(scrollState)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = if (collapsed) 8.dp else 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Text(
-            text = "Settings",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = InfinityColors.TextPrimary,
-            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() }
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp)
+            )
+            AnimatedVisibility(
+                visible = !collapsed,
+                enter = fadeIn(tween(150)) + expandHorizontally(tween(160)),
+                exit = fadeOut(tween(100)) + shrinkHorizontally(tween(120))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    if (isControllerMode) {
+                        ConsoleActionBadge(text = "L1/R1", accent = accent, solid = false)
+                    }
+                }
+            }
+        }
 
         SettingsCategory.entries.forEach { category ->
-            val isHighlighted = category == activeCategory
-            val isFocused = isControllerMode && coord.selectedSettingsCategory == null && category == activeCategory
+            val isSelected = category == activeCategory
+            val isSidebarFocused = isControllerMode && !coord.settingsDetailFocused && isSelected
             val requester = remember(category) { BringIntoViewRequester() }
-            LaunchedEffect(isFocused) {
-                if (isFocused) {
+            LaunchedEffect(isSidebarFocused) {
+                if (isSidebarFocused) {
                     requester.bringIntoView()
                 }
             }
-            val catIcon = when (category) {
-                SettingsCategory.LIBRARY_STORAGE -> Icons.Rounded.Storage
-                SettingsCategory.DISPLAY_DUAL_SCREEN -> Icons.Rounded.Devices
-                SettingsCategory.ACCOUNTS_SERVICES -> Icons.Rounded.AccountCircle
-                SettingsCategory.EMULATORS_APPS -> Icons.Rounded.Gamepad
-                SettingsCategory.CONTROLS_APPEARANCE -> Icons.Rounded.Palette
-            }
+            val bgColor by animateColorAsState(
+                targetValue = when {
+                    isSidebarFocused -> accent.copy(alpha = 0.24f)
+                    isSelected -> accent.copy(alpha = 0.13f)
+                    else -> Color.Transparent
+                },
+                animationSpec = tween(140),
+                label = "sidebarItemBg"
+            )
+            val borderColor by animateColorAsState(
+                targetValue = when {
+                    isSidebarFocused -> accent
+                    isSelected -> accent.copy(alpha = 0.55f)
+                    else -> InfinityColors.BorderSubtle.copy(alpha = 0.45f)
+                },
+                animationSpec = tween(140),
+                label = "sidebarItemBorder"
+            )
+            val railWidth by animateDpAsState(
+                targetValue = if (isSelected) 3.5.dp else 0.dp,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                label = "sidebarRailWidth"
+            )
+            val catIcon = settingsCategoryIcon(category)
             val catSummary = categorySummary(category, uiState)
-            val shape = RoundedCornerShape(14.dp)
+            val shape = RoundedCornerShape(12.dp)
 
             Surface(
                 shape = shape,
-                color = when {
-                    isFocused -> accent.copy(alpha = 0.22f)
-                    isHighlighted -> accent.copy(alpha = 0.10f)
-                    else -> InfinityColors.SurfaceObsidian
-                },
-                border = BorderStroke(
-                    width = if (isFocused) 2.dp else if (isHighlighted) 1.5.dp else 1.dp,
-                    color = when {
-                        isFocused -> accent
-                        isHighlighted -> accent.copy(alpha = 0.55f)
-                        else -> InfinityColors.BorderSubtle
-                    }
-                ),
+                color = bgColor,
+                border = BorderStroke(if (isSidebarFocused) 1.6.dp else 1.dp, borderColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_category_${category.name.lowercase()}")
@@ -677,56 +771,59 @@ private fun SettingsCategoriesListPane(
                     .clickable { onSelectCategory(category) }
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(
+                        horizontal = if (collapsed) 6.dp else 9.dp,
+                        vertical = 9.dp
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(9.dp)
                 ) {
-                    if (isFocused) {
+                    if (railWidth > 0.1.dp) {
                         Box(
                             modifier = Modifier
-                                .width(4.dp)
-                                .height(34.dp)
+                                .width(railWidth)
+                                .height(26.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(accent)
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isFocused) accent else accent.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (isSidebarFocused) accent else if (isSelected) accent.copy(alpha = 0.20f) else accent.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = if (isSelected) 0.5f else 0.25f))
                     ) {
                         Icon(
                             imageVector = catIcon,
-                            contentDescription = null,
-                            tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                            modifier = Modifier.padding(9.dp).size(20.dp)
+                            contentDescription = category.label,
+                            tint = if (isSidebarFocused) highContrastOnAccent(accent) else if (isSelected) accent else InfinityColors.TextSecondary,
+                            modifier = Modifier.padding(7.dp).size(18.dp)
                         )
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = category.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isFocused || isHighlighted) accent else InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = catSummary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (isFocused) {
-                        ConsoleActionBadge(text = "${glyphs.confirm} / ▶", accent = accent, solid = true)
-                    } else {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = if (isHighlighted) accent else InfinityColors.TextMuted
-                        )
+                    AnimatedVisibility(
+                        visible = !collapsed,
+                        enter = fadeIn(tween(150)) + expandHorizontally(tween(160)),
+                        exit = fadeOut(tween(100)) + shrinkHorizontally(tween(120))
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = category.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = catSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSidebarFocused) accent else InfinityColors.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -734,183 +831,617 @@ private fun SettingsCategoriesListPane(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SettingsSubcategoriesListPane(
-    uiState: InfinityUiState,
+private fun SettingsCategoryInlinePane(
     category: SettingsCategory,
-    showBackButton: Boolean,
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    isActivePane: Boolean,
     dimUnfocused: Boolean,
-    onBackToCategories: () -> Unit,
-    onSelectSubcategory: (SettingsSubcategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val registry = remember(category) { SettingsDetailFocusRegistry() }
+
+    var editingCustomEmu by remember(category) { mutableStateOf<CustomEmulatorEntity?>(null) }
+    var showCreateCustomEmu by remember(category) { mutableStateOf(false) }
+    var rowOptionsOverlay by remember(category) { mutableStateOf<RowOptionsState?>(null) }
+    var rowOptionsFocusIndex by remember(category) { mutableIntStateOf(0) }
+
+    val modalOverlayActive = rowOptionsOverlay != null ||
+        showCreateCustomEmu ||
+        editingCustomEmu != null
+
+    if (rowOptionsOverlay != null && isActivePane) {
+        val currentRowOpts = rowOptionsOverlay!!
+        DisposableEffect(currentRowOpts) {
+            actions.onSetActiveOverlayModal("settings_row_options")
+            onDispose { actions.onSetActiveOverlayModal(null) }
+        }
+        var handledOptsNonce by remember { mutableIntStateOf(coord.overlayModalActionNonce) }
+        LaunchedEffect(coord.overlayModalActionNonce) {
+            if (coord.overlayModalActionNonce > handledOptsNonce) {
+                handledOptsNonce = coord.overlayModalActionNonce
+                when (coord.overlayModalLastAction) {
+                    ModalGamepadCommand.UP -> rowOptionsFocusIndex = (rowOptionsFocusIndex - 1).mod(currentRowOpts.options.size)
+                    ModalGamepadCommand.DOWN -> rowOptionsFocusIndex = (rowOptionsFocusIndex + 1).mod(currentRowOpts.options.size)
+                    ModalGamepadCommand.CONFIRM -> {
+                        val chosen = currentRowOpts.options.getOrNull(rowOptionsFocusIndex)
+                        rowOptionsOverlay = null
+                        if (chosen != null) currentRowOpts.onSelect(chosen)
+                    }
+                    ModalGamepadCommand.BACK, ModalGamepadCommand.OPTIONS -> rowOptionsOverlay = null
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    val focusScope = remember(
+        registry,
+        isControllerMode,
+        coord.settingsDetailFocused,
+        coord.focusedSettingsItemIndex,
+        isActivePane
+    ) {
+        DetailFocusScope(
+            registry = registry,
+            isControllerMode = isControllerMode,
+            settingsDetailFocused = isActivePane && coord.settingsDetailFocused,
+            focusedItemIndex = coord.focusedSettingsItemIndex
+        )
+    }
     val scrollState = rememberScrollState()
     LaunchedEffect(category) {
         scrollState.scrollTo(0)
     }
 
-    val highlightedSub = coord.focusedSettingsSubcategory?.takeIf { it in category.subcategories }
-        ?: coord.rememberedSubcategoryByCategory[category]?.takeIf { it in category.subcategories }
-        ?: category.subcategories.firstOrNull()
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (dimUnfocused) 0.72f else 1f,
+        animationSpec = tween(160),
+        label = "inlinePaneAlpha"
+    )
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .alpha(if (dimUnfocused) 0.58f else 1f)
+            .alpha(contentAlpha)
             .verticalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        // Section Title Banner
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.85f),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (!dimUnfocused && coord.settingsDetailFocused) accent.copy(alpha = 0.5f) else InfinityColors.BorderSubtle
+            ),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            if (showBackButton) {
-                OutlinedButton(
-                    onClick = onBackToCategories,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier
-                        .testTag("settings_categories_back_button")
-                        .focusProperties { canFocus = false }
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Categories", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Categories")
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = category.label,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary
-                )
-                Text(
-                    text = category.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        category.subcategories.forEach { sub ->
-            val isPaneActive = !isControllerMode || coord.selectedSettingsCategory == category
-            val isFocused = isControllerMode && isPaneActive && !coord.settingsDetailFocused && sub == highlightedSub
-            val isRememberedPreview = isControllerMode && !isPaneActive && sub == highlightedSub
-            val requester = remember(sub) { BringIntoViewRequester() }
-            LaunchedEffect(isFocused) {
-                if (isFocused) {
-                    requester.bringIntoView()
-                }
-            }
-            val liveStatus = subcategoryStatusSummary(sub, uiState)
-            val shape = RoundedCornerShape(13.dp)
-
-            Surface(
-                shape = shape,
-                color = when {
-                    isFocused -> accent.copy(alpha = 0.22f)
-                    isRememberedPreview -> accent.copy(alpha = 0.08f)
-                    else -> InfinityColors.SurfaceObsidian
-                },
-                border = BorderStroke(
-                    width = if (isFocused) 2.dp else 1.dp,
-                    color = when {
-                        isFocused -> accent
-                        isRememberedPreview -> accent.copy(alpha = 0.45f)
-                        else -> InfinityColors.BorderSubtle
-                    }
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_subcategory_${sub.name.lowercase()}")
-                    .bringIntoViewRequester(requester)
-                    .clip(shape)
-                    .focusProperties { canFocus = false }
-                    .clickable { onSelectSubcategory(sub) }
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = accent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
                 ) {
-                    if (isFocused) {
-                        Box(
-                            modifier = Modifier
-                                .width(4.dp)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(accent)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            text = sub.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isFocused) accent else InfinityColors.TextPrimary
-                        )
-                        Text(
-                            text = sub.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = liveStatus,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (isFocused) {
-                        ConsoleActionBadge(text = "${glyphs.confirm} Open", accent = accent, solid = true)
+                    Icon(
+                        imageVector = settingsCategoryIcon(category),
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.padding(8.dp).size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = category.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Text(
+                        text = category.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (isControllerMode) {
+                    if (coord.activeTextEditId != null) {
+                        ConsoleActionBadge(text = "EDITING TEXT", accent = accent, solid = true)
+                    } else if (coord.settingsDetailFocused) {
+                        ConsoleActionBadge(text = "ACTIVE", accent = accent, solid = false)
                     } else {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = if (isRememberedPreview) accent else InfinityColors.TextMuted
-                        )
+                        ConsoleActionBadge(text = "${glyphs.confirm} / ▶ Edit", accent = accent, solid = true)
                     }
                 }
             }
         }
+
+        when (category) {
+            SettingsCategory.LIBRARY -> {
+                SettingsStorageBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(0),
+                    glyphs = glyphs,
+                    accent = accent
+                )
+                SettingsScanningBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(100),
+                    glyphs = glyphs,
+                    accent = accent
+                )
+                ConsoleSettingsSectionHeader(
+                    title = "Per-Console Folders",
+                    subtitle = "Override ROM directories across 85 retro & arcade systems"
+                )
+                val customFolderCount = uiState.platforms.count {
+                    it.platform.customFolderPath != null || it.platform.customTreeUri != null
+                }
+                val pfFocus = focusScope.item(
+                    "inline_open_platform_folders", 210,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_platform_folders",
+                        title = "Platform Folders (85 Consoles)",
+                        description = "Inspect and customize folder paths for each console or ES-DE subfolder alias.",
+                        currentValue = if (customFolderCount > 0) "$customFolderCount custom" else "ES-DE Defaults",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.PLATFORM_FOLDERS) }
+                ConsoleSubpageCardRow(
+                    title = "Platform Folders (85 Consoles)",
+                    subtitle = "Configure custom per-console directories and ES-DE aliases",
+                    icon = Icons.Rounded.FolderSpecial,
+                    statusBadge = if (customFolderCount > 0) "$customFolderCount Custom" else "85 Systems",
+                    statusColor = accent,
+                    isFocused = pfFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
+                    }
+                )
+            }
+
+            SettingsCategory.DISPLAY -> {
+                SettingsDualScreenLayoutBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(0),
+                    glyphs = glyphs
+                )
+                SettingsCompanionBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(200),
+                    glyphs = glyphs
+                )
+                ConsoleSettingsSectionHeader(
+                    title = "Hardware Displays",
+                    subtitle = "Connected monitors, preferred 2nd screen, and live companion status"
+                )
+                val ddFocus = focusScope.item(
+                    "inline_open_display_diag", 310,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_display_diag",
+                        title = "Connected Displays & Diagnostics",
+                        description = "Inspect live connected displays, select your preferred 2nd panel, or reopen companion.",
+                        currentValue = "${uiState.topology.allDisplays.size} displays",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.DISPLAY_DIAGNOSTICS) }
+                ConsoleSubpageCardRow(
+                    title = "Connected Displays & Diagnostics",
+                    subtitle = "Inspect live screens, preferred 2nd panel & companion status",
+                    icon = Icons.Rounded.Devices,
+                    statusBadge = if (uiState.coordinator.secondaryActivityAlive) "Dual Active" else "${uiState.topology.allDisplays.size} Screens",
+                    statusColor = if (uiState.coordinator.secondaryActivityAlive) InfinityColors.Success else accent,
+                    isFocused = ddFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.DISPLAY_DIAGNOSTICS)
+                    }
+                )
+            }
+
+            SettingsCategory.EMULATORS -> {
+                ConsoleSettingsSectionHeader(
+                    title = "Console Default Emulators",
+                    subtitle = "Assign RetroArch cores or standalone apps per console"
+                )
+                val overrideCount = uiState.platforms.count { it.platform.defaultEmulatorId != null }
+                val peFocus = focusScope.item(
+                    "inline_open_platform_emus", 10,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_platform_emus",
+                        title = "Per-Console Default Emulators (85 Consoles)",
+                        description = "Pick which installed emulator or RetroArch core launches games for each system.",
+                        currentValue = "$overrideCount overrides",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.PLATFORM_EMULATORS) }
+                ConsoleSubpageCardRow(
+                    title = "Per-Console Default Emulators (85 Consoles)",
+                    subtitle = "Browse 85 consoles and set default RetroArch cores or standalone apps",
+                    icon = Icons.Rounded.Gamepad,
+                    statusBadge = "$overrideCount Assigned",
+                    statusColor = accent,
+                    isFocused = peFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.PLATFORM_EMULATORS)
+                    }
+                )
+                SettingsCustomEmulatorsBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(100),
+                    glyphs = glyphs,
+                    onShowCreateCustomEmu = { showCreateCustomEmu = true },
+                    onEditCustomEmu = { editingCustomEmu = it },
+                    onShowRowOptions = { opts ->
+                        rowOptionsFocusIndex = 0
+                        rowOptionsOverlay = opts
+                    }
+                )
+            }
+
+            SettingsCategory.APPS -> {
+                ConsoleSettingsSectionHeader(
+                    title = "Android Games & Custom Folders",
+                    subtitle = "Manage Android Games and custom folders on Local Library"
+                )
+                val agFocus = focusScope.item(
+                    "inline_open_android_apps", 10,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_android_apps",
+                        title = "Android Games & Custom Folders",
+                        description = "Pick apps for Android Games and create multi-app console menu folders.",
+                        currentValue = "${uiState.appFolders.size} folders",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS) }
+                ConsoleSubpageCardRow(
+                    title = "Android Games & Custom Folders",
+                    subtitle = "Pin Android games, create folders & hide apps",
+                    icon = Icons.Rounded.Apps,
+                    statusBadge = "${uiState.appFolders.size} Folders",
+                    statusColor = accent,
+                    isFocused = agFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS)
+                    }
+                )
+                SettingsHomeLauncherBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(100),
+                    glyphs = glyphs
+                )
+            }
+
+            SettingsCategory.ACCOUNTS -> {
+                ConsoleSettingsSectionHeader(
+                    title = "Connected Services & Scrapers",
+                    subtitle = "Open any service card to sign in or configure scraper API keys"
+                )
+                val rommFocus = focusScope.item(
+                    "inline_open_romm", 10,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_romm",
+                        title = "RomM Server",
+                        description = SettingsSubcategory.ROMM_ACCOUNT.description,
+                        currentValue = if (uiState.rommState.isConnected) "Online (${uiState.rommState.user?.username ?: "User"})" else "Offline",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.ROMM_ACCOUNT) }
+                ConsoleSubpageCardRow(
+                    title = "RomM Server",
+                    subtitle = if (uiState.rommState.isConnected) "Connected as ${uiState.rommState.user?.username ?: "User"}" else "Configure self-hosted URL, login & auto-scrape",
+                    icon = Icons.Rounded.Storage,
+                    statusBadge = if (uiState.rommState.isConnected) "Online" else "Offline",
+                    statusColor = if (uiState.rommState.isConnected) InfinityColors.Success else InfinityColors.TextMuted,
+                    isFocused = rommFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+                    }
+                )
+
+                val raFocus = focusScope.item(
+                    "inline_open_ra", 20,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_ra",
+                        title = "RetroAchievements",
+                        description = SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT.description,
+                        currentValue = if (uiState.raState.isLoggedIn) "${uiState.raState.profile?.totalPoints ?: 0} pts" else "Signed Out",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT) }
+                ConsoleSubpageCardRow(
+                    title = "RetroAchievements",
+                    subtitle = if (uiState.raState.isLoggedIn) "Signed in: ${uiState.raState.username}" else "Sign in with username & Web API key",
+                    icon = Icons.Rounded.AccountCircle,
+                    statusBadge = if (uiState.raState.isLoggedIn) "${uiState.raState.profile?.totalPoints ?: 0} pts" else "Signed Out",
+                    statusColor = if (uiState.raState.isLoggedIn) accent else InfinityColors.TextMuted,
+                    isFocused = raFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT)
+                    }
+                )
+
+                val hasKeys = uiState.settings.steamGridDbApiKey.isNotBlank() ||
+                    uiState.settings.screenScraperUser.isNotBlank()
+                val scrapersFocus = focusScope.item(
+                    "inline_open_scrapers", 30,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_scrapers",
+                        title = "Artwork & Scrapers",
+                        description = SettingsSubcategory.ARTWORK_SCRAPERS.description,
+                        currentValue = if (hasKeys) "Custom Keys Ready" else "Libretro Ready",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.ARTWORK_SCRAPERS) }
+                ConsoleSubpageCardRow(
+                    title = "Artwork & Scrapers",
+                    subtitle = "Auto ES-DE import, SteamGridDB, ScreenScraper & batch scraping",
+                    icon = Icons.Rounded.PhotoLibrary,
+                    statusBadge = if (uiState.scrapeProgress.isScraping) "Scraping" else if (hasKeys) "Keys Set" else "Libretro",
+                    statusColor = accent,
+                    isFocused = scrapersFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.ARTWORK_SCRAPERS)
+                    }
+                )
+            }
+
+            SettingsCategory.CONTROLS_THEME -> {
+                SettingsGamepadBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(0),
+                    glyphs = glyphs
+                )
+                SettingsThemeAccentsBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(100),
+                    glyphs = glyphs,
+                    accent = accent
+                )
+            }
+
+            SettingsCategory.SYSTEM -> {
+                SettingsBackupBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope.withOrderBase(0),
+                    glyphs = glyphs,
+                    accent = accent
+                )
+                ConsoleSettingsSectionHeader(
+                    title = "Diagnostics & Event Logs",
+                    subtitle = "Inspect redacted crash, launch, scan & sync logs"
+                )
+                val dlFocus = focusScope.item(
+                    "inline_open_diag_logs", 110,
+                    meta = FocusedSettingsItemMeta(
+                        key = "inline_open_diag_logs",
+                        title = "Diagnostics & Logs",
+                        description = SettingsSubcategory.DIAGNOSTICS_LOGS.description,
+                        currentValue = "${uiState.diagnosticLogs.size}/250 events",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Open",
+                        opensSubpage = true
+                    )
+                ) { actions.onSelectSubcategory(SettingsSubcategory.DIAGNOSTICS_LOGS) }
+                ConsoleSubpageCardRow(
+                    title = "Diagnostics & Logs",
+                    subtitle = "Inspect crash, launch, scan & sync events or export logs",
+                    icon = Icons.Rounded.Description,
+                    statusBadge = "${uiState.diagnosticLogs.size} / 250",
+                    statusColor = accent,
+                    isFocused = dlFocus,
+                    accent = accent,
+                    confirmGlyph = glyphs.confirm,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(SettingsSubcategory.DIAGNOSTICS_LOGS)
+                    }
+                )
+            }
+        }
+    }
+
+    val currentIsActivePane by rememberUpdatedState(isActivePane)
+    val currentModalOverlayActive by rememberUpdatedState(modalOverlayActive)
+    val currentFocusedIdx by rememberUpdatedState(coord.focusedSettingsItemIndex)
+    val currentStepDelta by rememberUpdatedState(coord.settingsStepDelta)
+
+    LaunchedEffect(isActivePane, category, registry.version) {
+        if (isActivePane) {
+            actions.onSetSettingsDetailItemCount(registry.itemCount)
+        }
+    }
+
+    val currentMeta = if (isActivePane && coord.settingsDetailFocused && !modalOverlayActive) {
+        registry.metaAt(coord.focusedSettingsItemIndex)
+    } else {
+        null
+    }
+    LaunchedEffect(isActivePane, coord.settingsDetailFocused, coord.focusedSettingsItemIndex, registry.version, currentMeta, modalOverlayActive) {
+        if (isActivePane) {
+            actions.onUpdateFocusedSettingsMeta(currentMeta)
+        }
+    }
+
+    var handledActivateNonce by remember { mutableIntStateOf(coord.settingsActivateNonce) }
+    LaunchedEffect(coord.settingsActivateNonce) {
+        if (coord.settingsActivateNonce > handledActivateNonce) {
+            handledActivateNonce = coord.settingsActivateNonce
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.activate(currentFocusedIdx)
+            }
+        }
+    }
+
+    var handledStepNonce by remember { mutableIntStateOf(coord.settingsStepNonce) }
+    LaunchedEffect(coord.settingsStepNonce) {
+        if (coord.settingsStepNonce > handledStepNonce) {
+            handledStepNonce = coord.settingsStepNonce
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.step(currentFocusedIdx, currentStepDelta)
+            }
+        }
+    }
+
+    var handledSecondaryNonce by remember { mutableIntStateOf(coord.settingsSecondaryNonce) }
+    LaunchedEffect(coord.settingsSecondaryNonce) {
+        if (coord.settingsSecondaryNonce > handledSecondaryNonce) {
+            handledSecondaryNonce = coord.settingsSecondaryNonce
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.secondary(currentFocusedIdx)
+            }
+        }
+    }
+
+    var handledOptionsNonce by remember { mutableIntStateOf(coord.settingsOptionsNonce) }
+    LaunchedEffect(coord.settingsOptionsNonce) {
+        if (coord.settingsOptionsNonce > handledOptionsNonce) {
+            handledOptionsNonce = coord.settingsOptionsNonce
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.options(currentFocusedIdx)
+            }
+        }
+    }
+
+    if (showCreateCustomEmu) {
+        CustomEmulatorDialog(
+            isControllerMode = isControllerMode,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            activeTextEditId = coord.activeTextEditId,
+            modalActionNonce = coord.overlayModalActionNonce,
+            modalLastAction = coord.overlayModalLastAction,
+            onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
+            onBeginTextEdit = actions.onBeginTextEdit,
+            onEndTextEdit = actions.onEndTextEdit,
+            onTouchInput = actions.onTouchInput,
+            onDismiss = { showCreateCustomEmu = false },
+            onSave = {
+                actions.onSaveCustomEmulator(it)
+                showCreateCustomEmu = false
+            }
+        )
+    }
+
+    editingCustomEmu?.let { target ->
+        CustomEmulatorDialog(
+            initial = target,
+            isControllerMode = isControllerMode,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            activeTextEditId = coord.activeTextEditId,
+            modalActionNonce = coord.overlayModalActionNonce,
+            modalLastAction = coord.overlayModalLastAction,
+            onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
+            onBeginTextEdit = actions.onBeginTextEdit,
+            onEndTextEdit = actions.onEndTextEdit,
+            onTouchInput = actions.onTouchInput,
+            onDismiss = { editingCustomEmu = null },
+            onSave = {
+                actions.onSaveCustomEmulator(it)
+                editingCustomEmu = null
+            }
+        )
+    }
+
+    rowOptionsOverlay?.let { opts ->
+        ConsoleOptionsOverlay(
+            title = opts.title,
+            subtitle = opts.subtitle,
+            options = opts.options,
+            isControllerMode = isControllerMode,
+            focusedIndex = rowOptionsFocusIndex,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            onSelectOption = { chosen ->
+                rowOptionsOverlay = null
+                opts.onSelect(chosen)
+            },
+            onDismiss = { rowOptionsOverlay = null },
+            onTouchInput = actions.onTouchInput
+        )
     }
 }
 
 private fun categorySummary(category: SettingsCategory, uiState: InfinityUiState): String {
     val populatedCount = uiState.platforms.count { it.gameCount > 0 }
     return when (category) {
-        SettingsCategory.LIBRARY_STORAGE -> "${uiState.allGamesCount} games across $populatedCount systems"
-        SettingsCategory.DISPLAY_DUAL_SCREEN -> {
+        SettingsCategory.LIBRARY -> "${uiState.allGamesCount} ROMs • $populatedCount systems"
+        SettingsCategory.DISPLAY -> {
             val mode = when (uiState.settings.screenMode) {
                 ScreenMode.AUTO_DUAL -> if (uiState.isDualScreenActive) "Dual Active" else "Auto Dual"
-                ScreenMode.FORCE_SINGLE -> "Single Screen"
-                ScreenMode.SPLIT_PREVIEW -> "Split Preview"
+                ScreenMode.FORCE_SINGLE -> "Single"
+                ScreenMode.SPLIT_PREVIEW -> "Split"
             }
             val pins = uiState.settings.bottomDockPackages.count { it.isNotBlank() }
-            "$mode • $pins/5 dock apps"
+            "$mode • $pins/5 dock"
         }
-        SettingsCategory.ACCOUNTS_SERVICES -> buildList {
+        SettingsCategory.EMULATORS -> {
+            val overrides = uiState.platforms.count { it.platform.defaultEmulatorId != null }
+            "$overrides overrides • ${uiState.customEmulators.size} custom"
+        }
+        SettingsCategory.APPS -> "${uiState.appFolders.size} folders • ${uiState.androidApps.size} apps"
+        SettingsCategory.ACCOUNTS -> buildList {
             add(if (uiState.rommState.isConnected) "RomM On" else "RomM Off")
             add(if (uiState.raState.isLoggedIn) "RA On" else "RA Off")
         }.joinToString(" • ")
-        SettingsCategory.EMULATORS_APPS -> "${uiState.customEmulators.size} custom emus • ${uiState.appFolders.size} folders"
-        SettingsCategory.CONTROLS_APPEARANCE -> {
+        SettingsCategory.CONTROLS_THEME -> {
             val glyphs = if (uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX) "Xbox" else "Nintendo"
-            "$glyphs • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"} OLED"
+            "$glyphs • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"}"
         }
+        SettingsCategory.SYSTEM -> "${uiState.diagnosticLogs.size} logs • Backup"
     }
 }
 
@@ -927,7 +1458,7 @@ private fun subcategoryStatusSummary(sub: SettingsSubcategory, uiState: Infinity
             "$pop populated systems • $customCount custom folder overrides"
         }
         SettingsSubcategory.LIBRARY_SCANNING_VISIBILITY ->
-            "${if (s.useSortedConsolesFolder) "Sorted Categories" else "Flat Consoles"} • ${uiState.allGamesCount} ROMs"
+            "${uiState.allGamesCount} local ROMs"
         SettingsSubcategory.BACKUP_RESTORE ->
             "${uiState.collections.size} collections • ${uiState.customEmulators.size} custom emus"
         SettingsSubcategory.DISPLAY_DIAGNOSTICS ->
@@ -981,14 +1512,15 @@ private data class RowOptionsState(
 fun SettingsSubcategoryDetailPane(
     uiState: InfinityUiState,
     actions: SettingsActions,
+    subcategoryOverride: SettingsSubcategory? = null,
+    isActivePane: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val category = coord.selectedSettingsCategory ?: coord.focusedSettingsCategory
-    val subcategory = coord.selectedSettingsSubcategory
+    val subcategory = subcategoryOverride
+        ?: coord.selectedSettingsSubcategory
         ?: coord.focusedSettingsSubcategory?.takeIf { it in category.subcategories }
         ?: category.subcategories.first()
 
@@ -1008,7 +1540,7 @@ fun SettingsSubcategoryDetailPane(
         pickingAppsForFolderId != null
 
     // Handle controller navigation inside Row Options Overlay cleanly via in-window modal dispatch
-    if (rowOptionsOverlay != null) {
+    if (rowOptionsOverlay != null && isActivePane) {
         val currentRowOpts = rowOptionsOverlay!!
         DisposableEffect(currentRowOpts) {
             actions.onSetActiveOverlayModal("settings_row_options")
@@ -1043,6 +1575,7 @@ fun SettingsSubcategoryDetailPane(
             subcategory = subcategory,
             uiState = uiState,
             actions = actions,
+            isActivePane = isActivePane,
             modalOverlayActive = modalOverlayActive,
             onShowCreateFolder = { showCreateAppFolder = true },
             onEditFolder = { editingAppFolder = it },
@@ -1058,6 +1591,7 @@ fun SettingsSubcategoryDetailPane(
             subcategory = subcategory,
             uiState = uiState,
             actions = actions,
+            isActivePane = isActivePane,
             modalOverlayActive = modalOverlayActive,
             onShowCreateCustomEmu = { showCreateCustomEmu = true },
             onEditCustomEmu = { editingCustomEmu = it },
@@ -1198,6 +1732,7 @@ private fun SettingsStandardDetailSubcategory(
     subcategory: SettingsSubcategory,
     uiState: InfinityUiState,
     actions: SettingsActions,
+    isActivePane: Boolean = true,
     modalOverlayActive: Boolean,
     onShowCreateCustomEmu: () -> Unit,
     onEditCustomEmu: (CustomEmulatorEntity) -> Unit,
@@ -1213,12 +1748,13 @@ private fun SettingsStandardDetailSubcategory(
         registry,
         isControllerMode,
         coord.settingsDetailFocused,
-        coord.focusedSettingsItemIndex
+        coord.focusedSettingsItemIndex,
+        isActivePane
     ) {
         DetailFocusScope(
             registry = registry,
             isControllerMode = isControllerMode,
-            settingsDetailFocused = coord.settingsDetailFocused,
+            settingsDetailFocused = isActivePane && coord.settingsDetailFocused,
             focusedItemIndex = coord.focusedSettingsItemIndex
         )
     }
@@ -1230,509 +1766,40 @@ private fun SettingsStandardDetailSubcategory(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .neonAmbientBackdrop(accent)
             .verticalScroll(detailScrollState)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         when (subcategory) {
             SettingsSubcategory.STORAGE_PERMISSIONS_ROOT -> {
-                val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    Environment.isExternalStorageManager()
-                } else {
-                    true
-                }
-                var manualPath by remember(uiState.settings.romRootPath) {
-                    mutableStateOf(uiState.settings.romRootPath ?: "/storage/emulated/0/ROMs")
-                }
-                var manualMediaPath by remember(uiState.settings.mediaRootPath) {
-                    mutableStateOf(uiState.settings.mediaRootPath ?: "/storage/emulated/0/InfinityFE/Media")
-                }
-                val romRootDisplay = uiState.settings.romRootPath ?: uiState.settings.romRootTreeUri ?: "Not configured"
-                val mediaRootDisplay = uiState.settings.mediaRootPath ?: uiState.settings.mediaRootTreeUri ?: "App-private storage (default)"
-                val hasCustomMedia = uiState.settings.mediaRootPath != null || uiState.settings.mediaRootTreeUri != null
-
-                ConsoleSettingsSectionHeader(
-                    title = "Storage Permissions & ROM Root",
-                    subtitle = "Current ROM Root: $romRootDisplay"
-                )
-                if (!hasAllFiles) {
-                    val fGrant = focusScope.item(
-                        "storage_grant", 10,
-                        meta = FocusedSettingsItemMeta(
-                            key = "storage_grant",
-                            title = "All Files Access (Direct POSIX Paths)",
-                            description = "Recommended for fastest ES-DE scanning, local gamelist.xml import, and direct emulator paths.",
-                            currentValue = "Not Granted",
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Grant"
-                        )
-                    ) { actions.onRequestAllFilesAccess() }
-                    ConsoleActionRow(
-                        title = "All Files Access (Direct POSIX Paths)",
-                        subtitle = "Recommended for fast scanning & ES-DE media discovery",
-                        valueBadge = "Grant Access",
-                        icon = Icons.Rounded.Lock,
-                        isFocused = fGrant,
-                        actionBadgeLabel = "${glyphs.confirm} Grant",
-                        onClick = {
-                            actions.onTouchInput()
-                            actions.onRequestAllFilesAccess()
-                        }
-                    )
-                }
-
-                val fPickRom = focusScope.item(
-                    "storage_pick_rom", 20,
-                    meta = FocusedSettingsItemMeta(
-                        key = "storage_pick_rom",
-                        title = "Pick ROM Directory",
-                        description = "Choose the top-level ROMs folder (containing ES-DE system subfolders like snes, gba, ps2).",
-                        currentValue = romRootDisplay,
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Browse"
-                    )
-                ) { actions.onPickRomRootTree() }
-                ConsoleActionRow(
-                    title = "Pick ROM Folder",
-                    subtitle = "Choose your ES-DE ROMs folder via Android system picker",
-                    valueBadge = if (uiState.settings.romRootPath != null || uiState.settings.romRootTreeUri != null) "Configured" else "Unset",
-                    icon = Icons.Rounded.FolderOpen,
-                    isFocused = fPickRom,
-                    actionBadgeLabel = "${glyphs.confirm} Browse",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onPickRomRootTree()
-                    },
-                    modifier = Modifier.testTag("pick_rom_folder_button")
-                )
-
-                val fRescan = if (!uiState.scanProgress.isScanning) {
-                    focusScope.item(
-                        "storage_rescan", 30,
-                        meta = FocusedSettingsItemMeta(
-                            key = "storage_rescan",
-                            title = "Rescan Library",
-                            description = "Incrementally indexes new/modified ROMs and imports local media.",
-                            currentValue = "${uiState.allGamesCount} ROMs",
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Scan"
-                        )
-                    ) { actions.onTriggerScan() }
-                } else false
-                ConsoleActionRow(
-                    title = if (uiState.scanProgress.isScanning) "Library Scan Running..." else "Rescan Library",
-                    subtitle = "${uiState.allGamesCount} games currently indexed",
-                    icon = Icons.Rounded.Refresh,
-                    isFocused = fRescan,
-                    enabled = !uiState.scanProgress.isScanning,
-                    actionBadgeLabel = "${glyphs.confirm} Scan",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onTriggerScan()
-                    }
-                )
-
-                val fManualRomField = focusScope.item(
-                    "storage_manual_rom_field", 40,
-                    meta = FocusedSettingsItemMeta(
-                        key = "storage_manual_rom_field",
-                        title = "Direct ROM Folder Path",
-                        description = "Hover and press A to type a direct POSIX storage path.",
-                        currentValue = manualPath,
-                        kind = SettingsControlKind.TEXT_FIELD,
-                        confirmLabel = "Keyboard",
-                        hint = "Example: /storage/emulated/0/ROMs or /storage/SDCARD/ROMs",
-                        fieldId = "settings_manual_rom_path"
-                    )
-                ) { actions.onBeginTextEdit("settings_manual_rom_path") }
-                ControllerTextFieldRow(
-                    fieldId = "settings_manual_rom_path",
-                    label = "Direct ROM Folder Path",
-                    value = manualPath,
-                    onValueChange = { manualPath = it },
-                    activeTextEditId = coord.activeTextEditId,
-                    onBeginEdit = actions.onBeginTextEdit,
-                    onEndEdit = actions.onEndTextEdit,
-                    isFocused = fManualRomField,
-                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                    placeholder = "/storage/emulated/0/ROMs",
-                    onDone = { actions.onSetManualRomRootPath(manualPath) },
-                    onTouchInput = actions.onTouchInput
-                )
-
-                val fManualRomApply = focusScope.item(
-                    "storage_use_scan", 50,
-                    meta = FocusedSettingsItemMeta(
-                        key = "storage_use_scan",
-                        title = "Use Direct ROM Path & Scan",
-                        description = "Applies the typed ROM directory path and immediately runs an incremental scan.",
-                        currentValue = manualPath,
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Apply"
-                    )
-                ) { actions.onSetManualRomRootPath(manualPath) }
-                ConsoleActionRow(
-                    title = "Use Direct ROM Path & Scan",
-                    subtitle = manualPath,
-                    icon = Icons.Rounded.Save,
-                    isFocused = fManualRomApply,
-                    actionBadgeLabel = "${glyphs.confirm} Apply",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onSetManualRomRootPath(manualPath)
-                    }
-                )
-
-                Spacer(Modifier.height(4.dp))
-                ConsoleSettingsSectionHeader(
-                    title = "Scraped Media Folder",
-                    subtitle = "Current Media Root: $mediaRootDisplay"
-                )
-                val fPickMedia = focusScope.item(
-                    "storage_pick_media", 60,
-                    meta = FocusedSettingsItemMeta(
-                        key = "storage_pick_media",
-                        title = "Pick Scraped Media Folder",
-                        description = "Stores downloaded covers/heroes and imports existing ES-DE/Daijisho downloaded_media.",
-                        currentValue = mediaRootDisplay,
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Browse"
-                    )
-                ) { actions.onPickMediaRootTree() }
-                ConsoleActionRow(
-                    title = "Pick Scraped Media Folder",
-                    subtitle = "Select custom media root directory via system picker",
-                    valueBadge = if (hasCustomMedia) "Custom" else "App Default",
-                    icon = Icons.Rounded.PhotoLibrary,
-                    isFocused = fPickMedia,
-                    actionBadgeLabel = "${glyphs.confirm} Browse",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onPickMediaRootTree()
-                    },
-                    modifier = Modifier.testTag("pick_media_folder_button")
-                )
-
-                val fClearMedia = if (hasCustomMedia) {
-                    focusScope.item(
-                        "storage_clear_media", 70,
-                        meta = FocusedSettingsItemMeta(
-                            key = "storage_clear_media",
-                            title = "Clear Custom Media Folder",
-                            description = "Resets scraped artwork storage back to app-private directory.",
-                            currentValue = mediaRootDisplay,
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Clear"
-                        )
-                    ) { actions.onClearMediaRoot() }
-                } else false
-                ConsoleActionRow(
-                    title = "Clear Custom Media Folder",
-                    subtitle = "Revert to app-private media storage",
-                    icon = Icons.Rounded.Clear,
-                    isFocused = fClearMedia,
-                    enabled = hasCustomMedia,
-                    actionBadgeLabel = "${glyphs.confirm} Clear",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onClearMediaRoot()
-                    }
-                )
-
-                val fManualMediaField = focusScope.item(
-                    "storage_manual_media_field", 80,
-                    meta = FocusedSettingsItemMeta(
-                        key = "storage_manual_media_field",
-                        title = "Direct Scraped Media Path",
-                        description = "Hover and press A to enter a direct ES-DE or InfinityFE media folder path.",
-                        currentValue = manualMediaPath,
-                        kind = SettingsControlKind.TEXT_FIELD,
-                        confirmLabel = "Keyboard",
-                        hint = "Example: /storage/emulated/0/ES-DE/downloaded_media",
-                        fieldId = "settings_manual_media_path"
-                    )
-                ) { actions.onBeginTextEdit("settings_manual_media_path") }
-                ControllerTextFieldRow(
-                    fieldId = "settings_manual_media_path",
-                    label = "Direct Scraped Media Path",
-                    value = manualMediaPath,
-                    onValueChange = { manualMediaPath = it },
-                    activeTextEditId = coord.activeTextEditId,
-                    onBeginEdit = actions.onBeginTextEdit,
-                    onEndEdit = actions.onEndTextEdit,
-                    isFocused = fManualMediaField,
-                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                    placeholder = "/storage/emulated/0/InfinityFE/Media",
-                    onDone = { actions.onSetManualMediaRootPath(manualMediaPath) },
-                    onTouchInput = actions.onTouchInput
-                )
-
-                val fSaveMedia = focusScope.item(
-                    "storage_save_media", 90,
-                    meta = FocusedSettingsItemMeta(
-                        key = "storage_save_media",
-                        title = "Save Direct Media Path",
-                        description = "Applies the typed Scraped Media root path and refreshes artwork.",
-                        currentValue = manualMediaPath,
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Save"
-                    )
-                ) { actions.onSetManualMediaRootPath(manualMediaPath) }
-                ConsoleActionRow(
-                    title = "Save Direct Media Path",
-                    subtitle = manualMediaPath,
-                    icon = Icons.Rounded.Save,
-                    isFocused = fSaveMedia,
-                    actionBadgeLabel = "${glyphs.confirm} Save",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onSetManualMediaRootPath(manualMediaPath)
-                    }
+                SettingsStorageBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs,
+                    accent = accent
                 )
             }
 
             SettingsSubcategory.LIBRARY_SCANNING_VISIBILITY -> {
-                ConsoleSettingsSectionHeader(title = "Library Scanning")
-                if (uiState.scanProgress.isScanning || !uiState.scanProgress.lastMessage.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (uiState.scanProgress.isScanning) {
-                                val sp = uiState.scanProgress
-                                val frac = if (sp.totalPlatforms > 0) (sp.scannedPlatforms.toFloat() / sp.totalPlatforms.toFloat()).coerceIn(0f, 1f) else 0f
-                                LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
-                                Text(
-                                    text = "${sp.scannedPlatforms}/${sp.totalPlatforms.coerceAtLeast(1)} platforms • ${sp.scannedFiles} files (${sp.skippedUnchangedGames} unchanged): ${sp.currentPlatform}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = accent
-                                )
-                            } else {
-                                Text(
-                                    text = uiState.scanProgress.lastMessage.orEmpty(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = InfinityColors.Success
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val fQuick = if (!uiState.scanProgress.isScanning) {
-                    focusScope.item(
-                        "scan_trigger", 10,
-                        meta = FocusedSettingsItemMeta(
-                            key = "scan_trigger",
-                            title = "Quick Scan (Incremental)",
-                            description = "Compares file size and modification timestamp so unchanged ROMs are skipped in milliseconds.",
-                            currentValue = "${uiState.allGamesCount} ROMs",
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Quick Scan"
-                        )
-                    ) { actions.onTriggerScan() }
-                } else false
-                ConsoleActionRow(
-                    title = if (uiState.scanProgress.isScanning) "Scanning..." else "Quick Scan (Incremental)",
-                    subtitle = "Fast delta scan skipping unchanged ROMs by fingerprint",
-                    icon = Icons.Rounded.Refresh,
-                    isFocused = fQuick,
-                    enabled = !uiState.scanProgress.isScanning,
-                    actionBadgeLabel = "${glyphs.confirm} Scan",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onTriggerScan()
-                    }
-                )
-
-                if (uiState.scanProgress.isScanning) {
-                    val fCancel = focusScope.item(
-                        "scan_cancel", 15,
-                        meta = FocusedSettingsItemMeta(
-                            key = "scan_cancel",
-                            title = "Cancel Active Scan",
-                            description = "Stops the currently running library scan cleanly without corrupting indexed data.",
-                            currentValue = "Scanning",
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Cancel"
-                        )
-                    ) { actions.onCancelScan() }
-                    ConsoleActionRow(
-                        title = "Cancel Active Scan",
-                        subtitle = "Stop the running library scan",
-                        icon = Icons.Rounded.Close,
-                        isFocused = fCancel,
-                        isDestructive = true,
-                        actionBadgeLabel = "${glyphs.confirm} Cancel",
-                        onClick = {
-                            actions.onTouchInput()
-                            actions.onCancelScan()
-                        }
-                    )
-                } else {
-                    val fFull = focusScope.item(
-                        "scan_full_rescan", 15,
-                        meta = FocusedSettingsItemMeta(
-                            key = "scan_full_rescan",
-                            title = "Full Rescan",
-                            description = "Forces re-reading every ROM folder, gamelist.xml entry, and local artwork asset.",
-                            currentValue = "All Systems",
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Full Rescan"
-                        )
-                    ) { actions.onTriggerFullRescan() }
-                    ConsoleActionRow(
-                        title = "Full Rescan",
-                        subtitle = "Re-index every ROM and re-import local artwork",
-                        icon = Icons.Rounded.Refresh,
-                        isFocused = fFull,
-                        actionBadgeLabel = "${glyphs.confirm} Rescan",
-                        onClick = {
-                            actions.onTouchInput()
-                            actions.onTriggerFullRescan()
-                        }
-                    )
-                }
-
-                ConsoleSettingsSectionHeader(title = "Library Layout & Visibility")
-                val fSorted = focusScope.item(
-                    "scan_sorted_consoles", 20,
-                    meta = FocusedSettingsItemMeta(
-                        key = "scan_sorted_consoles",
-                        title = "Group Consoles in Sorted Folders",
-                        description = "Organizes consoles inside Handheld, Home Console, Hybrid, Arcade & Computers folders instead of one flat list.",
-                        currentValue = if (uiState.settings.useSortedConsolesFolder) "Sorted" else "Flat",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetUseSortedConsolesFolder(!uiState.settings.useSortedConsolesFolder) }
-                ConsoleToggleRow(
-                    title = "Group Consoles in Sorted Folders",
-                    subtitle = "Shows Consoles › Category folders, or turn off to show all populated consoles flat",
-                    checked = uiState.settings.useSortedConsolesFolder,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetUseSortedConsolesFolder(it)
-                    },
-                    isFocused = fSorted,
-                    confirmGlyph = glyphs.confirm
-                )
-
-                val fHidden = focusScope.item(
-                    "scan_show_hidden", 30,
-                    meta = FocusedSettingsItemMeta(
-                        key = "scan_show_hidden",
-                        title = "Show Hidden Games",
-                        description = "Reveals ROMs previously marked hidden in Local Library lists.",
-                        currentValue = if (uiState.settings.showHiddenGames) "Shown" else "Hidden",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetShowHiddenGames(!uiState.settings.showHiddenGames) }
-                ConsoleToggleRow(
-                    title = "Show Hidden Games",
-                    subtitle = "Reveal games hidden from the main Local Library",
-                    checked = uiState.settings.showHiddenGames,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetShowHiddenGames(it)
-                    },
-                    isFocused = fHidden,
-                    confirmGlyph = glyphs.confirm
+                SettingsScanningBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs,
+                    accent = accent
                 )
             }
 
             SettingsSubcategory.BACKUP_RESTORE -> {
-                val platformOverrideCount = uiState.platforms.count {
-                    it.platform.customFolderPath != null || it.platform.defaultEmulatorId != null
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                        Text(
-                            text = "Passwords, API keys, and tokens (RomM, RetroAchievements, SteamGridDB, ScreenScraper) stay stored in Android Keystore on this device and are NEVER included in backup files.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary
-                        )
-                    }
-                }
-
-                ConsoleSettingsSectionHeader(
-                    title = "Non-Secret Backup & Restore",
-                    subtitle = "Includes settings, $platformOverrideCount platform overrides, ${uiState.customEmulators.size} custom emus, ${uiState.collections.size} collections, app folders & ${uiState.raState.plannedAchievements.size} RA plans."
+                SettingsBackupBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs,
+                    accent = accent
                 )
-
-                val fExport = focusScope.item(
-                    "backup_export_btn", 10,
-                    meta = FocusedSettingsItemMeta(
-                        key = "backup_export_btn",
-                        title = "Export Backup JSON",
-                        description = "Writes versioned non-secret settings, collections, favorites, playtime, custom emulators, and dock shortcuts to JSON.",
-                        currentValue = "${uiState.collections.size} collections",
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Export"
-                    )
-                ) { actions.onExportBackup() }
-                ConsoleActionRow(
-                    title = "Export Backup JSON",
-                    subtitle = "Save portable configuration & game metadata JSON via SAF",
-                    icon = Icons.Rounded.Upload,
-                    isFocused = fExport,
-                    actionBadgeLabel = "${glyphs.confirm} Export",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onExportBackup()
-                    }
-                )
-
-                val fImport = focusScope.item(
-                    "backup_import_btn", 20,
-                    meta = FocusedSettingsItemMeta(
-                        key = "backup_import_btn",
-                        title = "Import Backup JSON",
-                        description = "Restores non-secret settings and matches games cleanly by canonical uniqueKey.",
-                        currentValue = "SAF Document",
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Import"
-                    )
-                ) { actions.onImportBackup() }
-                ConsoleActionRow(
-                    title = "Import Backup JSON",
-                    subtitle = "Restore configuration from an Infinity-FE backup file",
-                    icon = Icons.Rounded.Download,
-                    isFocused = fImport,
-                    actionBadgeLabel = "${glyphs.confirm} Import",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onImportBackup()
-                    }
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Security & Network Policy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text("• Credentials & Tokens: AES-256-GCM encrypted in Android Keystore (excluded from cloud backups).", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
-                        Text("• Public APIs: RetroAchievements, SteamGridDB, ScreenScraper, Libretro & GitHub enforce HTTPS.", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
-                        Text("• Self-Hosted RomM: Local LAN / private RFC1918 HTTP remains allowed.", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
-                    }
-                }
             }
 
             SettingsSubcategory.DISPLAY_DIAGNOSTICS -> {
@@ -1852,201 +1919,20 @@ private fun SettingsStandardDetailSubcategory(
             }
 
             SettingsSubcategory.DUAL_SCREEN_LAYOUT -> {
-                ConsoleSettingsSectionHeader(title = "Screen Mode & Display Role")
-                val modeOptions = ScreenMode.entries
-                val currentModeLabel = when (uiState.settings.screenMode) {
-                    ScreenMode.AUTO_DUAL -> "Auto Dual-Screen"
-                    ScreenMode.FORCE_SINGLE -> "Force Single-Screen"
-                    ScreenMode.SPLIT_PREVIEW -> "Single-Screen Split Preview"
-                }
-                val fMode = focusScope.item(
-                    "layout_mode_stepper", 10,
-                    meta = FocusedSettingsItemMeta(
-                        key = "layout_mode_stepper",
-                        title = "Display Mode",
-                        description = "Switch between automatic dual-screen hardware hosting, single-screen fallback, and landscape Split Preview.",
-                        currentValue = currentModeLabel,
-                        kind = SettingsControlKind.STEPPER,
-                        confirmLabel = "Cycle"
-                    ),
-                    onStep = { delta ->
-                        val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + delta).mod(modeOptions.size)
-                        actions.onSetScreenMode(modeOptions[nextIdx])
-                    }
-                ) {
-                    val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + 1).mod(modeOptions.size)
-                    actions.onSetScreenMode(modeOptions[nextIdx])
-                }
-                ConsoleStepperRow(
-                    title = "Display Mode",
-                    currentValue = currentModeLabel,
-                    subtitle = "Left / Right cycles Auto Dual, Force Single & Split Preview",
-                    isFocused = fMode,
-                    onStep = { delta ->
-                        actions.onTouchInput()
-                        val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + delta).mod(modeOptions.size)
-                        actions.onSetScreenMode(modeOptions[nextIdx])
-                    }
+                SettingsDualScreenLayoutBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs
                 )
-
-                val fSwap = focusScope.item(
-                    "layout_swap", 20,
-                    meta = FocusedSettingsItemMeta(
-                        key = "layout_swap",
-                        title = "Swap Top & Bottom Screens",
-                        description = "Flips which display renders the Primary navigator vs the Secondary Companion + Bottom Dock.",
-                        currentValue = if (uiState.settings.isScreenSwapped) "Swapped" else "Standard",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onToggleScreenSwap() }
-                ConsoleToggleRow(
-                    title = "Swap Top & Bottom Screens",
-                    subtitle = "Flips Primary UI and Secondary Companion roles across displays",
-                    checked = uiState.settings.isScreenSwapped,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onToggleScreenSwap()
-                    },
-                    isFocused = fSwap,
-                    confirmGlyph = glyphs.confirm
-                )
-
-                ConsoleSettingsSectionHeader(
-                    title = "Secondary Bottom Dock (5 Shortcuts)",
-                    subtitle = "Pin up to 5 Android apps beside the Apps drawer button"
-                )
-                val appsByPkg = uiState.androidApps.associateBy { it.packageName }
-                val dockSlots = uiState.settings.bottomDockPackages
-                for (slot in 0 until BOTTOM_DOCK_SLOT_COUNT) {
-                    val pkg = dockSlots.getOrNull(slot).orEmpty()
-                    val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
-                    val appLabel = assignedApp?.label ?: pkg.ifBlank { "Empty" }
-                    val fSlot = focusScope.item(
-                        "dock_slot_$slot", 30 + slot * 5,
-                        meta = FocusedSettingsItemMeta(
-                            key = "dock_slot_$slot",
-                            title = "Bottom Dock Slot ${slot + 1}",
-                            description = "Press ${glyphs.confirm} to pick or replace the app pinned to Dock Slot ${slot + 1}.",
-                            currentValue = appLabel,
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
-                            secondaryLabel = if (pkg.isNotBlank()) "Clear Slot" else null
-                        ),
-                        onSecondary = if (pkg.isNotBlank()) { -> actions.onClearBottomDockSlot(slot) } else null
-                    ) { actions.onOpenDockSlotPicker(slot) }
-
-                    ConsoleActionRow(
-                        title = "Slot ${slot + 1}: $appLabel",
-                        subtitle = pkg.ifBlank { "No shortcut assigned" },
-                        valueBadge = if (pkg.isNotBlank()) "Pinned" else "Empty",
-                        icon = Icons.Rounded.Apps,
-                        isFocused = fSlot,
-                        actionBadgeLabel = "${glyphs.confirm} ${if (pkg.isNotBlank()) "Change" else "Pin"}",
-                        secondaryBadgeLabel = if (pkg.isNotBlank()) "${glyphs.favorite} Clear" else null,
-                        onClick = {
-                            actions.onTouchInput()
-                            actions.onOpenDockSlotPicker(slot)
-                        }
-                    )
-                }
-
-                if (dockSlots.any { it.isNotBlank() }) {
-                    val fClearAll = focusScope.item(
-                        "dock_clear_all", 100,
-                        meta = FocusedSettingsItemMeta(
-                            key = "dock_clear_all",
-                            title = "Clear All Dock Shortcuts",
-                            description = "Empties all 5 customizable shortcut slots on the Secondary Bottom Dock.",
-                            currentValue = "${dockSlots.count { it.isNotBlank() }} pinned",
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Clear All"
-                        )
-                    ) { actions.onClearAllBottomDockSlots() }
-                    ConsoleActionRow(
-                        title = "Clear All Dock Shortcuts",
-                        subtitle = "Remove every shortcut from Slots 1–5",
-                        icon = Icons.Rounded.Delete,
-                        isFocused = fClearAll,
-                        isDestructive = true,
-                        actionBadgeLabel = "${glyphs.confirm} Clear All",
-                        onClick = {
-                            actions.onTouchInput()
-                            actions.onClearAllBottomDockSlots()
-                        }
-                    )
-                }
             }
 
             SettingsSubcategory.IN_GAME_COMPANION -> {
-                ConsoleSettingsSectionHeader(title = "In-Game Bottom Companion")
-                val f0 = focusScope.item(
-                    "companion_enabled", 10,
-                    meta = FocusedSettingsItemMeta(
-                        key = "companion_enabled",
-                        title = "Enable In-Game Companion",
-                        description = "Shows artwork, live timer, device telemetry, and editable notes on bottom during single-screen gameplay.",
-                        currentValue = if (uiState.settings.companionEnabled) "Enabled" else "Disabled",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetCompanionEnabled(!uiState.settings.companionEnabled) }
-                ConsoleToggleRow(
-                    title = "Enable In-Game Companion",
-                    subtitle = "Shows cover, session timer, telemetry, and game notes on bottom while playing single-screen games",
-                    checked = uiState.settings.companionEnabled,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetCompanionEnabled(it)
-                    },
-                    isFocused = f0,
-                    confirmGlyph = glyphs.confirm
-                )
-
-                val f1 = focusScope.item(
-                    "companion_auto_yield", 20,
-                    meta = FocusedSettingsItemMeta(
-                        key = "companion_auto_yield",
-                        title = "Auto-Yield for Dual-Screen Emulators",
-                        description = "Automatically hides Bottom Companion when launching dual-screen emulators like MelonDS, Azahar, DraStic, or Cemu.",
-                        currentValue = if (uiState.settings.autoYieldDualScreenEmulators) "Enabled" else "Disabled",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetAutoYieldDualScreenEmulators(!uiState.settings.autoYieldDualScreenEmulators) }
-                ConsoleToggleRow(
-                    title = "Auto-yield for Dual-Screen Emulators",
-                    subtitle = "Automatically minimizes bottom companion when launching MelonDS, Azahar, DraStic, or Cemu",
-                    checked = uiState.settings.autoYieldDualScreenEmulators,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetAutoYieldDualScreenEmulators(it)
-                    },
-                    isFocused = f1,
-                    confirmGlyph = glyphs.confirm
-                )
-
-                val f2 = focusScope.item(
-                    "companion_dim_oled", 30,
-                    meta = FocusedSettingsItemMeta(
-                        key = "companion_dim_oled",
-                        title = "Start Companion in OLED Blackout",
-                        description = "Starts the bottom panel pure black (#000000) to maximize battery; double-tap or press Start to wake.",
-                        currentValue = if (uiState.settings.companionDimOled) "Blackout" else "Active",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetCompanionDimOled(!uiState.settings.companionDimOled) }
-                ConsoleToggleRow(
-                    title = "Start Companion in OLED Blackout",
-                    subtitle = "Launches bottom screen dimmed black (#000000) to save battery; double-tap wakes UI",
-                    checked = uiState.settings.companionDimOled,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetCompanionDimOled(it)
-                    },
-                    isFocused = f2,
-                    confirmGlyph = glyphs.confirm
+                SettingsCompanionBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs
                 )
             }
 
@@ -2644,366 +2530,77 @@ private fun SettingsStandardDetailSubcategory(
             }
 
             SettingsSubcategory.CUSTOM_EMULATORS -> {
-                ConsoleSettingsSectionHeader(
-                    title = "Custom Emulator Profiles",
-                    subtitle = "Press ${glyphs.confirm} to edit, ${glyphs.favorite} to delete, or ${glyphs.details} for options."
+                SettingsCustomEmulatorsBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs,
+                    onShowCreateCustomEmu = onShowCreateCustomEmu,
+                    onEditCustomEmu = onEditCustomEmu,
+                    onShowRowOptions = onShowRowOptions
                 )
-                val fAdd = focusScope.item(
-                    "custom_emu_add", 10,
-                    meta = FocusedSettingsItemMeta(
-                        key = "custom_emu_add",
-                        title = "Add Custom Emulator",
-                        description = "Create a custom Android Intent launcher profile for standalone emulators or RetroArch cores.",
-                        currentValue = "${uiState.customEmulators.size} defined",
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Add"
-                    )
-                ) { onShowCreateCustomEmu() }
-                ConsoleActionRow(
-                    title = "Add Custom Emulator",
-                    subtitle = "Create a custom package, action & URI launcher profile",
-                    icon = Icons.Rounded.Add,
-                    isFocused = fAdd,
-                    actionBadgeLabel = "${glyphs.confirm} New",
-                    onClick = {
-                        actions.onTouchInput()
-                        onShowCreateCustomEmu()
-                    }
-                )
-
-                if (uiState.customEmulators.isEmpty()) {
-                    Text(
-                        text = "No custom emulators defined yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextMuted,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                } else {
-                    uiState.customEmulators.forEachIndexed { idx, custom ->
-                        val openRowOptions = {
-                            onShowRowOptions(
-                                RowOptionsState(
-                                    title = custom.name,
-                                    subtitle = "${custom.packageName} • ${custom.uriMode}",
-                                    options = listOf(
-                                        ConsoleOptionItem("edit", "Edit Profile", "Modify package, URI mode, or supported consoles"),
-                                        ConsoleOptionItem("delete", "Delete Profile", "Remove ${custom.name} permanently", isDestructive = true),
-                                        ConsoleOptionItem("cancel", "Close")
-                                    ),
-                                    onSelect = { opt ->
-                                        when (opt.id) {
-                                            "edit" -> onEditCustomEmu(custom)
-                                            "delete" -> actions.onDeleteCustomEmulator(custom.id)
-                                        }
-                                    }
-                                )
-                            )
-                        }
-                        val rowFocused = focusScope.item(
-                            "custom_emu_${custom.id}", 100 + idx,
-                            meta = FocusedSettingsItemMeta(
-                                key = "custom_emu_${custom.id}",
-                                title = custom.name,
-                                description = "${custom.packageName} • ${custom.uriMode}",
-                                currentValue = custom.uriMode,
-                                kind = SettingsControlKind.ACTION,
-                                confirmLabel = "Edit",
-                                secondaryLabel = "Delete",
-                                optionsLabel = "Options"
-                            ),
-                            onSecondary = { actions.onDeleteCustomEmulator(custom.id) },
-                            onOptions = openRowOptions
-                        ) { onEditCustomEmu(custom) }
-
-                        ConsoleActionRow(
-                            title = custom.name,
-                            subtitle = "${custom.packageName} • ${custom.uriMode}",
-                            valueBadge = if (custom.usesDualScreen) "Dual-Screen" else null,
-                            icon = Icons.Rounded.SportsEsports,
-                            isFocused = rowFocused,
-                            actionBadgeLabel = "${glyphs.confirm} Edit",
-                            secondaryBadgeLabel = "${glyphs.favorite} Delete",
-                            onClick = {
-                                actions.onTouchInput()
-                                openRowOptions()
-                            }
-                        )
-                    }
-                }
             }
 
             SettingsSubcategory.ANDROID_HOME_LAUNCHER -> {
-                ConsoleSettingsSectionHeader(title = "Android Home Launcher Mode")
-                val fToggle = focusScope.item(
-                    "home_enable", 10,
-                    meta = FocusedSettingsItemMeta(
-                        key = "home_enable",
-                        title = "Enable Infinity-FE as Home Launcher Option",
-                        description = "Registers Infinity-FE in Android's Default Home chooser while preserving Secondary screen on Home button presses.",
-                        currentValue = if (uiState.settings.homeLauncherEnabled) "Enabled" else "Disabled",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetHomeLauncherEnabled(!uiState.settings.homeLauncherEnabled) }
-                ConsoleToggleRow(
-                    title = "Enable Infinity-FE as Home Launcher Option",
-                    subtitle = "Disabled by default so it won't hijack your launcher until enabled",
-                    checked = uiState.settings.homeLauncherEnabled,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetHomeLauncherEnabled(it)
-                    },
-                    isFocused = fToggle,
-                    confirmGlyph = glyphs.confirm
-                )
-
-                val fSystem = focusScope.item(
-                    "home_open_settings", 20,
-                    meta = FocusedSettingsItemMeta(
-                        key = "home_open_settings",
-                        title = "Open Android Default Home Settings",
-                        description = "Jumps directly to Android Settings to choose Infinity-FE as your active Home app.",
-                        currentValue = "System Settings",
-                        kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Open"
-                    )
-                ) { actions.onOpenSystemHomeSettings() }
-                ConsoleActionRow(
-                    title = "Open Android Default Home Settings",
-                    subtitle = "Choose Infinity-FE in Android's Home App selector",
-                    icon = Icons.Rounded.Home,
-                    isFocused = fSystem,
-                    actionBadgeLabel = "${glyphs.confirm} Open",
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onOpenSystemHomeSettings()
-                    }
+                SettingsHomeLauncherBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs
                 )
             }
 
             SettingsSubcategory.GAMEPAD_PROMPTS -> {
-                ConsoleSettingsSectionHeader(title = "Prompts & Button Mapping")
-                val glyphStyles = ButtonGlyphStyle.entries
-                val currentGlyphText = if (uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX) {
-                    "Xbox (A / B)"
-                } else {
-                    "Nintendo (B / A)"
-                }
-                val fGlyph = focusScope.item(
-                    "prompts_glyphs_stepper", 10,
-                    meta = FocusedSettingsItemMeta(
-                        key = "prompts_glyphs_stepper",
-                        title = "Button Prompt Glyphs",
-                        description = "Choose Xbox (A Confirm / B Back) or Nintendo (B Confirm / A Back) visual prompts across all bars and badges.",
-                        currentValue = currentGlyphText,
-                        kind = SettingsControlKind.STEPPER,
-                        confirmLabel = "Switch"
-                    ),
-                    onStep = { delta ->
-                        val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + delta).mod(glyphStyles.size)]
-                        actions.onSetButtonGlyphStyle(next)
-                    }
-                ) {
-                    val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + 1).mod(glyphStyles.size)]
-                    actions.onSetButtonGlyphStyle(next)
-                }
-                ConsoleStepperRow(
-                    title = "Gamepad Face Button Prompts",
-                    currentValue = currentGlyphText,
-                    subtitle = "Displayed glyph labels across HUD, prompts & badges",
-                    isFocused = fGlyph,
-                    onStep = { delta ->
-                        actions.onTouchInput()
-                        val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + delta).mod(glyphStyles.size)]
-                        actions.onSetButtonGlyphStyle(next)
-                    }
-                )
-
-                val fSwapAb = focusScope.item(
-                    "prompts_swap_ab", 20,
-                    meta = FocusedSettingsItemMeta(
-                        key = "prompts_swap_ab",
-                        title = "Swap Confirm & Back (A ↔ B)",
-                        description = "Flips physical South/East controller buttons independently from displayed glyphs.",
-                        currentValue = if (uiState.settings.swapConfirmBackButtons) "Swapped" else "Standard",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetSwapConfirmBackButtons(!uiState.settings.swapConfirmBackButtons) }
-                ConsoleToggleRow(
-                    title = "Swap Confirm & Back (A ↔ B)",
-                    subtitle = "Flip physical South/East face buttons independently from glyphs",
-                    checked = uiState.settings.swapConfirmBackButtons,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetSwapConfirmBackButtons(it)
-                    },
-                    isFocused = fSwapAb,
-                    confirmGlyph = glyphs.confirm
-                )
-
-                val fHaptics = focusScope.item(
-                    "prompts_haptics", 30,
-                    meta = FocusedSettingsItemMeta(
-                        key = "prompts_haptics",
-                        title = "Controller Haptic Feedback",
-                        description = "Subtle tactile click on controller navigation and confirms.",
-                        currentValue = if (uiState.settings.hapticFeedbackEnabled) "Enabled" else "Off",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle"
-                    )
-                ) { actions.onSetHapticFeedbackEnabled(!uiState.settings.hapticFeedbackEnabled) }
-                ConsoleToggleRow(
-                    title = "Controller Haptic Feedback",
-                    subtitle = "Subtle tactile pulse when navigating or confirming with controller",
-                    checked = uiState.settings.hapticFeedbackEnabled,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetHapticFeedbackEnabled(it)
-                    },
-                    isFocused = fHaptics,
-                    confirmGlyph = glyphs.confirm
-                )
-
-                ConsoleSettingsSectionHeader(title = "Analog Stick Sensitivity")
-                val dzPresets = listOf(
-                    0.35f to "35% Tight",
-                    0.45f to "45% Responsive",
-                    0.55f to "55% Balanced",
-                    0.70f to "70% Relaxed"
-                )
-                val nearestIdx = dzPresets.indices.minByOrNull { i ->
-                    kotlin.math.abs(dzPresets[i].first - uiState.settings.analogDeadzone)
-                } ?: 2
-                val currentDz = dzPresets[nearestIdx]
-                val fDeadzone = focusScope.item(
-                    "prompts_deadzone_stepper", 40,
-                    meta = FocusedSettingsItemMeta(
-                        key = "prompts_deadzone_stepper",
-                        title = "Analog Stick Deadzone",
-                        description = "How far the thumbstick must tilt before menu cursor navigation fires.",
-                        currentValue = currentDz.second,
-                        kind = SettingsControlKind.STEPPER,
-                        confirmLabel = "Cycle",
-                        deadzoneFraction = currentDz.first
-                    ),
-                    onStep = { delta ->
-                        val next = dzPresets[(nearestIdx + delta).mod(dzPresets.size)]
-                        actions.onSetAnalogDeadzone(next.first)
-                    }
-                ) {
-                    val next = dzPresets[(nearestIdx + 1).mod(dzPresets.size)]
-                    actions.onSetAnalogDeadzone(next.first)
-                }
-                ConsoleStepperRow(
-                    title = "Analog Stick Deadzone",
-                    currentValue = currentDz.second,
-                    subtitle = "Left / Right steps between 35% Tight and 70% Relaxed",
-                    isFocused = fDeadzone,
-                    onStep = { delta ->
-                        actions.onTouchInput()
-                        val next = dzPresets[(nearestIdx + delta).mod(dzPresets.size)]
-                        actions.onSetAnalogDeadzone(next.first)
-                    }
+                SettingsGamepadBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs
                 )
             }
 
             SettingsSubcategory.THEME_ACCENTS -> {
-                ConsoleSettingsSectionHeader(title = "OLED Theme & Accent Colors")
-                val fDyn = focusScope.item(
-                    "theme_dynamic", 10,
-                    meta = FocusedSettingsItemMeta(
-                        key = "theme_dynamic",
-                        title = "Dynamic Box-Art Accent Color",
-                        description = "Extracts an accent highlight directly from the highlighted console or box artwork on pure #000000 OLED.",
-                        currentValue = if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed",
-                        kind = SettingsControlKind.TOGGLE,
-                        confirmLabel = "Toggle",
-                        accentHex = uiState.settings.fixedAccentHex
-                    )
-                ) { actions.onSetDynamicAccentEnabled(!uiState.settings.dynamicAccentEnabled) }
-                ConsoleToggleRow(
-                    title = "Dynamic Box-Art Accent Color",
-                    subtitle = "Extracts vibrant highlights from cover art & console banners",
-                    checked = uiState.settings.dynamicAccentEnabled,
-                    onCheckedChange = {
-                        actions.onTouchInput()
-                        actions.onSetDynamicAccentEnabled(it)
-                    },
-                    isFocused = fDyn,
-                    confirmGlyph = glyphs.confirm
+                SettingsThemeAccentsBlock(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs,
+                    accent = accent
                 )
-
-                if (!uiState.settings.dynamicAccentEnabled) {
-                    val swatches = listOf(
-                        "#38BDF8" to "Cyan Glow",
-                        "#6366F1" to "Indigo Pulse",
-                        "#EC4899" to "Neon Rose",
-                        "#22C55E" to "Emerald OLED",
-                        "#F59E0B" to "Amber Gold",
-                        "#EF4444" to "Crimson Edge"
-                    )
-                    val curIdx = swatches.indexOfFirst { (hex, _) ->
-                        uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
-                    }.let { if (it >= 0) it else 0 }
-                    val currentSwatch = swatches[curIdx]
-                    val fSwatch = focusScope.item(
-                        "theme_fixed_stepper", 20,
-                        meta = FocusedSettingsItemMeta(
-                            key = "theme_fixed_stepper",
-                            title = "Fixed OLED Accent Color",
-                            description = "Left / Right cycles through curated high-contrast AMOLED accent swatches.",
-                            currentValue = currentSwatch.second,
-                            kind = SettingsControlKind.STEPPER,
-                            confirmLabel = "Next Color",
-                            accentHex = currentSwatch.first
-                        ),
-                        onStep = { delta ->
-                            val next = swatches[(curIdx + delta).mod(swatches.size)]
-                            actions.onSetFixedAccentHex(next.first)
-                        }
-                    ) {
-                        val next = swatches[(curIdx + 1).mod(swatches.size)]
-                        actions.onSetFixedAccentHex(next.first)
-                    }
-                    ConsoleStepperRow(
-                        title = "Fixed Accent Color",
-                        currentValue = currentSwatch.second,
-                        subtitle = currentSwatch.first,
-                        swatchColor = DynamicPaletteExtractor.parseColorSafe(currentSwatch.first, accent),
-                        isFocused = fSwatch,
-                        onStep = { delta ->
-                            actions.onTouchInput()
-                            val next = swatches[(curIdx + delta).mod(swatches.size)]
-                            actions.onSetFixedAccentHex(next.first)
-                        }
-                    )
-                }
             }
 
             else -> Unit
         }
     }
 
-    LaunchedEffect(subcategory, registry.version) {
-        actions.onSetSettingsDetailItemCount(registry.itemCount)
+    val currentIsActivePane by rememberUpdatedState(isActivePane)
+    val currentModalOverlayActive by rememberUpdatedState(modalOverlayActive)
+    val currentFocusedIdx by rememberUpdatedState(coord.focusedSettingsItemIndex)
+    val currentStepDelta by rememberUpdatedState(coord.settingsStepDelta)
+
+    LaunchedEffect(isActivePane, subcategory, registry.version) {
+        if (isActivePane) {
+            actions.onSetSettingsDetailItemCount(registry.itemCount)
+        }
     }
 
-    val currentMeta = if (coord.settingsDetailFocused && !modalOverlayActive) {
+    val currentMeta = if (isActivePane && coord.settingsDetailFocused && !modalOverlayActive) {
         registry.metaAt(coord.focusedSettingsItemIndex)
     } else {
         null
     }
-    LaunchedEffect(coord.settingsDetailFocused, coord.focusedSettingsItemIndex, registry.version, currentMeta, modalOverlayActive) {
-        actions.onUpdateFocusedSettingsMeta(currentMeta)
+    LaunchedEffect(isActivePane, coord.settingsDetailFocused, coord.focusedSettingsItemIndex, registry.version, currentMeta, modalOverlayActive) {
+        if (isActivePane) {
+            actions.onUpdateFocusedSettingsMeta(currentMeta)
+        }
     }
 
     var handledActivateNonce by remember { mutableIntStateOf(coord.settingsActivateNonce) }
     LaunchedEffect(coord.settingsActivateNonce) {
         if (coord.settingsActivateNonce > handledActivateNonce) {
             handledActivateNonce = coord.settingsActivateNonce
-            if (!modalOverlayActive) {
-                registry.activate(coord.focusedSettingsItemIndex)
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.activate(currentFocusedIdx)
             }
         }
     }
@@ -3012,8 +2609,8 @@ private fun SettingsStandardDetailSubcategory(
     LaunchedEffect(coord.settingsStepNonce) {
         if (coord.settingsStepNonce > handledStepNonce) {
             handledStepNonce = coord.settingsStepNonce
-            if (!modalOverlayActive) {
-                registry.step(coord.focusedSettingsItemIndex, coord.settingsStepDelta)
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.step(currentFocusedIdx, currentStepDelta)
             }
         }
     }
@@ -3022,8 +2619,8 @@ private fun SettingsStandardDetailSubcategory(
     LaunchedEffect(coord.settingsSecondaryNonce) {
         if (coord.settingsSecondaryNonce > handledSecondaryNonce) {
             handledSecondaryNonce = coord.settingsSecondaryNonce
-            if (!modalOverlayActive) {
-                registry.secondary(coord.focusedSettingsItemIndex)
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.secondary(currentFocusedIdx)
             }
         }
     }
@@ -3032,8 +2629,1023 @@ private fun SettingsStandardDetailSubcategory(
     LaunchedEffect(coord.settingsOptionsNonce) {
         if (coord.settingsOptionsNonce > handledOptionsNonce) {
             handledOptionsNonce = coord.settingsOptionsNonce
-            if (!modalOverlayActive) {
-                registry.options(coord.focusedSettingsItemIndex)
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                registry.options(currentFocusedIdx)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsStorageBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels,
+    accent: Color
+) {
+    val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+    } else {
+        true
+    }
+    val romRootDisplay = uiState.settings.romRootPath ?: uiState.settings.romRootTreeUri ?: "Not configured"
+    val mediaRootDisplay = uiState.settings.mediaRootPath ?: uiState.settings.mediaRootTreeUri ?: "App-private storage (default)"
+    val hasCustomMedia = uiState.settings.mediaRootPath != null || uiState.settings.mediaRootTreeUri != null
+
+    ConsoleSettingsSectionHeader(
+        title = "Storage Permissions & ROM Root",
+        subtitle = "Current ROM Root: $romRootDisplay"
+    )
+    if (!hasAllFiles) {
+        val fGrant = focusScope.item(
+            "storage_grant", 10,
+            meta = FocusedSettingsItemMeta(
+                key = "storage_grant",
+                title = "All Files Access (Fast Storage Access)",
+                description = "Recommended for fastest ES-DE scanning, local gamelist.xml import, and storage access.",
+                currentValue = "Not Granted",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Grant"
+            )
+        ) { actions.onRequestAllFilesAccess() }
+        ConsoleActionRow(
+            title = "All Files Access (Fast Storage Access)",
+            subtitle = "Recommended for fast scanning & ES-DE media discovery",
+            valueBadge = "Grant Access",
+            icon = Icons.Rounded.Lock,
+            isFocused = fGrant,
+            actionBadgeLabel = "${glyphs.confirm} Grant",
+            onClick = {
+                actions.onTouchInput()
+                actions.onRequestAllFilesAccess()
+            }
+        )
+    }
+
+    val fPickRom = focusScope.item(
+        "storage_pick_rom", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "storage_pick_rom",
+            title = "Pick ROM Directory",
+            description = "Choose the top-level ROMs folder (containing ES-DE system subfolders like snes, gba, ps2).",
+            currentValue = romRootDisplay,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Browse"
+        )
+    ) { actions.onPickRomRootTree() }
+    ConsoleActionRow(
+        title = "Pick ROM Folder",
+        subtitle = "Choose your ES-DE ROMs folder via Android system picker",
+        valueBadge = if (uiState.settings.romRootPath != null || uiState.settings.romRootTreeUri != null) "Configured" else "Unset",
+        icon = Icons.Rounded.FolderOpen,
+        isFocused = fPickRom,
+        actionBadgeLabel = "${glyphs.confirm} Browse",
+        onClick = {
+            actions.onTouchInput()
+            actions.onPickRomRootTree()
+        },
+        modifier = Modifier.testTag("pick_rom_folder_button")
+    )
+
+    val fRescan = if (!uiState.scanProgress.isScanning) {
+        focusScope.item(
+            "storage_rescan", 30,
+            meta = FocusedSettingsItemMeta(
+                key = "storage_rescan",
+                title = "Rescan Library",
+                description = "Incrementally indexes new/modified ROMs and imports local media.",
+                currentValue = "${uiState.allGamesCount} ROMs",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Scan"
+            )
+        ) { actions.onTriggerScan() }
+    } else false
+    ConsoleActionRow(
+        title = if (uiState.scanProgress.isScanning) "Library Scan Running..." else "Rescan Library",
+        subtitle = "${uiState.allGamesCount} games currently indexed",
+        icon = Icons.Rounded.Refresh,
+        isFocused = fRescan,
+        enabled = !uiState.scanProgress.isScanning,
+        actionBadgeLabel = "${glyphs.confirm} Scan",
+        onClick = {
+            actions.onTouchInput()
+            actions.onTriggerScan()
+        }
+    )
+
+    Spacer(Modifier.height(4.dp))
+    ConsoleSettingsSectionHeader(
+        title = "Scraped Media Folder",
+        subtitle = "Current Media Root: $mediaRootDisplay"
+    )
+    val fPickMedia = focusScope.item(
+        "storage_pick_media", 40,
+        meta = FocusedSettingsItemMeta(
+            key = "storage_pick_media",
+            title = "Pick Scraped Media Folder",
+            description = "Stores downloaded covers/heroes and imports existing ES-DE/Daijisho downloaded_media.",
+            currentValue = mediaRootDisplay,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Browse"
+        )
+    ) { actions.onPickMediaRootTree() }
+    ConsoleActionRow(
+        title = "Pick Scraped Media Folder",
+        subtitle = "Select custom media root directory via system picker",
+        valueBadge = if (hasCustomMedia) "Custom" else "App Default",
+        icon = Icons.Rounded.PhotoLibrary,
+        isFocused = fPickMedia,
+        actionBadgeLabel = "${glyphs.confirm} Browse",
+        onClick = {
+            actions.onTouchInput()
+            actions.onPickMediaRootTree()
+        },
+        modifier = Modifier.testTag("pick_media_folder_button")
+    )
+
+    val fClearMedia = if (hasCustomMedia) {
+        focusScope.item(
+            "storage_clear_media", 50,
+            meta = FocusedSettingsItemMeta(
+                key = "storage_clear_media",
+                title = "Clear Custom Media Folder",
+                description = "Resets scraped artwork storage back to app-private directory.",
+                currentValue = mediaRootDisplay,
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Clear"
+            )
+        ) { actions.onClearMediaRoot() }
+    } else false
+    ConsoleActionRow(
+        title = "Clear Custom Media Folder",
+        subtitle = "Revert to app-private media storage",
+        icon = Icons.Rounded.Clear,
+        isFocused = fClearMedia,
+        enabled = hasCustomMedia,
+        actionBadgeLabel = "${glyphs.confirm} Clear",
+        onClick = {
+            actions.onTouchInput()
+            actions.onClearMediaRoot()
+        }
+    )
+}
+
+@Composable
+private fun SettingsScanningBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels,
+    accent: Color
+) {
+    ConsoleSettingsSectionHeader(title = "Library Scanning")
+    if (uiState.scanProgress.isScanning || !uiState.scanProgress.lastMessage.isNullOrBlank()) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = InfinityColors.SurfaceObsidian,
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (uiState.scanProgress.isScanning) {
+                    val sp = uiState.scanProgress
+                    val frac = if (sp.totalPlatforms > 0) (sp.scannedPlatforms.toFloat() / sp.totalPlatforms.toFloat()).coerceIn(0f, 1f) else 0f
+                    LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        text = "${sp.scannedPlatforms}/${sp.totalPlatforms.coerceAtLeast(1)} platforms • ${sp.scannedFiles} files (${sp.skippedUnchangedGames} unchanged): ${sp.currentPlatform}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent
+                    )
+                } else {
+                    Text(
+                        text = uiState.scanProgress.lastMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = InfinityColors.Success
+                    )
+                }
+            }
+        }
+    }
+
+    val fQuick = if (!uiState.scanProgress.isScanning) {
+        focusScope.item(
+            "scan_trigger", 10,
+            meta = FocusedSettingsItemMeta(
+                key = "scan_trigger",
+                title = "Quick Scan (Incremental)",
+                description = "Compares file size and modification timestamp so unchanged ROMs are skipped in milliseconds.",
+                currentValue = "${uiState.allGamesCount} ROMs",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Quick Scan"
+            )
+        ) { actions.onTriggerScan() }
+    } else false
+    ConsoleActionRow(
+        title = if (uiState.scanProgress.isScanning) "Scanning..." else "Quick Scan (Incremental)",
+        subtitle = "Fast delta scan skipping unchanged ROMs by fingerprint",
+        icon = Icons.Rounded.Refresh,
+        isFocused = fQuick,
+        enabled = !uiState.scanProgress.isScanning,
+        actionBadgeLabel = "${glyphs.confirm} Scan",
+        onClick = {
+            actions.onTouchInput()
+            actions.onTriggerScan()
+        }
+    )
+
+    if (uiState.scanProgress.isScanning) {
+        val fCancel = focusScope.item(
+            "scan_cancel", 15,
+            meta = FocusedSettingsItemMeta(
+                key = "scan_cancel",
+                title = "Cancel Active Scan",
+                description = "Stops the currently running library scan cleanly without corrupting indexed data.",
+                currentValue = "Scanning",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Cancel"
+            )
+        ) { actions.onCancelScan() }
+        ConsoleActionRow(
+            title = "Cancel Active Scan",
+            subtitle = "Stop the running library scan",
+            icon = Icons.Rounded.Close,
+            isFocused = fCancel,
+            isDestructive = true,
+            actionBadgeLabel = "${glyphs.confirm} Cancel",
+            onClick = {
+                actions.onTouchInput()
+                actions.onCancelScan()
+            }
+        )
+    } else {
+        val fFull = focusScope.item(
+            "scan_full_rescan", 15,
+            meta = FocusedSettingsItemMeta(
+                key = "scan_full_rescan",
+                title = "Full Rescan",
+                description = "Forces re-reading every ROM folder, gamelist.xml entry, and local artwork asset.",
+                currentValue = "All Systems",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Full Rescan"
+            )
+        ) { actions.onTriggerFullRescan() }
+        ConsoleActionRow(
+            title = "Full Rescan",
+            subtitle = "Re-index every ROM and re-import local artwork",
+            icon = Icons.Rounded.Refresh,
+            isFocused = fFull,
+            actionBadgeLabel = "${glyphs.confirm} Rescan",
+            onClick = {
+                actions.onTouchInput()
+                actions.onTriggerFullRescan()
+            }
+        )
+    }
+
+    ConsoleSettingsSectionHeader(title = "Library Layout & Visibility")
+    val fHidden = focusScope.item(
+        "scan_show_hidden", 30,
+        meta = FocusedSettingsItemMeta(
+            key = "scan_show_hidden",
+            title = "Show Hidden Games",
+            description = "Reveals ROMs previously marked hidden in Local Library lists.",
+            currentValue = if (uiState.settings.showHiddenGames) "Shown" else "Hidden",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetShowHiddenGames(!uiState.settings.showHiddenGames) }
+    ConsoleToggleRow(
+        title = "Show Hidden Games",
+        subtitle = "Reveal games hidden from the main Local Library",
+        checked = uiState.settings.showHiddenGames,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetShowHiddenGames(it)
+        },
+        isFocused = fHidden,
+        confirmGlyph = glyphs.confirm
+    )
+}
+
+@Composable
+private fun SettingsBackupBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels,
+    accent: Color
+) {
+    val platformOverrideCount = uiState.platforms.count {
+        it.platform.customFolderPath != null || it.platform.defaultEmulatorId != null
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = InfinityColors.SurfaceObsidian,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Lock, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            Text(
+                text = "Passwords, API keys, and tokens (RomM, RetroAchievements, SteamGridDB, ScreenScraper) stay stored in Android Keystore on this device and are NEVER included in backup files.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InfinityColors.TextSecondary
+            )
+        }
+    }
+
+    ConsoleSettingsSectionHeader(
+        title = "Non-Secret Backup & Restore",
+        subtitle = "Includes settings, $platformOverrideCount platform overrides, ${uiState.customEmulators.size} custom emus, ${uiState.collections.size} collections, app folders & ${uiState.raState.plannedAchievements.size} RA plans."
+    )
+
+    val fExport = focusScope.item(
+        "backup_export_btn", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "backup_export_btn",
+            title = "Export Backup JSON",
+            description = "Writes versioned non-secret settings, collections, favorites, playtime, custom emulators, and dock shortcuts to JSON.",
+            currentValue = "${uiState.collections.size} collections",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Export"
+        )
+    ) { actions.onExportBackup() }
+    ConsoleActionRow(
+        title = "Export Backup JSON",
+        subtitle = "Save portable configuration & game metadata JSON via SAF",
+        icon = Icons.Rounded.Upload,
+        isFocused = fExport,
+        actionBadgeLabel = "${glyphs.confirm} Export",
+        onClick = {
+            actions.onTouchInput()
+            actions.onExportBackup()
+        }
+    )
+
+    val fImport = focusScope.item(
+        "backup_import_btn", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "backup_import_btn",
+            title = "Import Backup JSON",
+            description = "Restores non-secret settings and matches games cleanly by canonical uniqueKey.",
+            currentValue = "SAF Document",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Import"
+        )
+    ) { actions.onImportBackup() }
+    ConsoleActionRow(
+        title = "Import Backup JSON",
+        subtitle = "Restore configuration from an Infinity-FE backup file",
+        icon = Icons.Rounded.Download,
+        isFocused = fImport,
+        actionBadgeLabel = "${glyphs.confirm} Import",
+        onClick = {
+            actions.onTouchInput()
+            actions.onImportBackup()
+        }
+    )
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = InfinityColors.SurfaceObsidian,
+        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Security & Network Policy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text("• Credentials & Tokens: AES-256-GCM encrypted in Android Keystore (excluded from cloud backups).", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
+            Text("• Public APIs: RetroAchievements, SteamGridDB, ScreenScraper, Libretro & GitHub enforce HTTPS.", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
+            Text("• Self-Hosted RomM: Local LAN / private RFC1918 HTTP remains allowed.", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun SettingsDualScreenLayoutBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels
+) {
+    ConsoleSettingsSectionHeader(title = "Screen Mode & Display Role")
+    val modeOptions = ScreenMode.entries
+    val currentModeLabel = when (uiState.settings.screenMode) {
+        ScreenMode.AUTO_DUAL -> "Auto Dual-Screen"
+        ScreenMode.FORCE_SINGLE -> "Force Single-Screen"
+        ScreenMode.SPLIT_PREVIEW -> "Single-Screen Split Preview"
+    }
+    val fMode = focusScope.item(
+        "layout_mode_stepper", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "layout_mode_stepper",
+            title = "Display Mode",
+            description = "Switch between automatic dual-screen hardware hosting, single-screen fallback, and landscape Split Preview.",
+            currentValue = currentModeLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Cycle"
+        ),
+        onStep = { delta ->
+            val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + delta).mod(modeOptions.size)
+            actions.onSetScreenMode(modeOptions[nextIdx])
+        }
+    ) {
+        val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + 1).mod(modeOptions.size)
+        actions.onSetScreenMode(modeOptions[nextIdx])
+    }
+    ConsoleStepperRow(
+        title = "Display Mode",
+        currentValue = currentModeLabel,
+        subtitle = "Left / Right cycles Auto Dual, Force Single & Split Preview",
+        isFocused = fMode,
+        onStep = { delta ->
+            actions.onTouchInput()
+            val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + delta).mod(modeOptions.size)
+            actions.onSetScreenMode(modeOptions[nextIdx])
+        }
+    )
+
+    val fSwap = focusScope.item(
+        "layout_swap", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "layout_swap",
+            title = "Swap Top & Bottom Screens",
+            description = "Flips which display renders the Primary navigator vs the Secondary Companion + Bottom Dock.",
+            currentValue = if (uiState.settings.isScreenSwapped) "Swapped" else "Standard",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onToggleScreenSwap() }
+    ConsoleToggleRow(
+        title = "Swap Top & Bottom Screens",
+        subtitle = "Flips Primary UI and Secondary Companion roles across displays",
+        checked = uiState.settings.isScreenSwapped,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onToggleScreenSwap()
+        },
+        isFocused = fSwap,
+        confirmGlyph = glyphs.confirm
+    )
+
+    ConsoleSettingsSectionHeader(
+        title = "Secondary Bottom Dock (5 Shortcuts)",
+        subtitle = "Pin up to 5 Android apps beside the Apps drawer button"
+    )
+    val appsByPkg = uiState.androidApps.associateBy { it.packageName }
+    val dockSlots = uiState.settings.bottomDockPackages
+    for (slot in 0 until BOTTOM_DOCK_SLOT_COUNT) {
+        val pkg = dockSlots.getOrNull(slot).orEmpty()
+        val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
+        val appLabel = assignedApp?.label ?: pkg.ifBlank { "Empty" }
+        val fSlot = focusScope.item(
+            "dock_slot_$slot", 30 + slot * 5,
+            meta = FocusedSettingsItemMeta(
+                key = "dock_slot_$slot",
+                title = "Bottom Dock Slot ${slot + 1}",
+                description = "Press ${glyphs.confirm} to pick or replace the app pinned to Dock Slot ${slot + 1}.",
+                currentValue = appLabel,
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
+                secondaryLabel = if (pkg.isNotBlank()) "Clear Slot" else null
+            ),
+            onSecondary = if (pkg.isNotBlank()) { -> actions.onClearBottomDockSlot(slot) } else null
+        ) { actions.onOpenDockSlotPicker(slot) }
+
+        ConsoleActionRow(
+            title = "Slot ${slot + 1}: $appLabel",
+            subtitle = pkg.ifBlank { "No shortcut assigned" },
+            valueBadge = if (pkg.isNotBlank()) "Pinned" else "Empty",
+            icon = Icons.Rounded.Apps,
+            isFocused = fSlot,
+            actionBadgeLabel = "${glyphs.confirm} ${if (pkg.isNotBlank()) "Change" else "Pin"}",
+            secondaryBadgeLabel = if (pkg.isNotBlank()) "${glyphs.favorite} Clear" else null,
+            onClick = {
+                actions.onTouchInput()
+                actions.onOpenDockSlotPicker(slot)
+            }
+        )
+    }
+
+    if (dockSlots.any { it.isNotBlank() }) {
+        val fClearAll = focusScope.item(
+            "dock_clear_all", 100,
+            meta = FocusedSettingsItemMeta(
+                key = "dock_clear_all",
+                title = "Clear All Dock Shortcuts",
+                description = "Empties all 5 customizable shortcut slots on the Secondary Bottom Dock.",
+                currentValue = "${dockSlots.count { it.isNotBlank() }} pinned",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Clear All"
+            )
+        ) { actions.onClearAllBottomDockSlots() }
+        ConsoleActionRow(
+            title = "Clear All Dock Shortcuts",
+            subtitle = "Remove every shortcut from Slots 1–5",
+            icon = Icons.Rounded.Delete,
+            isFocused = fClearAll,
+            isDestructive = true,
+            actionBadgeLabel = "${glyphs.confirm} Clear All",
+            onClick = {
+                actions.onTouchInput()
+                actions.onClearAllBottomDockSlots()
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsCompanionBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels
+) {
+    ConsoleSettingsSectionHeader(title = "In-Game Bottom Companion")
+    val f0 = focusScope.item(
+        "companion_enabled", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "companion_enabled",
+            title = "Enable In-Game Companion",
+            description = "Shows artwork, live timer, device telemetry, and editable notes on bottom during single-screen gameplay.",
+            currentValue = if (uiState.settings.companionEnabled) "Enabled" else "Disabled",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetCompanionEnabled(!uiState.settings.companionEnabled) }
+    ConsoleToggleRow(
+        title = "Enable In-Game Companion",
+        subtitle = "Shows cover, session timer, telemetry, and game notes on bottom while playing single-screen games",
+        checked = uiState.settings.companionEnabled,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetCompanionEnabled(it)
+        },
+        isFocused = f0,
+        confirmGlyph = glyphs.confirm
+    )
+
+    val f1 = focusScope.item(
+        "companion_auto_yield", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "companion_auto_yield",
+            title = "Auto-Yield for Dual-Screen Emulators",
+            description = "Automatically hides Bottom Companion when launching dual-screen emulators like MelonDS, Azahar, DraStic, or Cemu.",
+            currentValue = if (uiState.settings.autoYieldDualScreenEmulators) "Enabled" else "Disabled",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetAutoYieldDualScreenEmulators(!uiState.settings.autoYieldDualScreenEmulators) }
+    ConsoleToggleRow(
+        title = "Auto-yield for Dual-Screen Emulators",
+        subtitle = "Automatically minimizes bottom companion when launching MelonDS, Azahar, DraStic, or Cemu",
+        checked = uiState.settings.autoYieldDualScreenEmulators,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetAutoYieldDualScreenEmulators(it)
+        },
+        isFocused = f1,
+        confirmGlyph = glyphs.confirm
+    )
+
+    val f2 = focusScope.item(
+        "companion_dim_oled", 30,
+        meta = FocusedSettingsItemMeta(
+            key = "companion_dim_oled",
+            title = "Start Companion in OLED Blackout",
+            description = "Starts the bottom panel pure black (#000000) to maximize battery; double-tap or press Start to wake.",
+            currentValue = if (uiState.settings.companionDimOled) "Blackout" else "Active",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetCompanionDimOled(!uiState.settings.companionDimOled) }
+    ConsoleToggleRow(
+        title = "Start Companion in OLED Blackout",
+        subtitle = "Launches bottom screen dimmed black (#000000) to save battery; double-tap wakes UI",
+        checked = uiState.settings.companionDimOled,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetCompanionDimOled(it)
+        },
+        isFocused = f2,
+        confirmGlyph = glyphs.confirm
+    )
+}
+
+@Composable
+private fun SettingsCustomEmulatorsBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels,
+    onShowCreateCustomEmu: () -> Unit,
+    onEditCustomEmu: (CustomEmulatorEntity) -> Unit,
+    onShowRowOptions: (RowOptionsState) -> Unit
+) {
+    ConsoleSettingsSectionHeader(
+        title = "Custom Emulator Profiles",
+        subtitle = "Press ${glyphs.confirm} to edit, ${glyphs.favorite} to delete, or ${glyphs.details} for options."
+    )
+    val fAdd = focusScope.item(
+        "custom_emu_add", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "custom_emu_add",
+            title = "Add Custom Emulator",
+            description = "Create a custom Android Intent launcher profile for standalone emulators or RetroArch cores.",
+            currentValue = "${uiState.customEmulators.size} defined",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Add"
+        )
+    ) { onShowCreateCustomEmu() }
+    ConsoleActionRow(
+        title = "Add Custom Emulator",
+        subtitle = "Create a custom package, action & URI launcher profile",
+        icon = Icons.Rounded.Add,
+        isFocused = fAdd,
+        actionBadgeLabel = "${glyphs.confirm} New",
+        onClick = {
+            actions.onTouchInput()
+            onShowCreateCustomEmu()
+        }
+    )
+
+    if (uiState.customEmulators.isEmpty()) {
+        Text(
+            text = "No custom emulators defined yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = InfinityColors.TextMuted,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    } else {
+        uiState.customEmulators.forEachIndexed { idx, custom ->
+            val openRowOptions = {
+                onShowRowOptions(
+                    RowOptionsState(
+                        title = custom.name,
+                        subtitle = "${custom.packageName} • ${custom.uriMode}",
+                        options = listOf(
+                            ConsoleOptionItem("edit", "Edit Profile", "Modify package, URI mode, or supported consoles"),
+                            ConsoleOptionItem("delete", "Delete Profile", "Remove ${custom.name} permanently", isDestructive = true),
+                            ConsoleOptionItem("cancel", "Close")
+                        ),
+                        onSelect = { opt ->
+                            when (opt.id) {
+                                "edit" -> onEditCustomEmu(custom)
+                                "delete" -> actions.onDeleteCustomEmulator(custom.id)
+                            }
+                        }
+                    )
+                )
+            }
+            val rowFocused = focusScope.item(
+                "custom_emu_${custom.id}", 100 + idx,
+                meta = FocusedSettingsItemMeta(
+                    key = "custom_emu_${custom.id}",
+                    title = custom.name,
+                    description = "${custom.packageName} • ${custom.uriMode}",
+                    currentValue = custom.uriMode,
+                    kind = SettingsControlKind.ACTION,
+                    confirmLabel = "Edit",
+                    secondaryLabel = "Delete",
+                    optionsLabel = "Options"
+                ),
+                onSecondary = { actions.onDeleteCustomEmulator(custom.id) },
+                onOptions = openRowOptions
+            ) { onEditCustomEmu(custom) }
+
+            ConsoleActionRow(
+                title = custom.name,
+                subtitle = "${custom.packageName} • ${custom.uriMode}",
+                valueBadge = if (custom.usesDualScreen) "Dual-Screen" else null,
+                icon = Icons.Rounded.SportsEsports,
+                isFocused = rowFocused,
+                actionBadgeLabel = "${glyphs.confirm} Edit",
+                secondaryBadgeLabel = "${glyphs.favorite} Delete",
+                onClick = {
+                    actions.onTouchInput()
+                    openRowOptions()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsHomeLauncherBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels
+) {
+    ConsoleSettingsSectionHeader(title = "Android Home Launcher Mode")
+    val fToggle = focusScope.item(
+        "home_enable", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "home_enable",
+            title = "Enable Infinity-FE as Home Launcher Option",
+            description = "Registers Infinity-FE in Android's Default Home chooser while preserving Secondary screen on Home button presses.",
+            currentValue = if (uiState.settings.homeLauncherEnabled) "Enabled" else "Disabled",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetHomeLauncherEnabled(!uiState.settings.homeLauncherEnabled) }
+    ConsoleToggleRow(
+        title = "Enable Infinity-FE as Home Launcher Option",
+        subtitle = "Disabled by default so it won't hijack your launcher until enabled",
+        checked = uiState.settings.homeLauncherEnabled,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetHomeLauncherEnabled(it)
+        },
+        isFocused = fToggle,
+        confirmGlyph = glyphs.confirm
+    )
+
+    val fSystem = focusScope.item(
+        "home_open_settings", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "home_open_settings",
+            title = "Open Android Default Home Settings",
+            description = "Jumps directly to Android Settings to choose Infinity-FE as your active Home app.",
+            currentValue = "System Settings",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Open"
+        )
+    ) { actions.onOpenSystemHomeSettings() }
+    ConsoleActionRow(
+        title = "Open Android Default Home Settings",
+        subtitle = "Choose Infinity-FE in Android's Home App selector",
+        icon = Icons.Rounded.Home,
+        isFocused = fSystem,
+        actionBadgeLabel = "${glyphs.confirm} Open",
+        onClick = {
+            actions.onTouchInput()
+            actions.onOpenSystemHomeSettings()
+        }
+    )
+}
+
+@Composable
+private fun SettingsGamepadBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels
+) {
+    ConsoleSettingsSectionHeader(title = "Prompts & Button Mapping")
+    val glyphStyles = ButtonGlyphStyle.entries
+    val currentGlyphText = if (uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX) {
+        "Xbox (A / B)"
+    } else {
+        "Nintendo (B / A)"
+    }
+    val fGlyph = focusScope.item(
+        "prompts_glyphs_stepper", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "prompts_glyphs_stepper",
+            title = "Button Prompt Glyphs",
+            description = "Choose Xbox (A Confirm / B Back) or Nintendo (B Confirm / A Back) visual prompts across all bars and badges.",
+            currentValue = currentGlyphText,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Switch"
+        ),
+        onStep = { delta ->
+            val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + delta).mod(glyphStyles.size)]
+            actions.onSetButtonGlyphStyle(next)
+        }
+    ) {
+        val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + 1).mod(glyphStyles.size)]
+        actions.onSetButtonGlyphStyle(next)
+    }
+    ConsoleStepperRow(
+        title = "Gamepad Face Button Prompts",
+        currentValue = currentGlyphText,
+        subtitle = "Displayed glyph labels across HUD, prompts & badges",
+        isFocused = fGlyph,
+        onStep = { delta ->
+            actions.onTouchInput()
+            val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + delta).mod(glyphStyles.size)]
+            actions.onSetButtonGlyphStyle(next)
+        }
+    )
+
+    val fSwapAb = focusScope.item(
+        "prompts_swap_ab", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "prompts_swap_ab",
+            title = "Swap Confirm & Back (A ↔ B)",
+            description = "Flips physical South/East controller buttons independently from displayed glyphs.",
+            currentValue = if (uiState.settings.swapConfirmBackButtons) "Swapped" else "Standard",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetSwapConfirmBackButtons(!uiState.settings.swapConfirmBackButtons) }
+    ConsoleToggleRow(
+        title = "Swap Confirm & Back (A ↔ B)",
+        subtitle = "Flip physical South/East face buttons independently from glyphs",
+        checked = uiState.settings.swapConfirmBackButtons,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetSwapConfirmBackButtons(it)
+        },
+        isFocused = fSwapAb,
+        confirmGlyph = glyphs.confirm
+    )
+
+    val fHaptics = focusScope.item(
+        "prompts_haptics", 30,
+        meta = FocusedSettingsItemMeta(
+            key = "prompts_haptics",
+            title = "Controller Haptic Feedback",
+            description = "Subtle tactile click on controller navigation and confirms.",
+            currentValue = if (uiState.settings.hapticFeedbackEnabled) "Enabled" else "Off",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetHapticFeedbackEnabled(!uiState.settings.hapticFeedbackEnabled) }
+    ConsoleToggleRow(
+        title = "Controller Haptic Feedback",
+        subtitle = "Subtle tactile pulse when navigating or confirming with controller",
+        checked = uiState.settings.hapticFeedbackEnabled,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetHapticFeedbackEnabled(it)
+        },
+        isFocused = fHaptics,
+        confirmGlyph = glyphs.confirm
+    )
+
+    ConsoleSettingsSectionHeader(title = "Analog Stick Sensitivity")
+    val dzPresets = listOf(
+        0.35f to "35% Tight",
+        0.45f to "45% Responsive",
+        0.55f to "55% Balanced",
+        0.70f to "70% Relaxed"
+    )
+    val nearestIdx = dzPresets.indices.minByOrNull { i ->
+        kotlin.math.abs(dzPresets[i].first - uiState.settings.analogDeadzone)
+    } ?: 2
+    val currentDz = dzPresets[nearestIdx]
+    val fDeadzone = focusScope.item(
+        "prompts_deadzone_stepper", 40,
+        meta = FocusedSettingsItemMeta(
+            key = "prompts_deadzone_stepper",
+            title = "Analog Stick Deadzone",
+            description = "How far the thumbstick must tilt before menu cursor navigation fires.",
+            currentValue = currentDz.second,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Cycle",
+            deadzoneFraction = currentDz.first
+        ),
+        onStep = { delta ->
+            val next = dzPresets[(nearestIdx + delta).mod(dzPresets.size)]
+            actions.onSetAnalogDeadzone(next.first)
+        }
+    ) {
+        val next = dzPresets[(nearestIdx + 1).mod(dzPresets.size)]
+        actions.onSetAnalogDeadzone(next.first)
+    }
+    ConsoleStepperRow(
+        title = "Analog Stick Deadzone",
+        currentValue = currentDz.second,
+        subtitle = "Left / Right steps between 35% Tight and 70% Relaxed",
+        isFocused = fDeadzone,
+        onStep = { delta ->
+            actions.onTouchInput()
+            val next = dzPresets[(nearestIdx + delta).mod(dzPresets.size)]
+            actions.onSetAnalogDeadzone(next.first)
+        }
+    )
+}
+
+@Composable
+private fun SettingsThemeAccentsBlock(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels,
+    accent: Color
+) {
+    ConsoleSettingsSectionHeader(title = "OLED Theme & Accent Colors")
+    val fDyn = focusScope.item(
+        "theme_dynamic", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "theme_dynamic",
+            title = "Dynamic Box-Art Accent Color",
+            description = "Extracts an accent highlight directly from the highlighted console or box artwork on pure #000000 OLED.",
+            currentValue = if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle",
+            accentHex = uiState.settings.fixedAccentHex
+        )
+    ) { actions.onSetDynamicAccentEnabled(!uiState.settings.dynamicAccentEnabled) }
+    ConsoleToggleRow(
+        title = "Dynamic Box-Art Accent Color",
+        subtitle = "Extracts vibrant highlights from cover art & console banners",
+        checked = uiState.settings.dynamicAccentEnabled,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetDynamicAccentEnabled(it)
+        },
+        isFocused = fDyn,
+        confirmGlyph = glyphs.confirm
+    )
+
+    if (!uiState.settings.dynamicAccentEnabled) {
+        val swatches = NEON_THEME_SWATCHES
+        val curIdx = swatches.indexOfFirst { (hex, _) ->
+            uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
+        }.let { if (it >= 0) it else 0 }
+        val currentSwatch = swatches[curIdx]
+        val fSwatch = focusScope.item(
+            "theme_fixed_stepper", 20,
+            meta = FocusedSettingsItemMeta(
+                key = "theme_fixed_stepper",
+                title = "Fixed OLED Accent Color",
+                description = "Left / Right cycles through curated high-contrast AMOLED accent swatches.",
+                currentValue = currentSwatch.second,
+                kind = SettingsControlKind.STEPPER,
+                confirmLabel = "Next Color",
+                accentHex = currentSwatch.first
+            ),
+            onStep = { delta ->
+                val next = swatches[(curIdx + delta).mod(swatches.size)]
+                actions.onSetFixedAccentHex(next.first)
+            }
+        ) {
+            val next = swatches[(curIdx + 1).mod(swatches.size)]
+            actions.onSetFixedAccentHex(next.first)
+        }
+        ConsoleStepperRow(
+            title = "Fixed Accent Color",
+            currentValue = currentSwatch.second,
+            subtitle = currentSwatch.first,
+            swatchColor = DynamicPaletteExtractor.parseColorSafe(currentSwatch.first, accent),
+            isFocused = fSwatch,
+            onStep = { delta ->
+                actions.onTouchInput()
+                val next = swatches[(curIdx + delta).mod(swatches.size)]
+                actions.onSetFixedAccentHex(next.first)
+            }
+        )
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.85f),
+            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                swatches.forEach { (hex, name) ->
+                    val swatchColor = DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                    val isSelected = uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
+                    val swatchSize by animateDpAsState(
+                        targetValue = if (isSelected) 34.dp else 26.dp,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "accentSwatchSize"
+                    )
+                    val ringColor by animateColorAsState(
+                        targetValue = if (isSelected) InfinityColors.TextPrimary else swatchColor.copy(alpha = 0.45f),
+                        animationSpec = tween(150),
+                        label = "accentSwatchRing"
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .focusProperties { canFocus = false }
+                            .clickable {
+                                actions.onTouchInput()
+                                actions.onSetFixedAccentHex(hex)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = swatchColor,
+                            border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, ringColor),
+                            modifier = Modifier.size(swatchSize)
+                        ) {}
+                        Text(
+                            text = name.substringAfter(' '),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isSelected) swatchColor else InfinityColors.TextMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }
@@ -3044,6 +3656,7 @@ private fun SettingsLazyDetailSubcategory(
     subcategory: SettingsSubcategory,
     uiState: InfinityUiState,
     actions: SettingsActions,
+    isActivePane: Boolean = true,
     modalOverlayActive: Boolean,
     onShowCreateFolder: () -> Unit,
     onEditFolder: (AppFolderInfo) -> Unit,
@@ -3605,21 +4218,25 @@ private fun SettingsLazyDetailSubcategory(
     }
     val focusedEntry = focusableEntries.getOrNull(coord.focusedSettingsItemIndex.coerceIn(0, (focusableEntries.size - 1).coerceAtLeast(0)))
 
-    LaunchedEffect(subcategory, focusableEntries.size) {
-        actions.onSetSettingsDetailItemCount(focusableEntries.size)
+    LaunchedEffect(isActivePane, subcategory, focusableEntries.size) {
+        if (isActivePane) {
+            actions.onSetSettingsDetailItemCount(focusableEntries.size)
+        }
     }
 
-    val currentLazyMeta = if (coord.settingsDetailFocused && !modalOverlayActive) {
+    val currentLazyMeta = if (isActivePane && coord.settingsDetailFocused && !modalOverlayActive) {
         focusedEntry?.meta
     } else {
         null
     }
-    LaunchedEffect(coord.settingsDetailFocused, coord.focusedSettingsItemIndex, currentLazyMeta, modalOverlayActive) {
-        actions.onUpdateFocusedSettingsMeta(currentLazyMeta)
+    LaunchedEffect(isActivePane, coord.settingsDetailFocused, coord.focusedSettingsItemIndex, currentLazyMeta, modalOverlayActive) {
+        if (isActivePane) {
+            actions.onUpdateFocusedSettingsMeta(currentLazyMeta)
+        }
     }
 
-    LaunchedEffect(coord.settingsDetailFocused, focusedEntry?.id, entries.size) {
-        if (coord.settingsDetailFocused && focusedEntry != null) {
+    LaunchedEffect(isActivePane, coord.settingsDetailFocused, focusedEntry?.id, entries.size) {
+        if (isActivePane && coord.settingsDetailFocused && focusedEntry != null) {
             val lazyIdx = entries.indexOfFirst { it.id == focusedEntry.id }
             if (lazyIdx >= 0) {
                 lazyListState.animateScrollToItem(lazyIdx)
@@ -3627,11 +4244,20 @@ private fun SettingsLazyDetailSubcategory(
         }
     }
 
+    val currentIsActivePane by rememberUpdatedState(isActivePane)
+    val currentFocusedEntry by rememberUpdatedState(focusedEntry)
+    val currentModalOverlayActive by rememberUpdatedState(modalOverlayActive)
+    val currentStepDelta by rememberUpdatedState(coord.settingsStepDelta)
+    val currentJumpDelta by rememberUpdatedState(coord.settingsJumpDelta)
+    val currentPlatformScope by rememberUpdatedState(platformScope)
+    val currentLogFilter by rememberUpdatedState(logFilter)
+    val currentAppScope by rememberUpdatedState(appScope)
+
     var handledActivateNonce by remember { mutableIntStateOf(coord.settingsActivateNonce) }
     LaunchedEffect(coord.settingsActivateNonce) {
         if (coord.settingsActivateNonce > handledActivateNonce) {
             handledActivateNonce = coord.settingsActivateNonce
-            if (!modalOverlayActive) focusedEntry?.onActivate?.invoke()
+            if (currentIsActivePane && !currentModalOverlayActive) currentFocusedEntry?.onActivate?.invoke()
         }
     }
 
@@ -3639,7 +4265,7 @@ private fun SettingsLazyDetailSubcategory(
     LaunchedEffect(coord.settingsStepNonce) {
         if (coord.settingsStepNonce > handledStepNonce) {
             handledStepNonce = coord.settingsStepNonce
-            if (!modalOverlayActive) focusedEntry?.onStep?.invoke(coord.settingsStepDelta)
+            if (currentIsActivePane && !currentModalOverlayActive) currentFocusedEntry?.onStep?.invoke(currentStepDelta)
         }
     }
 
@@ -3647,7 +4273,7 @@ private fun SettingsLazyDetailSubcategory(
     LaunchedEffect(coord.settingsSecondaryNonce) {
         if (coord.settingsSecondaryNonce > handledSecondaryNonce) {
             handledSecondaryNonce = coord.settingsSecondaryNonce
-            if (!modalOverlayActive) focusedEntry?.onSecondary?.invoke()
+            if (currentIsActivePane && !currentModalOverlayActive) currentFocusedEntry?.onSecondary?.invoke()
         }
     }
 
@@ -3655,7 +4281,7 @@ private fun SettingsLazyDetailSubcategory(
     LaunchedEffect(coord.settingsOptionsNonce) {
         if (coord.settingsOptionsNonce > handledOptionsNonce) {
             handledOptionsNonce = coord.settingsOptionsNonce
-            if (!modalOverlayActive) focusedEntry?.onOptions?.invoke()
+            if (currentIsActivePane && !currentModalOverlayActive) currentFocusedEntry?.onOptions?.invoke()
         }
     }
 
@@ -3663,23 +4289,23 @@ private fun SettingsLazyDetailSubcategory(
     LaunchedEffect(coord.settingsJumpNonce) {
         if (coord.settingsJumpNonce > handledJumpNonce) {
             handledJumpNonce = coord.settingsJumpNonce
-            if (!modalOverlayActive) {
-                val delta = coord.settingsJumpDelta
+            if (currentIsActivePane && !currentModalOverlayActive) {
+                val delta = currentJumpDelta
                 when (subcategory) {
                     SettingsSubcategory.PLATFORM_FOLDERS,
                     SettingsSubcategory.PLATFORM_EMULATORS -> {
                         val scopes = PlatformScopeFilter.ordered
-                        val idx = scopes.indexOf(platformScope).coerceAtLeast(0)
+                        val idx = scopes.indexOf(currentPlatformScope).coerceAtLeast(0)
                         platformScope = scopes[(idx + delta).mod(scopes.size)]
                     }
                     SettingsSubcategory.DIAGNOSTICS_LOGS -> {
                         val cats: List<LogCategory?> = listOf(null) + LogCategory.entries
-                        val idx = cats.indexOf(logFilter).let { if (it >= 0) it else 0 }
+                        val idx = cats.indexOf(currentLogFilter).let { if (it >= 0) it else 0 }
                         logFilter = cats[(idx + delta).mod(cats.size)]
                     }
                     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> {
                         val appScopes = InstalledAppScopeFilter.entries
-                        val idx = appScopes.indexOf(appScope).coerceAtLeast(0)
+                        val idx = appScopes.indexOf(currentAppScope).coerceAtLeast(0)
                         appScope = appScopes[(idx + delta).mod(appScopes.size)]
                     }
                     else -> Unit
@@ -3694,11 +4320,10 @@ private fun SettingsLazyDetailSubcategory(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
-            .focusProperties { canFocus = false }
+            .neonAmbientBackdrop(accent)
     ) {
         itemsIndexed(entries, key = { _, e -> e.id }) { _, entry ->
-            val isFocused = isControllerMode && coord.settingsDetailFocused && focusedEntry?.id == entry.id
+            val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && focusedEntry?.id == entry.id
             when (entry) {
                 is LazyDetailEntry.Header -> {
                     ConsoleSettingsSectionHeader(title = entry.title, subtitle = entry.subtitle)

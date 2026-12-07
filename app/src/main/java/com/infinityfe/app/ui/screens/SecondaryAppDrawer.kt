@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,11 +117,11 @@ fun SecondaryBottomDock(
     val appsByPkg = remember(installedApps) { installedApps.associateBy { it.packageName } }
     var accumulatedDrag by remember { mutableFloatStateOf(0f) }
 
-    Surface(
-        color = InfinityColors.SurfaceObsidian,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
-            .focusProperties { canFocus = false }
+            .background(InfinityColors.SpaceBase.copy(alpha = 0.72f))
             .pointerInput(isDrawerOpen) {
                 detectVerticalDragGestures(
                     onDragStart = { accumulatedDrag = 0f },
@@ -133,43 +134,37 @@ fun SecondaryBottomDock(
                     }
                 )
             }
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.94f),
+            border = BorderStroke(1.25.dp, accent.copy(alpha = 0.42f)),
+            shadowElevation = 10.dp
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Apps drawer button
+                // Circular Apps drawer button (icon only)
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CircleShape,
                     color = if (isDrawerOpen) accent else InfinityColors.SurfaceElevated,
-                    border = BorderStroke(1.dp, if (isDrawerOpen) accent else InfinityColors.BorderSubtle),
+                    border = BorderStroke(1.5.dp, if (isDrawerOpen) accent else accent.copy(alpha = 0.48f)),
                     modifier = Modifier
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(44.dp)
+                        .clip(CircleShape)
                         .focusProperties { canFocus = false }
                         .clickable { onToggleAppDrawer() }
+                        .testTag("dock_apps_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = Icons.Rounded.Apps,
                             contentDescription = "App Drawer",
-                            tint = if (isDrawerOpen) InfinityColors.OledBlack else accent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Apps",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDrawerOpen) InfinityColors.OledBlack else InfinityColors.TextPrimary
+                            tint = if (isDrawerOpen) InfinityColors.SpaceBase else accent,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -177,24 +172,31 @@ fun SecondaryBottomDock(
                 VerticalDivider(
                     thickness = 1.dp,
                     color = InfinityColors.BorderSubtle,
-                    modifier = Modifier.height(30.dp)
+                    modifier = Modifier.height(26.dp)
                 )
 
-                // 5 customizable favorite app slots
+                // 5 circular customizable favorite app slots (no titles)
                 for (slotIdx in 0 until BOTTOM_DOCK_SLOT_COUNT) {
                     val pkg = normalizedSlots[slotIdx]
                     val app = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
+                    val targetCueColor = if (app != null && isDualScreenActive) {
+                        val onBottom = resolveAppLaunchOnBottomScreen(app)
+                        if (onBottom) accent else InfinityColors.Success
+                    } else null
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (app != null) InfinityColors.SurfaceElevated else InfinityColors.OledBlack.copy(alpha = 0.65f),
+                        shape = CircleShape,
+                        color = if (app != null) InfinityColors.SurfaceCard else InfinityColors.SurfaceElevated.copy(alpha = 0.55f),
                         border = BorderStroke(
-                            1.dp,
-                            if (app != null) InfinityColors.BorderSubtle else InfinityColors.BorderSubtle.copy(alpha = 0.5f)
+                            width = if (targetCueColor != null) 1.5.dp else 1.dp,
+                            color = when {
+                                targetCueColor != null -> targetCueColor.copy(alpha = 0.80f)
+                                app != null -> InfinityColors.BorderSubtle
+                                else -> InfinityColors.BorderSubtle.copy(alpha = 0.45f)
+                            }
                         ),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .size(44.dp)
+                            .clip(CircleShape)
                             .focusProperties { canFocus = false }
                             .combinedClickable(
                                 onClick = {
@@ -212,55 +214,41 @@ fun SecondaryBottomDock(
                                     }
                                 }
                             )
+                            .testTag("dock_slot_$slotIdx")
                     ) {
                         if (app != null) {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 4.dp),
+                                modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    val iconBitmap = remember(app.packageName, app.icon) {
-                                        app.icon?.let { drawableToImageBitmap(it) }
-                                    }
-                                    if (iconBitmap != null) {
-                                        Image(
-                                            bitmap = iconBitmap,
-                                            contentDescription = app.label,
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SportsEsports,
-                                            contentDescription = app.label,
-                                            tint = accent,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InfinityColors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                val iconBitmap = remember(app.packageName, app.icon) {
+                                    app.icon?.let { drawableToImageBitmap(it) }
+                                }
+                                if (iconBitmap != null) {
+                                    Image(
+                                        bitmap = iconBitmap,
+                                        contentDescription = app.label,
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SportsEsports,
+                                        contentDescription = app.label,
+                                        tint = accent,
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
-
-                                if (isDualScreenActive) {
-                                    val onBottom = resolveAppLaunchOnBottomScreen(app)
+                                if (targetCueColor != null) {
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(top = 3.dp, end = 2.dp)
-                                            .size(6.dp)
+                                            .align(Alignment.BottomEnd)
+                                            .padding(4.dp)
+                                            .size(7.dp)
                                             .clip(CircleShape)
-                                            .background(if (onBottom) accent else InfinityColors.Success)
+                                            .background(targetCueColor)
+                                            .border(1.dp, InfinityColors.SpaceBase, CircleShape)
                                     )
                                 }
                             }
@@ -328,12 +316,11 @@ fun AppDrawerSheetContent(
     }
 
     Surface(
-        color = InfinityColors.OledBlack.copy(alpha = 0.97f),
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        color = InfinityColors.SpaceBase.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+        border = BorderStroke(1.25.dp, accent.copy(alpha = 0.55f)),
         modifier = modifier
             .fillMaxSize()
-            .focusProperties { canFocus = false }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header

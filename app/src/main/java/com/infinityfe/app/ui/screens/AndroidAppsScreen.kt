@@ -56,6 +56,7 @@ import com.infinityfe.app.display.AndroidAppFilterTab
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 
 @Composable
 fun AndroidAppsScreen(
@@ -116,15 +117,12 @@ fun AndroidAppsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .focusProperties { canFocus = false },
+            .neonAmbientBackdrop(accent)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusProperties { canFocus = false },
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

@@ -21,12 +21,14 @@ import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.AndroidAppFilterTab
+import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.CONSOLES_FOLDER_ID
 import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.DisplayTopology
 import com.infinityfe.app.display.DownloadsFilterTab
 import com.infinityfe.app.display.DualScreenUiState
+import com.infinityfe.app.display.FAVORITES_FOLDER_ID
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameSortOrder
@@ -34,9 +36,11 @@ import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.display.PageOptionsMenuKind
+import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.customFolderTileId
+import com.infinityfe.app.display.isSmartLibraryFolderId
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.downloads.DownloadStatus
@@ -91,6 +95,9 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 enum class ConsoleTileKind {
+    FAVORITES_FOLDER,
+    RECENT_FOLDER,
+    COLLECTIONS_FOLDER,
     CONSOLES_FOLDER,
     CONSOLE_CATEGORY,
     ROM_PLATFORM,
@@ -115,8 +122,15 @@ data class ConsoleTileInfo(
     val isAndroidApps: Boolean
         get() = kind == ConsoleTileKind.ANDROID_GAMES || kind == ConsoleTileKind.CUSTOM_FOLDER
 
+    val isSmartFolder: Boolean
+        get() = kind == ConsoleTileKind.FAVORITES_FOLDER ||
+            kind == ConsoleTileKind.RECENT_FOLDER ||
+            kind == ConsoleTileKind.COLLECTIONS_FOLDER
+
     val isFolderTile: Boolean
-        get() = kind == ConsoleTileKind.CONSOLES_FOLDER || kind == ConsoleTileKind.CONSOLE_CATEGORY
+        get() = isSmartFolder ||
+            kind == ConsoleTileKind.CONSOLES_FOLDER ||
+            kind == ConsoleTileKind.CONSOLE_CATEGORY
 }
 
 data class AppFolderInfo(
@@ -458,74 +472,80 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }
 
-        val categoryTiles = ConsoleCategory.entries.mapNotNull { category ->
-            val members = populatedPlatformTiles.filter {
-                ConsoleCategory.categoryForPlatform(it.id) == category
-            }
-            if (members.isEmpty()) {
-                null
-            } else {
-                ConsoleTileInfo(
-                    id = category.id,
-                    displayName = category.displayName,
-                    shortName = category.shortName,
-                    manufacturer = category.description,
-                    releaseYear = 2026,
-                    accentHex = category.accentHex,
-                    gameCount = members.sumOf { it.gameCount },
-                    totalPlaytimeSeconds = members.sumOf { it.totalPlaytimeSeconds },
-                    usesDualScreen = members.any { it.usesDualScreen },
-                    previewCovers = members.flatMap { it.previewCovers }.take(3),
-                    kind = ConsoleTileKind.CONSOLE_CATEGORY,
-                    subtitle = "${members.size} ${if (members.size == 1) "system" else "systems"}"
-                )
-            }
-        }
+        val favoriteGames = base.allGames.filter { it.isFavorite }
+        val recentGames = base.allGames
+            .filter { it.lastPlayedAt > 0L }
+            .sortedByDescending { it.lastPlayedAt }
 
-        val consolesFolderTile = if (populatedPlatformTiles.isNotEmpty()) {
+        val favoritesTile = ConsoleTileInfo(
+            id = FAVORITES_FOLDER_ID,
+            displayName = "Favorites",
+            shortName = "FAV",
+            manufacturer = "Pinned Games",
+            releaseYear = 2026,
+            accentHex = "#E879F9",
+            gameCount = favoriteGames.size,
+            totalPlaytimeSeconds = favoriteGames.sumOf { it.playtimeSeconds },
+            usesDualScreen = false,
+            previewCovers = favoriteGames.mapNotNull {
+                it.coverArtPath ?: it.screenshotPath ?: it.heroArtPath
+            }.take(3),
+            kind = ConsoleTileKind.FAVORITES_FOLDER,
+            subtitle = "${favoriteGames.size} ${if (favoriteGames.size == 1) "game" else "games"}"
+        )
+
+        val recentTile = if (recentGames.isNotEmpty()) {
             ConsoleTileInfo(
-                id = CONSOLES_FOLDER_ID,
-                displayName = "Consoles",
-                shortName = "CONSOLES",
-                manufacturer = "Handheld, Home, Hybrid & Arcade",
+                id = RECENT_FOLDER_ID,
+                displayName = "Recent",
+                shortName = "RECENT",
+                manufacturer = "Play History",
                 releaseYear = 2026,
-                accentHex = "#38BDF8",
-                gameCount = populatedPlatformTiles.sumOf { it.gameCount },
-                totalPlaytimeSeconds = populatedPlatformTiles.sumOf { it.totalPlaytimeSeconds },
-                usesDualScreen = populatedPlatformTiles.any { it.usesDualScreen },
-                previewCovers = populatedPlatformTiles.flatMap { it.previewCovers }.take(3),
-                kind = ConsoleTileKind.CONSOLES_FOLDER,
-                subtitle = "${populatedPlatformTiles.size} ${if (populatedPlatformTiles.size == 1) "system" else "systems"}"
+                accentHex = "#22D3EE",
+                gameCount = recentGames.size,
+                totalPlaytimeSeconds = recentGames.sumOf { it.playtimeSeconds },
+                usesDualScreen = false,
+                previewCovers = recentGames.mapNotNull {
+                    it.coverArtPath ?: it.screenshotPath ?: it.heroArtPath
+                }.take(3),
+                kind = ConsoleTileKind.RECENT_FOLDER,
+                subtitle = "${recentGames.size} played"
             )
         } else {
             null
         }
 
-        val useSorted = base.settings.useSortedConsolesFolder
-        val effectiveInConsolesFolder = useSorted && coord.inConsolesFolder && populatedPlatformTiles.isNotEmpty()
-        val effectiveCategory = if (effectiveInConsolesFolder) {
-            coord.openedConsoleCategory?.takeIf { cat ->
-                populatedPlatformTiles.any { ConsoleCategory.categoryForPlatform(it.id) == cat }
-            }
-        } else {
-            null
-        }
+        val collectionsTile = ConsoleTileInfo(
+            id = COLLECTIONS_FOLDER_ID,
+            displayName = "Collections",
+            shortName = "LISTS",
+            manufacturer = "Custom Sets",
+            releaseYear = 2026,
+            accentHex = "#A855F7",
+            gameCount = sec.collections.size,
+            totalPlaytimeSeconds = ops.collectionGames.sumOf { it.playtimeSeconds },
+            usesDualScreen = false,
+            previewCovers = ops.collectionGames.mapNotNull {
+                it.coverArtPath ?: it.screenshotPath ?: it.heroArtPath
+            }.take(3),
+            kind = ConsoleTileKind.COLLECTIONS_FOLDER,
+            subtitle = "${sec.collections.size} ${if (sec.collections.size == 1) "list" else "lists"}"
+        )
 
-        val consoleTiles = when {
-            !useSorted -> populatedPlatformTiles + listOfNotNull(androidGamesTile) + customFolderTiles
-            effectiveCategory != null -> populatedPlatformTiles.filter {
-                ConsoleCategory.categoryForPlatform(it.id) == effectiveCategory
-            }
-            effectiveInConsolesFolder -> categoryTiles
-            else -> listOfNotNull(consolesFolderTile) + listOfNotNull(androidGamesTile) + customFolderTiles
-        }
+        val effectiveInConsolesFolder = false
+        val effectiveCategory: ConsoleCategory? = null
+
+        val consoleTiles = listOfNotNull(
+            favoritesTile,
+            recentTile,
+            collectionsTile
+        ) + listOfNotNull(androidGamesTile) + customFolderTiles + populatedPlatformTiles
 
         val highlightedConsole = consoleTiles.firstOrNull { it.id == coord.highlightedConsoleId }
             ?: consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
             ?: consoleTiles.firstOrNull()
 
-        val allLookupTiles = populatedPlatformTiles + categoryTiles +
-            listOfNotNull(consolesFolderTile) + listOfNotNull(androidGamesTile) + customFolderTiles
+        val allLookupTiles = consoleTiles
         val openedFolderTile = coord.openedConsoleId?.let { openId ->
             allLookupTiles.firstOrNull { it.id == openId }
                 ?: parseCustomFolderId(openId)?.let { fid ->
@@ -576,17 +596,24 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val selectedPlatform = platformsList.firstOrNull { it.platform.id == effectivePlatformId }?.platform
 
         val sectionGames = when (coord.activeSection) {
-            FrontendSection.LOCAL_LIBRARY -> when (coord.localLibraryViewMode) {
-                LocalLibraryViewMode.CONSOLES -> {
+            FrontendSection.LOCAL_LIBRARY -> when (coord.openedConsoleId) {
+                FAVORITES_FOLDER_ID -> favoriteGames
+                RECENT_FOLDER_ID -> recentGames
+                COLLECTIONS_FOLDER_ID -> ops.collectionGames
+                null -> when (coord.localLibraryViewMode) {
+                    LocalLibraryViewMode.FAVORITES -> favoriteGames
+                    LocalLibraryViewMode.RECENT -> recentGames
+                    LocalLibraryViewMode.COLLECTIONS -> ops.collectionGames
+                    LocalLibraryViewMode.CONSOLES -> {
+                        if (highlightedRomId == null) emptyList()
+                        else base.allGames.filter { it.platformId == highlightedRomId }
+                    }
+                }
+                else -> {
                     val targetRomId = openedRomId ?: highlightedRomId
                     if (targetRomId == null) emptyList()
                     else base.allGames.filter { it.platformId == targetRomId }
                 }
-                LocalLibraryViewMode.FAVORITES -> base.allGames.filter { it.isFavorite }
-                LocalLibraryViewMode.RECENT -> base.allGames
-                    .filter { it.lastPlayedAt > 0L }
-                    .sortedByDescending { it.lastPlayedAt }
-                LocalLibraryViewMode.COLLECTIONS -> ops.collectionGames
             }
             else -> {
                 if (effectivePlatformId == null) base.allGames
@@ -756,6 +783,35 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         coordinator.setLocalLibraryViewMode(next)
     }
 
+    fun jumpLocalLibraryCarouselGroup(delta: Int) {
+        val state = uiState.value
+        val tiles = state.consoleTiles
+        if (tiles.isEmpty()) return
+        val group0 = tiles.filter { it.isSmartFolder }
+        val group1 = tiles.filter { it.kind == ConsoleTileKind.ANDROID_GAMES || it.kind == ConsoleTileKind.CUSTOM_FOLDER }
+        val group2 = tiles.filter { it.kind == ConsoleTileKind.ROM_PLATFORM }
+        val groups = listOf(group0, group1, group2).filter { it.isNotEmpty() }
+        if (groups.size <= 1) {
+            val idx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
+            coordinator.highlightConsole(tiles[(idx + delta).mod(tiles.size)].id)
+            return
+        }
+        val currentId = state.highlightedConsole?.id
+        val currentGroupIdx = groups.indexOfFirst { grp -> grp.any { it.id == currentId } }.coerceAtLeast(0)
+        val nextGroup = groups[(currentGroupIdx + delta).mod(groups.size)]
+        coordinator.highlightConsole(nextGroup.first().id)
+    }
+
+    fun cycleOpenedLibraryFolder(delta: Int) {
+        val state = uiState.value
+        val tiles = state.consoleTiles
+        if (tiles.isEmpty()) return
+        val currentId = state.coordinator.openedConsoleId ?: state.highlightedConsole?.id
+        val idx = tiles.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        val next = tiles[(idx + delta).mod(tiles.size)]
+        coordinator.openConsole(next.id)
+    }
+
     fun setAndroidAppTab(tab: AndroidAppFilterTab) {
         coordinator.setAndroidAppTab(tab)
     }
@@ -835,6 +891,13 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val activeSession = coord.activeSession ?: return false
         if (coord.secondarySuppressedForSession) return false
 
+        if (coord.activeTextEditId != null) {
+            if (action == GamepadAction.BACK) {
+                coordinator.endTextEdit()
+            }
+            return true
+        }
+
         if (coord.isCompanionBlackout) {
             coordinator.setCompanionBlackout(false)
             return true
@@ -857,7 +920,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 true
             }
             GamepadAction.CONFIRM -> {
-                coordinator.postStatus("Playing ${activeSession.title}")
+                coordinator.beginTextEdit("companion_notes_${activeSession.gameId}")
                 true
             }
             else -> false
@@ -1238,14 +1301,12 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                         true
                     }
                 }
-                GamepadAction.PREV_PLATFORM, GamepadAction.NEXT_PLATFORM -> {
-                    val nextTab = if (coord.androidAppTab == AndroidAppFilterTab.FAVORITES) {
-                        AndroidAppFilterTab.ALL
-                    } else {
-                        AndroidAppFilterTab.FAVORITES
-                    }
-                    coordinator.setAndroidAppTab(nextTab)
-                    coordinator.selectAndroidAppPackage(null)
+                GamepadAction.PREV_PLATFORM -> {
+                    cycleOpenedLibraryFolder(-1)
+                    true
+                }
+                GamepadAction.NEXT_PLATFORM -> {
+                    cycleOpenedLibraryFolder(1)
                     true
                 }
                 GamepadAction.CONFIRM -> {
@@ -1270,8 +1331,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-        val onConsoleLevel1 = coord.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
-            coord.openedConsoleId == null
+        val onConsoleLevel1 = coord.openedConsoleId == null
 
         if (onConsoleLevel1) {
             return when (action) {
@@ -1280,8 +1340,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 GamepadAction.UP, GamepadAction.DOWN -> false
                 GamepadAction.CONFIRM -> state.highlightedConsole?.let { openConsole(it.id); true } ?: false
                 GamepadAction.DETAILS -> { openPageOptionsMenu(PageOptionsMenuKind.LOCAL_LIBRARY); true }
-                GamepadAction.PREV_PLATFORM -> { cycleLocalLibraryViewMode(-1); true }
-                GamepadAction.NEXT_PLATFORM -> { cycleLocalLibraryViewMode(1); true }
+                GamepadAction.PREV_PLATFORM -> { jumpLocalLibraryCarouselGroup(-1); true }
+                GamepadAction.NEXT_PLATFORM -> { jumpLocalLibraryCarouselGroup(1); true }
                 GamepadAction.BACK -> when {
                     coord.searchQuery.isNotEmpty() -> { setSearchQuery(""); true }
                     coord.inConsolesFolder || coord.openedConsoleCategory != null -> { closeOpenedConsole(); true }
@@ -1336,13 +1396,11 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             GamepadAction.DETAILS -> state.selectedGame?.let { openDetails(it.id); true }
                 ?: run { openPageOptionsMenu(PageOptionsMenuKind.LOCAL_LIBRARY); true }
             GamepadAction.PREV_PLATFORM -> {
-                if (coord.openedConsoleId != null) cyclePlatform(-1)
-                else cycleLocalLibraryViewMode(-1)
+                cycleOpenedLibraryFolder(-1)
                 true
             }
             GamepadAction.NEXT_PLATFORM -> {
-                if (coord.openedConsoleId != null) cyclePlatform(1)
-                else cycleLocalLibraryViewMode(1)
+                cycleOpenedLibraryFolder(1)
                 true
             }
             GamepadAction.BACK -> when {
@@ -1702,6 +1760,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                             removePlannedAchievement(it.achievementId)
                             true
                         } ?: false
+                        GamepadAction.DETAILS -> {
+                            openPageOptionsMenu(PageOptionsMenuKind.RETRO_ACHIEVEMENTS)
+                            true
+                        }
                         else -> false
                     }
                 }
@@ -2622,6 +2684,12 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     coordinator.setPageSearchBarFocused(true)
                     coordinator.beginTextEdit("ra_search")
                 }
+                "edit_plan_note" -> {
+                    val plans = state.raState.plannedAchievements
+                    val selectedPlan = plans.firstOrNull { it.achievementId == state.coordinator.selectedPlannedAchievementId }
+                        ?: plans.firstOrNull()
+                    selectedPlan?.let { coordinator.beginTextEdit("ra_plan_note_${it.achievementId}") }
+                }
                 "cycle_filter" -> {
                     val filters = RaGameFilter.entries
                     val curIdx = filters.indexOf(state.raState.gameFilter).let { if (it >= 0) it else 0 }
@@ -3024,7 +3092,20 @@ fun buildPageOptions(
     }
 
     PageOptionsMenuKind.RETRO_ACHIEVEMENTS -> buildList {
-        if (state.raState.activeSubTab != RaSubTab.PLANNER) {
+        if (state.raState.activeSubTab == RaSubTab.PLANNER) {
+            val selectedPlan = state.raState.plannedAchievements.firstOrNull {
+                it.achievementId == state.coordinator.selectedPlannedAchievementId
+            } ?: state.raState.plannedAchievements.firstOrNull()
+            if (selectedPlan != null) {
+                add(
+                    ConsoleOptionItem(
+                        id = "edit_plan_note",
+                        label = "Edit Planner Note",
+                        subtitle = selectedPlan.title
+                    )
+                )
+            }
+        } else {
             add(
                 ConsoleOptionItem(
                     id = "search",

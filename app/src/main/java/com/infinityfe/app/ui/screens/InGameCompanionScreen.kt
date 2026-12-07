@@ -372,7 +372,7 @@ fun InGameCompanionScreen(
                         onSaveNotes(session.gameId, notesDraft)
                     }
                 },
-                isFocused = false,
+                isFocused = isControllerMode && activeTextEditId == null,
                 buttonGlyphStyle = buttonGlyphStyle,
                 placeholder = "Keep boss strats, puzzle codes, or walkthrough notes handy while playing...",
                 singleLine = false,
