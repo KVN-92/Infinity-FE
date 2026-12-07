@@ -127,6 +127,7 @@ fun EmulatorPickerOverlay(
     onSelect: (String?) -> Unit,
     onSelectManualCore: ((corePath: String, coreLabel: String?) -> Unit)? = null,
     onSelectManualApp: ((AndroidAppInfo) -> Unit)? = null,
+    onFocusedItemChanged: (title: String, subtitle: String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val accent = LocalAccentColor.current
@@ -460,6 +461,22 @@ fun EmulatorPickerOverlay(
         onDispose {
             onEndTextEdit(null)
             onSetActiveOverlayModal(null)
+        }
+    }
+
+    val focusedRow = remember(rows, focusSlot, selectableOffset, selectableRowIndices, hasSearchBar) {
+        val lazyIdx = if (hasSearchBar && focusSlot == 0) null else selectableRowIndices.getOrNull(focusSlot - selectableOffset)
+        lazyIdx?.let { rows.getOrNull(it) }
+    }
+    LaunchedEffect(focusedRow, title, subtitle) {
+        when (val r = focusedRow) {
+            is PickerRow.AutoRow -> onFocusedItemChanged(options.autoTitle, "Auto-Detect Core or Standalone App")
+            is PickerRow.EmulatorRow -> onFocusedItemChanged(r.item.profile.name, r.item.matchedPackage ?: r.item.profile.packageName)
+            is PickerRow.DetectedCoreRow -> onFocusedItemChanged(r.core.displayName, r.core.coreFileName)
+            is PickerRow.CorePresetRow -> onFocusedItemChanged("RetroArch (${r.preset.displayName})", r.preset.coreFileName)
+            is PickerRow.DetectedStandaloneRow -> onFocusedItemChanged(r.standalone.displayName, r.standalone.packageName)
+            is PickerRow.AndroidAppRow -> onFocusedItemChanged(r.app.label, r.app.packageName)
+            else -> onFocusedItemChanged(title, subtitle)
         }
     }
 

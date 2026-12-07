@@ -813,26 +813,15 @@ private fun CompanionLocalGameShowcase(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ConsoleOsActionButton(
-                    label = "LAUNCH",
-                    onClick = { onLaunchGame(game) },
-                    accent = platAccent,
-                    primary = true,
-                    leadingIcon = Icons.Rounded.PlayArrow,
-                    buttonGlyph = glyphs.confirm,
-                    isFocused = uiState.coordinator.inputMode == InputMode.CONTROLLER,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("companion_launch_button")
-                )
-                ConsoleOsActionButton(
                     label = if (game.isFavorite) "Saved" else "Fav",
                     onClick = { onToggleFavorite(game.id) },
                     accent = Color(0xFFF43F5E),
-                    primary = false,
+                    primary = true,
                     leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     buttonGlyph = glyphs.favorite,
-                    compact = true,
-                    modifier = Modifier.testTag("companion_favorite_button")
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("companion_favorite_button")
                 )
                 ConsoleOsActionButton(
                     label = "Details",
@@ -841,8 +830,9 @@ private fun CompanionLocalGameShowcase(
                     primary = false,
                     leadingIcon = Icons.Rounded.Info,
                     buttonGlyph = glyphs.details,
-                    compact = true,
-                    modifier = Modifier.testTag("companion_details_button")
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("companion_details_button")
                 )
             }
         }
@@ -1074,19 +1064,6 @@ private fun CompanionConsoleOverview(
                         )
                     }
                 }
-
-                ConsoleOsActionButton(
-                    label = "OPEN ${console.shortName.uppercase()}",
-                    onClick = { onOpenConsole(console.id) },
-                    accent = platAccent,
-                    primary = true,
-                    leadingIcon = Icons.Rounded.FolderOpen,
-                    buttonGlyph = glyphs.confirm,
-                    isFocused = uiState.coordinator.inputMode == InputMode.CONTROLLER,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("companion_open_console_button")
-                )
             }
         }
     }
@@ -1162,20 +1139,6 @@ private fun CompanionAndroidFolderOverview(
         ) {
             CompanionStatCard(label = "Folder Items", value = "${apps.size}", color = accent, modifier = Modifier.weight(1f))
             CompanionStatCard(label = "Launches", value = "${selected?.launchCount ?: 0}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
-        }
-        if (selected != null) {
-            ConsoleOsActionButton(
-                label = "LAUNCH ${selected.label.uppercase()}",
-                onClick = { onLaunchAndroidApp(selected) },
-                accent = accent,
-                primary = true,
-                leadingIcon = Icons.Rounded.PlayArrow,
-                buttonGlyph = glyphs.confirm,
-                isFocused = uiState.coordinator.inputMode == InputMode.CONTROLLER,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("companion_launch_android_button")
-            )
         }
     }
 }
@@ -1763,6 +1726,9 @@ fun SettingsTopShowcasePane(
         }
 
         // Animated Plain-English Live Guide Inspector Card
+        val emulatorTarget = coord.emulatorPickerTarget
+        val targetStateKey = Triple(emulatorTarget != null, coord.focusedEmulatorPickerTitle ?: "", Triple(focusedCategory, activeSubpage, meta?.key ?: ""))
+
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = if (isEditingText) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
@@ -1775,18 +1741,33 @@ fun SettingsTopShowcasePane(
                 .testTag("companion_settings_plain_english_guide")
         ) {
             AnimatedContent(
-                targetState = Triple(focusedCategory, activeSubpage, meta?.key ?: ""),
+                targetState = targetStateKey,
                 transitionSpec = { ConsoleMotion.crossfadeTransition() },
                 label = "companionSettingsInspector"
-            ) { (cat, sub, _) ->
-                val guide = plainEnglishGuideFor(
-                    category = cat,
-                    subcategory = sub,
-                    focusedMeta = meta,
-                    isDetailFocused = coord.settingsDetailFocused,
-                    isEditingText = isEditingText,
-                    glyphs = glyphs
-                )
+            ) { (_, _, _) ->
+                val guide = if (emulatorTarget != null) {
+                    friendlyExplanationForEmulator(
+                        title = coord.focusedEmulatorPickerTitle ?: "Emulator Core / App",
+                        subtitle = coord.focusedEmulatorPickerSubtitle ?: ""
+                    )
+                } else {
+                    plainEnglishGuideFor(
+                        category = focusedCategory,
+                        subcategory = activeSubpage,
+                        focusedMeta = meta,
+                        isDetailFocused = coord.settingsDetailFocused,
+                        isEditingText = isEditingText,
+                        glyphs = glyphs
+                    )
+                }
+                val headerTitle = if (emulatorTarget != null) {
+                    "Emulator Manager › Core & App Picker"
+                } else {
+                    buildString {
+                        append(focusedCategory.label)
+                        if (activeSubpage != null) append(" › ${activeSubpage.label}")
+                    }
+                }
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1795,10 +1776,7 @@ fun SettingsTopShowcasePane(
                     ) {
                         Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                         Text(
-                            text = buildString {
-                                append(cat.label)
-                                if (sub != null) append(" › ${sub.label}")
-                            },
+                            text = headerTitle,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = accent,
@@ -1806,7 +1784,9 @@ fun SettingsTopShowcasePane(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        if (coord.settingsDetailFocused && meta != null) {
+                        if (emulatorTarget != null) {
+                            CompanionBadge(text = "EMULATOR", color = accent, filled = true)
+                        } else if (coord.settingsDetailFocused && meta != null) {
                             val badgeLabel = when {
                                 isEditingText -> "EDITING TEXT"
                                 meta.opensSubpage -> "SUB-PAGE"

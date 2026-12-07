@@ -178,3 +178,25 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Assign an installed Android app to this quick-launch slot on the bottom companion dock, or clear it to leave the slot empty."
     else -> null
 }
+
+fun friendlyExplanationForEmulator(title: String, subtitle: String): PlainEnglishGuide {
+    val lower = title.lowercase()
+    val subLower = subtitle.lowercase()
+    val explanation = when {
+        lower.contains("auto") ->
+            "Automatically picks the best available RetroArch core or standalone emulator for this console based on what is detected on your device."
+        lower.contains("retroarch") || subLower.contains("libretro") || subLower.contains("core") ->
+            "This is a RetroArch core. RetroArch runs many classic console systems efficiently with fast loading, shader support, and retro achievements integration."
+        lower.contains("azahar") || lower.contains("dolphin") || lower.contains("citra") || lower.contains("duckstation") || lower.contains("ppsspp") || lower.contains("mupen") || lower.contains("redream") ->
+            "This is a standalone emulator app optimized for high-performance 3D gaming and accurate hardware emulation on Android."
+        lower.contains("eden duo") ->
+            "A dual-screen specialized emulator designed to run dual-screen handheld games across both screens simultaneously."
+        else ->
+            "An installed Android app or standalone emulator available on your device. You can assign it to launch games for this console."
+    }
+    return PlainEnglishGuide(
+        headline = title,
+        explanation = explanation,
+        tip = "Press A to assign this emulator to the console, or B / Back to return."
+    )
+}

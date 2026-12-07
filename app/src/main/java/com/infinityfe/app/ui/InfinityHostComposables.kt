@@ -281,8 +281,7 @@ fun SingleScreenRootHost(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.72f))
-                    .clickable(enabled = coord.isAppDrawerOpen) { viewModel.closeAppDrawer() }
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .clickable(enabled = coord.isAppDrawerOpen) { viewModel.closeAppDrawer() },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -855,7 +854,11 @@ private fun FullScreenEmulatorPickerHost(
                 onSelectManualApp = { app ->
                     viewModel.assignManualAppToPlatform(platform.id, app)
                 },
-                onDismiss = viewModel::closeEmulatorPicker
+                onFocusedItemChanged = { t, sub -> viewModel.setFocusedEmulatorPickerItem(t, sub) },
+                onDismiss = {
+                    viewModel.setFocusedEmulatorPickerItem(null, null)
+                    viewModel.closeEmulatorPicker()
+                }
             )
         }
 
@@ -908,7 +911,11 @@ private fun FullScreenEmulatorPickerHost(
                 onSelectManualApp = { app ->
                     viewModel.assignManualAppToGame(game.id, game.platformId, app)
                 },
-                onDismiss = viewModel::closeEmulatorPicker
+                onFocusedItemChanged = { t, sub -> viewModel.setFocusedEmulatorPickerItem(t, sub) },
+                onDismiss = {
+                    viewModel.setFocusedEmulatorPickerItem(null, null)
+                    viewModel.closeEmulatorPicker()
+                }
             )
         }
     }

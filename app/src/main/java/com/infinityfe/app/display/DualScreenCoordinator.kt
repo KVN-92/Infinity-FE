@@ -211,6 +211,8 @@ data class DualScreenUiState(
     val dynamicAccentColorArgb: Long = 0xFF38BDF8L,
     val yHoldProgress: Float = 0f,
     val isPortraitTestMode: Boolean = false,
+    val focusedEmulatorPickerTitle: String? = null,
+    val focusedEmulatorPickerSubtitle: String? = null,
     val statusMessage: String? = null
 )
 
@@ -778,6 +780,10 @@ class DualScreenCoordinator(
                 )
             }
         }
+    }
+
+    fun setFocusedEmulatorPickerItem(title: String?, subtitle: String?) {
+        _state.update { it.copy(focusedEmulatorPickerTitle = title, focusedEmulatorPickerSubtitle = subtitle) }
     }
 
     fun exitSettingsDetailFocus() {

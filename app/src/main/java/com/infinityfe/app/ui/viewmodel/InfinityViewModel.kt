@@ -2965,6 +2965,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         coordinator.closeEmulatorPicker()
     }
 
+    fun setFocusedEmulatorPickerItem(title: String?, subtitle: String?) {
+        coordinator.setFocusedEmulatorPickerItem(title, subtitle)
+    }
+
     fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {
         viewModelScope.launch { libraryRepo.setPlatformDefaultEmulator(platformId, emulatorId) }
     }

@@ -405,7 +405,7 @@ fun AppDrawerSheetContent(
                 onTouchInput = onTouchInput,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
             )
 
             // Pinned & Favorites Strip
@@ -513,11 +513,11 @@ fun AppDrawerSheetContent(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(gridColumns.coerceIn(3, 6)),
+                    columns = GridCells.Fixed(gridColumns.coerceIn(4, 7)),
                     state = gridState,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -533,7 +533,7 @@ fun AppDrawerSheetContent(
                             isSelected = isSelected,
                             isControllerMode = isControllerFocused,
                             accent = accent,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             focusedScale = 1.06f,
                             containerColor = InfinityColors.ObsidianContainer,
                             focusedContainerColor = InfinityColors.ObsidianElevated,
@@ -560,15 +560,15 @@ fun AppDrawerSheetContent(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Box(
-                                        modifier = Modifier.size(40.dp),
+                                        modifier = Modifier.size(32.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         val iconBitmap = remember(app.packageName, app.icon) {
@@ -579,21 +579,21 @@ fun AppDrawerSheetContent(
                                                 bitmap = iconBitmap,
                                                 contentDescription = app.label,
                                                 modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .size(30.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
                                             )
                                         } else {
                                             Surface(
-                                                shape = RoundedCornerShape(9.dp),
+                                                shape = RoundedCornerShape(8.dp),
                                                 color = InfinityColors.SurfaceElevated,
-                                                modifier = Modifier.size(38.dp)
+                                                modifier = Modifier.size(30.dp)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.SportsEsports,
                                                         contentDescription = null,
                                                         tint = accent,
-                                                        modifier = Modifier.size(22.dp)
+                                                        modifier = Modifier.size(18.dp)
                                                     )
                                                 }
                                             }
