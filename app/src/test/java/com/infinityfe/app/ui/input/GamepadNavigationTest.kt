@@ -1,12 +1,19 @@
 package com.infinityfe.app.ui.input
 
+import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.display.DisplayDescriptor
+import com.infinityfe.app.display.DisplayTopology
 import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
+import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.screens.SettingsDetailFocusRegistry
+import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -304,5 +311,168 @@ class GamepadNavigationTest {
         assertNull(repeater.evaluateAxes(0f, 0f, 0f, 0f, 0f, 0f, nowMs = 300L))
         repeater.setDeadzone(0.35f)
         assertEquals(GamepadAction.RIGHT, repeater.evaluateAxes(0.42f, 0f, 0f, 0f, 0f, 0f, nowMs = 400L))
+    }
+
+    @Test
+    fun controllerButtonYHoldTrackerTracks2sSwapProgressAndShortPressDistinction() {
+        val tracker = ControllerButtonYHoldTracker(holdDurationMs = 2000L)
+        assertFalse(tracker.isHolding())
+        assertEquals(0f, tracker.progress(1000L), 0.0001f)
+        assertEquals(ButtonYReleaseOutcome.NONE, tracker.onUp())
+
+        // Short press (< 2000ms) yields SHORT_PRESS_DETAILS on release
+        assertTrue(tracker.onDown(1000L))
+        assertFalse(tracker.onDown(1100L)) // repeat down ignored while held
+        assertTrue(tracker.isHolding())
+        assertEquals(0.5f, tracker.progress(2000L), 0.0001f)
+        assertFalse(tracker.pollSwapReady(2999L))
+        assertEquals(ButtonYReleaseOutcome.SHORT_PRESS_DETAILS, tracker.onUp())
+        assertFalse(tracker.isHolding())
+        assertEquals(0f, tracker.progress(3100L), 0.0001f)
+
+        // Full 2000ms hold triggers swap exactly once, then returns SWAPPED_ALREADY on release
+        assertTrue(tracker.onDown(5000L))
+        assertEquals(1f, tracker.progress(7200L), 0.0001f)
+        assertTrue(tracker.pollSwapReady(7000L))
+        assertFalse(tracker.pollSwapReady(7500L))
+        assertEquals(ButtonYReleaseOutcome.SWAPPED_ALREADY, tracker.onUp())
+
+        // cancel() clears pending hold cleanly without triggering short press
+        assertTrue(tracker.onDown(8000L))
+        tracker.cancel()
+        assertFalse(tracker.isHolding())
+        assertEquals(0f, tracker.progress(8500L), 0.0001f)
+        assertEquals(ButtonYReleaseOutcome.NONE, tracker.onUp())
+    }
+
+    @Test
+    fun dualScreenSwapProgressAndContextPromptsAppearOnlyInDualOrSplitPreview() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.setYHoldProgress(0.65f)
+        assertEquals(0.65f, coordinator.state.value.yHoldProgress, 0.0001f)
+        coordinator.setYHoldProgress(1.5f)
+        assertEquals(1f, coordinator.state.value.yHoldProgress, 0.0001f)
+        coordinator.setYHoldProgress(-0.2f)
+        assertEquals(0f, coordinator.state.value.yHoldProgress, 0.0001f)
+
+        // Single-screen inactive mode omits Hold Y/X -> Swap Screens
+        val singleState = InfinityUiState(
+            settings = AppSettings(screenMode = ScreenMode.FORCE_SINGLE),
+            coordinator = coordinator.state.value
+        )
+        assertFalse(contextButtonPromptsFor(singleState).any { it.label == "Swap Screens" })
+
+        // Split preview appends Hold Y -> Swap Screens (Xbox) / Hold X -> Swap Screens (Nintendo)
+        val splitXbox = InfinityUiState(
+            settings = AppSettings(
+                screenMode = ScreenMode.SPLIT_PREVIEW,
+                buttonGlyphStyle = ButtonGlyphStyle.XBOX
+            ),
+            coordinator = coordinator.state.value
+        )
+        assertTrue(contextButtonPromptsFor(splitXbox).any { it.key == "Hold Y" && it.label == "Swap Screens" })
+
+        val splitNintendo = InfinityUiState(
+            settings = AppSettings(
+                screenMode = ScreenMode.SPLIT_PREVIEW,
+                buttonGlyphStyle = ButtonGlyphStyle.NINTENDO
+            ),
+            coordinator = coordinator.state.value
+        )
+        assertTrue(contextButtonPromptsFor(splitNintendo).any { it.key == "Hold X" && it.label == "Swap Screens" })
+
+        // Vertical Phone Test mode also activates dual simulated flags & Swap Screens prompt
+        val verticalTestState = InfinityUiState(
+            settings = AppSettings(
+                screenMode = ScreenMode.VERTICAL_TEST,
+                buttonGlyphStyle = ButtonGlyphStyle.XBOX
+            ),
+            coordinator = coordinator.state.value
+        )
+        assertTrue(verticalTestState.isVerticalTestActive)
+        assertTrue(verticalTestState.isDualSimulatedOrActive)
+        assertTrue(contextButtonPromptsFor(verticalTestState).any { it.key == "Hold Y" && it.label == "Swap Screens" })
+
+        // Connected dual-screen hardware also appends Swap Screens prompt
+        val dualState = InfinityUiState(
+            settings = AppSettings(screenMode = ScreenMode.AUTO_DUAL),
+            coordinator = coordinator.state.value,
+            topology = DisplayTopology(
+                primaryDisplay = DisplayDescriptor(0, "Top", 1920, 1080, 120f, 369, isDefault = true, isPresentation = false),
+                secondaryDisplay = DisplayDescriptor(1, "Bottom", 1240, 1080, 60f, 369, isDefault = false, isPresentation = true)
+            )
+        )
+        assertTrue(contextButtonPromptsFor(dualState).any { it.key == "Hold Y" && it.label == "Swap Screens" })
+    }
+
+    @Test
+    fun progressiveRepeatCurveAndKeyHoldRepeatTrackerAccelerateAndResetCleanly() {
+        assertEquals(ProgressiveRepeatCurve.INITIAL_HOLD_DELAY_MS, ProgressiveRepeatCurve.delayAfterStep(0))
+        assertEquals(ProgressiveRepeatCurve.FAST_STAGE_DELAY_MS, ProgressiveRepeatCurve.delayAfterStep(1))
+        assertEquals(ProgressiveRepeatCurve.FAST_STAGE_DELAY_MS, ProgressiveRepeatCurve.delayAfterStep(4))
+        assertEquals(ProgressiveRepeatCurve.ACCEL_STAGE_DELAY_MS, ProgressiveRepeatCurve.delayAfterStep(5))
+        assertEquals(ProgressiveRepeatCurve.ACCEL_STAGE_DELAY_MS, ProgressiveRepeatCurve.delayAfterStep(10))
+        assertEquals(ProgressiveRepeatCurve.TURBO_STAGE_DELAY_MS, ProgressiveRepeatCurve.delayAfterStep(11))
+
+        val tracker = KeyHoldRepeatTracker()
+        val downCode = android.view.KeyEvent.KEYCODE_DPAD_DOWN
+        val upCode = android.view.KeyEvent.KEYCODE_DPAD_UP
+        val confirmCode = android.view.KeyEvent.KEYCODE_BUTTON_A
+
+        // Non-repeatable action does not start hold
+        assertFalse(tracker.startHold(confirmCode, GamepadAction.CONFIRM))
+        assertNull(tracker.nextRepeatDelayMs(confirmCode))
+
+        // Start DPAD_DOWN hold -> initial delay, then steps ramp through curve
+        assertTrue(tracker.startHold(downCode, GamepadAction.DOWN))
+        assertFalse(tracker.startHold(downCode, GamepadAction.DOWN))
+        assertEquals(ProgressiveRepeatCurve.INITIAL_HOLD_DELAY_MS, tracker.nextRepeatDelayMs(downCode))
+        assertEquals(GamepadAction.DOWN, tracker.advanceRepeat(downCode))
+        assertEquals(ProgressiveRepeatCurve.FAST_STAGE_DELAY_MS, tracker.nextRepeatDelayMs(downCode))
+        repeat(4) { assertEquals(GamepadAction.DOWN, tracker.advanceRepeat(downCode)) }
+        assertEquals(ProgressiveRepeatCurve.ACCEL_STAGE_DELAY_MS, tracker.nextRepeatDelayMs(downCode))
+        repeat(6) { assertEquals(GamepadAction.DOWN, tracker.advanceRepeat(downCode)) }
+        assertEquals(ProgressiveRepeatCurve.TURBO_STAGE_DELAY_MS, tracker.nextRepeatDelayMs(downCode))
+
+        // Switching direction resets completed steps back to step 0
+        assertTrue(tracker.startHold(upCode, GamepadAction.UP))
+        assertEquals(0, tracker.currentStepCount())
+        assertEquals(ProgressiveRepeatCurve.INITIAL_HOLD_DELAY_MS, tracker.nextRepeatDelayMs(upCode))
+        assertNull(tracker.advanceRepeat(downCode))
+
+        // Releasing wrong key keeps hold; releasing active key clears
+        assertFalse(tracker.release(downCode))
+        assertTrue(tracker.release(upCode))
+        assertNull(tracker.currentAction())
+    }
+
+    @Test
+    fun analogStickRepeaterAcceleratesHeldAxisAndPollsSteadyHold() {
+        val repeater = AnalogStickRepeater()
+
+        // First cross emits immediately at t=0
+        assertEquals(GamepadAction.RIGHT, repeater.evaluateAxes(0f, 0f, stickX = 0.9f, stickY = 0f, nowMs = 0L))
+        // Before 210ms initial hold delay, pollHeldAction does not fire
+        assertNull(repeater.pollHeldAction(nowMs = 150L))
+        // At 210ms, initial hold repeat fires (step becomes 1 -> fast stage 110ms)
+        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = 210L))
+        assertNull(repeater.pollHeldAction(nowMs = 300L))
+        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = 320L))
+
+        // Reach turbo stage after enough steps
+        var t = 320L
+        repeat(10) {
+            t += 120L
+            assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = t))
+        }
+        // Now in turbo stage (42ms)
+        assertNull(repeater.pollHeldAction(nowMs = t + 30L))
+        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = t + 42L))
+
+        // Reversing direction resets delay back to instant tap + 210ms initial hold
+        t += 50L
+        assertEquals(GamepadAction.LEFT, repeater.evaluateAxes(0f, 0f, stickX = -0.9f, stickY = 0f, nowMs = t))
+        assertNull(repeater.pollHeldAction(nowMs = t + 100L))
+        assertEquals(GamepadAction.LEFT, repeater.pollHeldAction(nowMs = t + 210L))
     }
 }

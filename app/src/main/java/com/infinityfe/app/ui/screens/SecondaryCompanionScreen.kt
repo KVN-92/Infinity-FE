@@ -3,14 +3,13 @@ package com.infinityfe.app.ui.screens
 import android.os.Environment
 import android.os.StatFs
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -39,17 +38,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,28 +76,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
-import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
-import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.retroachievements.raBadgeUrl
+import com.infinityfe.app.ui.components.BottomDeckTabRail
+import com.infinityfe.app.ui.components.ButtonPromptBar
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.artworkModel
+import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppQuickActionItem
@@ -119,7 +131,18 @@ fun SecondaryCompanionHost(
     onSetBottomDockSlot: (slotIndex: Int, packageName: String?) -> Unit,
     onOpenAppActionMenu: (packageName: String, slotIndex: Int?) -> Unit,
     onCloseAppActionMenu: () -> Unit,
-    onExecuteAppQuickAction: (com.infinityfe.app.data.repository.AndroidAppInfo, AppQuickActionItem) -> Unit,
+    onExecuteAppQuickAction: (AndroidAppInfo, AppQuickActionItem) -> Unit,
+    onSelectSection: (FrontendSection) -> Unit = {},
+    onOpenConsole: (String) -> Unit = {},
+    onLaunchGame: (GameEntity) -> Unit = {},
+    onToggleFavorite: (Long) -> Unit = {},
+    onOpenDetails: (Long) -> Unit = {},
+    onLaunchAndroidApp: (AndroidAppInfo) -> Unit = {},
+    onDismissStatus: () -> Unit = {},
+    rommNavigatorContent: (@Composable () -> Unit)? = null,
+    raNavigatorContent: (@Composable () -> Unit)? = null,
+    downloadsNavigatorContent: (@Composable () -> Unit)? = null,
+    settingsNavigatorContent: (@Composable () -> Unit)? = null,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
@@ -143,12 +166,15 @@ fun SecondaryCompanionHost(
             )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Box(
+            AnimatedContent(
+                targetState = inActiveCompanion,
+                transitionSpec = { ConsoleMotion.crossfadeTransition() },
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                if (inActiveCompanion) {
+                    .fillMaxWidth(),
+                label = "companionActiveSessionSwitch"
+            ) { isCompanionMode ->
+                if (isCompanionMode && activeSession != null) {
                     InGameCompanionScreen(
                         session = activeSession,
                         telemetry = uiState.telemetry,
@@ -163,13 +189,87 @@ fun SecondaryCompanionHost(
                         activeTextEditId = coord.activeTextEditId,
                         onBeginTextEdit = onBeginTextEdit,
                         onEndTextEdit = onEndTextEdit,
-                        onTouchInput = onTouchInput
+                        onTouchInput = onTouchInput,
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    SecondaryPageCompanionContent(
-                        uiState = uiState,
-                        resolvedEmulator = resolvedEmulator
-                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        BottomDeckTabRail(
+                            activeSection = coord.activeSection,
+                            onSelectSection = onSelectSection,
+                            activeActivityCount = uiState.activeActivityCount,
+                            yHoldProgress = coord.yHoldProgress,
+                            showTriggerBadges = true,
+                            compact = true
+                        )
+
+                        var lastStatus by remember { mutableStateOf("") }
+                        if (!coord.statusMessage.isNullOrBlank()) {
+                            lastStatus = coord.statusMessage
+                        }
+                        AnimatedVisibility(
+                            visible = !coord.statusMessage.isNullOrBlank(),
+                            enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(animationSpec = ConsoleMotion.FastFadeSpec),
+                            exit = shrinkVertically(animationSpec = tween(100)) + fadeOut(animationSpec = tween(90))
+                        ) {
+                            Surface(
+                                color = InfinityColors.ObsidianElevated.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = lastStatus,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InfinityColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = onDismissStatus,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .focusProperties { canFocus = false }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Dismiss",
+                                            tint = InfinityColors.TextSecondary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            SecondaryPageCompanionContent(
+                                uiState = uiState,
+                                resolvedEmulator = resolvedEmulator,
+                                onOpenConsole = onOpenConsole,
+                                onLaunchGame = onLaunchGame,
+                                onToggleFavorite = onToggleFavorite,
+                                onOpenDetails = onOpenDetails,
+                                onLaunchAndroidApp = onLaunchAndroidApp,
+                                rommNavigatorContent = rommNavigatorContent,
+                                raNavigatorContent = raNavigatorContent,
+                                downloadsNavigatorContent = downloadsNavigatorContent,
+                                settingsNavigatorContent = settingsNavigatorContent
+                            )
+                        }
+                    }
                 }
             }
 
@@ -191,10 +291,17 @@ fun SecondaryCompanionHost(
                     onOpenDockSlotAssign = { slot -> onOpenAppDrawer(false, slot) },
                     onOpenAppActionMenu = { pkg, slot -> onOpenAppActionMenu(pkg, slot) }
                 )
+                ButtonPromptBar(
+                    prompts = contextButtonPromptsFor(uiState)
+                )
             }
         }
 
-        if (coord.isAppDrawerOpen && !isCompanionBlackout) {
+        AnimatedVisibility(
+            visible = coord.isAppDrawerOpen && !isCompanionBlackout,
+            enter = ConsoleMotion.sheetSlideEnterTransition(),
+            exit = ConsoleMotion.sheetSlideExitTransition()
+        ) {
             AppDrawerSheetContent(
                 uiState = uiState,
                 gridColumns = 4,
@@ -212,8 +319,19 @@ fun SecondaryCompanionHost(
         }
 
         val actionMenuPkg = coord.appDrawerActionMenuPackage
-        if (actionMenuPkg != null && !isCompanionBlackout) {
-            val app = uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
+        val currentActionApp = if (!isCompanionBlackout && actionMenuPkg != null) {
+            uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
+        } else null
+        var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
+        if (currentActionApp != null) {
+            lastActionApp = currentActionApp
+        }
+        AnimatedVisibility(
+            visible = currentActionApp != null,
+            enter = ConsoleMotion.backdropEnterTransition(),
+            exit = ConsoleMotion.backdropExitTransition()
+        ) {
+            val app = lastActionApp
             if (app != null) {
                 AppQuickActionOverlay(
                     app = app,
@@ -235,31 +353,108 @@ fun SecondaryCompanionHost(
 private fun SecondaryPageCompanionContent(
     uiState: InfinityUiState,
     resolvedEmulator: ResolvedEmulator?,
+    onOpenConsole: (String) -> Unit,
+    onLaunchGame: (GameEntity) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onOpenDetails: (Long) -> Unit,
+    onLaunchAndroidApp: (AndroidAppInfo) -> Unit,
+    rommNavigatorContent: (@Composable () -> Unit)?,
+    raNavigatorContent: (@Composable () -> Unit)?,
+    downloadsNavigatorContent: (@Composable () -> Unit)?,
+    settingsNavigatorContent: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     val coord = uiState.coordinator
-    when (coord.activeSection) {
-        FrontendSection.LOCAL_LIBRARY -> {
-            val isAtConsoleCarousel = coord.openedConsoleId == null
-            val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
-                parseCustomFolderId(coord.openedConsoleId) != null
-
-            when {
-                isAtConsoleCarousel -> CompanionConsoleOverview(uiState = uiState, modifier = modifier)
-                isAndroidOrCustomFolderOpen -> CompanionAndroidFolderOverview(uiState = uiState, modifier = modifier)
-                uiState.selectedGame != null -> CompanionLocalGameShowcase(
-                    game = uiState.selectedGame,
-                    uiState = uiState,
-                    resolvedEmulator = resolvedEmulator,
-                    modifier = modifier
-                )
-                else -> CompanionConsoleOverview(uiState = uiState, modifier = modifier)
+    AnimatedContent(
+        targetState = coord.activeSection,
+        transitionSpec = {
+            ConsoleMotion.directionalPageTransition(
+                forward = targetState.ordinal >= initialState.ordinal
+            )
+        },
+        modifier = modifier.fillMaxSize(),
+        label = "companionPageSectionTransition"
+    ) { section ->
+        when (section) {
+            FrontendSection.LOCAL_LIBRARY -> {
+                val isAtConsoleCarousel = coord.openedConsoleId == null
+                val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+                    parseCustomFolderId(coord.openedConsoleId) != null
+                val localModeKey = when {
+                    isAtConsoleCarousel -> 0
+                    isAndroidOrCustomFolderOpen -> 1
+                    uiState.selectedGame != null -> 2
+                    else -> 0
+                }
+                AnimatedContent(
+                    targetState = localModeKey,
+                    transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "companionLocalModeTransition"
+                ) { mode ->
+                    when (mode) {
+                        1 -> CompanionAndroidFolderOverview(
+                            uiState = uiState,
+                            onLaunchAndroidApp = onLaunchAndroidApp,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        2 -> {
+                            val game = uiState.selectedGame
+                            if (game != null) {
+                                CompanionLocalGameShowcase(
+                                    game = game,
+                                    uiState = uiState,
+                                    resolvedEmulator = resolvedEmulator,
+                                    onLaunchGame = onLaunchGame,
+                                    onToggleFavorite = onToggleFavorite,
+                                    onOpenDetails = onOpenDetails,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                CompanionConsoleOverview(
+                                    uiState = uiState,
+                                    onOpenConsole = onOpenConsole,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        else -> CompanionConsoleOverview(
+                            uiState = uiState,
+                            onOpenConsole = onOpenConsole,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+            }
+            FrontendSection.ROMM_SERVER -> {
+                if (rommNavigatorContent != null) {
+                    Box(modifier = Modifier.fillMaxSize()) { rommNavigatorContent() }
+                } else {
+                    CompanionRommOverview(uiState = uiState, modifier = Modifier.fillMaxSize())
+                }
+            }
+            FrontendSection.RETRO_ACHIEVEMENTS -> {
+                if (raNavigatorContent != null) {
+                    Box(modifier = Modifier.fillMaxSize()) { raNavigatorContent() }
+                } else {
+                    CompanionRaOverview(uiState = uiState, modifier = Modifier.fillMaxSize())
+                }
+            }
+            FrontendSection.DOWNLOADS -> {
+                if (downloadsNavigatorContent != null) {
+                    Box(modifier = Modifier.fillMaxSize()) { downloadsNavigatorContent() }
+                } else {
+                    CompanionDownloadsOverview(uiState = uiState, modifier = Modifier.fillMaxSize())
+                }
+            }
+            FrontendSection.SETTINGS -> {
+                if (settingsNavigatorContent != null) {
+                    Box(modifier = Modifier.fillMaxSize()) { settingsNavigatorContent() }
+                } else {
+                    SettingsTopShowcasePane(uiState = uiState, modifier = Modifier.fillMaxSize())
+                }
             }
         }
-        FrontendSection.ROMM_SERVER -> CompanionRommOverview(uiState = uiState, modifier = modifier)
-        FrontendSection.RETRO_ACHIEVEMENTS -> CompanionRaOverview(uiState = uiState, modifier = modifier)
-        FrontendSection.DOWNLOADS -> CompanionDownloadsOverview(uiState = uiState, modifier = modifier)
-        FrontendSection.SETTINGS -> CompanionSettingsOverview(uiState = uiState, modifier = modifier)
     }
 }
 
@@ -269,9 +464,13 @@ private fun CompanionLocalGameShowcase(
     game: GameEntity,
     uiState: InfinityUiState,
     resolvedEmulator: ResolvedEmulator?,
+    onLaunchGame: (GameEntity) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onOpenDetails: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val platform = uiState.platforms.firstOrNull { it.platform.id == game.platformId }?.platform
         ?: uiState.selectedPlatform
     val platAccent = platform?.let { DynamicPaletteExtractor.parseColorSafe(it.accentHex, accent) } ?: accent
@@ -315,9 +514,9 @@ private fun CompanionLocalGameShowcase(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            InfinityColors.SpaceBase.copy(alpha = 0.62f),
-                            InfinityColors.SpaceBase.copy(alpha = 0.84f),
-                            InfinityColors.SpaceBase.copy(alpha = 0.94f)
+                            InfinityColors.ObsidianBase.copy(alpha = 0.62f),
+                            InfinityColors.ObsidianBase.copy(alpha = 0.86f),
+                            InfinityColors.ObsidianBase.copy(alpha = 0.96f)
                         )
                     )
                 )
@@ -350,27 +549,34 @@ private fun CompanionLocalGameShowcase(
                         }
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        val artModel = artworkModel(activeMedia?.second)
-                        if (artModel != null) {
-                            AsyncImage(
-                                model = artModel,
-                                contentDescription = game.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = platform?.shortName ?: game.platformId.uppercase(),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = platAccent
+                        AnimatedContent(
+                            targetState = activeMedia,
+                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            modifier = Modifier.fillMaxSize(),
+                            label = "companionArtworkCycle"
+                        ) { media ->
+                            val artModel = artworkModel(media?.second)
+                            if (artModel != null) {
+                                AsyncImage(
+                                    model = artModel,
+                                    contentDescription = game.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
                                 )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = platform?.shortName ?: game.platformId.uppercase(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = platAccent
+                                    )
+                                }
                             }
                         }
                         if (mediaGallery.size > 1 && activeMedia != null) {
@@ -546,6 +752,93 @@ private fun CompanionLocalGameShowcase(
                     }
                 }
             }
+
+            if (matchedRa != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "RETROACHIEVEMENTS PROGRESS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFBBF24)
+                            )
+                            Text(
+                                text = "${matchedRa.bestEarnedCount}/${matchedRa.maxPossible} (${matchedRa.completionPercentInt}%)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = {
+                                (matchedRa.bestEarnedCount.toFloat() / matchedRa.maxPossible.coerceAtLeast(1).toFloat())
+                                    .coerceIn(0f, 1f)
+                            },
+                            color = Color(0xFFFBBF24),
+                            trackColor = InfinityColors.ObsidianElevated,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+            }
+
+            // Tactical Companion Deck Action Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ConsoleOsActionButton(
+                    label = "LAUNCH",
+                    onClick = { onLaunchGame(game) },
+                    accent = platAccent,
+                    primary = true,
+                    leadingIcon = Icons.Rounded.PlayArrow,
+                    buttonGlyph = glyphs.confirm,
+                    isFocused = uiState.coordinator.inputMode == InputMode.CONTROLLER,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("companion_launch_button")
+                )
+                ConsoleOsActionButton(
+                    label = if (game.isFavorite) "Saved" else "Fav",
+                    onClick = { onToggleFavorite(game.id) },
+                    accent = Color(0xFFF43F5E),
+                    primary = false,
+                    leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    buttonGlyph = glyphs.favorite,
+                    compact = true,
+                    modifier = Modifier.testTag("companion_favorite_button")
+                )
+                ConsoleOsActionButton(
+                    label = "Details",
+                    onClick = { onOpenDetails(game.id) },
+                    accent = accent,
+                    primary = false,
+                    leadingIcon = Icons.Rounded.Info,
+                    buttonGlyph = glyphs.details,
+                    compact = true,
+                    modifier = Modifier.testTag("companion_details_button")
+                )
+            }
         }
     }
 }
@@ -553,9 +846,11 @@ private fun CompanionLocalGameShowcase(
 @Composable
 private fun CompanionConsoleOverview(
     uiState: InfinityUiState,
+    onOpenConsole: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val console = uiState.highlightedConsole
     val platWithCount = console?.let { tile ->
         uiState.platforms.firstOrNull { it.platform.id == tile.id }
@@ -590,9 +885,9 @@ private fun CompanionConsoleOverview(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            InfinityColors.OledBlack.copy(alpha = 0.72f),
-                            InfinityColors.OledBlack.copy(alpha = 0.90f),
-                            InfinityColors.OledBlack
+                            InfinityColors.ObsidianBase.copy(alpha = 0.72f),
+                            InfinityColors.ObsidianBase.copy(alpha = 0.90f),
+                            InfinityColors.ObsidianBase
                         )
                     )
                 )
@@ -773,6 +1068,19 @@ private fun CompanionConsoleOverview(
                         )
                     }
                 }
+
+                ConsoleOsActionButton(
+                    label = "OPEN ${console.shortName.uppercase()}",
+                    onClick = { onOpenConsole(console.id) },
+                    accent = platAccent,
+                    primary = true,
+                    leadingIcon = Icons.Rounded.FolderOpen,
+                    buttonGlyph = glyphs.confirm,
+                    isFocused = uiState.coordinator.inputMode == InputMode.CONTROLLER,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("companion_open_console_button")
+                )
             }
         }
     }
@@ -781,9 +1089,11 @@ private fun CompanionConsoleOverview(
 @Composable
 private fun CompanionAndroidFolderOverview(
     uiState: InfinityUiState,
+    onLaunchAndroidApp: (AndroidAppInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val apps = uiState.currentAndroidFolderApps
     val selected = apps.firstOrNull { it.packageName == uiState.coordinator.selectedAndroidAppPackage }
         ?: apps.firstOrNull()
@@ -806,7 +1116,7 @@ private fun CompanionAndroidFolderOverview(
         if (selected != null) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = InfinityColors.SurfaceObsidian,
+                color = InfinityColors.ObsidianContainer,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -846,6 +1156,20 @@ private fun CompanionAndroidFolderOverview(
         ) {
             CompanionStatCard(label = "Folder Items", value = "${apps.size}", color = accent, modifier = Modifier.weight(1f))
             CompanionStatCard(label = "Launches", value = "${selected?.launchCount ?: 0}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
+        }
+        if (selected != null) {
+            ConsoleOsActionButton(
+                label = "LAUNCH ${selected.label.uppercase()}",
+                onClick = { onLaunchAndroidApp(selected) },
+                accent = accent,
+                primary = true,
+                leadingIcon = Icons.Rounded.PlayArrow,
+                buttonGlyph = glyphs.confirm,
+                isFocused = uiState.coordinator.inputMode == InputMode.CONTROLLER,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("companion_launch_android_button")
+            )
         }
     }
 }
@@ -1331,7 +1655,7 @@ private fun CompanionDownloadsOverview(
 }
 
 @Composable
-private fun CompanionSettingsOverview(
+fun SettingsTopShowcasePane(
     uiState: InfinityUiState,
     modifier: Modifier = Modifier
 ) {
@@ -1389,11 +1713,7 @@ private fun CompanionSettingsOverview(
         ) {
             AnimatedContent(
                 targetState = Triple(focusedCategory, activeSubpage, meta?.key ?: ""),
-                transitionSpec = {
-                    (slideInVertically(tween(150)) { it / 6 } + fadeIn(tween(150)))
-                        .togetherWith(slideOutVertically(tween(110)) { -it / 8 } + fadeOut(tween(110)))
-                        .using(SizeTransform(clip = false))
-                },
+                transitionSpec = { ConsoleMotion.crossfadeTransition() },
                 label = "companionSettingsInspector"
             ) { (cat, sub, _) ->
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1508,11 +1828,7 @@ private fun CompanionSettingsOverview(
         // Animated Contextual Visual Preview Card per Section
         AnimatedContent(
             targetState = focusedCategory,
-            transitionSpec = {
-                (slideInVertically(tween(180)) { it / 8 } + fadeIn(tween(180)))
-                    .togetherWith(slideOutVertically(tween(120)) { -it / 10 } + fadeOut(tween(120)))
-                    .using(SizeTransform(clip = false))
-            },
+            transitionSpec = { ConsoleMotion.crossfadeTransition() },
             label = "companionSettingsCategoryPreview"
         ) { previewCategory ->
             when (previewCategory) {
@@ -1561,7 +1877,7 @@ private fun CompanionSettingsOverview(
                                             activeHex.equals(hex, ignoreCase = true)
                                         val swatchSize by animateDpAsState(
                                             targetValue = if (selected) 30.dp else 22.dp,
-                                            animationSpec = tween(160),
+                                            animationSpec = ConsoleMotion.DpFocusSpring,
                                             label = "companionSwatchSize"
                                         )
                                         Surface(
@@ -1695,6 +2011,7 @@ private fun CompanionSettingsOverview(
                         com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL -> "Auto Dual"
                         com.infinityfe.app.data.prefs.ScreenMode.FORCE_SINGLE -> "Single Screen"
                         com.infinityfe.app.data.prefs.ScreenMode.SPLIT_PREVIEW -> "Split Preview"
+                        com.infinityfe.app.data.prefs.ScreenMode.VERTICAL_TEST -> "Phone Test"
                     }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1741,6 +2058,7 @@ private fun CompanionSettingsOverview(
                                             Text(
                                                 text = when {
                                                     modeEnum == com.infinityfe.app.data.prefs.ScreenMode.SPLIT_PREVIEW -> "TOP | BTM"
+                                                    modeEnum == com.infinityfe.app.data.prefs.ScreenMode.VERTICAL_TEST -> "TOP / BTM"
                                                     swapped -> "COMPANION"
                                                     else -> "PRIMARY"
                                                 },
@@ -2056,8 +2374,8 @@ private fun CompanionStatCard(
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = InfinityColors.SurfaceObsidian,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+        color = InfinityColors.ObsidianContainer,
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
         modifier = modifier
     ) {
         Column(
@@ -2074,6 +2392,7 @@ private fun CompanionStatCard(
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
+                fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.Bold,
                 color = color,
                 maxLines = 1,

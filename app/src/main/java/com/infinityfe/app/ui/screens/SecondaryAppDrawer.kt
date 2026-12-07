@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -59,11 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.ui.components.ControllerSearchBar
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -77,9 +81,13 @@ import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
 import com.infinityfe.app.ui.components.ButtonPromptBar
+import com.infinityfe.app.ui.components.ConsoleFocusItem
+import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.AppQuickActionItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.appDisplayModeLabel
@@ -138,9 +146,9 @@ fun SecondaryBottomDock(
     ) {
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.94f),
-            border = BorderStroke(1.25.dp, accent.copy(alpha = 0.42f)),
-            shadowElevation = 10.dp
+            color = InfinityColors.ObsidianElevated.copy(alpha = 0.96f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            shadowElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -310,7 +318,7 @@ fun AppDrawerSheetContent(
         if (isControllerFocused && effectiveSelectedPkg != null) {
             val idx = visibleApps.indexOfFirst { it.packageName == effectiveSelectedPkg }
             if (idx >= 0) {
-                gridState.animateScrollToItem(idx)
+                gridState.smartCenterScrollToItem(idx)
             }
         }
     }
@@ -520,16 +528,20 @@ fun AppDrawerSheetContent(
                         val dockSlotIdx = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
                         val onBottom = resolveAppLaunchOnBottomScreen(app)
 
-                        Surface(
+                        ConsoleFocusItem(
+                            focusKey = app.packageName,
+                            isSelected = isSelected,
+                            isControllerMode = isControllerFocused,
+                            accent = accent,
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian,
-                            border = BorderStroke(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) accent else InfinityColors.BorderSubtle
-                            ),
+                            focusedScale = 1.06f,
+                            containerColor = InfinityColors.ObsidianContainer,
+                            focusedContainerColor = InfinityColors.ObsidianElevated,
+                            canAutoRequestFocus = false,
+                            bringIntoViewOnFocus = true,
+                            onFocused = { onSelectPackage(app.packageName) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
                                 .focusProperties { canFocus = false }
                                 .combinedClickable(
                                     onClick = {
@@ -669,6 +681,7 @@ fun AppQuickActionOverlay(
         )
     }
 
+    val cardVisible = remember { MutableTransitionState(false).apply { targetState = true } }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -677,16 +690,21 @@ fun AppQuickActionOverlay(
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.55f)),
-            modifier = Modifier
-                .widthIn(max = 460.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {}
-                .focusProperties { canFocus = false }
+        AnimatedVisibility(
+            visibleState = cardVisible,
+            enter = ConsoleMotion.modalEnterTransition(),
+            exit = ConsoleMotion.modalExitTransition()
         ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = InfinityColors.SurfaceObsidian,
+                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.55f)),
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {}
+                    .focusProperties { canFocus = false }
+            ) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -809,15 +827,34 @@ fun AppQuickActionOverlay(
                             "close" -> Icons.Rounded.Close
                             else -> Icons.Rounded.Apps
                         }
+                        val rowScale by animateFloatAsState(
+                            targetValue = if (isFocused) 1.015f else 1f,
+                            animationSpec = ConsoleMotion.FocusSpring,
+                            label = "quickActionRowScale"
+                        )
+                        val rowBg by animateColorAsState(
+                            targetValue = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
+                            animationSpec = ConsoleMotion.MicroColorSpec,
+                            label = "quickActionRowBg"
+                        )
+                        val rowBorder by animateColorAsState(
+                            targetValue = if (isFocused) accent else InfinityColors.BorderSubtle,
+                            animationSpec = ConsoleMotion.MicroColorSpec,
+                            label = "quickActionRowBorder"
+                        )
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
+                            color = rowBg,
                             border = BorderStroke(
                                 width = if (isFocused) 1.5.dp else 1.dp,
-                                color = if (isFocused) accent else InfinityColors.BorderSubtle
+                                color = rowBorder
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = rowScale
+                                    scaleY = rowScale
+                                }
                                 .clip(RoundedCornerShape(10.dp))
                                 .focusProperties { canFocus = false }
                                 .clickable { onExecuteAction(app, action) }
@@ -846,6 +883,7 @@ fun AppQuickActionOverlay(
                     }
                 }
             }
+        }
         }
     }
 }

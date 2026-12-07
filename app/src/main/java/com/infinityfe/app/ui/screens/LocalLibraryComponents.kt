@@ -36,27 +36,22 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -64,6 +59,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,25 +73,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.launch
-import kotlin.math.absoluteValue
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
-import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.ui.components.ConsoleCard
+import com.infinityfe.app.ui.components.ConsoleFocusItem
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatPlaytime
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 @Composable
 fun ConsoleHierarchyBar(
@@ -113,15 +118,15 @@ fun ConsoleHierarchyBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (!isControllerMode) {
-            OutlinedButton(
+            ConsoleOsActionButton(
+                label = if (openedCategory != null) "Consoles" else "Library",
                 onClick = onNavigateBack,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                accent = accent,
+                primary = false,
+                leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                compact = true,
                 modifier = Modifier.testTag("hierarchy_back_button")
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (openedCategory != null) "Consoles" else "Library")
-            }
+            )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -162,20 +167,20 @@ fun ConsoleDetailHeaderBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (!isControllerMode) {
-            OutlinedButton(
+            ConsoleOsActionButton(
+                label = backLabel,
                 onClick = onBackToConsoles,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                accent = platColor,
+                primary = false,
+                leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                compact = true,
                 modifier = Modifier.testTag("console_detail_back_button")
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = backLabel, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(backLabel)
-            }
+            )
         }
 
         Surface(
@@ -275,23 +280,21 @@ fun ConsolesCarouselView(
                     )
                     if (!isControllerMode) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
+                            ConsoleOsActionButton(
+                                label = "Open Settings",
                                 onClick = onOpenSettings,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accent,
-                                    contentColor = InfinityColors.OledBlack
-                                ),
+                                accent = accent,
+                                primary = true,
+                                leadingIcon = Icons.Rounded.FolderOpen,
                                 modifier = Modifier.testTag("empty_open_settings_button")
-                            ) {
-                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Open Settings", fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(onClick = onOpenRommServer) {
-                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("RomM")
-                            }
+                            )
+                            ConsoleOsActionButton(
+                                label = "RomM",
+                                onClick = onOpenRommServer,
+                                accent = accent,
+                                primary = false,
+                                leadingIcon = Icons.Rounded.CloudDownload
+                            )
                         }
                     }
                 }
@@ -302,11 +305,11 @@ fun ConsolesCarouselView(
         if (allGamesCount == 0 && !inConsolesFolder) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = InfinityColors.SurfaceObsidian,
+                color = InfinityColors.ObsidianContainer,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
                 Row(
                     modifier = Modifier
@@ -322,18 +325,14 @@ fun ConsolesCarouselView(
                         modifier = Modifier.weight(1f).testTag("empty_games_banner_message")
                     )
                     if (!isControllerMode) {
-                        Button(
+                        ConsoleOsActionButton(
+                            label = "Settings",
                             onClick = onOpenSettings,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = accent,
-                                contentColor = InfinityColors.OledBlack
-                            ),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Settings", fontWeight = FontWeight.Bold)
-                        }
+                            accent = accent,
+                            primary = true,
+                            leadingIcon = Icons.Rounded.FolderOpen,
+                            compact = true
+                        )
                     }
                 }
             }
@@ -353,7 +352,10 @@ fun ConsolesCarouselView(
             LaunchedEffect(highlightedConsoleId, consoles) {
                 val targetIdx = consoles.indexOfFirst { it.id == highlightedConsoleId }
                 if (targetIdx >= 0 && targetIdx != pagerState.currentPage) {
-                    pagerState.animateScrollToPage(targetIdx)
+                    pagerState.animateScrollToPage(
+                        page = targetIdx,
+                        animationSpec = ConsoleMotion.CarouselSnapSpring
+                    )
                 }
             }
 
@@ -413,11 +415,18 @@ fun ConsolesCarouselView(
                         val console = consoles[page]
                         val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
                         val focusFraction = (1f - pageOffset.coerceIn(0f, 1f))
-                        val scale = lerp(0.84f, if (compactHeight) 1.05f else 1.08f, focusFraction)
+                        val scale = lerp(0.84f, 1.06f, focusFraction)
                         val liftPx = lerp(6f, if (compactHeight) -6f else -10f, focusFraction)
                         val cardAlpha = lerp(0.55f, 1f, focusFraction)
                         val isCentered = page == pagerState.currentPage &&
                             pagerState.currentPageOffsetFraction.absoluteValue < 0.25f
+                        val cardFocusRequester = remember(console.id) { FocusRequester() }
+
+                        LaunchedEffect(isCentered, isControllerMode, pagerState.isScrollInProgress) {
+                            if (isControllerMode && isCentered && !pagerState.isScrollInProgress) {
+                                runCatching { cardFocusRequester.requestFocus() }
+                            }
+                        }
 
                         Box(
                             modifier = Modifier
@@ -428,6 +437,12 @@ fun ConsolesCarouselView(
                                     scaleY = scale
                                     translationY = liftPx
                                     alpha = cardAlpha
+                                }
+                                .focusRequester(cardFocusRequester)
+                                .onFocusChanged { state ->
+                                    if (state.isFocused && console.id != latestHighlightedId) {
+                                        onHighlightConsole(console.id)
+                                    }
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -440,7 +455,10 @@ fun ConsolesCarouselView(
                                     } else {
                                         onHighlightConsole(console.id)
                                         coroutineScope.launch {
-                                            pagerState.animateScrollToPage(page)
+                                            pagerState.animateScrollToPage(
+                                                page = page,
+                                                animationSpec = ConsoleMotion.CarouselSnapSpring
+                                            )
                                         }
                                     }
                                 },
@@ -470,12 +488,22 @@ fun ConsolesCarouselView(
                             if (consoles.size <= 14) {
                                 consoles.forEachIndexed { idx, tile ->
                                     val active = idx == pagerState.currentPage
+                                    val dotWidth by animateDpAsState(
+                                        targetValue = if (active) 18.dp else 6.dp,
+                                        animationSpec = ConsoleMotion.DpContainerSpring,
+                                        label = "carouselDotW"
+                                    )
+                                    val dotColor by animateColorAsState(
+                                        targetValue = if (active) dotAccent else InfinityColors.BorderSubtle,
+                                        animationSpec = ConsoleMotion.MicroColorSpec,
+                                        label = "carouselDotC"
+                                    )
                                     Box(
                                         modifier = Modifier
                                             .height(6.dp)
-                                            .width(if (active) 18.dp else 6.dp)
+                                            .width(dotWidth)
                                             .clip(CircleShape)
-                                            .background(if (active) dotAccent else InfinityColors.BorderSubtle)
+                                            .background(dotColor)
                                     )
                                 }
                             } else {
@@ -503,196 +531,199 @@ fun ConsoleShowcaseTopContent(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val platColor = DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
-    val platformEntity = if (console.kind == ConsoleTileKind.ROM_PLATFORM) {
-        uiState.platforms.firstOrNull { it.platform.id == console.id }?.platform
-    } else null
-    val defaultEmu = platformEntity?.defaultEmulatorId?.let { id ->
-        EmulatorCatalog.findById(id, uiState.customEmulators)
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-    ) {
-        val bgArt = artworkModel(console.previewCovers.firstOrNull())
-        if (bgArt != null) {
-            AsyncImage(
-                model = bgArt,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(18.dp))
-                    .alpha(0.22f)
-            )
+    AnimatedContent(
+        targetState = console,
+        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+        contentKey = { it.id },
+        modifier = modifier.fillMaxSize(),
+        label = "consoleShowcaseCrossfade"
+    ) { targetConsole ->
+        val platColor = DynamicPaletteExtractor.parseColorSafe(targetConsole.accentHex, accent)
+        val platformEntity = if (targetConsole.kind == ConsoleTileKind.ROM_PLATFORM) {
+            uiState.platforms.firstOrNull { it.platform.id == targetConsole.id }?.platform
+        } else null
+        val defaultEmu = platformEntity?.defaultEmulatorId?.let { id ->
+            EmulatorCatalog.findById(id, uiState.customEmulators)
         }
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.88f),
-            border = BorderStroke(1.5.dp, platColor.copy(alpha = 0.62f)),
-            modifier = Modifier.fillMaxSize()
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                platColor.copy(alpha = 0.16f),
-                                InfinityColors.SurfaceObsidian.copy(alpha = 0.92f)
+            val bgArt = artworkModel(targetConsole.previewCovers.firstOrNull())
+            if (bgArt != null) {
+                AsyncImage(
+                    model = bgArt,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(18.dp))
+                        .alpha(0.22f)
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = InfinityColors.SurfaceObsidian.copy(alpha = 0.88f),
+                border = BorderStroke(1.5.dp, platColor.copy(alpha = 0.62f)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    platColor.copy(alpha = 0.16f),
+                                    InfinityColors.SurfaceObsidian.copy(alpha = 0.92f)
+                                )
                             )
                         )
-                    )
-                    .padding(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = platColor.copy(alpha = 0.24f),
-                            border = BorderStroke(1.dp, platColor.copy(alpha = 0.6f))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                val badgeIcon = when (console.kind) {
-                                    ConsoleTileKind.FAVORITES_FOLDER -> Icons.Rounded.Favorite
-                                    ConsoleTileKind.RECENT_FOLDER -> Icons.Rounded.Schedule
-                                    ConsoleTileKind.COLLECTIONS_FOLDER -> Icons.Rounded.FolderSpecial
-                                    ConsoleTileKind.ANDROID_GAMES -> Icons.Rounded.Android
-                                    ConsoleTileKind.CONSOLES_FOLDER -> Icons.Rounded.SportsEsports
-                                    ConsoleTileKind.CONSOLE_CATEGORY -> Icons.Rounded.Folder
-                                    ConsoleTileKind.CUSTOM_FOLDER -> Icons.Rounded.FolderSpecial
-                                    ConsoleTileKind.ROM_PLATFORM -> null
-                                }
-                                if (badgeIcon != null) {
-                                    Icon(badgeIcon, contentDescription = null, tint = platColor, modifier = Modifier.size(16.dp))
-                                }
-                                Text(
-                                    text = console.shortName,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = platColor
-                                )
-                            }
-                        }
-                        if (console.kind == ConsoleTileKind.ROM_PLATFORM) {
-                            Text(
-                                text = "${console.manufacturer} • ${console.releaseYear}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = InfinityColors.TextSecondary
-                            )
-                        }
-                        if (console.usesDualScreen) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = InfinityColors.Success.copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, InfinityColors.Success.copy(alpha = 0.5f))
+                                shape = RoundedCornerShape(8.dp),
+                                color = platColor.copy(alpha = 0.24f),
+                                border = BorderStroke(1.dp, platColor.copy(alpha = 0.6f))
                             ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    val badgeIcon = when (targetConsole.kind) {
+                                        ConsoleTileKind.FAVORITES_FOLDER -> Icons.Rounded.Favorite
+                                        ConsoleTileKind.RECENT_FOLDER -> Icons.Rounded.Schedule
+                                        ConsoleTileKind.COLLECTIONS_FOLDER -> Icons.Rounded.FolderSpecial
+                                        ConsoleTileKind.ANDROID_GAMES -> Icons.Rounded.Android
+                                        ConsoleTileKind.CONSOLES_FOLDER -> Icons.Rounded.SportsEsports
+                                        ConsoleTileKind.CONSOLE_CATEGORY -> Icons.Rounded.Folder
+                                        ConsoleTileKind.CUSTOM_FOLDER -> Icons.Rounded.FolderSpecial
+                                        ConsoleTileKind.ROM_PLATFORM -> null
+                                    }
+                                    if (badgeIcon != null) {
+                                        Icon(badgeIcon, contentDescription = null, tint = platColor, modifier = Modifier.size(16.dp))
+                                    }
+                                    Text(
+                                        text = targetConsole.shortName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = platColor
+                                    )
+                                }
+                            }
+                            if (targetConsole.kind == ConsoleTileKind.ROM_PLATFORM) {
                                 Text(
-                                    text = "DUAL-SCREEN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.Success,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    text = "${targetConsole.manufacturer} • ${targetConsole.releaseYear}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = InfinityColors.TextSecondary
                                 )
                             }
+                            if (targetConsole.usesDualScreen) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = InfinityColors.Success.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, InfinityColors.Success.copy(alpha = 0.5f))
+                                ) {
+                                    Text(
+                                        text = "DUAL-SCREEN",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InfinityColors.Success,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    Text(
-                        text = console.displayName,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                        Text(
+                            text = targetConsole.displayName,
+                            style = MaterialTheme.typography.displaySmall,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
 
-                    val detailsLine = when (console.kind) {
-                        ConsoleTileKind.FAVORITES_FOLDER ->
-                            "${console.subtitle ?: "${console.gameCount} games"} • Pinned favorite games"
-                        ConsoleTileKind.RECENT_FOLDER ->
-                            "${console.subtitle ?: ""} • Recently launched titles"
-                        ConsoleTileKind.COLLECTIONS_FOLDER ->
-                            "${console.subtitle ?: ""} • Curated custom game sets"
-                        ConsoleTileKind.CONSOLES_FOLDER ->
-                            "${console.subtitle ?: ""} • ${console.gameCount} total local games"
-                        ConsoleTileKind.CONSOLE_CATEGORY ->
-                            "${console.subtitle ?: ""} • ${console.gameCount} games • ${console.manufacturer}"
-                        ConsoleTileKind.ANDROID_GAMES ->
-                            "${console.gameCount} Android games • Launch on Top or Bottom screen"
-                        ConsoleTileKind.CUSTOM_FOLDER ->
-                            "${console.subtitle ?: "${console.gameCount} apps"} • Custom Console Menu Folder"
-                        ConsoleTileKind.ROM_PLATFORM -> listOfNotNull(
-                            "${console.gameCount} local games",
-                            if (console.totalPlaytimeSeconds > 0L) "Playtime: ${formatPlaytime(console.totalPlaytimeSeconds)}" else null,
-                            defaultEmu?.let { "Default: ${it.name}" }
-                        ).joinToString("  •  ")
-                    }
-                    Text(
-                        text = detailsLine,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = InfinityColors.TextSecondary
-                    )
+                        val detailsLine = when (targetConsole.kind) {
+                            ConsoleTileKind.FAVORITES_FOLDER ->
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Pinned favorite games"
+                            ConsoleTileKind.RECENT_FOLDER ->
+                                "${targetConsole.subtitle ?: ""} • Recently launched titles"
+                            ConsoleTileKind.COLLECTIONS_FOLDER ->
+                                "${targetConsole.subtitle ?: ""} • Curated custom game sets"
+                            ConsoleTileKind.CONSOLES_FOLDER ->
+                                "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} total local games"
+                            ConsoleTileKind.CONSOLE_CATEGORY ->
+                                "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} games • ${targetConsole.manufacturer}"
+                            ConsoleTileKind.ANDROID_GAMES ->
+                                "${targetConsole.gameCount} Android games • Launch on Top or Bottom screen"
+                            ConsoleTileKind.CUSTOM_FOLDER ->
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} apps"} • Custom Console Menu Folder"
+                            ConsoleTileKind.ROM_PLATFORM -> listOfNotNull(
+                                "${targetConsole.gameCount} local games",
+                                if (targetConsole.totalPlaytimeSeconds > 0L) "Playtime: ${formatPlaytime(targetConsole.totalPlaytimeSeconds)}" else null,
+                                defaultEmu?.let { "Default: ${it.name}" }
+                            ).joinToString("  •  ")
+                        }
+                        Text(
+                            text = detailsLine,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = InfinityColors.TextSecondary
+                        )
 
-                    if (!isControllerMode) {
-                        Spacer(Modifier.height(4.dp))
-                        Button(
-                            onClick = { onOpenConsole(console.id) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = platColor,
-                                contentColor = InfinityColors.OledBlack
-                            ),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            val openLabel = when (console.kind) {
+                        if (!isControllerMode) {
+                            Spacer(Modifier.height(4.dp))
+                            val openLabel = when (targetConsole.kind) {
                                 ConsoleTileKind.FAVORITES_FOLDER -> "Open Favorites"
                                 ConsoleTileKind.RECENT_FOLDER -> "Open Recent"
                                 ConsoleTileKind.COLLECTIONS_FOLDER -> "Browse Collections"
                                 ConsoleTileKind.CONSOLES_FOLDER -> "Open Consoles"
-                                ConsoleTileKind.CONSOLE_CATEGORY -> "Open ${console.displayName}"
+                                ConsoleTileKind.CONSOLE_CATEGORY -> "Open ${targetConsole.displayName}"
                                 ConsoleTileKind.ANDROID_GAMES -> "Browse Android Games"
-                                ConsoleTileKind.CUSTOM_FOLDER -> "Browse ${console.displayName}"
-                                ConsoleTileKind.ROM_PLATFORM -> "Open ${console.shortName} Library"
+                                ConsoleTileKind.CUSTOM_FOLDER -> "Browse ${targetConsole.displayName}"
+                                ConsoleTileKind.ROM_PLATFORM -> "Open ${targetConsole.shortName} Library"
                             }
-                            Text(text = openLabel, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                            ConsoleOsActionButton(
+                                label = openLabel,
+                                onClick = { onOpenConsole(targetConsole.id) },
+                                accent = platColor,
+                                primary = true,
+                                trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward
+                            )
                         }
                     }
-                }
 
-                if (console.previewCovers.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxHeight(0.84f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        console.previewCovers.take(3).forEach { path ->
-                            val model = artworkModel(path)
-                            if (model != null) {
-                                AsyncImage(
-                                    model = model,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .aspectRatio(0.70f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(InfinityColors.SurfaceElevated)
-                                )
+                    if (targetConsole.previewCovers.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxHeight(0.84f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            targetConsole.previewCovers.take(3).forEach { path ->
+                                val model = artworkModel(path)
+                                if (model != null) {
+                                    AsyncImage(
+                                        model = model,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .aspectRatio(0.70f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(InfinityColors.SurfaceElevated)
+                                    )
+                                }
                             }
                         }
                     }
@@ -718,14 +749,14 @@ fun GameListView(
     LaunchedEffect(selectedGameId, games.size) {
         val idx = games.indexOfFirst { it.id == selectedGameId }
         if (idx >= 0) {
-            listState.animateScrollToItem(idx)
+            listState.smartCenterScrollToItem(idx)
         }
     }
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("games_vertical_list")
@@ -740,6 +771,7 @@ fun GameListView(
                 isSelected = selected,
                 isControllerMode = isControllerMode,
                 compact = compact,
+                onSelectFocus = { onSelectGame(game.id) },
                 onClick = {
                     if (selected) onLaunchGame(game) else onSelectGame(game.id)
                 },
@@ -759,6 +791,7 @@ fun GameListRow(
     isSelected: Boolean,
     isControllerMode: Boolean,
     compact: Boolean = false,
+    onSelectFocus: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onOpenDetails: () -> Unit,
@@ -767,29 +800,32 @@ fun GameListRow(
     val accent = LocalAccentColor.current
     val platColor = DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
     val coverModel = artworkModel(game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath)
-    val thumbWidth = if (compact) 42.dp else 52.dp
-    val thumbHeight = if (compact) 58.dp else 72.dp
+    val thumbWidth = if (compact) 42.dp else 54.dp
+    val thumbHeight = if (compact) 58.dp else 74.dp
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.18f) else InfinityColors.SurfaceObsidian.copy(alpha = 0.88f),
-        border = BorderStroke(
-            if (isSelected) 1.5.dp else 1.dp,
-            if (isSelected) accent else InfinityColors.BorderSubtle
-        ),
+    ConsoleFocusItem(
+        focusKey = game.id,
+        isSelected = isSelected,
+        isControllerMode = isControllerMode,
+        accent = accent,
+        focusedScale = 1.06f,
+        containerColor = InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
+        focusedContainerColor = InfinityColors.ObsidianElevated,
+        canAutoRequestFocus = false,
+        bringIntoViewOnFocus = true,
+        onFocused = onSelectFocus,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
             .testTag("game_list_row_${game.id}")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = if (compact) 7.dp else 9.dp),
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
+                .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -798,7 +834,7 @@ fun GameListRow(
                     .width(thumbWidth)
                     .height(thumbHeight)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(InfinityColors.SurfaceElevated),
+                    .background(InfinityColors.ObsidianBase),
                 contentAlignment = Alignment.Center
             ) {
                 if (coverModel != null) {
@@ -816,7 +852,7 @@ fun GameListRow(
                                 Brush.verticalGradient(
                                     listOf(
                                         platColor.copy(alpha = 0.30f),
-                                        InfinityColors.SurfaceObsidian
+                                        InfinityColors.ObsidianContainer
                                     )
                                 )
                             ),
@@ -825,6 +861,7 @@ fun GameListRow(
                         Text(
                             text = platformShortName,
                             style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.Bold,
                             color = platColor,
                             textAlign = TextAlign.Center,
@@ -875,6 +912,7 @@ fun GameListRow(
                         Text(
                             text = platformShortName,
                             style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.Bold,
                             color = platColor,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -912,15 +950,24 @@ fun GameListRow(
             }
 
             if (!isControllerMode) {
-                IconButton(
-                    onClick = onOpenDetails,
-                    modifier = Modifier.testTag("game_row_details_${game.id}")
+                Surface(
+                    shape = CircleShape,
+                    color = InfinityColors.ObsidianBase,
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable { onOpenDetails() }
+                        .testTag("game_row_details_${game.id}")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = "Details",
-                        tint = InfinityColors.TextSecondary
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = "Details",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

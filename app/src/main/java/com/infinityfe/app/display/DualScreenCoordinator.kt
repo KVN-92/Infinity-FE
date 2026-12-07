@@ -205,6 +205,7 @@ data class DualScreenUiState(
     val appDrawerActionMenuFocusIndex: Int = 0,
     val appDrawerAssigningDockSlot: Int? = null,
     val dynamicAccentColorArgb: Long = 0xFF38BDF8L,
+    val yHoldProgress: Float = 0f,
     val statusMessage: String? = null
 )
 
@@ -1262,6 +1263,13 @@ class DualScreenCoordinator(
 
     fun setDynamicAccentColor(argb: Long) {
         _state.update { it.copy(dynamicAccentColorArgb = argb) }
+    }
+
+    fun setYHoldProgress(progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        if (_state.value.yHoldProgress != clamped) {
+            _state.update { it.copy(yHoldProgress = clamped) }
+        }
     }
 
     fun postStatus(message: String) {

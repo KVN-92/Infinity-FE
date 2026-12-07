@@ -380,6 +380,19 @@ class DualScreenCoordinatorTest {
         )
         assertEquals(1920f / 3160f, AynThorDisplays.SPLIT_PREVIEW_TOP_WEIGHT, 0.0001f)
         assertEquals(1240f / 3160f, AynThorDisplays.SPLIT_PREVIEW_BOTTOM_WEIGHT, 0.0001f)
+
+        // Vertical Phone Test zero-stretch aspect fit across tall and compact portrait heights
+        val tallFit = computeVerticalTestViewports(availableWidthDp = 411f, availableHeightDp = 620f, dividerDp = 1f)
+        assertEquals(411f, tallFit.sharedWidthDp, 0.01f)
+        assertEquals(16f / 9f, tallFit.sharedWidthDp / tallFit.topHeightDp, 0.001f)
+        assertEquals(31f / 27f, tallFit.sharedWidthDp / tallFit.bottomHeightDp, 0.001f)
+        assertTrue(tallFit.topHeightDp + 1f + tallFit.bottomHeightDp <= 620.01f)
+
+        val compactFit = computeVerticalTestViewports(availableWidthDp = 360f, availableHeightDp = 400f, dividerDp = 1f)
+        assertTrue(compactFit.sharedWidthDp < 360f)
+        assertEquals(16f / 9f, compactFit.sharedWidthDp / compactFit.topHeightDp, 0.001f)
+        assertEquals(31f / 27f, compactFit.sharedWidthDp / compactFit.bottomHeightDp, 0.001f)
+        assertEquals(400f, compactFit.topHeightDp + 1f + compactFit.bottomHeightDp, 0.05f)
     }
 
     @Test

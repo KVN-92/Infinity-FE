@@ -4,8 +4,10 @@ import android.content.Context
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -117,6 +119,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import kotlinx.coroutines.delay
@@ -383,38 +386,38 @@ fun ConsoleFocusRowShell(
     }
 
     val rowScale by animateFloatAsState(
-        targetValue = if (isFocused) 1.012f else 1f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (isFocused) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
         label = "rowScale"
     )
     val bgColor by animateColorAsState(
         targetValue = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceObsidian.copy(alpha = 0.90f),
-        animationSpec = tween(140),
+        animationSpec = ConsoleMotion.MicroColorSpec,
         label = "rowBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isFocused) accent else InfinityColors.BorderSubtle,
-        animationSpec = tween(140),
+        animationSpec = ConsoleMotion.MicroColorSpec,
         label = "rowBorder"
     )
     val borderWidth by animateDpAsState(
         targetValue = if (isFocused) 1.8.dp else 1.dp,
-        animationSpec = tween(140),
+        animationSpec = ConsoleMotion.MicroDpSpec,
         label = "rowBorderWidth"
     )
     val railWidth by animateDpAsState(
         targetValue = if (isFocused) 4.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "rowRailWidth"
     )
     val railHeight by animateDpAsState(
         targetValue = if (isFocused) 36.dp else 12.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "rowRailHeight"
     )
     val railAlpha by animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
-        animationSpec = tween(140),
+        animationSpec = ConsoleMotion.MicroFloatSpec,
         label = "rowRailAlpha"
     )
 
@@ -620,22 +623,22 @@ private fun AnimatedNeonToggle(
 ) {
     val trackColor by animateColorAsState(
         targetValue = if (checked && enabled) accent.copy(alpha = 0.34f) else InfinityColors.SurfaceElevated.copy(alpha = if (enabled) 0.95f else 0.45f),
-        animationSpec = tween(160),
+        animationSpec = ConsoleMotion.MicroColorSpec,
         label = "toggleTrack"
     )
     val borderColor by animateColorAsState(
         targetValue = if (checked && enabled) accent else if (enabled) InfinityColors.BorderSubtle else InfinityColors.BorderSubtle.copy(alpha = 0.4f),
-        animationSpec = tween(160),
+        animationSpec = ConsoleMotion.MicroColorSpec,
         label = "toggleBorder"
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 24.dp else 4.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "toggleThumbOffset"
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked && enabled) accent else if (enabled) InfinityColors.TextSecondary else InfinityColors.TextMuted,
-        animationSpec = tween(160),
+        animationSpec = ConsoleMotion.MicroColorSpec,
         label = "toggleThumbColor"
     )
 
@@ -817,8 +820,8 @@ fun ConsoleStepperRow(
                         targetState = currentValue,
                         transitionSpec = {
                             val dir = if (lastDirection >= 0) 1 else -1
-                            (slideInHorizontally(tween(120)) { dir * it / 3 } + fadeIn(tween(120)))
-                                .togetherWith(slideOutHorizontally(tween(90)) { -dir * it / 3 } + fadeOut(tween(90)))
+                            (slideInHorizontally(ConsoleMotion.IntOffsetSpring) { dir * it / 3 } + fadeIn(tween(100)))
+                                .togetherWith(slideOutHorizontally(tween(80)) { -dir * it / 3 } + fadeOut(tween(75)))
                                 .using(SizeTransform(clip = false))
                         },
                         label = "stepperValueSlide"
@@ -871,8 +874,8 @@ fun ConsoleSubpageCardRow(
     modifier: Modifier = Modifier
 ) {
     val chevronOffset by animateDpAsState(
-        targetValue = if (isFocused) 3.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (isFocused) 4.dp else 0.dp,
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "subpageChevronOffset"
     )
     ConsoleFocusRowShell(
@@ -1412,10 +1415,12 @@ fun ConsoleModalBackdrop(
     onTouchInput: () -> Unit = {},
     maxWidthDp: Int = 560,
     maxHeightFraction: Float = 0.90f,
+    animateOnMount: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val accent = LocalAccentColor.current
+    val visibleState = remember { MutableTransitionState(!animateOnMount).apply { targetState = true } }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1430,21 +1435,27 @@ fun ConsoleModalBackdrop(
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
-            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
-            modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = maxWidthDp.dp)
-                .heightIn(max = 600.dp)
-                .fillMaxHeight(maxHeightFraction)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {}
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = ConsoleMotion.modalEnterTransition(),
+            exit = ConsoleMotion.modalExitTransition()
         ) {
-            Box(modifier = Modifier.fillMaxSize(), content = content)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
+                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .widthIn(max = maxWidthDp.dp)
+                    .heightIn(max = 600.dp)
+                    .fillMaxHeight(maxHeightFraction)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), content = content)
+            }
         }
     }
 }
@@ -1467,10 +1478,12 @@ fun ConsoleOptionsOverlay(
     onSelectOption: (ConsoleOptionItem) -> Unit,
     onDismiss: () -> Unit,
     onTouchInput: () -> Unit = {},
+    animateOnMount: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val visibleState = remember { MutableTransitionState(!animateOnMount).apply { targetState = true } }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -1485,95 +1498,101 @@ fun ConsoleOptionsOverlay(
             .padding(18.dp),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
-            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
-            modifier = Modifier
-                .widthIn(max = 460.dp)
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {}
-                .testTag("console_options_overlay")
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = ConsoleMotion.modalEnterTransition(),
+            exit = ConsoleMotion.modalExitTransition()
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
+                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .testTag("console_options_overlay")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() }
-                        )
-                        if (!subtitle.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            if (!subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (!isControllerMode) {
+                            IconButton(
+                                onClick = {
+                                    onTouchInput()
+                                    onDismiss()
+                                },
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .focusProperties { canFocus = false }
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextSecondary)
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        options.forEachIndexed { idx, opt ->
+                            val focused = isControllerMode && idx == focusedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+                            ConsoleActionRow(
+                                title = opt.label,
+                                subtitle = opt.subtitle,
+                                isFocused = focused,
+                                isDestructive = opt.isDestructive,
+                                accent = accent,
+                                actionBadgeLabel = "${glyphs.confirm} Select",
+                                onClick = {
+                                    onTouchInput()
+                                    onSelectOption(opt)
+                                }
                             )
                         }
                     }
-                    if (!isControllerMode) {
-                        IconButton(
-                            onClick = {
-                                onTouchInput()
-                                onDismiss()
-                            },
-                            modifier = Modifier
-                                .size(30.dp)
-                                .focusProperties { canFocus = false }
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextSecondary)
-                        }
-                    }
-                }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    options.forEachIndexed { idx, opt ->
-                        val focused = isControllerMode && idx == focusedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
-                        ConsoleActionRow(
-                            title = opt.label,
-                            subtitle = opt.subtitle,
-                            isFocused = focused,
-                            isDestructive = opt.isDestructive,
-                            accent = accent,
-                            actionBadgeLabel = "${glyphs.confirm} Select",
-                            onClick = {
-                                onTouchInput()
-                                onSelectOption(opt)
-                            }
+                    if (isControllerMode) {
+                        ButtonPromptBar(
+                            prompts = listOf(
+                                ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
+                                ButtonPrompt("D-Pad", "Choose"),
+                                ButtonPrompt(glyphs.back, "Close")
+                            )
                         )
                     }
-                }
-
-                if (isControllerMode) {
-                    ButtonPromptBar(
-                        prompts = listOf(
-                            ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
-                            ButtonPrompt("D-Pad", "Choose"),
-                            ButtonPrompt(glyphs.back, "Close")
-                        )
-                    )
                 }
             }
         }

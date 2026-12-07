@@ -33,13 +33,9 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -567,40 +563,28 @@ private fun DetailActionSection(
                 .testTag("detail_touch_actions"),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Button(
+            ConsoleOsActionButton(
+                label = "Launch",
+                leadingIcon = Icons.Rounded.PlayArrow,
+                accent = accent,
+                primary = true,
                 onClick = onLaunch,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent,
-                    contentColor = InfinityColors.OledBlack
-                ),
                 modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Launch", fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onToggleFavorite,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Icon(
-                    imageVector = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = "Favorite",
-                    tint = if (game.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            OutlinedButton(
-                onClick = onToggleHidden,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Icon(
-                    imageVector = if (game.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    contentDescription = if (game.isHidden) "Unhide" else "Hide",
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            )
+            ConsoleOsActionButton(
+                label = "",
+                leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                accent = Color(0xFFF43F5E),
+                primary = false,
+                onClick = onToggleFavorite
+            )
+            ConsoleOsActionButton(
+                label = "",
+                leadingIcon = if (game.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                accent = accent,
+                primary = false,
+                onClick = onToggleHidden
+            )
         }
     }
 }
@@ -724,34 +708,27 @@ private fun RomVerificationSection(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onVerify,
+                ConsoleOsActionButton(
+                    label = if (isVerifying) {
+                        "Computing CRC32 / MD5 / SHA-1..."
+                    } else if (checksums != null) {
+                        "Re-Verify ROM Checksums"
+                    } else {
+                        "Verify ROM Checksums"
+                    },
+                    accent = accent,
+                    primary = false,
                     enabled = !isVerifying,
-                    border = BorderStroke(
-                        width = if (isFocused) 2.dp else 1.dp,
-                        color = if (isFocused) accent else InfinityColors.BorderSubtle
-                    ),
+                    isFocused = isFocused,
+                    onClick = onVerify,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusProperties { canFocus = false }
                         .semantics {
                             role = Role.Button
                             selected = isFocused
                         }
                         .testTag("detail_verify_rom_button")
-                ) {
-                    Text(
-                        text = if (isVerifying) {
-                            "Computing CRC32 / MD5 / SHA-1..."
-                        } else if (checksums != null) {
-                            "Re-Verify ROM Checksums"
-                        } else {
-                            "Verify ROM Checksums"
-                        },
-                        color = if (isFocused) accent else InfinityColors.TextPrimary,
-                        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium
-                    )
-                }
+                )
             }
         }
     }
@@ -813,15 +790,15 @@ private fun DetailConfigBody(
                     defaultBringIntoView.bringIntoView()
                 }
             }
-            FilterChip(
+            ConsoleOsPill(
+                label = "Platform Default",
                 selected = game.emulatorOverrideId == null,
+                accent = accent,
                 onClick = { onSelectEmulatorOverride(null) },
-                label = { Text("Platform Default") },
                 modifier = Modifier
                     .bringIntoViewRequester(defaultBringIntoView)
-                    .focusProperties { canFocus = false }
                     .let { base ->
-                        if (defaultFocused) base.border(2.dp, accent, RoundedCornerShape(10.dp)) else base
+                        if (defaultFocused) base.border(2.dp, accent, RoundedCornerShape(999.dp)) else base
                     }
             )
             compatibleEmulators.forEachIndexed { idx, profile ->
@@ -833,19 +810,15 @@ private fun DetailConfigBody(
                         chipBringIntoView.bringIntoView()
                     }
                 }
-                FilterChip(
+                ConsoleOsPill(
+                    label = if (installed) "${profile.name} ✓" else profile.name,
                     selected = game.emulatorOverrideId == profile.id,
+                    accent = accent,
                     onClick = { onSelectEmulatorOverride(profile.id) },
-                    label = {
-                        Text(
-                            if (installed) "${profile.name} ✓" else profile.name
-                        )
-                    },
                     modifier = Modifier
                         .bringIntoViewRequester(chipBringIntoView)
-                        .focusProperties { canFocus = false }
                         .let { base ->
-                            if (emuFocused) base.border(2.dp, accent, RoundedCornerShape(10.dp)) else base
+                            if (emuFocused) base.border(2.dp, accent, RoundedCornerShape(999.dp)) else base
                         }
                 )
             }
@@ -905,10 +878,11 @@ private fun DetailConfigBody(
             ) {
                 collections.forEach { col ->
                     val member = col.collection.id in gameCollectionIds
-                    FilterChip(
+                    ConsoleOsPill(
+                        label = col.collection.name,
                         selected = member,
-                        onClick = { onToggleCollection(col.collection.id, !member) },
-                        label = { Text(col.collection.name) }
+                        accent = accent,
+                        onClick = { onToggleCollection(col.collection.id, !member) }
                     )
                 }
             }
@@ -948,12 +922,13 @@ private fun DetailConfigBody(
         )
         if (!isControllerMode && notesDraft != game.notes) {
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { onUpdateNotes(notesDraft) },
-                    modifier = Modifier.focusProperties { canFocus = false }
-                ) {
-                    Text("Save Notes")
-                }
+                ConsoleOsActionButton(
+                    label = "Save Notes",
+                    accent = accent,
+                    primary = false,
+                    compact = true,
+                    onClick = { onUpdateNotes(notesDraft) }
+                )
             }
         }
     }
@@ -982,34 +957,32 @@ private fun DetailConfigBody(
         )
         if (!isControllerMode) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { onScrapeGame(scrapeQuery) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = InfinityColors.OledBlack
-                    ),
-                    modifier = Modifier.focusProperties { canFocus = false }
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Scrape")
-                }
-                OutlinedButton(
+                ConsoleOsActionButton(
+                    label = "Scrape",
+                    leadingIcon = Icons.Rounded.AutoAwesome,
+                    accent = accent,
+                    primary = true,
+                    compact = true,
+                    onClick = { onScrapeGame(scrapeQuery) }
+                )
+                ConsoleOsActionButton(
+                    label = "Pick Cover",
+                    leadingIcon = Icons.Rounded.Image,
+                    accent = accent,
+                    primary = false,
+                    compact = true,
                     onClick = { onPickCustomArtwork("cover") },
-                    modifier = Modifier.weight(1f).focusProperties { canFocus = false }
-                ) {
-                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Pick Cover")
-                }
-                OutlinedButton(
+                    modifier = Modifier.weight(1f)
+                )
+                ConsoleOsActionButton(
+                    label = "Pick Hero",
+                    leadingIcon = Icons.Rounded.Image,
+                    accent = accent,
+                    primary = false,
+                    compact = true,
                     onClick = { onPickCustomArtwork("hero") },
-                    modifier = Modifier.weight(1f).focusProperties { canFocus = false }
-                ) {
-                    Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Pick Hero")
-                }
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.infinityfe.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -32,11 +34,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -51,6 +55,7 @@ import com.infinityfe.app.display.LaunchFallbackState
 import com.infinityfe.app.emulator.LaunchFailureKind
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 
@@ -260,19 +265,34 @@ fun LaunchFallbackDialog(
                         is DismissFallbackAction -> InfinityColors.TextMuted
                     }
 
+                    val rowScale by animateFloatAsState(
+                        targetValue = if (focused) 1.015f else 1f,
+                        animationSpec = ConsoleMotion.FocusSpring,
+                        label = "fallbackRowScale"
+                    )
+                    val rowBg by animateColorAsState(
+                        targetValue = if (focused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
+                        animationSpec = ConsoleMotion.MicroColorSpec,
+                        label = "fallbackRowBg"
+                    )
+                    val rowBorder by animateColorAsState(
+                        targetValue = if (focused) accent else InfinityColors.BorderSubtle,
+                        animationSpec = ConsoleMotion.MicroColorSpec,
+                        label = "fallbackRowBorder"
+                    )
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = if (focused) {
-                            accent.copy(alpha = 0.22f)
-                        } else {
-                            InfinityColors.SurfaceElevated
-                        },
+                        color = rowBg,
                         border = BorderStroke(
                             width = if (focused) 2.dp else 1.dp,
-                            color = if (focused) accent else InfinityColors.BorderSubtle
+                            color = rowBorder
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = rowScale
+                                scaleY = rowScale
+                            }
                             .bringIntoViewRequester(bringIntoView)
                             .clip(RoundedCornerShape(10.dp))
                             .focusProperties { canFocus = false }

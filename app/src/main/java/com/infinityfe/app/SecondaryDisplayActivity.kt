@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.KeyEvent
@@ -22,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FrontendSection
@@ -47,12 +51,21 @@ import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.PageOptionsHostOverlay
 import com.infinityfe.app.ui.TopRoleContent
 import com.infinityfe.app.ui.input.AnalogStickRepeater
+import com.infinityfe.app.ui.input.ButtonYReleaseOutcome
+import com.infinityfe.app.ui.input.ControllerButtonYHoldTracker
+import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.GamepadKeyMapper
+import com.infinityfe.app.ui.input.KeyHoldRepeatTracker
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 class SecondaryDisplayActivity : ComponentActivity() {
 
@@ -64,6 +77,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     private val analogRepeater = AnalogStickRepeater()
+    private val keyHoldTracker = KeyHoldRepeatTracker()
+    private var keyHoldJob: Job? = null
+    private var analogHoldJob: Job? = null
+    private val yHoldTracker = ControllerButtonYHoldTracker(holdDurationMs = 2000L)
+    private var yHoldJob: Job? = null
     private val consumedKeyCodes = mutableSetOf<Int>()
     private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
@@ -286,13 +304,21 @@ class SecondaryDisplayActivity : ComponentActivity() {
                             .background(InfinityColors.OledBlack)
                             .systemBarsPadding()
                     ) {
-                        if (uiState.settings.isScreenSwapped) {
-                            TopRoleContent(uiState, viewModel, callbacks)
-                            GameDetailHostModal(uiState, viewModel, callbacks)
-                            LaunchFallbackHostModal(uiState, viewModel)
-                            PageOptionsHostOverlay(uiState, viewModel)
-                        } else {
-                            BottomRoleContent(uiState, viewModel, callbacks)
+                        AnimatedContent(
+                            targetState = uiState.settings.isScreenSwapped,
+                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            label = "secondaryDualScreenSwap"
+                        ) { swapped ->
+                            if (swapped) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    TopRoleContent(uiState, viewModel, callbacks)
+                                    GameDetailHostModal(uiState, viewModel, callbacks)
+                                    LaunchFallbackHostModal(uiState, viewModel)
+                                    PageOptionsHostOverlay(uiState, viewModel)
+                                }
+                            } else {
+                                BottomRoleContent(uiState, viewModel, callbacks)
+                            }
                         }
                     }
                 }
@@ -312,6 +338,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyImmersiveLandscapeSystemBars(window)
+        } else {
+            cancelAllInputHolds()
         }
     }
 
@@ -327,8 +355,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
         applyImmersiveLandscapeSystemBars(window)
     }
 
+    override fun onPause() {
+        super.onPause()
+        cancelAllInputHolds()
+    }
+
     override fun onStop() {
         super.onStop()
+        cancelAllInputHolds()
         if (!isChangingConfigurations) {
             appContainer.dualScreenCoordinator.setSecondaryAlive(false)
         }
@@ -336,6 +370,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        cancelAllInputHolds()
         if (!isChangingConfigurations) {
             appContainer.dualScreenCoordinator.setSecondaryAlive(false)
             appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
@@ -351,8 +386,38 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_UP && consumedKeyCodes.remove(event.keyCode)) {
-            return true
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && event.action == KeyEvent.ACTION_UP) {
+            consumedKeyCodes.remove(event.keyCode)
+            if (yHoldTracker.isHolding()) {
+                yHoldJob?.cancel()
+                yHoldJob = null
+                viewModel.setYHoldProgress(0f)
+                if (yHoldTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_DETAILS) {
+                    clearFocusAndKeyboard?.invoke()
+                    val state = viewModel.uiState.value
+                    val coord = state.coordinator
+                    val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
+                    val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
+                    val handled = if (!drawerFocused && inCompanion) {
+                        viewModel.handleCompanionGamepadAction(GamepadAction.DETAILS)
+                    } else {
+                        viewModel.handleGamepadAction(GamepadAction.DETAILS, currentGridColumns())
+                    }
+                    if (handled) {
+                        performControllerFeedback(GamepadAction.DETAILS)
+                    }
+                }
+                return true
+            }
+        }
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (keyHoldTracker.release(event.keyCode)) {
+                keyHoldJob?.cancel()
+                keyHoldJob = null
+            }
+            if (consumedKeyCodes.remove(event.keyCode)) {
+                return true
+            }
         }
         if (event.action == KeyEvent.ACTION_DOWN && handleKeyEvent(event)) {
             consumedKeyCodes.add(event.keyCode)
@@ -382,13 +447,35 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
         }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && state.isDualSimulatedOrActive) {
+            if (event.repeatCount == 0 && yHoldTracker.onDown(SystemClock.uptimeMillis())) {
+                yHoldJob?.cancel()
+                yHoldJob = lifecycleScope.launch {
+                    while (yHoldTracker.isHolding()) {
+                        val now = SystemClock.uptimeMillis()
+                        viewModel.setYHoldProgress(yHoldTracker.progress(now))
+                        if (yHoldTracker.pollSwapReady(now)) {
+                            viewModel.setYHoldProgress(0f)
+                            viewModel.toggleScreenSwap()
+                            performControllerFeedback(GamepadAction.SWAP_SCREENS)
+                            break
+                        }
+                        delay(40L)
+                    }
+                }
+            }
+            return true
+        }
         analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = GamepadKeyMapper.mapKeyEvent(
             event = event,
             swapConfirmBack = settings.swapConfirmBackButtons
         ) ?: return false
         if (!shouldConsumeGamepadAction(event, action)) return false
-        if (event.repeatCount > 0 && !action.allowsKeyRepeat) return true
+        if (event.repeatCount > 0) {
+            // Suppress slow Android OS key repeat; progressive keyHoldJob owns repeatable holds.
+            return true
+        }
         if ((action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) &&
             !analogRepeater.shouldAcceptDigitalTrigger(action)
         ) {
@@ -397,44 +484,68 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (action != GamepadAction.CONFIRM) {
             clearFocusAndKeyboard?.invoke()
         }
-        val coord = state.coordinator
+        val handled = dispatchSecondaryAction(action)
+        if (handled) {
+            performControllerFeedback(action)
+        }
+        if (action.allowsKeyRepeat) {
+            startKeyHoldRepeat(event.keyCode, action)
+        }
+        return handled || isAlwaysConsumedControllerKey(event)
+    }
+
+    private fun dispatchSecondaryAction(action: GamepadAction): Boolean {
+        val coord = viewModel.uiState.value.coordinator
         val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
         val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
-        val handled = if (!drawerFocused && inCompanion && action != GamepadAction.TOGGLE_APP_DRAWER) {
+        return if (!drawerFocused && inCompanion && action != GamepadAction.TOGGLE_APP_DRAWER) {
             viewModel.handleCompanionGamepadAction(action)
         } else {
             viewModel.handleGamepadAction(action, currentGridColumns())
         }
-        if (handled && settings.hapticFeedbackEnabled) {
-            performControllerHaptic(action)
+    }
+
+    private fun startKeyHoldRepeat(keyCode: Int, action: GamepadAction) {
+        if (!keyHoldTracker.startHold(keyCode, action)) return
+        keyHoldJob?.cancel()
+        keyHoldJob = lifecycleScope.launch {
+            while (isActive && keyHoldTracker.currentKeyCode() == keyCode) {
+                val nextDelay = keyHoldTracker.nextRepeatDelayMs(keyCode) ?: break
+                delay(nextDelay)
+                if (!isActive || viewModel.uiState.value.coordinator.activeTextEditId != null) {
+                    keyHoldTracker.cancel()
+                    break
+                }
+                val repeatAction = keyHoldTracker.advanceRepeat(keyCode) ?: break
+                clearFocusAndKeyboard?.invoke()
+                if (dispatchSecondaryAction(repeatAction)) {
+                    performControllerFeedback(repeatAction)
+                }
+            }
         }
-        return handled || isAlwaysConsumedControllerKey(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         val state = viewModel.uiState.value
         if (state.coordinator.activeTextEditId != null) {
+            cancelAnalogHold()
             return false
         }
         val settings = state.settings
         analogRepeater.setDeadzone(settings.analogDeadzone)
-        val action = analogRepeater.onMotionEvent(event)
+        val action = analogRepeater.onMotionEvent(event, nowMs = SystemClock.uptimeMillis())
+        if (analogRepeater.activeDirectionAction() != null) {
+            startAnalogHoldPolling()
+        } else {
+            analogHoldJob?.cancel()
+            analogHoldJob = null
+        }
         if (action != null) {
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
                 clearFocusAndKeyboard?.invoke()
-                val coord = state.coordinator
-                val drawerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused
-                val inCompanion = coord.activeSession != null && !coord.secondarySuppressedForSession
-                val handled = if (!drawerFocused && inCompanion) {
-                    viewModel.handleCompanionGamepadAction(action)
-                } else {
-                    viewModel.handleGamepadAction(action, currentGridColumns())
-                }
-                if (handled) {
-                    if (settings.hapticFeedbackEnabled) {
-                        performControllerHaptic(action)
-                    }
+                if (dispatchSecondaryAction(action)) {
+                    performControllerFeedback(action)
                     return true
                 }
             }
@@ -442,15 +553,59 @@ class SecondaryDisplayActivity : ComponentActivity() {
         return super.dispatchGenericMotionEvent(event)
     }
 
-    private fun performControllerHaptic(action: GamepadAction) {
-        val constant = when (action) {
-            GamepadAction.CONFIRM,
-            GamepadAction.BACK,
-            GamepadAction.FAVORITE,
-            GamepadAction.DETAILS -> android.view.HapticFeedbackConstants.CONTEXT_CLICK
-            else -> android.view.HapticFeedbackConstants.CLOCK_TICK
+    private fun startAnalogHoldPolling() {
+        if (analogHoldJob?.isActive == true) return
+        analogHoldJob = lifecycleScope.launch {
+            while (isActive && analogRepeater.activeDirectionAction() != null) {
+                delay(16L)
+                if (!isActive || viewModel.uiState.value.coordinator.activeTextEditId != null) break
+                val heldAction = analogRepeater.pollHeldAction(nowMs = SystemClock.uptimeMillis())
+                if (heldAction != null && shouldConsumeAnalogDirection()) {
+                    viewModel.onControllerInput()
+                    clearFocusAndKeyboard?.invoke()
+                    if (dispatchSecondaryAction(heldAction)) {
+                        performControllerFeedback(heldAction)
+                    }
+                }
+            }
         }
-        window?.decorView?.performHapticFeedback(constant)
+    }
+
+    private fun cancelKeyHold() {
+        keyHoldJob?.cancel()
+        keyHoldJob = null
+        keyHoldTracker.cancel()
+    }
+
+    private fun cancelAnalogHold() {
+        analogHoldJob?.cancel()
+        analogHoldJob = null
+        analogRepeater.resetDirectionHold()
+    }
+
+    private fun cancelAllInputHolds() {
+        cancelKeyHold()
+        cancelAnalogHold()
+        cancelYHold()
+    }
+
+    private fun cancelYHold() {
+        yHoldJob?.cancel()
+        yHoldJob = null
+        if (yHoldTracker.isHolding()) {
+            yHoldTracker.cancel()
+            viewModel.setYHoldProgress(0f)
+        }
+    }
+
+    private fun performControllerFeedback(action: GamepadAction) {
+        val hapticsEnabled = viewModel.uiState.value.settings.hapticFeedbackEnabled
+        ControllerFeedback.dispatch(
+            view = window?.decorView,
+            action = action,
+            hapticsEnabled = hapticsEnabled,
+            audioTickEnabled = true
+        )
     }
 
     private fun shouldConsumeGamepadAction(event: KeyEvent, action: GamepadAction): Boolean {

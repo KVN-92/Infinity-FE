@@ -26,11 +26,8 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +55,7 @@ import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.ui.components.ButtonPrompt
 import com.infinityfe.app.ui.components.ButtonPromptBar
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatDurationTimer
@@ -224,31 +222,30 @@ fun InGameCompanionScreen(
 
             if (!isControllerMode) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = onTogglePause) {
-                        Icon(
-                            imageVector = if (session.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (session.isPaused) "Resume" else "Pause")
-                    }
-                    OutlinedButton(onClick = onToggleBlackout) {
-                        Icon(Icons.Rounded.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("OLED Dim")
-                    }
-                    Button(
-                        onClick = onEndSession,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = InfinityColors.SurfaceCard,
-                            contentColor = InfinityColors.TextPrimary
-                        )
-                    ) {
-                        Icon(Icons.Rounded.StopCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("End")
-                    }
+                    ConsoleOsActionButton(
+                        label = if (session.isPaused) "Resume" else "Pause",
+                        leadingIcon = if (session.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        accent = accent,
+                        primary = false,
+                        compact = true,
+                        onClick = onTogglePause
+                    )
+                    ConsoleOsActionButton(
+                        label = "OLED Dim",
+                        leadingIcon = Icons.Rounded.DarkMode,
+                        accent = accent,
+                        primary = false,
+                        compact = true,
+                        onClick = onToggleBlackout
+                    )
+                    ConsoleOsActionButton(
+                        label = "End",
+                        leadingIcon = Icons.Rounded.StopCircle,
+                        accent = InfinityColors.Danger,
+                        primary = false,
+                        compact = true,
+                        onClick = onEndSession
+                    )
                 }
             }
         }
@@ -348,15 +345,13 @@ fun InGameCompanionScreen(
                     color = InfinityColors.TextPrimary
                 )
                 if (!isControllerMode && notesDraft != session.notes) {
-                    Button(
-                        onClick = { onSaveNotes(session.gameId, notesDraft) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = InfinityColors.OledBlack
-                        )
-                    ) {
-                        Text("Save", fontWeight = FontWeight.Bold)
-                    }
+                    ConsoleOsActionButton(
+                        label = "Save",
+                        accent = accent,
+                        primary = true,
+                        compact = true,
+                        onClick = { onSaveNotes(session.gameId, notesDraft) }
+                    )
                 }
             }
             ControllerTextFieldRow(

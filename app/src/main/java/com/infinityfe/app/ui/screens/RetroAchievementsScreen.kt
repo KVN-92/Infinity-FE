@@ -1,5 +1,8 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,15 +38,11 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,12 +78,16 @@ import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.retroachievements.RaWantToPlayGame
 import com.infinityfe.app.retroachievements.raBadgeUrl
 import com.infinityfe.app.ui.components.ConsoleActionRow
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import java.util.Locale
 
@@ -115,75 +119,88 @@ fun RaNavigatorPane(
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
-    if (!ra.isLoggedIn) {
-        RaLoginCard(
-            initialUsername = uiState.settings.raUsername,
-            initialApiKey = uiState.settings.raWebApiKey,
-            isLoading = ra.isLoadingAuth,
-            errorMessage = ra.errorMessage,
-            isControllerMode = isControllerMode,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            focusIndex = coord.raLoginFocusIndex,
-            activateNonce = coord.raLoginActivateNonce,
-            activeTextEditId = coord.activeTextEditId,
-            onBeginTextEdit = onBeginTextEdit,
-            onEndTextEdit = onEndTextEdit,
-            onTouchInput = onTouchInput,
-            onLogin = onLogin,
-            modifier = modifier
-        )
-        return
+    val raNavMode = when {
+        !ra.isLoggedIn -> 0
+        showInlineDetail && ra.selectedGameId != null -> 1
+        else -> 2
     }
 
-    if (showInlineDetail && ra.selectedGameId != null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (!isControllerMode) {
-                    OutlinedButton(
-                        onClick = onCloseGame,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Back")
-                    }
-                }
-                Text(
-                    text = ra.selectedGameDetail?.title ?: "Achievements",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+    AnimatedContent(
+        targetState = raNavMode,
+        transitionSpec = {
+            when {
+                initialState == 0 || targetState == 0 -> ConsoleMotion.crossfadeTransition()
+                targetState == 1 -> ConsoleMotion.drillTransition(forward = true)
+                else -> ConsoleMotion.drillTransition(forward = false)
+            }
+        },
+        modifier = modifier.fillMaxSize(),
+        label = "raNavMode"
+    ) { mode ->
+        when (mode) {
+            0 -> {
+                RaLoginCard(
+                    initialUsername = uiState.settings.raUsername,
+                    initialApiKey = uiState.settings.raWebApiKey,
+                    isLoading = ra.isLoadingAuth,
+                    errorMessage = ra.errorMessage,
+                    isControllerMode = isControllerMode,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    focusIndex = coord.raLoginFocusIndex,
+                    activateNonce = coord.raLoginActivateNonce,
+                    activeTextEditId = coord.activeTextEditId,
+                    onBeginTextEdit = onBeginTextEdit,
+                    onEndTextEdit = onEndTextEdit,
+                    onTouchInput = onTouchInput,
+                    onLogin = onLogin,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
-            RaTopDetailPane(
-                uiState = uiState,
-                onSelectGame = onSelectGame,
-                onSetAchievementFilter = onSetAchievementFilter,
-                onSetAchievementSort = onSetAchievementSort,
-                onTogglePlan = onTogglePlan,
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
-        }
-        return
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+            1 -> {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!isControllerMode) {
+                            ConsoleOsActionButton(
+                                label = "Back",
+                                leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                accent = accent,
+                                primary = false,
+                                compact = true,
+                                onClick = onCloseGame
+                            )
+                        }
+                        Text(
+                            text = ra.selectedGameDetail?.title ?: "Achievements",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    RaTopDetailPane(
+                        uiState = uiState,
+                        onSelectGame = onSelectGame,
+                        onSetAchievementFilter = onSetAchievementFilter,
+                        onSetAchievementSort = onSetAchievementSort,
+                        onTogglePlan = onTogglePlan,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    )
+                }
+            }
+            else -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
         // Profile strip
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -261,10 +278,11 @@ fun RaNavigatorPane(
                 val countSuffix = if (tab == RaSubTab.PLANNER && ra.activePlannedCount > 0) {
                     " (${ra.activePlannedCount})"
                 } else ""
-                FilterChip(
+                ConsoleOsPill(
+                    label = "${tab.label}$countSuffix",
                     selected = ra.activeSubTab == tab,
-                    onClick = { onSelectSubTab(tab) },
-                    label = { Text("${tab.label}$countSuffix") }
+                    accent = accent,
+                    onClick = { onSelectSubTab(tab) }
                 )
             }
         }
@@ -285,169 +303,193 @@ fun RaNavigatorPane(
             }
         }
 
-        when (ra.activeSubTab) {
-            RaSubTab.MY_GAMES -> {
-                ControllerSearchBar(
-                    fieldId = "ra_search",
-                    query = ra.searchQuery,
-                    onQueryChange = onSetSearchQuery,
-                    placeholder = "Search games or consoles...",
-                    activeTextEditId = coord.activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = isControllerMode && coord.pageSearchBarFocused,
-                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                    onTouchInput = onTouchInput,
-                    modifier = Modifier.fillMaxWidth()
+        AnimatedContent(
+            targetState = ra.activeSubTab,
+            transitionSpec = {
+                ConsoleMotion.directionalPageTransition(
+                    forward = targetState.ordinal >= initialState.ordinal
                 )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    RaGameFilter.entries.forEach { filter ->
-                        FilterChip(
-                            selected = ra.gameFilter == filter,
-                            onClick = { onSetGameFilter(filter) },
-                            label = { Text(filter.label) },
-                            modifier = Modifier.focusProperties { canFocus = false }
-                        )
-                    }
-                }
-
-                if (ra.isRefreshing && ra.completionGames.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = accent)
-                    }
-                } else if (ra.filteredGames.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "No matching RetroAchievements games found",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextMuted
-                        )
-                    }
-                } else {
-                    val highlightedGameId = uiState.coordinator.highlightedRaGameId
-                        ?: ra.selectedGameId
-                        ?: ra.filteredGames.firstOrNull()?.gameId
-                    val listState = rememberLazyListState()
-                    LaunchedEffect(highlightedGameId, ra.filteredGames.size) {
-                        val idx = ra.filteredGames.indexOfFirst { it.gameId == highlightedGameId }
-                        if (idx >= 0) listState.animateScrollToItem(idx)
-                    }
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "raSubTabContent"
+        ) { activeTab ->
+            when (activeTab) {
+                RaSubTab.MY_GAMES -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(ra.filteredGames, key = { it.gameId }) { game ->
-                            RaGameRow(
-                                game = game,
-                                isSelected = game.gameId == highlightedGameId,
-                                onClick = { onSelectGame(game.gameId) }
-                            )
+                        ControllerSearchBar(
+                            fieldId = "ra_search",
+                            query = ra.searchQuery,
+                            onQueryChange = onSetSearchQuery,
+                            placeholder = "Search games or consoles...",
+                            activeTextEditId = coord.activeTextEditId,
+                            onBeginEdit = onBeginTextEdit,
+                            onEndEdit = onEndTextEdit,
+                            isFocused = isControllerMode && coord.pageSearchBarFocused,
+                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                            onTouchInput = onTouchInput,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            RaGameFilter.entries.forEach { filter ->
+                                ConsoleOsPill(
+                                    label = filter.label,
+                                    selected = ra.gameFilter == filter,
+                                    accent = accent,
+                                    onClick = { onSetGameFilter(filter) }
+                                )
+                            }
+                        }
+
+                        if (ra.isRefreshing && ra.completionGames.isEmpty()) {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = accent)
+                            }
+                        } else if (ra.filteredGames.isEmpty()) {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "No matching RetroAchievements games found",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = InfinityColors.TextMuted
+                                )
+                            }
+                        } else {
+                            val highlightedGameId = uiState.coordinator.highlightedRaGameId
+                                ?: ra.selectedGameId
+                                ?: ra.filteredGames.firstOrNull()?.gameId
+                            val listState = rememberLazyListState()
+                            LaunchedEffect(highlightedGameId, ra.filteredGames.size) {
+                                val idx = ra.filteredGames.indexOfFirst { it.gameId == highlightedGameId }
+                                if (idx >= 0) listState.smartCenterScrollToItem(idx)
+                            }
+                            LazyColumn(
+                                state = listState,
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
+                            ) {
+                                items(ra.filteredGames, key = { it.gameId }) { game ->
+                                    RaGameRow(
+                                        game = game,
+                                        isSelected = game.gameId == highlightedGameId,
+                                        onClick = { onSelectGame(game.gameId) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            RaSubTab.PLANNER -> {
-                if (ra.plannedAchievements.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "No achievements planned yet. Open any game and mark locked achievements to build your roadmap.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextMuted,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                } else {
-                    val selectedPlanId = uiState.coordinator.selectedPlannedAchievementId
-                        ?: ra.plannedAchievements.firstOrNull()?.achievementId
-                    val planListState = rememberLazyListState()
-                    LaunchedEffect(selectedPlanId, ra.plannedAchievements.size) {
-                        val idx = ra.plannedAchievements.indexOfFirst { it.achievementId == selectedPlanId }
-                        if (idx >= 0) planListState.animateScrollToItem(idx)
-                    }
-                    LazyColumn(
-                        state = planListState,
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth()
-                    ) {
-                        items(ra.plannedAchievements, key = { it.achievementId }) { item ->
-                            PlannedAchievementCard(
-                                item = item,
-                                isSelected = item.achievementId == selectedPlanId,
-                                isControllerMode = isControllerMode,
-                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                activeTextEditId = coord.activeTextEditId,
-                                onBeginTextEdit = onBeginTextEdit,
-                                onEndTextEdit = onEndTextEdit,
-                                onTouchInput = onTouchInput,
-                                onOpenGame = { onSelectGame(item.gameId) },
-                                onSetPriority = { prio -> onUpdatePlanPriority(item.achievementId, prio) },
-                                onSaveNote = { note -> onUpdatePlanNote(item.achievementId, note) },
-                                onRemove = { onRemovePlan(item.achievementId) }
+                RaSubTab.PLANNER -> {
+                    if (ra.plannedAchievements.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "No achievements planned yet. Open any game and mark locked achievements to build your roadmap.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = InfinityColors.TextMuted,
+                                modifier = Modifier.padding(16.dp)
                             )
+                        }
+                    } else {
+                        val selectedPlanId = uiState.coordinator.selectedPlannedAchievementId
+                            ?: ra.plannedAchievements.firstOrNull()?.achievementId
+                        val planListState = rememberLazyListState()
+                        LaunchedEffect(selectedPlanId, ra.plannedAchievements.size) {
+                            val idx = ra.plannedAchievements.indexOfFirst { it.achievementId == selectedPlanId }
+                            if (idx >= 0) planListState.smartCenterScrollToItem(idx)
+                        }
+                        LazyColumn(
+                            state = planListState,
+                            contentPadding = PaddingValues(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(ra.plannedAchievements, key = { it.achievementId }) { item ->
+                                PlannedAchievementCard(
+                                    item = item,
+                                    isSelected = item.achievementId == selectedPlanId,
+                                    isControllerMode = isControllerMode,
+                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                    activeTextEditId = coord.activeTextEditId,
+                                    onBeginTextEdit = onBeginTextEdit,
+                                    onEndTextEdit = onEndTextEdit,
+                                    onTouchInput = onTouchInput,
+                                    onOpenGame = { onSelectGame(item.gameId) },
+                                    onSetPriority = { prio -> onUpdatePlanPriority(item.achievementId, prio) },
+                                    onSaveNote = { note -> onUpdatePlanNote(item.achievementId, note) },
+                                    onRemove = { onRemovePlan(item.achievementId) }
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            RaSubTab.WANT_TO_PLAY -> {
-                ControllerSearchBar(
-                    fieldId = "ra_search",
-                    query = ra.searchQuery,
-                    onQueryChange = onSetSearchQuery,
-                    placeholder = "Search Want to Play backlog...",
-                    activeTextEditId = coord.activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = isControllerMode && coord.pageSearchBarFocused,
-                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                    onTouchInput = onTouchInput,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (ra.filteredWantToPlay.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "Your RetroAchievements Want to Play list is empty.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextMuted
-                        )
-                    }
-                } else {
-                    val highlightedWtpId = uiState.coordinator.highlightedRaGameId
-                        ?: ra.selectedGameId
-                        ?: ra.filteredWantToPlay.firstOrNull()?.gameId
-                    val wtpListState = rememberLazyListState()
-                    LaunchedEffect(highlightedWtpId, ra.filteredWantToPlay.size) {
-                        val idx = ra.filteredWantToPlay.indexOfFirst { it.gameId == highlightedWtpId }
-                        if (idx >= 0) wtpListState.animateScrollToItem(idx)
-                    }
-                    LazyColumn(
-                        state = wtpListState,
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                RaSubTab.WANT_TO_PLAY -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(ra.filteredWantToPlay, key = { it.gameId }) { game ->
-                            RaWantToPlayRow(
-                                game = game,
-                                isSelected = game.gameId == highlightedWtpId,
-                                onClick = { onSelectGame(game.gameId) }
-                            )
+                        ControllerSearchBar(
+                            fieldId = "ra_search",
+                            query = ra.searchQuery,
+                            onQueryChange = onSetSearchQuery,
+                            placeholder = "Search Want to Play backlog...",
+                            activeTextEditId = coord.activeTextEditId,
+                            onBeginEdit = onBeginTextEdit,
+                            onEndEdit = onEndTextEdit,
+                            isFocused = isControllerMode && coord.pageSearchBarFocused,
+                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                            onTouchInput = onTouchInput,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (ra.filteredWantToPlay.isEmpty()) {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Your RetroAchievements Want to Play list is empty.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = InfinityColors.TextMuted
+                                )
+                            }
+                        } else {
+                            val highlightedWtpId = uiState.coordinator.highlightedRaGameId
+                                ?: ra.selectedGameId
+                                ?: ra.filteredWantToPlay.firstOrNull()?.gameId
+                            val wtpListState = rememberLazyListState()
+                            LaunchedEffect(highlightedWtpId, ra.filteredWantToPlay.size) {
+                                val idx = ra.filteredWantToPlay.indexOfFirst { it.gameId == highlightedWtpId }
+                                if (idx >= 0) wtpListState.smartCenterScrollToItem(idx)
+                            }
+                            LazyColumn(
+                                state = wtpListState,
+                                contentPadding = PaddingValues(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            ) {
+                                items(ra.filteredWantToPlay, key = { it.gameId }) { game ->
+                                    RaWantToPlayRow(
+                                        game = game,
+                                        isSelected = game.gameId == highlightedWtpId,
+                                        onClick = { onSelectGame(game.gameId) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+            }
+        }
     }
+}
 }
 
 @Composable
@@ -463,204 +505,212 @@ fun RaTopDetailPane(
     val ra = uiState.raState
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
-    if (!ra.isLoggedIn) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth(0.86f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent, modifier = Modifier.size(52.dp))
-                    Text("RetroAchievements Tracker & Planner", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
-                    Text(
-                        text = "Sign in with your RetroAchievements username and Web API Key to inspect completion progress, view locked/earned badges, spot missable & progression achievements, and plan what to unlock next.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = InfinityColors.TextSecondary
-                    )
-                }
-            }
-        }
-        return
+    val detailSnapshot = ra.selectedGameDetail
+    val detailStateKey = when {
+        !ra.isLoggedIn -> "auth"
+        ra.selectedGameId == null -> "dashboard"
+        ra.isLoadingGameDetail && detailSnapshot == null -> "loading_${ra.selectedGameId}"
+        detailSnapshot == null -> "error_${ra.selectedGameId}"
+        else -> "game_${detailSnapshot.gameId}"
     }
 
-    val detail = ra.selectedGameDetail
-    if (ra.selectedGameId == null) {
-        // Profile & Next-Up Unlock Planner Dashboard
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+    AnimatedContent(
+        targetState = detailStateKey,
+        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+        modifier = modifier.fillMaxSize(),
+        label = "raTopDetail"
+    ) { targetKey ->
+        when {
+            targetKey == "auth" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    ra.profile?.userPicUrl?.let { pic ->
-                        AsyncImage(
-                            model = pic,
-                            contentDescription = ra.username,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = ra.profile?.username ?: ra.username,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = InfinityColors.TextPrimary
-                        )
-                        if (!ra.profile?.motto.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = InfinityColors.SurfaceObsidian,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth(0.86f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent, modifier = Modifier.size(52.dp))
+                            Text("RetroAchievements Tracker & Planner", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
                             Text(
-                                text = ra.profile?.motto.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "Sign in with your RetroAchievements username and Web API Key to inspect completion progress, view locked/earned badges, spot missable & progression achievements, and plan what to unlock next.",
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = InfinityColors.TextSecondary
                             )
                         }
                     }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RaMetricCard("Hardcore Pts", "${ra.profile?.totalPoints ?: 0}", accent, Modifier.weight(1f))
-                RaMetricCard("RetroPoints", "${ra.profile?.totalTruePoints ?: 0}", InfinityColors.TextPrimary, Modifier.weight(1f))
-                RaMetricCard("Mastered", "${ra.masteredCount}", InfinityColors.Success, Modifier.weight(1f))
-                RaMetricCard("Beaten", "${ra.beatenCount}", InfinityColors.Warning, Modifier.weight(1f))
-            }
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            targetKey == "dashboard" -> {
+                // Profile & Next-Up Unlock Planner Dashboard
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text(
-                        text = "Next Up Unlock Plan (${ra.activePlannedCount} active)",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = InfinityColors.TextPrimary
-                    )
-                    val activePlans = ra.plannedAchievements.filter { !it.isCompleted }
-                    if (activePlans.isEmpty()) {
-                        Text(
-                            text = "Select any game from My Games or Want to Play to inspect its achievement list and pin targets to unlock next.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InfinityColors.TextSecondary
-                        )
-                    } else {
-                        activePlans.take(6).forEach { plan ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(InfinityColors.SurfaceElevated)
-                                    .clickable { onSelectGame(plan.gameId) }
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                raBadgeUrl(plan.badgeName, earned = true)?.let { badge ->
-                                    AsyncImage(
-                                        model = badge,
-                                        contentDescription = plan.title,
-                                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = InfinityColors.SurfaceObsidian,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            ra.profile?.userPicUrl?.let { pic ->
+                                AsyncImage(
+                                    model = pic,
+                                    contentDescription = ra.username,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = ra.profile?.username ?: ra.username,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = InfinityColors.TextPrimary
+                                )
+                                if (!ra.profile?.motto.isNullOrBlank()) {
+                                    Text(
+                                        text = ra.profile?.motto.orEmpty(),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = InfinityColors.TextSecondary
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(plan.title, style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${plan.gameTitle} • ${plan.points} pts", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        RaMetricCard("Hardcore Pts", "${ra.profile?.totalPoints ?: 0}", accent, Modifier.weight(1f))
+                        RaMetricCard("RetroPoints", "${ra.profile?.totalTruePoints ?: 0}", InfinityColors.TextPrimary, Modifier.weight(1f))
+                        RaMetricCard("Mastered", "${ra.masteredCount}", InfinityColors.Success, Modifier.weight(1f))
+                        RaMetricCard("Beaten", "${ra.beatenCount}", InfinityColors.Warning, Modifier.weight(1f))
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = InfinityColors.SurfaceObsidian,
+                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Next Up Unlock Plan (${ra.activePlannedCount} active)",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = InfinityColors.TextPrimary
+                            )
+                            val activePlans = ra.plannedAchievements.filter { !it.isCompleted }
+                            if (activePlans.isEmpty()) {
+                                Text(
+                                    text = "Select any game from My Games or Want to Play to inspect its achievement list and pin targets to unlock next.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = InfinityColors.TextSecondary
+                                )
+                            } else {
+                                activePlans.take(6).forEach { plan ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(InfinityColors.SurfaceElevated)
+                                            .clickable { onSelectGame(plan.gameId) }
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        raBadgeUrl(plan.badgeName, earned = true)?.let { badge ->
+                                            AsyncImage(
+                                                model = badge,
+                                                contentDescription = plan.title,
+                                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(plan.title, style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${plan.gameTitle} • ${plan.points} pts", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                                        }
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Game", tint = accent, modifier = Modifier.size(18.dp))
+                                    }
                                 }
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Game", tint = accent, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
                 }
             }
-        }
-        return
-    }
+            targetKey.startsWith("loading_") -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = accent)
+                }
+            }
+            targetKey.startsWith("error_") -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Unable to load achievement details", color = InfinityColors.TextMuted)
+                }
+            }
+            else -> {
+                val detail = ra.selectedGameDetail ?: return@AnimatedContent
+                val suggestions = remember(detail) { AchievementPlanner.suggestNextUnlocks(detail, limitPerBucket = 4) }
+                val filteredAchievements = remember(
+                    detail,
+                    ra.achievementFilter,
+                    ra.achievementSort,
+                    ra.plannedIds
+                ) {
+                    AchievementPlanner.filterAndSortAchievements(
+                        achievements = detail.achievements,
+                        distinctPlayers = detail.numDistinctPlayers,
+                        filter = ra.achievementFilter,
+                        sort = ra.achievementSort,
+                        plannedIds = ra.plannedIds
+                    )
+                }
 
-    if (ra.isLoadingGameDetail && detail == null) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator(color = accent)
-        }
-        return
-    }
+                val selectedAchId = uiState.coordinator.selectedRaAchievementId
+                    ?: filteredAchievements.firstOrNull()?.id
+                val detailListState = rememberLazyListState()
+                LaunchedEffect(selectedAchId, filteredAchievements.size) {
+                    val achIdx = filteredAchievements.indexOfFirst { it.id == selectedAchId }
+                    if (achIdx >= 0) {
+                        val headerItemsCount = 2 + if (!suggestions.isEmpty) 1 else 0
+                        detailListState.smartCenterScrollToItem(headerItemsCount + achIdx)
+                    }
+                }
 
-    if (detail == null) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("Unable to load achievement details", color = InfinityColors.TextMuted)
-        }
-        return
-    }
-
-    val suggestions = remember(detail) { AchievementPlanner.suggestNextUnlocks(detail, limitPerBucket = 4) }
-    val filteredAchievements = remember(
-        detail,
-        ra.achievementFilter,
-        ra.achievementSort,
-        ra.plannedIds
-    ) {
-        AchievementPlanner.filterAndSortAchievements(
-            achievements = detail.achievements,
-            distinctPlayers = detail.numDistinctPlayers,
-            filter = ra.achievementFilter,
-            sort = ra.achievementSort,
-            plannedIds = ra.plannedIds
-        )
-    }
-
-    val selectedAchId = uiState.coordinator.selectedRaAchievementId
-        ?: filteredAchievements.firstOrNull()?.id
-    val detailListState = rememberLazyListState()
-    LaunchedEffect(selectedAchId, filteredAchievements.size) {
-        val achIdx = filteredAchievements.indexOfFirst { it.id == selectedAchId }
-        if (achIdx >= 0) {
-            val headerItemsCount = 2 + if (!suggestions.isEmpty) 1 else 0
-            detailListState.animateScrollToItem(headerItemsCount + achIdx)
-        }
-    }
-
-    LazyColumn(
-        state = detailListState,
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = modifier
-            .fillMaxSize()
-    ) {
+                LazyColumn(
+                    state = detailListState,
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
         // Game Header Card
         item(key = "header") {
             Surface(
@@ -784,19 +834,14 @@ fun RaTopDetailPane(
                                                 )
                                             }
                                         } else {
-                                            OutlinedButton(
-                                                onClick = { onTogglePlan(detail, ach) },
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
-                                                    contentDescription = null,
-                                                    tint = if (isPlanned) accent else InfinityColors.TextPrimary,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Spacer(Modifier.width(4.dp))
-                                                Text(if (isPlanned) "Planned" else "Plan", style = MaterialTheme.typography.labelSmall)
-                                            }
+                                            ConsoleOsActionButton(
+                                                label = if (isPlanned) "Planned" else "Plan",
+                                                leadingIcon = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
+                                                accent = accent,
+                                                primary = isPlanned,
+                                                compact = true,
+                                                onClick = { onTogglePlan(detail, ach) }
+                                            )
                                         }
                                     }
                                 }
@@ -815,10 +860,11 @@ fun RaTopDetailPane(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     RaAchievementFilter.entries.forEach { f ->
-                        FilterChip(
+                        ConsoleOsPill(
+                            label = f.label,
                             selected = ra.achievementFilter == f,
-                            onClick = { onSetAchievementFilter(f) },
-                            label = { Text(f.label, style = MaterialTheme.typography.labelSmall) }
+                            accent = accent,
+                            onClick = { onSetAchievementFilter(f) }
                         )
                     }
                 }
@@ -827,10 +873,11 @@ fun RaTopDetailPane(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     RaAchievementSort.entries.forEach { s ->
-                        FilterChip(
+                        ConsoleOsPill(
+                            label = "Sort: ${s.label}",
                             selected = ra.achievementSort == s,
-                            onClick = { onSetAchievementSort(s) },
-                            label = { Text("Sort: ${s.label}", style = MaterialTheme.typography.labelSmall) }
+                            accent = accent,
+                            onClick = { onSetAchievementSort(s) }
                         )
                     }
                 }
@@ -848,6 +895,9 @@ fun RaTopDetailPane(
                 isControllerMode = isControllerMode,
                 onTogglePlan = { onTogglePlan(detail, ach) }
             )
+        }
+    }
+            }
         }
     }
 }
@@ -981,12 +1031,31 @@ private fun RaGameRow(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "raGameScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raGameBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raGameBorder"
+    )
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+        color = bgColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
@@ -1046,12 +1115,31 @@ private fun RaWantToPlayRow(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "raWtpScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raWtpBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raWtpBorder"
+    )
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+        color = bgColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
@@ -1091,24 +1179,40 @@ private fun RaAchievementRow(
     onTogglePlan: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = when {
-            isSelected -> accent.copy(alpha = 0.14f)
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "raAchScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> accent.copy(alpha = 0.16f)
             achievement.isEarned -> InfinityColors.SurfaceObsidian
             else -> InfinityColors.SurfaceCard.copy(alpha = 0.7f)
         },
-        border = BorderStroke(
-            if (isSelected) 1.5.dp else 1.dp,
-            when {
-                isSelected -> accent
-                isPlanned -> accent.copy(alpha = 0.75f)
-                achievement.isEarned -> InfinityColors.Success.copy(alpha = 0.45f)
-                else -> InfinityColors.BorderSubtle
-            }
-        ),
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raAchBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> accent
+            isPlanned -> accent.copy(alpha = 0.75f)
+            achievement.isEarned -> InfinityColors.Success.copy(alpha = 0.45f)
+            else -> InfinityColors.BorderSubtle
+        },
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raAchBorder"
+    )
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = !achievement.isEarned, onClick = onTogglePlan)
     ) {
@@ -1179,19 +1283,14 @@ private fun RaAchievementRow(
                         )
                     }
                 } else {
-                    OutlinedButton(
-                        onClick = onTogglePlan,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
-                            contentDescription = "Plan Next",
-                            tint = if (isPlanned) accent else InfinityColors.TextPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (isPlanned) "Planned" else "Plan", style = MaterialTheme.typography.labelSmall)
-                    }
+                    ConsoleOsActionButton(
+                        label = if (isPlanned) "Planned" else "Plan",
+                        leadingIcon = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
+                        accent = accent,
+                        primary = isPlanned,
+                        compact = true,
+                        onClick = onTogglePlan
+                    )
                 }
             }
         }
@@ -1215,20 +1314,36 @@ private fun PlannedAchievementCard(
 ) {
     val accent = LocalAccentColor.current
     var noteDraft by remember(item.achievementId, item.note) { mutableStateOf(item.note) }
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "raPlanScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raPlanBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> accent
+            item.isCompleted -> InfinityColors.Success.copy(alpha = 0.5f)
+            else -> accent.copy(alpha = 0.45f)
+        },
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "raPlanBorder"
+    )
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-        border = BorderStroke(
-            if (isSelected) 1.5.dp else 1.dp,
-            when {
-                isSelected -> accent
-                item.isCompleted -> InfinityColors.Success.copy(alpha = 0.5f)
-                else -> accent.copy(alpha = 0.45f)
-            }
-        ),
+        color = bgColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onOpenGame)
     ) {
@@ -1262,11 +1377,11 @@ private fun PlannedAchievementCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(2 to "High", 1 to "Normal", 0 to "Low").forEach { (prio, label) ->
-                    FilterChip(
+                    ConsoleOsPill(
+                        label = label,
                         selected = item.priority == prio,
-                        onClick = { onSetPriority(prio) },
-                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.focusProperties { canFocus = false }
+                        accent = accent,
+                        onClick = { onSetPriority(prio) }
                     )
                 }
                 if (item.isCompleted) {
@@ -1295,12 +1410,13 @@ private fun PlannedAchievementCard(
             )
             if (noteDraft != item.note && !isControllerMode) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(
-                        onClick = { onSaveNote(noteDraft) },
-                        modifier = Modifier.focusProperties { canFocus = false }
-                    ) {
-                        Text("Save Note")
-                    }
+                    ConsoleOsActionButton(
+                        label = "Save Note",
+                        accent = accent,
+                        primary = false,
+                        compact = true,
+                        onClick = { onSaveNote(noteDraft) }
+                    )
                 }
             }
         }

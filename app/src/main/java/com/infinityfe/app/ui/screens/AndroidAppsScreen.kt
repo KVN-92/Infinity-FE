@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,14 +28,9 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,17 +42,21 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.AndroidAppFilterTab
+import com.infinityfe.app.ui.components.ConsoleFocusItem
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 
 @Composable
 fun AndroidAppsScreen(
@@ -110,7 +110,7 @@ fun AndroidAppsScreen(
     LaunchedEffect(effectiveSelectedPkg, filtered.size) {
         val idx = filtered.indexOfFirst { it.packageName == effectiveSelectedPkg }
         if (idx >= 0) {
-            listState.animateScrollToItem(idx)
+            listState.smartCenterScrollToItem(idx)
         }
     }
 
@@ -158,82 +158,90 @@ fun AndroidAppsScreen(
                 .focusProperties { canFocus = false },
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(
+            ConsoleOsPill(
+                label = "All (${apps.size})",
                 selected = effectiveTab == AndroidAppFilterTab.ALL,
+                accent = accent,
                 onClick = {
                     onTouchInput()
                     onSelectTab(AndroidAppFilterTab.ALL)
-                },
-                label = { Text("All (${apps.size})") },
-                modifier = Modifier.focusProperties { canFocus = false }
+                }
             )
-            FilterChip(
+            ConsoleOsPill(
+                label = "Favorites",
                 selected = effectiveTab == AndroidAppFilterTab.FAVORITES,
+                accent = accent,
                 onClick = {
                     onTouchInput()
                     onSelectTab(AndroidAppFilterTab.FAVORITES)
-                },
-                label = { Text("Favorites") },
-                modifier = Modifier.focusProperties { canFocus = false }
+                }
             )
         }
 
-        if (filtered.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = when {
-                        effectiveTab == AndroidAppFilterTab.FAVORITES ->
-                            "No favorite items in $folderName yet."
-                        isCustomFolder ->
-                            "No apps in $folderName yet. Add apps from Settings › Emulators & Android › Android Games & Folders."
-                        else ->
-                            "No Android games found. Pick apps from Settings › Emulators & Android › Android Games & Folders."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InfinityColors.TextMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .focusProperties { canFocus = false }
-            ) {
-                items(filtered, key = { it.packageName }) { app ->
-                    val isSelected = (!isControllerMode || !isSearchBarFocused) && app.packageName == effectiveSelectedPkg
-                    AndroidAppRow(
-                        app = app,
-                        accent = accent,
-                        isSelected = isSelected,
-                        isControllerMode = isControllerMode,
-                        isDualScreenActive = isDualScreenActive,
-                        onRowClick = {
-                            onTouchInput()
-                            if (app.packageName == effectiveSelectedPkg && !isSearchBarFocused) {
-                                onLaunchApp(app.packageName, false)
-                            } else {
-                                onSelectApp(app.packageName)
-                            }
+        AnimatedContent(
+            targetState = filtered.isEmpty(),
+            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            label = "androidAppsEmptyVsList"
+        ) { isEmpty ->
+            if (isEmpty) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = when {
+                            effectiveTab == AndroidAppFilterTab.FAVORITES ->
+                                "No favorite items in $folderName yet."
+                            isCustomFolder ->
+                                "No apps in $folderName yet. Add apps from Settings › Emulators & Android › Android Games & Folders."
+                            else ->
+                                "No Android games found. Pick apps from Settings › Emulators & Android › Android Games & Folders."
                         },
-                        onLaunchTop = {
-                            onTouchInput()
-                            onLaunchApp(app.packageName, false)
-                        },
-                        onLaunchBottom = {
-                            onTouchInput()
-                            onLaunchApp(app.packageName, true)
-                        },
-                        onToggleFavorite = {
-                            onTouchInput()
-                            onToggleFavorite(app.packageName)
-                        }
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp)
                     )
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .focusProperties { canFocus = false }
+                ) {
+                    items(filtered, key = { it.packageName }) { app ->
+                        val isSelected = (!isControllerMode || !isSearchBarFocused) && app.packageName == effectiveSelectedPkg
+                        AndroidAppRow(
+                            app = app,
+                            accent = accent,
+                            isSelected = isSelected,
+                            isControllerMode = isControllerMode,
+                            isDualScreenActive = isDualScreenActive,
+                            onRowClick = {
+                                onTouchInput()
+                                if (app.packageName == effectiveSelectedPkg && !isSearchBarFocused) {
+                                    onLaunchApp(app.packageName, false)
+                                } else {
+                                    onSelectApp(app.packageName)
+                                }
+                            },
+                            onLaunchTop = {
+                                onTouchInput()
+                                onLaunchApp(app.packageName, false)
+                            },
+                            onLaunchBottom = {
+                                onTouchInput()
+                                onLaunchApp(app.packageName, true)
+                            },
+                            onToggleFavorite = {
+                                onTouchInput()
+                                onToggleFavorite(app.packageName)
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -256,15 +264,17 @@ private fun AndroidAppRow(
         app.icon?.let(::drawableToBitmap)?.asImageBitmap()
     }
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+    ConsoleFocusItem(
+        focusKey = app.packageName,
+        isSelected = isSelected,
+        isControllerMode = isControllerMode,
+        accent = accent,
+        focusedScale = 1.03f,
+        canAutoRequestFocus = false,
+        bringIntoViewOnFocus = false,
         modifier = Modifier
             .testTag("android_app_row_${app.packageName}")
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .focusProperties { canFocus = false }
             .clickable(onClick = onRowClick)
     ) {
         Row(
@@ -276,7 +286,7 @@ private fun AndroidAppRow(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(InfinityColors.SurfaceElevated),
+                    .background(InfinityColors.ObsidianElevated),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconBitmap != null) {
@@ -334,36 +344,28 @@ private fun AndroidAppRow(
                 }
 
                 if (isDualScreenActive) {
-                    Button(
-                        onClick = onLaunchTop,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = InfinityColors.OledBlack
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.focusProperties { canFocus = false }
-                    ) {
-                        Text("Top", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = onLaunchBottom,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.focusProperties { canFocus = false }
-                    ) {
-                        Text("Bottom")
-                    }
+                    ConsoleOsActionButton(
+                        label = "Top",
+                        accent = accent,
+                        primary = true,
+                        compact = true,
+                        onClick = onLaunchTop
+                    )
+                    ConsoleOsActionButton(
+                        label = "Bottom",
+                        accent = accent,
+                        primary = false,
+                        compact = true,
+                        onClick = onLaunchBottom
+                    )
                 } else {
-                    Button(
-                        onClick = onLaunchTop,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = InfinityColors.OledBlack
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.focusProperties { canFocus = false }
-                    ) {
-                        Text("Open", fontWeight = FontWeight.Bold)
-                    }
+                    ConsoleOsActionButton(
+                        label = "Open",
+                        accent = accent,
+                        primary = true,
+                        compact = true,
+                        onClick = onLaunchTop
+                    )
                 }
             }
         }

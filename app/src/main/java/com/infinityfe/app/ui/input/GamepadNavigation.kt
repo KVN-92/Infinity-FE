@@ -1,8 +1,11 @@
 package com.infinityfe.app.ui.input
 
+import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.SoundEffectConstants
+import android.view.View
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.SettingsControlKind
@@ -16,6 +19,7 @@ enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     BACK,
     FAVORITE,
     DETAILS,
+    SWAP_SCREENS,
     PREV_PLATFORM(allowsKeyRepeat = true),
     NEXT_PLATFORM(allowsKeyRepeat = true),
     PREV_SECTION,
@@ -236,11 +240,78 @@ object GamepadKeyMapper {
     }
 }
 
+object ProgressiveRepeatCurve {
+    const val INITIAL_HOLD_DELAY_MS = 210L
+    const val FAST_STAGE_DELAY_MS = 110L
+    const val ACCEL_STAGE_DELAY_MS = 68L
+    const val TURBO_STAGE_DELAY_MS = 42L
+
+    /**
+     * Delay in milliseconds before dispatching the next repeat after [completedSteps] repeats
+     * have already been dispatched in the current hold direction (0 = initial tap).
+     */
+    fun delayAfterStep(completedSteps: Int): Long {
+        return when {
+            completedSteps <= 0 -> INITIAL_HOLD_DELAY_MS
+            completedSteps <= 4 -> FAST_STAGE_DELAY_MS
+            completedSteps <= 10 -> ACCEL_STAGE_DELAY_MS
+            else -> TURBO_STAGE_DELAY_MS
+        }
+    }
+}
+
+class KeyHoldRepeatTracker {
+    private var activeKeyCode: Int? = null
+    private var activeAction: GamepadAction? = null
+    private var completedSteps: Int = 0
+
+    fun currentKeyCode(): Int? = activeKeyCode
+    fun currentAction(): GamepadAction? = activeAction
+    fun currentStepCount(): Int = completedSteps
+
+    fun startHold(keyCode: Int, action: GamepadAction): Boolean {
+        if (!action.allowsKeyRepeat) return false
+        if (activeKeyCode == keyCode && activeAction == action) {
+            return false
+        }
+        activeKeyCode = keyCode
+        activeAction = action
+        completedSteps = 0
+        return true
+    }
+
+    fun nextRepeatDelayMs(keyCode: Int): Long? {
+        val action = activeAction ?: return null
+        if (activeKeyCode != keyCode || !action.allowsKeyRepeat) return null
+        return ProgressiveRepeatCurve.delayAfterStep(completedSteps)
+    }
+
+    fun advanceRepeat(keyCode: Int): GamepadAction? {
+        val action = activeAction ?: return null
+        if (activeKeyCode != keyCode || !action.allowsKeyRepeat) return null
+        completedSteps++
+        return action
+    }
+
+    fun release(keyCode: Int): Boolean {
+        if (activeKeyCode != keyCode) return false
+        cancel()
+        return true
+    }
+
+    fun cancel() {
+        activeKeyCode = null
+        activeAction = null
+        completedSteps = 0
+    }
+}
+
 class AnalogStickRepeater(
     private var threshold: Float = 0.55f,
     private val repeatIntervalMs: Long = 180L,
     private val triggerReleaseThreshold: Float = 0.25f,
-    private val triggerDedupWindowMs: Long = 250L
+    private val triggerDedupWindowMs: Long = 250L,
+    private val useProgressiveAcceleration: Boolean = true
 ) {
     init {
         threshold = threshold.coerceIn(MIN_DEADZONE, MAX_DEADZONE)
@@ -256,14 +327,23 @@ class AnalogStickRepeater(
         const val MIN_DEADZONE = 0.20f
         const val MAX_DEADZONE = 0.85f
     }
+
     private var lastAction: GamepadAction? = null
     private var lastTriggerMs: Long = 0L
+    private var repeatStep: Int = 0
     private var leftTriggerPressed: Boolean = false
     private var rightTriggerPressed: Boolean = false
     private var lastAnalogPrevSectionMs: Long? = null
     private var lastAnalogNextSectionMs: Long? = null
     private var lastDigitalPrevSectionMs: Long? = null
     private var lastDigitalNextSectionMs: Long? = null
+
+    fun activeDirectionAction(): GamepadAction? = lastAction
+
+    fun resetDirectionHold() {
+        lastAction = null
+        repeatStep = 0
+    }
 
     fun onMotionEvent(event: MotionEvent, nowMs: Long = System.currentTimeMillis()): GamepadAction? {
         if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK &&
@@ -348,13 +428,45 @@ class AnalogStickRepeater(
 
         if (currentAction == null) {
             lastAction = null
+            repeatStep = 0
             return null
         }
 
-        if (currentAction != lastAction || (nowMs - lastTriggerMs) >= repeatIntervalMs) {
+        if (currentAction != lastAction) {
             lastAction = currentAction
+            repeatStep = 0
             lastTriggerMs = nowMs
             return currentAction
+        }
+
+        val requiredDelay = if (useProgressiveAcceleration) {
+            ProgressiveRepeatCurve.delayAfterStep(repeatStep)
+        } else {
+            repeatIntervalMs
+        }
+        if ((nowMs - lastTriggerMs) >= requiredDelay) {
+            repeatStep++
+            lastTriggerMs = nowMs
+            return currentAction
+        }
+        return null
+    }
+
+    /**
+     * Advances repeat state when a physical stick or hat remains held steady without emitting
+     * fresh Android ACTION_MOVE events.
+     */
+    fun pollHeldAction(nowMs: Long = System.currentTimeMillis()): GamepadAction? {
+        val current = lastAction ?: return null
+        val requiredDelay = if (useProgressiveAcceleration) {
+            ProgressiveRepeatCurve.delayAfterStep(repeatStep)
+        } else {
+            repeatIntervalMs
+        }
+        if ((nowMs - lastTriggerMs) >= requiredDelay) {
+            repeatStep++
+            lastTriggerMs = nowMs
+            return current
         }
         return null
     }
@@ -387,6 +499,108 @@ class AnalogStickRepeater(
                 }
             }
             else -> true
+        }
+    }
+}
+
+enum class ButtonYReleaseOutcome {
+    NONE,
+    SHORT_PRESS_DETAILS,
+    SWAPPED_ALREADY
+}
+
+class ControllerButtonYHoldTracker(
+    val holdDurationMs: Long = 2000L
+) {
+    private var pressedAtMs: Long? = null
+    private var swapTriggered: Boolean = false
+
+    fun isHolding(): Boolean = pressedAtMs != null
+
+    fun onDown(nowMs: Long): Boolean {
+        if (pressedAtMs != null) return false
+        pressedAtMs = nowMs
+        swapTriggered = false
+        return true
+    }
+
+    fun progress(nowMs: Long): Float {
+        val start = pressedAtMs ?: return 0f
+        if (holdDurationMs <= 0L) return 1f
+        return ((nowMs - start).coerceAtLeast(0L).toFloat() / holdDurationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun pollSwapReady(nowMs: Long): Boolean {
+        val start = pressedAtMs ?: return false
+        if (swapTriggered) return false
+        if ((nowMs - start) >= holdDurationMs) {
+            swapTriggered = true
+            return true
+        }
+        return false
+    }
+
+    fun onUp(): ButtonYReleaseOutcome {
+        if (pressedAtMs == null) return ButtonYReleaseOutcome.NONE
+        val outcome = if (swapTriggered) {
+            ButtonYReleaseOutcome.SWAPPED_ALREADY
+        } else {
+            ButtonYReleaseOutcome.SHORT_PRESS_DETAILS
+        }
+        pressedAtMs = null
+        swapTriggered = false
+        return outcome
+    }
+
+    fun cancel() {
+        pressedAtMs = null
+        swapTriggered = false
+    }
+}
+
+object ControllerFeedback {
+    private const val STEP_FEEDBACK_MIN_INTERVAL_MS = 46L
+    private var lastStepFeedbackMs = 0L
+
+    fun dispatch(
+        view: View?,
+        action: GamepadAction,
+        hapticsEnabled: Boolean,
+        audioTickEnabled: Boolean = true
+    ) {
+        if (view == null) return
+        val isNavStep = action.allowsKeyRepeat
+        if (isNavStep) {
+            val nowMs = System.nanoTime() / 1_000_000L
+            if ((nowMs - lastStepFeedbackMs) in 0L until STEP_FEEDBACK_MIN_INTERVAL_MS) {
+                return
+            }
+            lastStepFeedbackMs = nowMs
+        }
+        if (hapticsEnabled) {
+            val constant = when (action) {
+                GamepadAction.CONFIRM,
+                GamepadAction.BACK,
+                GamepadAction.FAVORITE,
+                GamepadAction.DETAILS,
+                GamepadAction.SWAP_SCREENS -> HapticFeedbackConstants.CONTEXT_CLICK
+                else -> HapticFeedbackConstants.CLOCK_TICK
+            }
+            runCatching { view.performHapticFeedback(constant) }
+        }
+        if (audioTickEnabled) {
+            val sound = when (action) {
+                GamepadAction.LEFT,
+                GamepadAction.PREV_PLATFORM,
+                GamepadAction.PREV_SECTION -> SoundEffectConstants.NAVIGATION_LEFT
+                GamepadAction.RIGHT,
+                GamepadAction.NEXT_PLATFORM,
+                GamepadAction.NEXT_SECTION -> SoundEffectConstants.NAVIGATION_RIGHT
+                GamepadAction.UP -> SoundEffectConstants.NAVIGATION_UP
+                GamepadAction.DOWN -> SoundEffectConstants.NAVIGATION_DOWN
+                else -> SoundEffectConstants.CLICK
+            }
+            runCatching { view.playSoundEffect(sound) }
         }
     }
 }

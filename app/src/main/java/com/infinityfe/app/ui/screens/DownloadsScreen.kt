@@ -1,5 +1,8 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,22 +35,20 @@ import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,10 +60,14 @@ import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.scraper.ScrapeItemStatus
 import com.infinityfe.app.scraper.ScrapeJobItem
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatDurationTimer
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 @Composable
@@ -92,7 +97,7 @@ fun DownloadsNavigatorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .background(InfinityColors.ObsidianBase)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -105,10 +110,11 @@ fun DownloadsNavigatorPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             DownloadsFilterTab.entries.forEach { tab ->
-                FilterChip(
+                ConsoleOsPill(
+                    label = tab.label,
                     selected = activeTab == tab,
-                    onClick = { onSelectTab(tab) },
-                    label = { Text(tab.label) }
+                    accent = accent,
+                    onClick = { onSelectTab(tab) }
                 )
             }
         }
@@ -122,42 +128,43 @@ fun DownloadsNavigatorPane(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = { onTriggerBatchScrape(true) },
+                ConsoleOsActionButton(
+                    label = "Scrape Missing Media",
+                    leadingIcon = Icons.Rounded.AutoAwesome,
+                    accent = accent,
+                    primary = true,
+                    compact = true,
                     enabled = !scrape.isScraping && uiState.allGamesCount > 0,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Scrape Missing Media", fontWeight = FontWeight.Bold)
-                }
-                OutlinedButton(
-                    onClick = { onTriggerBatchScrape(false) },
+                    onClick = { onTriggerBatchScrape(true) }
+                )
+                ConsoleOsActionButton(
+                    label = "Rescrape All",
+                    accent = accent,
+                    primary = false,
+                    compact = true,
                     enabled = !scrape.isScraping && uiState.allGamesCount > 0,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                ) {
-                    Text("Rescrape All")
-                }
+                    onClick = { onTriggerBatchScrape(false) }
+                )
                 if (scrape.isScraping) {
-                    OutlinedButton(
-                        onClick = onCancelBatchScrape,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Text("Cancel Scrape")
-                    }
+                    ConsoleOsActionButton(
+                        label = "Cancel Scrape",
+                        accent = InfinityColors.Danger,
+                        primary = false,
+                        compact = true,
+                        onClick = onCancelBatchScrape
+                    )
                 } else if (downloads.any { it.statusEnum in listOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED, DownloadStatus.CANCELLED) } || scrape.items.isNotEmpty()) {
-                    OutlinedButton(
+                    ConsoleOsActionButton(
+                        label = "Clear Finished",
+                        leadingIcon = Icons.Rounded.ClearAll,
+                        accent = accent,
+                        primary = false,
+                        compact = true,
                         onClick = {
                             onClearFinishedDownloads()
                             onClearScrapeHistory()
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Rounded.ClearAll, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Clear Finished")
-                    }
+                        }
+                    )
                 }
             }
         }
@@ -165,98 +172,116 @@ fun DownloadsNavigatorPane(
         val hasAnyContent = (showDownloads && downloads.isNotEmpty()) ||
             (showScraping && (scrape.isScraping || scrape.items.isNotEmpty() || !scrape.lastMessage.isNullOrBlank()))
 
-        if (!hasAnyContent) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Downloading, contentDescription = null, tint = InfinityColors.TextMuted, modifier = Modifier.size(44.dp))
-                    Text("No active downloads or media scraping", style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextSecondary)
-                    Text(
-                        text = "Download ROMs from the RomM Server tab or start a batch artwork scrape above.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextMuted
+        AnimatedContent(
+            targetState = activeTab to hasAnyContent,
+            transitionSpec = {
+                if (initialState.first != targetState.first) {
+                    ConsoleMotion.directionalPageTransition(
+                        forward = targetState.first.ordinal >= initialState.first.ordinal
                     )
+                } else {
+                    ConsoleMotion.crossfadeTransition()
                 }
-            }
-        } else {
-            val selectedDlId = uiState.coordinator.selectedDownloadId ?: downloads.firstOrNull()?.entity?.id
-            val listState = rememberLazyListState()
-            LaunchedEffect(selectedDlId, downloads.size) {
-                if (showDownloads) {
-                    val idx = downloads.indexOfFirst { it.entity.id == selectedDlId }
-                    if (idx >= 0) listState.animateScrollToItem(idx + 1)
-                }
-            }
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            ) {
-                if (showDownloads && downloads.isNotEmpty()) {
-                    item(key = "header_dl") {
-                        Text(
-                            text = "ROM Downloads (${downloads.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InfinityColors.TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    items(downloads, key = { "dl_${it.entity.id}" }) { entry ->
-                        DownloadRowCard(
-                            entry = entry,
-                            authHeader = uiState.rommState.authHeader,
-                            isSelected = entry.entity.id == selectedDlId,
-                            isControllerMode = isControllerMode,
-                            onSelect = { onSelectDownload(entry.entity.id) },
-                            onCancel = { onCancelDownload(entry.entity.id) },
-                            onRetry = { onRetryDownload(entry.entity.id) },
-                            onDelete = { onDeleteDownload(entry.entity.id) },
-                            onPlayLocal = { entry.entity.localGameId?.let(onLaunchLocalGame) }
-                        )
-                    }
-                }
+            },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "downloadsTabContent"
+        ) { (tabState, anyContent) ->
+            val tabShowDownloads = tabState == DownloadsFilterTab.ALL || tabState == DownloadsFilterTab.ROM_DOWNLOADS
+            val tabShowScraping = tabState == DownloadsFilterTab.ALL || tabState == DownloadsFilterTab.MEDIA_SCRAPING
 
-                if (showScraping && (scrape.isScraping || scrape.items.isNotEmpty() || !scrape.lastMessage.isNullOrBlank())) {
-                    item(key = "header_scrape") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+            if (!anyContent) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Downloading, contentDescription = null, tint = InfinityColors.TextMuted, modifier = Modifier.size(44.dp))
+                        Text("No active downloads or media scraping", style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextSecondary)
+                        Text(
+                            text = "Download ROMs from the RomM Server tab or start a batch artwork scrape above.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InfinityColors.TextMuted
+                        )
+                    }
+                }
+            } else {
+                val selectedDlId = uiState.coordinator.selectedDownloadId ?: downloads.firstOrNull()?.entity?.id
+                val listState = rememberLazyListState()
+                LaunchedEffect(selectedDlId, downloads.size) {
+                    if (tabShowDownloads) {
+                        val idx = downloads.indexOfFirst { it.entity.id == selectedDlId }
+                        if (idx >= 0) listState.smartCenterScrollToItem(idx + 1)
+                    }
+                }
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    if (tabShowDownloads && downloads.isNotEmpty()) {
+                        item(key = "header_dl") {
                             Text(
-                                text = "Media Scraping",
+                                text = "ROM Downloads (${downloads.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = InfinityColors.TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = InfinityColors.SurfaceObsidian,
-                                border = BorderStroke(1.dp, if (scrape.isScraping) accent.copy(alpha = 0.55f) else InfinityColors.BorderSubtle),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (scrape.isScraping) {
-                                        val total = scrape.total.coerceAtLeast(1)
-                                        LinearProgressIndicator(
-                                            progress = { scrape.completed.toFloat() / total.toFloat() },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Text(
-                                            text = "Scraping ${scrape.completed}/${scrape.total} (${scrape.succeeded} updated): ${scrape.currentTitle}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = accent
-                                        )
-                                    } else if (!scrape.lastMessage.isNullOrBlank()) {
-                                        Text(
-                                            text = scrape.lastMessage,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = InfinityColors.Success
-                                        )
+                        }
+                        items(downloads, key = { "dl_${it.entity.id}" }) { entry ->
+                            DownloadRowCard(
+                                entry = entry,
+                                authHeader = uiState.rommState.authHeader,
+                                isSelected = entry.entity.id == selectedDlId,
+                                isControllerMode = isControllerMode,
+                                onSelect = { onSelectDownload(entry.entity.id) },
+                                onCancel = { onCancelDownload(entry.entity.id) },
+                                onRetry = { onRetryDownload(entry.entity.id) },
+                                onDelete = { onDeleteDownload(entry.entity.id) },
+                                onPlayLocal = { entry.entity.localGameId?.let(onLaunchLocalGame) }
+                            )
+                        }
+                    }
+
+                    if (tabShowScraping && (scrape.isScraping || scrape.items.isNotEmpty() || !scrape.lastMessage.isNullOrBlank())) {
+                        item(key = "header_scrape") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                Text(
+                                    text = "Media Scraping",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = InfinityColors.TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = InfinityColors.SurfaceObsidian,
+                                    border = BorderStroke(1.dp, if (scrape.isScraping) accent.copy(alpha = 0.55f) else InfinityColors.BorderSubtle),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (scrape.isScraping) {
+                                            val total = scrape.total.coerceAtLeast(1)
+                                            LinearProgressIndicator(
+                                                progress = { scrape.completed.toFloat() / total.toFloat() },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Text(
+                                                text = "Scraping ${scrape.completed}/${scrape.total} (${scrape.succeeded} updated): ${scrape.currentTitle}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = accent
+                                            )
+                                        } else if (!scrape.lastMessage.isNullOrBlank()) {
+                                            Text(
+                                                text = scrape.lastMessage,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = InfinityColors.Success
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    items(scrape.items, key = { "scrape_${it.gameId}" }) { item ->
-                        ScrapeItemCard(item)
+                        items(scrape.items, key = { "scrape_${it.gameId}" }) { item ->
+                            ScrapeItemCard(item)
+                        }
                     }
                 }
             }
@@ -355,83 +380,93 @@ fun DownloadsTopShowcasePane(
         }
 
         // Selected Download Inspector
-        if (selectedDownload != null) {
-            val e = selectedDownload.entity
-            val st = selectedDownload.statusEnum
-            val context = LocalContext.current
+        AnimatedContent(
+            targetState = selectedDownload?.entity?.id,
+            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+            label = "dlInspector"
+        ) { targetId ->
+            val currentDl = downloads.firstOrNull { it.entity.id == targetId }
+            if (currentDl != null) {
+                val e = currentDl.entity
+                val st = currentDl.statusEnum
+                val context = LocalContext.current
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        val coverReq = rommImageRequest(context, e.coverUrl, uiState.rommState.authHeader)
-                        if (coverReq != null) {
-                            AsyncImage(
-                                model = coverReq,
-                                contentDescription = e.title,
-                                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = InfinityColors.SurfaceObsidian,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            val coverReq = rommImageRequest(context, e.coverUrl, uiState.rommState.authHeader)
+                            if (coverReq != null) {
+                                AsyncImage(
+                                    model = coverReq,
+                                    contentDescription = e.title,
+                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(e.platformName, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
+                                Text(e.title, style = MaterialTheme.typography.headlineSmall, color = InfinityColors.TextPrimary)
+                                Text(e.fileName, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                            }
+                            DownloadStatusBadge(st)
+                        }
+
+                        if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED) {
+                            LinearProgressIndicator(progress = { currentDl.fraction }, modifier = Modifier.fillMaxWidth())
+                            val speed = currentDl.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
+                            val eta = currentDl.liveProgress?.etaSeconds?.let { "ETA ${formatDurationTimer(it)}" }.orEmpty()
+                            Text(
+                                text = "${formatBytes(currentDl.effectiveDownloaded)} / ${formatBytes(currentDl.effectiveTotal)} • $speed $eta",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = accent
                             )
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(e.platformName, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
-                            Text(e.title, style = MaterialTheme.typography.headlineSmall, color = InfinityColors.TextPrimary)
-                            Text(e.fileName, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+
+                        if (e.destinationPath.isNotBlank()) {
+                            Text("Saved to: ${e.destinationPath}", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
                         }
-                        DownloadStatusBadge(st)
-                    }
+                        if (!e.errorMessage.isNullOrBlank()) {
+                            Text(e.errorMessage, style = MaterialTheme.typography.bodyMedium, color = InfinityColors.Danger)
+                        }
 
-                    if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED) {
-                        LinearProgressIndicator(progress = { selectedDownload.fraction }, modifier = Modifier.fillMaxWidth())
-                        val speed = selectedDownload.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
-                        val eta = selectedDownload.liveProgress?.etaSeconds?.let { "ETA ${formatDurationTimer(it)}" }.orEmpty()
-                        Text(
-                            text = "${formatBytes(selectedDownload.effectiveDownloaded)} / ${formatBytes(selectedDownload.effectiveTotal)} • $speed $eta",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = accent
-                        )
-                    }
-
-                    if (e.destinationPath.isNotBlank()) {
-                        Text("Saved to: ${e.destinationPath}", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-                    }
-                    if (!e.errorMessage.isNullOrBlank()) {
-                        Text(e.errorMessage, style = MaterialTheme.typography.bodyMedium, color = InfinityColors.Danger)
-                    }
-
-                    if (!isControllerMode) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (st == DownloadStatus.QUEUED || st == DownloadStatus.DOWNLOADING) {
-                                OutlinedButton(onClick = { onCancelDownload(e.id) }) {
-                                    Icon(Icons.Rounded.Cancel, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Cancel")
+                        if (!isControllerMode) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (st == DownloadStatus.QUEUED || st == DownloadStatus.DOWNLOADING) {
+                                    ConsoleOsActionButton(
+                                        label = "Cancel",
+                                        leadingIcon = Icons.Rounded.Cancel,
+                                        accent = InfinityColors.Danger,
+                                        primary = false,
+                                        compact = true,
+                                        onClick = { onCancelDownload(e.id) }
+                                    )
                                 }
-                            }
-                            if (st == DownloadStatus.FAILED || st == DownloadStatus.CANCELLED) {
-                                Button(
-                                    onClick = { onRetryDownload(e.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack)
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Retry", fontWeight = FontWeight.Bold)
+                                if (st == DownloadStatus.FAILED || st == DownloadStatus.CANCELLED) {
+                                    ConsoleOsActionButton(
+                                        label = "Retry",
+                                        leadingIcon = Icons.Rounded.Refresh,
+                                        accent = accent,
+                                        primary = true,
+                                        compact = true,
+                                        onClick = { onRetryDownload(e.id) }
+                                    )
                                 }
-                            }
-                            if (st == DownloadStatus.COMPLETED && e.localGameId != null) {
-                                Button(
-                                    onClick = { onLaunchLocalGame(e.localGameId) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = InfinityColors.OledBlack)
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Launch Game", fontWeight = FontWeight.Bold)
+                                if (st == DownloadStatus.COMPLETED && e.localGameId != null) {
+                                    ConsoleOsActionButton(
+                                        label = "Launch Game",
+                                        leadingIcon = Icons.Rounded.PlayArrow,
+                                        accent = accent,
+                                        primary = true,
+                                        compact = true,
+                                        onClick = { onLaunchLocalGame(e.localGameId) }
+                                    )
                                 }
                             }
                         }
@@ -458,13 +493,32 @@ private fun DownloadRowCard(
     val e = entry.entity
     val st = entry.statusEnum
     val context = LocalContext.current
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "dlRowScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "dlRowBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "dlRowBorder"
+    )
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+        color = bgColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onSelect)
     ) {

@@ -94,10 +94,42 @@ fun classifyThorDisplay(descriptor: DisplayDescriptor): ThorHardwareRole {
 }
 
 fun applyImmersiveLandscapeSystemBars(window: Window) {
+    applySystemBars(window = window, immersiveHide = true)
+}
+
+fun applySystemBars(window: Window, immersiveHide: Boolean) {
     runCatching {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
-        controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        if (immersiveHide) {
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
+}
+
+data class VerticalTestViewportSizes(
+    val sharedWidthDp: Float,
+    val topHeightDp: Float,
+    val bottomHeightDp: Float
+)
+
+fun computeVerticalTestViewports(
+    availableWidthDp: Float,
+    availableHeightDp: Float,
+    dividerDp: Float = 1f
+): VerticalTestViewportSizes {
+    val safeW = availableWidthDp.coerceAtLeast(1f)
+    val safeH = (availableHeightDp - dividerDp).coerceAtLeast(1f)
+    val topRatio = AynThorDisplays.TOP_HEIGHT_PX.toFloat() / AynThorDisplays.TOP_WIDTH_PX.toFloat()
+    val bottomRatio = AynThorDisplays.BOTTOM_HEIGHT_PX.toFloat() / AynThorDisplays.BOTTOM_WIDTH_PX.toFloat()
+    val totalHeightOverWidth = topRatio + bottomRatio
+    val sharedWidth = minOf(safeW, safeH / totalHeightOverWidth).coerceAtLeast(1f)
+    return VerticalTestViewportSizes(
+        sharedWidthDp = sharedWidth,
+        topHeightDp = sharedWidth * topRatio,
+        bottomHeightDp = sharedWidth * bottomRatio
+    )
 }

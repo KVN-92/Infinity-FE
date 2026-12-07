@@ -1,6 +1,9 @@
 package com.infinityfe.app.ui.screens
 
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,14 +41,11 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -80,14 +81,17 @@ import com.infinityfe.app.romm.RommPlatform
 import com.infinityfe.app.romm.RommPlatformMapper
 import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.ui.components.ConsoleActionRow
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 fun rommImageRequest(context: Context, url: String?, authHeader: String?): Any? {
@@ -127,40 +131,44 @@ fun RommNavigatorPane(
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
-    if (!romm.isConnected) {
-        RommLoginCard(
-            initialUrl = uiState.settings.rommServerUrl,
-            initialAuthMode = uiState.settings.rommAuthMode,
-            initialUsername = uiState.settings.rommUsername,
-            initialPassword = uiState.settings.rommPassword,
-            initialToken = uiState.settings.rommApiToken,
-            isConnecting = romm.isConnecting,
-            errorMessage = romm.errorMessage,
-            isControllerMode = isControllerMode,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            focusIndex = coord.rommLoginFocusIndex,
-            activateNonce = coord.rommLoginActivateNonce,
-            stepNonce = coord.rommLoginStepNonce,
-            activeTextEditId = coord.activeTextEditId,
-            onSetItemCount = onSetLoginItemCount,
-            onBeginTextEdit = onBeginTextEdit,
-            onEndTextEdit = onEndTextEdit,
-            onTouchInput = onTouchInput,
-            onConnect = onConnect,
-            modifier = modifier
-        )
-        return
-    }
+    AnimatedContent(
+        targetState = romm.isConnected,
+        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+        modifier = modifier.fillMaxSize(),
+        label = "rommConnectState"
+    ) { isConnected ->
+        if (!isConnected) {
+            RommLoginCard(
+                initialUrl = uiState.settings.rommServerUrl,
+                initialAuthMode = uiState.settings.rommAuthMode,
+                initialUsername = uiState.settings.rommUsername,
+                initialPassword = uiState.settings.rommPassword,
+                initialToken = uiState.settings.rommApiToken,
+                isConnecting = romm.isConnecting,
+                errorMessage = romm.errorMessage,
+                isControllerMode = isControllerMode,
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                focusIndex = coord.rommLoginFocusIndex,
+                activateNonce = coord.rommLoginActivateNonce,
+                stepNonce = coord.rommLoginStepNonce,
+                activeTextEditId = coord.activeTextEditId,
+                onSetItemCount = onSetLoginItemCount,
+                onBeginTextEdit = onBeginTextEdit,
+                onEndTextEdit = onEndTextEdit,
+                onTouchInput = onTouchInput,
+                onConnect = onConnect,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            val context = LocalContext.current
+            var searchDraft by remember(romm.searchQuery) { mutableStateOf(romm.searchQuery) }
 
-    val context = LocalContext.current
-    var searchDraft by remember(romm.searchQuery) { mutableStateOf(romm.searchQuery) }
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
         // Connection header
         Surface(
             shape = RoundedCornerShape(12.dp),
@@ -216,15 +224,14 @@ fun RommNavigatorPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (romm.openedPlatformId != null && !isControllerMode) {
-                OutlinedButton(
-                    onClick = onClosePlatform,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.focusProperties { canFocus = false }
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Platforms", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Consoles")
-                }
+                ConsoleOsActionButton(
+                    label = "Consoles",
+                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    accent = accent,
+                    primary = false,
+                    compact = true,
+                    onClick = onClosePlatform
+                )
             }
             ControllerSearchBar(
                 fieldId = "romm_search",
@@ -262,114 +269,127 @@ fun RommNavigatorPane(
 
         val showRomsList = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
 
-        if (!showRomsList) {
-            // Level 1: RomM Consoles/Platforms
-            if (romm.isLoadingPlatforms && romm.platforms.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = accent)
-                }
-            } else if (romm.platforms.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "No platforms found on this RomM server",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = InfinityColors.TextMuted
-                    )
-                }
-            } else {
-                val platGridState = rememberLazyGridState()
-                LaunchedEffect(romm.highlightedPlatform?.id, romm.platforms.size) {
-                    val idx = romm.platforms.indexOfFirst { it.id == romm.highlightedPlatform?.id }
-                    if (idx >= 0) platGridState.animateScrollToItem(idx)
-                }
-                LazyVerticalGrid(
-                    state = platGridState,
-                    columns = GridCells.Adaptive(minSize = 180.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) {
-                    items(romm.platforms, key = { it.id }) { plat ->
-                        val selected = plat.id == romm.highlightedPlatform?.id
-                        RommPlatformCard(
-                            platform = plat,
-                            isSelected = selected,
-                            onClick = {
-                                if (singleClickOpensPlatform || selected) {
-                                    onOpenPlatform(plat.id)
-                                } else {
-                                    onHighlightPlatform(plat.id)
+        AnimatedContent(
+            targetState = showRomsList,
+            transitionSpec = { ConsoleMotion.drillTransition(forward = targetState) },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "rommDrillLevel"
+        ) { inRomsList ->
+            if (!inRomsList) {
+                // Level 1: RomM Consoles/Platforms
+                if (romm.isLoadingPlatforms && romm.platforms.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = accent)
+                    }
+                } else if (romm.platforms.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No platforms found on this RomM server",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = InfinityColors.TextMuted
+                        )
+                    }
+                } else {
+                    val platGridState = rememberLazyGridState()
+                    LaunchedEffect(romm.highlightedPlatform?.id, romm.platforms.size) {
+                        val idx = romm.platforms.indexOfFirst { it.id == romm.highlightedPlatform?.id }
+                        if (idx >= 0) platGridState.smartCenterScrollToItem(idx)
+                    }
+                    LazyVerticalGrid(
+                        state = platGridState,
+                        columns = GridCells.Adaptive(minSize = 180.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(romm.platforms, key = { it.id }) { plat ->
+                            val selected = plat.id == romm.highlightedPlatform?.id
+                            RommPlatformCard(
+                                platform = plat,
+                                isSelected = selected,
+                                onClick = {
+                                    if (singleClickOpensPlatform || selected) {
+                                        onOpenPlatform(plat.id)
+                                    } else {
+                                        onHighlightPlatform(plat.id)
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
-                }
-            }
-        } else {
-            // Level 2: RomM ROMs
-            if (romm.isLoadingRoms && romm.roms.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = accent)
-                }
-            } else if (romm.roms.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "No matching ROMs on server",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = InfinityColors.TextMuted
-                    )
                 }
             } else {
-                val downloadsByRomId = uiState.downloads.associateBy { it.entity.rommRomId }
-                val romListState = rememberLazyListState()
-                LaunchedEffect(romm.selectedRom?.id, romm.roms.size) {
-                    val idx = romm.roms.indexOfFirst { it.id == romm.selectedRom?.id }
-                    if (idx >= 0) romListState.animateScrollToItem(idx)
-                }
-                LazyColumn(
-                    state = romListState,
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) {
-                    items(romm.roms, key = { it.id }) { rom ->
-                        val selected = rom.id == romm.selectedRom?.id
-                        val matchedLocal = findMatchingLocalGame(rom, uiState.allGames)
-                        val activeDownload = downloadsByRomId[rom.id]
-                        RommRomRow(
-                            context = context,
-                            rom = rom,
-                            authHeader = romm.authHeader,
-                            isSelected = selected,
-                            isControllerMode = isControllerMode,
-                            matchedLocalGame = matchedLocal,
-                            downloadEntry = activeDownload,
-                            onSelect = { onSelectRom(rom.id) },
-                            onDownload = { onDownloadRom(rom) },
-                            onPlayLocal = { matchedLocal?.let { onLaunchLocalGame(it.id) } }
+                // Level 2: RomM ROMs
+                if (romm.isLoadingRoms && romm.roms.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = accent)
+                    }
+                } else if (romm.roms.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No matching ROMs on server",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = InfinityColors.TextMuted
                         )
                     }
+                } else {
+                    val downloadsByRomId = uiState.downloads.associateBy { it.entity.rommRomId }
+                    val romListState = rememberLazyListState()
+                    LaunchedEffect(romm.selectedRom?.id, romm.roms.size) {
+                        val idx = romm.roms.indexOfFirst { it.id == romm.selectedRom?.id }
+                        if (idx >= 0) romListState.smartCenterScrollToItem(idx)
+                    }
+                    LazyColumn(
+                        state = romListState,
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(romm.roms, key = { it.id }) { rom ->
+                            val selected = rom.id == romm.selectedRom?.id
+                            val matchedLocal = findMatchingLocalGame(rom, uiState.allGames)
+                            val activeDownload = downloadsByRomId[rom.id]
+                            RommRomRow(
+                                context = context,
+                                rom = rom,
+                                authHeader = romm.authHeader,
+                                isSelected = selected,
+                                isControllerMode = isControllerMode,
+                                matchedLocalGame = matchedLocal,
+                                downloadEntry = activeDownload,
+                                onSelect = { onSelectRom(rom.id) },
+                                onDownload = { onDownloadRom(rom) },
+                                onPlayLocal = { matchedLocal?.let { onLaunchLocalGame(it.id) } }
+                            )
+                        }
 
-                    if (romm.canLoadMore || romm.isLoadingMore) {
-                        item(key = "load_more") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (romm.isLoadingMore) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = accent)
-                                } else if (!isControllerMode) {
-                                    OutlinedButton(onClick = onLoadMoreRoms) {
-                                        Text("Load More (${romm.roms.size} / ${romm.totalRoms})")
+                        if (romm.canLoadMore || romm.isLoadingMore) {
+                            item(key = "load_more") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (romm.isLoadingMore) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = accent)
+                                    } else if (!isControllerMode) {
+                                        ConsoleOsActionButton(
+                                            label = "Load More (${romm.roms.size} / ${romm.totalRoms})",
+                                            accent = accent,
+                                            primary = false,
+                                            compact = true,
+                                            onClick = onLoadMoreRoms
+                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
             }
         }
     }
@@ -388,50 +408,58 @@ fun RommTopShowcasePane(
     val context = LocalContext.current
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
-    if (!romm.isConnected) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth(0.86f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = accent, modifier = Modifier.size(52.dp))
-                    Text("RomM Server Integration", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
-                    Text(
-                        text = "Sign in to your self-hosted RomM server on the control panel to browse your remote consoles, search games, and download ROMs directly into your Infinity-FE local library.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = InfinityColors.TextSecondary
-                    )
-                }
-            }
-        }
-        return
+    val showRomHeaderFilter = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
+    val currentSelectedRom = romm.selectedRom
+    val showcaseKey = when {
+        !romm.isConnected -> "disconnected"
+        showRomHeaderFilter && currentSelectedRom != null -> "rom_${currentSelectedRom.id}"
+        else -> "plat_${romm.highlightedPlatform?.id}"
     }
 
-    val selectedRom = romm.selectedRom
-    val showRomHeaderFilter = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
+    AnimatedContent(
+        targetState = showcaseKey,
+        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+        modifier = modifier.fillMaxSize(),
+        label = "rommTopShowcase"
+    ) { targetKey ->
+        if (targetKey == "disconnected") {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = InfinityColors.SurfaceObsidian,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth(0.86f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = accent, modifier = Modifier.size(52.dp))
+                        Text("RomM Server Integration", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
+                        Text(
+                            text = "Sign in to your self-hosted RomM server on the control panel to browse your remote consoles, search games, and download ROMs directly into your Infinity-FE local library.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = InfinityColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        } else if (targetKey.startsWith("rom_")) {
+            val selectedRom = romm.selectedRom ?: return@AnimatedContent
+            val localMatch = findMatchingLocalGame(selectedRom, uiState.allGames)
+            val activeDl = uiState.downloads.firstOrNull { it.entity.rommRomId == selectedRom.id }
+            val isDownloading = activeDl != null &&
+                (activeDl.statusEnum == DownloadStatus.QUEUED || activeDl.statusEnum == DownloadStatus.DOWNLOADING)
 
-    if (showRomHeaderFilter && selectedRom != null) {
-        val localMatch = findMatchingLocalGame(selectedRom, uiState.allGames)
-        val activeDl = uiState.downloads.firstOrNull { it.entity.rommRomId == selectedRom.id }
-        val isDownloading = activeDl != null &&
-            (activeDl.statusEnum == DownloadStatus.QUEUED || activeDl.statusEnum == DownloadStatus.DOWNLOADING)
-
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-        ) {
+            Box(
+                modifier = Modifier.fillMaxSize()
+            ) {
             val coverReq = rommImageRequest(context, selectedRom.coverUrl, romm.authHeader)
             if (coverReq != null) {
                 AsyncImage(
@@ -558,106 +586,95 @@ fun RommTopShowcasePane(
                     if (!isControllerMode) {
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { onDownloadRom(selectedRom) },
+                            ConsoleOsActionButton(
+                                label = when {
+                                    isDownloading -> "Downloading..."
+                                    localMatch != null -> "Redownload ROM"
+                                    else -> "Download to Device"
+                                },
+                                leadingIcon = Icons.Rounded.Download,
+                                accent = accent,
+                                primary = true,
                                 enabled = !isDownloading,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accent,
-                                    contentColor = InfinityColors.OledBlack
-                                ),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = when {
-                                        isDownloading -> "Downloading..."
-                                        localMatch != null -> "Redownload ROM"
-                                        else -> "Download to Device"
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                                onClick = { onDownloadRom(selectedRom) }
+                            )
                             if (localMatch != null) {
-                                OutlinedButton(
-                                    onClick = { onLaunchLocalGame(localMatch.id) },
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Play Local")
-                                }
+                                ConsoleOsActionButton(
+                                    label = "Play Local",
+                                    leadingIcon = Icons.Rounded.PlayArrow,
+                                    accent = accent,
+                                    primary = false,
+                                    onClick = { onLaunchLocalGame(localMatch.id) }
+                                )
                             }
                         }
                     }
                 }
             }
         }
-    } else {
-        // Level 1 Platform Summary on Top Screen
-        val platform = romm.highlightedPlatform
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (platform == null) {
-                Text(
-                    text = "Select a RomM console to browse games",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = InfinityColors.TextMuted
-                )
-            } else {
-                val mappedLocal = RommPlatformMapper.resolveLocalPlatform(
-                    rommSlug = platform.slug,
-                    rommFsSlug = platform.fsSlug,
-                    rommName = platform.name,
-                    localPlatforms = uiState.platforms.map { it.platform }
-                )
-                val destFolder = RommPlatformMapper.preferredFolderName(platform.slug, platform.fsSlug, mappedLocal)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(1.5.dp, accent.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.Start
+        } else {
+            // Level 1 Platform Summary on Top Screen
+            val platform = romm.highlightedPlatform
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (platform == null) {
+                    Text(
+                        text = "Select a RomM console to browse games",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = InfinityColors.TextMuted
+                    )
+                } else {
+                    val mappedLocal = RommPlatformMapper.resolveLocalPlatform(
+                        rommSlug = platform.slug,
+                        rommFsSlug = platform.fsSlug,
+                        rommName = platform.name,
+                        localPlatforms = uiState.platforms.map { it.platform }
+                    )
+                    val destFolder = RommPlatformMapper.preferredFolderName(platform.slug, platform.fsSlug, mappedLocal)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = InfinityColors.ObsidianContainer,
+                        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        RommBadge(platform.slug.uppercase(), accent, filled = true)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = platform.name,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = InfinityColors.TextPrimary
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "${platform.romCount} ROMs on server  •  ${formatBytes(platform.sizeBytes)}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = InfinityColors.TextSecondary
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Downloads map to: ${mappedLocal?.displayName ?: platform.name} ($destFolder/)",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextMuted
-                        )
-                        if (!isControllerMode) {
-                            Spacer(Modifier.height(16.dp))
-                            Button(
-                                onClick = { onOpenPlatform(platform.id) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accent,
-                                    contentColor = InfinityColors.OledBlack
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            RommBadge(platform.slug.uppercase(), accent, filled = true)
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = platform.name,
+                                style = MaterialTheme.typography.displaySmall,
+                                color = InfinityColors.TextPrimary
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "${platform.romCount} ROMs on server  •  ${formatBytes(platform.sizeBytes)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = InfinityColors.TextSecondary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Downloads map to: ${mappedLocal?.displayName ?: platform.name} ($destFolder/)",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = InfinityColors.TextMuted
+                            )
+                            if (!isControllerMode) {
+                                Spacer(Modifier.height(16.dp))
+                                ConsoleOsActionButton(
+                                    label = "Browse ${platform.name} ROMs",
+                                    accent = accent,
+                                    primary = true,
+                                    onClick = { onOpenPlatform(platform.id) }
                                 )
-                            ) {
-                                Text("Browse ${platform.name} ROMs", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -876,12 +893,31 @@ private fun RommPlatformCard(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "rommPlatScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "rommPlatBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "rommPlatBorder"
+    )
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+        color = bgColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
@@ -939,13 +975,32 @@ private fun RommRomRow(
     val accent = LocalAccentColor.current
     val isDownloading = downloadEntry != null &&
         (downloadEntry.statusEnum == DownloadStatus.QUEUED || downloadEntry.statusEnum == DownloadStatus.DOWNLOADING)
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "rommRomScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "rommRomBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "rommRomBorder"
+    )
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) accent else InfinityColors.BorderSubtle),
+        color = bgColor,
+        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onSelect)
     ) {
@@ -1012,19 +1067,15 @@ private fun RommRomRow(
                         }
                     }
 
-                    Button(
-                        onClick = onDownload,
+                    ConsoleOsActionButton(
+                        label = if (isDownloading) "..." else "Get",
+                        leadingIcon = Icons.Rounded.Download,
+                        accent = accent,
+                        primary = true,
+                        compact = true,
                         enabled = !isDownloading,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = accent,
-                            contentColor = InfinityColors.OledBlack
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (isDownloading) "..." else "Get", fontWeight = FontWeight.Bold)
-                    }
+                        onClick = onDownload
+                    )
                 }
             }
 

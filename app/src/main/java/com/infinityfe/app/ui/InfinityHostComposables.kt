@@ -1,7 +1,11 @@
 package com.infinityfe.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,20 +22,30 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.AynThorDisplays
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.LaunchFallbackState
 import com.infinityfe.app.display.PageOptionsMenuKind
+import com.infinityfe.app.display.computeVerticalTestViewports
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
+import com.infinityfe.app.ui.components.VirtualThorControllerDeck
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.screens.AndroidAppsScreen
 import com.infinityfe.app.ui.screens.AppDrawerSheetContent
@@ -46,8 +60,11 @@ import com.infinityfe.app.ui.screens.SecondaryCompanionHost
 import com.infinityfe.app.ui.screens.SettingsActions
 import com.infinityfe.app.ui.screens.SettingsCategoryNavigatorPane
 import com.infinityfe.app.ui.screens.SettingsSubcategoryDetailPane
+import com.infinityfe.app.ui.screens.SettingsTopShowcasePane
 import com.infinityfe.app.ui.screens.SingleScreenHomeScreen
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -118,7 +135,7 @@ fun TopRoleContent(
         rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
         raDetailContent = { SharedRaTopContent(uiState, viewModel) },
         downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
-        settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
+        settingsDetailContent = { SettingsTopShowcasePane(uiState) },
         isDualScreenPrimary = true,
         onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
         onBeginTextEdit = viewModel::beginTextEdit,
@@ -133,7 +150,7 @@ fun TopRoleContent(
 fun BottomRoleContent(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
-    @Suppress("UNUSED_PARAMETER") callbacks: ActivityCallbacks,
+    callbacks: ActivityCallbacks,
     modifier: Modifier = Modifier
 ) {
     val selectedGame = uiState.selectedGame
@@ -142,6 +159,8 @@ fun BottomRoleContent(
     val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
         viewModel.resolveEmulator(selectedGame, selectedPlatform)
     } else null
+    val settingsActions = rememberSettingsActions(viewModel, callbacks)
+    val metrics = LocalThorDisplayMetrics.current
 
     SecondaryCompanionHost(
         uiState = uiState,
@@ -162,6 +181,29 @@ fun BottomRoleContent(
         onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
         onCloseAppActionMenu = viewModel::closeAppDrawerActionMenu,
         onExecuteAppQuickAction = viewModel::executeAppQuickAction,
+        onSelectSection = viewModel::selectSection,
+        onOpenConsole = viewModel::openConsole,
+        onLaunchGame = viewModel::launchGame,
+        onToggleFavorite = viewModel::toggleFavorite,
+        onOpenDetails = viewModel::openDetails,
+        onLaunchAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
+        onDismissStatus = viewModel::dismissStatus,
+        rommNavigatorContent = {
+            SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
+        },
+        raNavigatorContent = {
+            SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = false)
+        },
+        downloadsNavigatorContent = {
+            SharedDownloadsNavigatorContent(uiState, viewModel)
+        },
+        settingsNavigatorContent = {
+            SharedSettingsNavigatorContent(
+                uiState = uiState,
+                settingsActions = settingsActions,
+                inlineDetail = !metrics.useTwoPaneLandscape
+            )
+        },
         onBeginTextEdit = viewModel::beginTextEdit,
         onEndTextEdit = viewModel::endTextEdit,
         onTouchInput = viewModel::onTouchInput,
@@ -234,18 +276,26 @@ fun SingleScreenRootHost(
             modifier = Modifier.fillMaxSize()
         )
 
-        if (coord.isAppDrawerOpen) {
+        AnimatedVisibility(
+            visible = coord.isAppDrawerOpen,
+            enter = ConsoleMotion.backdropEnterTransition(),
+            exit = ConsoleMotion.backdropExitTransition()
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.72f))
-                    .clickable { viewModel.closeAppDrawer() }
+                    .clickable(enabled = coord.isAppDrawerOpen) { viewModel.closeAppDrawer() }
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .animateEnterExit(
+                            enter = ConsoleMotion.sheetSlideEnterTransition(),
+                            exit = ConsoleMotion.sheetSlideExitTransition()
+                        )
                         .clickable(enabled = false) {}
                 ) {
                     AppDrawerSheetContent(
@@ -267,8 +317,19 @@ fun SingleScreenRootHost(
         }
 
         val actionMenuPkg = coord.appDrawerActionMenuPackage
-        if (actionMenuPkg != null) {
-            val app = uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
+        val currentActionApp = actionMenuPkg?.let { pkg ->
+            uiState.androidApps.firstOrNull { it.packageName == pkg }
+        }
+        var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
+        if (currentActionApp != null) {
+            lastActionApp = currentActionApp
+        }
+        AnimatedVisibility(
+            visible = currentActionApp != null,
+            enter = ConsoleMotion.backdropEnterTransition(),
+            exit = ConsoleMotion.backdropExitTransition()
+        ) {
+            val app = lastActionApp
             if (app != null) {
                 AppQuickActionOverlay(
                     app = app,
@@ -296,7 +357,7 @@ fun SplitPreviewHost(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .background(InfinityColors.ObsidianBase)
     ) {
         val isLandscape = maxWidth >= maxHeight
         if (isLandscape) {
@@ -319,18 +380,24 @@ fun SplitPreviewHost(
                 ) {
                     SplitPreviewPaneHeader(label = leftLabel)
                     ProvideThorDisplayMetrics(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (uiState.settings.isScreenSwapped) {
-                            BottomRoleContent(uiState, viewModel, callbacks)
-                        } else {
-                            TopRoleContent(uiState, viewModel, callbacks)
+                        AnimatedContent(
+                            targetState = uiState.settings.isScreenSwapped,
+                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            label = "splitPreviewLeftRole"
+                        ) { swapped ->
+                            if (swapped) {
+                                BottomRoleContent(uiState, viewModel, callbacks)
+                            } else {
+                                TopRoleContent(uiState, viewModel, callbacks)
+                            }
                         }
                     }
                 }
 
                 VerticalDivider(
-                    thickness = 2.dp,
-                    color = InfinityColors.BorderSubtle,
-                    modifier = Modifier.fillMaxHeight().width(2.dp)
+                    thickness = 1.dp,
+                    color = InfinityColors.HairlineBorder,
+                    modifier = Modifier.fillMaxHeight().width(1.dp)
                 )
 
                 Column(
@@ -340,10 +407,16 @@ fun SplitPreviewHost(
                 ) {
                     SplitPreviewPaneHeader(label = rightLabel)
                     ProvideThorDisplayMetrics(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (uiState.settings.isScreenSwapped) {
-                            TopRoleContent(uiState, viewModel, callbacks)
-                        } else {
-                            BottomRoleContent(uiState, viewModel, callbacks)
+                        AnimatedContent(
+                            targetState = uiState.settings.isScreenSwapped,
+                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            label = "splitPreviewRightRole"
+                        ) { swapped ->
+                            if (swapped) {
+                                TopRoleContent(uiState, viewModel, callbacks)
+                            } else {
+                                BottomRoleContent(uiState, viewModel, callbacks)
+                            }
                         }
                     }
                 }
@@ -351,26 +424,160 @@ fun SplitPreviewHost(
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 ProvideThorDisplayMetrics(modifier = Modifier.weight(0.52f).fillMaxWidth()) {
-                    if (uiState.settings.isScreenSwapped) {
-                        BottomRoleContent(uiState, viewModel, callbacks)
-                    } else {
-                        TopRoleContent(uiState, viewModel, callbacks)
+                    AnimatedContent(
+                        targetState = uiState.settings.isScreenSwapped,
+                        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                        label = "splitPreviewPortraitTopRole"
+                    ) { swapped ->
+                        if (swapped) {
+                            BottomRoleContent(uiState, viewModel, callbacks)
+                        } else {
+                            TopRoleContent(uiState, viewModel, callbacks)
+                        }
                     }
                 }
                 HorizontalDivider(
-                    thickness = 2.dp,
-                    color = InfinityColors.BorderSubtle,
-                    modifier = Modifier.fillMaxWidth().height(2.dp)
+                    thickness = 1.dp,
+                    color = InfinityColors.HairlineBorder,
+                    modifier = Modifier.fillMaxWidth().height(1.dp)
                 )
                 ProvideThorDisplayMetrics(modifier = Modifier.weight(0.48f).fillMaxWidth()) {
-                    if (uiState.settings.isScreenSwapped) {
-                        TopRoleContent(uiState, viewModel, callbacks)
-                    } else {
-                        BottomRoleContent(uiState, viewModel, callbacks)
+                    AnimatedContent(
+                        targetState = uiState.settings.isScreenSwapped,
+                        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                        label = "splitPreviewPortraitBottomRole"
+                    ) { swapped ->
+                        if (swapped) {
+                            TopRoleContent(uiState, viewModel, callbacks)
+                        } else {
+                            BottomRoleContent(uiState, viewModel, callbacks)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Portrait phone dual-screen test host: stacks Top (16:9) and Bottom (31:27) simulated displays
+ * at exact aspect proportions above the virtual AYN Thor gamepad deck, keeping modals scoped to the
+ * simulated screen area so virtual controls stay unobstructed.
+ */
+@Composable
+fun VerticalTestHost(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel,
+    callbacks: ActivityCallbacks,
+    gridColumns: Int,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .testTag("vertical_test_host")
+            .fillMaxSize()
+            .background(InfinityColors.OledBlack)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            BoxWithConstraints(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                val viewports = computeVerticalTestViewports(
+                    availableWidthDp = maxWidth.value,
+                    availableHeightDp = maxHeight.value,
+                    dividerDp = 1f
+                )
+                val sharedWidth = viewports.sharedWidthDp.dp
+                val topHeight = viewports.topHeightDp.dp
+                val bottomHeight = viewports.bottomHeightDp.dp
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.width(sharedWidth)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("vertical_test_top_viewport")
+                            .width(sharedWidth)
+                            .height(topHeight)
+                            .clipToBounds()
+                            .border(1.dp, InfinityColors.HairlineBorder)
+                    ) {
+                        ProvideThorDisplayMetrics(modifier = Modifier.fillMaxSize()) {
+                            AnimatedContent(
+                                targetState = uiState.settings.isScreenSwapped,
+                                transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                                label = "verticalTestTopSwap"
+                            ) { swapped ->
+                                if (swapped) {
+                                    BottomRoleContent(uiState, viewModel, callbacks)
+                                } else {
+                                    TopRoleContent(uiState, viewModel, callbacks)
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = InfinityColors.HairlineBorder,
+                        modifier = Modifier.width(sharedWidth)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .testTag("vertical_test_bottom_viewport")
+                            .width(sharedWidth)
+                            .height(bottomHeight)
+                            .clipToBounds()
+                            .border(1.dp, InfinityColors.HairlineBorder)
+                    ) {
+                        ProvideThorDisplayMetrics(modifier = Modifier.fillMaxSize()) {
+                            AnimatedContent(
+                                targetState = uiState.settings.isScreenSwapped,
+                                transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                                label = "verticalTestBottomSwap"
+                            ) { swapped ->
+                                if (swapped) {
+                                    TopRoleContent(uiState, viewModel, callbacks)
+                                } else {
+                                    BottomRoleContent(uiState, viewModel, callbacks)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Render active modals strictly inside the upper screen area so the gamepad stays reachable
+            GameDetailHostModal(uiState, viewModel, callbacks)
+            LaunchFallbackHostModal(uiState, viewModel)
+            PageOptionsHostOverlay(uiState, viewModel)
+        }
+
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = InfinityColors.HairlineBorder,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        VirtualThorControllerDeck(
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
+            analogDeadzone = uiState.settings.analogDeadzone,
+            hapticFeedbackEnabled = uiState.settings.hapticFeedbackEnabled,
+            yHoldProgress = uiState.coordinator.yHoldProgress,
+            onAction = { action -> viewModel.handleGamepadAction(action, gridColumns) },
+            onSwapScreens = viewModel::toggleScreenSwap,
+            onYHoldProgress = viewModel::setYHoldProgress,
+            onControllerInput = viewModel::onControllerInput
+        )
     }
 }
 
@@ -380,7 +587,7 @@ private fun SplitPreviewPaneHeader(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = InfinityColors.SurfaceObsidian,
+        color = InfinityColors.ObsidianBase,
         modifier = modifier
             .fillMaxWidth()
             .height(18.dp)
@@ -394,6 +601,7 @@ private fun SplitPreviewPaneHeader(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
+                fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.Bold,
                 color = InfinityColors.TextMuted
             )
@@ -653,40 +861,51 @@ fun GameDetailHostModal(
     viewModel: InfinityViewModel,
     callbacks: ActivityCallbacks
 ) {
-    val detailGame = uiState.detailGame ?: return
-    val platform = uiState.platforms.firstOrNull { it.platform.id == detailGame.platformId }?.platform
-    GameDetailDialog(
-        game = detailGame,
-        platform = platform,
-        collections = uiState.collections,
-        gameCollectionIds = uiState.detailGameCollectionIds,
-        customEmulators = uiState.customEmulators,
-        installedPackages = uiState.installedPackages,
-        inputMode = uiState.coordinator.inputMode,
-        focusIndex = uiState.coordinator.detailModalFocusIndex,
-        prompts = contextButtonPromptsFor(uiState, inDetailModal = true),
-        onTouchInput = viewModel::onTouchInput,
-        onDismiss = viewModel::closeDetails,
-        onLaunch = { viewModel.launchGame(detailGame) },
-        onToggleFavorite = { viewModel.toggleFavorite(detailGame.id) },
-        onToggleHidden = { viewModel.toggleHidden(detailGame.id) },
-        onUpdateNotes = { notes -> viewModel.updateNotes(detailGame.id, notes) },
-        onSelectEmulatorOverride = { emuId -> viewModel.setGameEmulatorOverride(detailGame.id, emuId) },
-        onToggleCollection = { colId, member -> viewModel.toggleGameInCollection(colId, detailGame.id, member) },
-        onCreateCollection = { name -> viewModel.createCollection(name) },
-        onScrapeGame = { query -> viewModel.scrapeSingleGame(detailGame.id, query) },
-        onPickCustomArtwork = { kind -> callbacks.onPickCustomArtwork(detailGame.id, kind) },
-        romVerification = uiState.detailRomVerification,
-        isVerifyingRom = uiState.isVerifyingDetailRom,
-        onVerifyRom = viewModel::verifyDetailGameRom,
-        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-        activeTextEditId = uiState.coordinator.activeTextEditId,
-        modalActionNonce = uiState.coordinator.overlayModalActionNonce,
-        modalLastAction = uiState.coordinator.overlayModalLastAction,
-        onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
-        onBeginTextEdit = viewModel::beginTextEdit,
-        onEndTextEdit = viewModel::endTextEdit
-    )
+    val activeGame = uiState.detailGame
+    var lastGame by remember { mutableStateOf<GameEntity?>(null) }
+    if (activeGame != null) {
+        lastGame = activeGame
+    }
+    AnimatedVisibility(
+        visible = activeGame != null,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val detailGame = lastGame ?: return@AnimatedVisibility
+        val platform = uiState.platforms.firstOrNull { it.platform.id == detailGame.platformId }?.platform
+        GameDetailDialog(
+            game = detailGame,
+            platform = platform,
+            collections = uiState.collections,
+            gameCollectionIds = uiState.detailGameCollectionIds,
+            customEmulators = uiState.customEmulators,
+            installedPackages = uiState.installedPackages,
+            inputMode = uiState.coordinator.inputMode,
+            focusIndex = uiState.coordinator.detailModalFocusIndex,
+            prompts = contextButtonPromptsFor(uiState, inDetailModal = true),
+            onTouchInput = viewModel::onTouchInput,
+            onDismiss = viewModel::closeDetails,
+            onLaunch = { viewModel.launchGame(detailGame) },
+            onToggleFavorite = { viewModel.toggleFavorite(detailGame.id) },
+            onToggleHidden = { viewModel.toggleHidden(detailGame.id) },
+            onUpdateNotes = { notes -> viewModel.updateNotes(detailGame.id, notes) },
+            onSelectEmulatorOverride = { emuId -> viewModel.setGameEmulatorOverride(detailGame.id, emuId) },
+            onToggleCollection = { colId, member -> viewModel.toggleGameInCollection(colId, detailGame.id, member) },
+            onCreateCollection = { name -> viewModel.createCollection(name) },
+            onScrapeGame = { query -> viewModel.scrapeSingleGame(detailGame.id, query) },
+            onPickCustomArtwork = { kind -> callbacks.onPickCustomArtwork(detailGame.id, kind) },
+            romVerification = uiState.detailRomVerification,
+            isVerifyingRom = uiState.isVerifyingDetailRom,
+            onVerifyRom = viewModel::verifyDetailGameRom,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            activeTextEditId = uiState.coordinator.activeTextEditId,
+            modalActionNonce = uiState.coordinator.overlayModalActionNonce,
+            modalLastAction = uiState.coordinator.overlayModalLastAction,
+            onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+            onBeginTextEdit = viewModel::beginTextEdit,
+            onEndTextEdit = viewModel::endTextEdit
+        )
+    }
 }
 
 @Composable
@@ -694,15 +913,26 @@ fun LaunchFallbackHostModal(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel
 ) {
-    val fallback = uiState.coordinator.launchFallback ?: return
-    com.infinityfe.app.ui.components.LaunchFallbackDialog(
-        fallback = fallback,
-        focusIndex = uiState.coordinator.launchFallbackFocusIndex,
-        isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
-        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-        onExecuteAction = viewModel::executeLaunchFallbackAction,
-        onDismiss = viewModel::dismissLaunchFallback
-    )
+    val activeFallback = uiState.coordinator.launchFallback
+    var lastFallback by remember { mutableStateOf<LaunchFallbackState?>(null) }
+    if (activeFallback != null) {
+        lastFallback = activeFallback
+    }
+    AnimatedVisibility(
+        visible = activeFallback != null,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val fallback = lastFallback ?: return@AnimatedVisibility
+        com.infinityfe.app.ui.components.LaunchFallbackDialog(
+            fallback = fallback,
+            focusIndex = uiState.coordinator.launchFallbackFocusIndex,
+            isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            onExecuteAction = viewModel::executeLaunchFallbackAction,
+            onDismiss = viewModel::dismissLaunchFallback
+        )
+    }
 }
 
 @Composable
@@ -711,24 +941,35 @@ fun PageOptionsHostOverlay(
     viewModel: InfinityViewModel
 ) {
     val coord = uiState.coordinator
-    val menuKind = coord.activePageOptionsMenu ?: return
-    val options = remember(uiState, menuKind) { buildPageOptions(uiState, menuKind) }
-    val (title, subtitle) = when (menuKind) {
-        PageOptionsMenuKind.LOCAL_LIBRARY -> "Library Options" to "Sort, filter, and search controls"
-        PageOptionsMenuKind.ANDROID_FOLDER -> "Folder Options" to (uiState.openedFolderTile?.displayName ?: "Android Apps")
-        PageOptionsMenuKind.ROMM -> "RomM Options" to (uiState.rommState.serverUrl.ifBlank { "RomM Server" })
-        PageOptionsMenuKind.RETRO_ACHIEVEMENTS -> "RetroAchievements Options" to uiState.raState.username.ifBlank { "Account" }
-        PageOptionsMenuKind.DOWNLOADS -> "Downloads & Scraping" to "${uiState.allGamesCount} indexed ROMs"
+    val activeMenuKind = coord.activePageOptionsMenu
+    var lastMenuKind by remember { mutableStateOf<PageOptionsMenuKind?>(null) }
+    if (activeMenuKind != null) {
+        lastMenuKind = activeMenuKind
     }
-    ConsoleOptionsOverlay(
-        title = title,
-        subtitle = subtitle,
-        options = options,
-        isControllerMode = coord.inputMode == InputMode.CONTROLLER,
-        focusedIndex = coord.pageOptionsFocusIndex,
-        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-        onSelectOption = { opt -> viewModel.executePageOption(menuKind, opt.id) },
-        onDismiss = viewModel::closePageOptionsMenu,
-        onTouchInput = viewModel::onTouchInput
-    )
+    AnimatedVisibility(
+        visible = activeMenuKind != null,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val menuKind = lastMenuKind ?: return@AnimatedVisibility
+        val options = remember(uiState, menuKind) { buildPageOptions(uiState, menuKind) }
+        val (title, subtitle) = when (menuKind) {
+            PageOptionsMenuKind.LOCAL_LIBRARY -> "Library Options" to "Sort, filter, and search controls"
+            PageOptionsMenuKind.ANDROID_FOLDER -> "Folder Options" to (uiState.openedFolderTile?.displayName ?: "Android Apps")
+            PageOptionsMenuKind.ROMM -> "RomM Options" to (uiState.rommState.serverUrl.ifBlank { "RomM Server" })
+            PageOptionsMenuKind.RETRO_ACHIEVEMENTS -> "RetroAchievements Options" to uiState.raState.username.ifBlank { "Account" }
+            PageOptionsMenuKind.DOWNLOADS -> "Downloads & Scraping" to "${uiState.allGamesCount} indexed ROMs"
+        }
+        ConsoleOptionsOverlay(
+            title = title,
+            subtitle = subtitle,
+            options = options,
+            isControllerMode = coord.inputMode == InputMode.CONTROLLER,
+            focusedIndex = coord.pageOptionsFocusIndex,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            onSelectOption = { opt -> viewModel.executePageOption(menuKind, opt.id) },
+            onDismiss = viewModel::closePageOptionsMenu,
+            onTouchInput = viewModel::onTouchInput
+        )
+    }
 }

@@ -255,6 +255,12 @@ data class InfinityUiState(
 
     val isSplitPreviewActive: Boolean
         get() = settings.screenMode == ScreenMode.SPLIT_PREVIEW
+
+    val isVerticalTestActive: Boolean
+        get() = settings.screenMode == ScreenMode.VERTICAL_TEST
+
+    val isDualSimulatedOrActive: Boolean
+        get() = isDualScreenActive || isSplitPreviewActive || isVerticalTestActive
 }
 
 private data class BaseDataBundle(
@@ -1083,6 +1089,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 cycleSection(1)
                 return true
             }
+            GamepadAction.SWAP_SCREENS -> {
+                toggleScreenSwap()
+                return true
+            }
             GamepadAction.SETTINGS -> {
                 if (state.coordinator.activeSection == FrontendSection.SETTINGS) {
                     selectSection(FrontendSection.LOCAL_LIBRARY)
@@ -1169,7 +1179,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val apps = visibleAppDrawerApps(state.androidApps, coord.appDrawerSearchQuery)
         val selectedApp = apps.firstOrNull { it.packageName == coord.selectedAppDrawerPackage }
             ?: apps.firstOrNull()
-        val drawerCols = if (state.isDualScreenActive || state.isSplitPreviewActive) 4 else 5
+        val drawerCols = if (state.isDualSimulatedOrActive) 4 else 5
 
         return when (action) {
             GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.UP, GamepadAction.DOWN -> {
@@ -2798,9 +2808,18 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { settingsRepo.setScreenMode(mode) }
     }
 
+    fun setYHoldProgress(progress: Float) {
+        coordinator.setYHoldProgress(progress)
+    }
+
     fun toggleScreenSwap() {
+        val next = !uiState.value.settings.isScreenSwapped
         viewModelScope.launch {
-            settingsRepo.setScreenSwapped(!uiState.value.settings.isScreenSwapped)
+            settingsRepo.setScreenSwapped(next)
+            coordinator.postStatus(
+                if (next) "Swapped Top Showcase ↔ Bottom Deck"
+                else "Restored Top Showcase & Bottom Deck"
+            )
         }
     }
 

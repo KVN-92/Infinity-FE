@@ -16,23 +16,32 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.infinityfe.app.R
 
 object InfinityColors {
     val OledBlack = Color(0xFF000000)
-    val SpaceBase = Color(0xFF04030A)
-    val MidnightViolet = Color(0xFF130B2E)
-    val DeepVioletGlow = Color(0xFF2E1065)
-    val NeonCyan = Color(0xFF22D3EE)
-    val NeonViolet = Color(0xFFA855F7)
+    val ObsidianBase = Color(0xFF07080C)
+    val ObsidianContainer = Color(0xFF0B0D13)
+    val ObsidianElevated = Color(0xFF10131C)
+    val HairlineBorder = Color(0xFF1E2433)
+
+    // Semantic aliases preserved for existing callers mapped to Console OS Obsidian tokens
+    val SpaceBase = ObsidianBase
+    val MidnightViolet = ObsidianContainer
+    val DeepVioletGlow = ObsidianElevated
+    val NeonCyan = Color(0xFF38BDF8)
+    val NeonViolet = Color(0xFF818CF8)
     val NeonMagenta = Color(0xFFE879F9)
     val NeonLime = Color(0xFF4ADE80)
-    val SurfaceObsidian = Color(0xFF0B0917)
-    val SurfaceElevated = Color(0xFF130F24)
-    val SurfaceCard = Color(0xFF1B1532)
-    val BorderSubtle = Color(0x36A855F7)
-    val BorderCyan = Color(0x8822D3EE)
+    val SurfaceObsidian = ObsidianContainer
+    val SurfaceElevated = ObsidianElevated
+    val SurfaceCard = Color(0xFF141824)
+    val BorderSubtle = HairlineBorder
+    val BorderCyan = Color(0x8838BDF8)
     val TextPrimary = Color(0xFFF8FAFC)
     val TextSecondary = Color(0xFFB4BED4)
     val TextMuted = Color(0xFF7B87A6)
@@ -42,100 +51,128 @@ object InfinityColors {
     val DefaultAccent = NeonCyan
 }
 
+val InfinityDisplayFont = FontFamily(
+    Font(R.font.space_grotesk, FontWeight.Normal),
+    Font(R.font.space_grotesk, FontWeight.Medium),
+    Font(R.font.space_grotesk, FontWeight.SemiBold),
+    Font(R.font.space_grotesk, FontWeight.Bold)
+)
+
+val InfinityBodyFont = FontFamily(
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+)
+
+val InfinityMonoFont = FontFamily(
+    Font(R.font.jetbrains_mono, FontWeight.Normal),
+    Font(R.font.jetbrains_mono, FontWeight.Medium),
+    Font(R.font.jetbrains_mono, FontWeight.Bold)
+)
+
 val LocalAccentColor = staticCompositionLocalOf { InfinityColors.DefaultAccent }
 
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(
+        fontFamily = InfinityDisplayFont,
         fontSize = 30.sp,
         lineHeight = 36.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
+        fontFamily = InfinityDisplayFont,
         fontSize = 24.sp,
         lineHeight = 30.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.3).sp
     ),
     headlineSmall = TextStyle(
+        fontFamily = InfinityDisplayFont,
         fontSize = 20.sp,
         lineHeight = 26.sp,
         fontWeight = FontWeight.SemiBold
     ),
     titleLarge = TextStyle(
+        fontFamily = InfinityDisplayFont,
         fontSize = 18.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.SemiBold
     ),
     titleMedium = TextStyle(
+        fontFamily = InfinityDisplayFont,
         fontSize = 15.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold
     ),
     bodyLarge = TextStyle(
+        fontFamily = InfinityBodyFont,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.Normal
     ),
     bodyMedium = TextStyle(
+        fontFamily = InfinityBodyFont,
         fontSize = 13.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.Normal
     ),
+    bodySmall = TextStyle(
+        fontFamily = InfinityBodyFont,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Normal
+    ),
     labelLarge = TextStyle(
+        fontFamily = InfinityDisplayFont,
         fontSize = 13.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold
     ),
     labelMedium = TextStyle(
+        fontFamily = InfinityBodyFont,
         fontSize = 11.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.4.sp
     ),
     labelSmall = TextStyle(
+        fontFamily = InfinityMonoFont,
         fontSize = 10.sp,
         lineHeight = 12.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.5.sp
+        letterSpacing = 0.4.sp
     )
 )
 
 fun Modifier.neonAmbientBackdrop(
-    accent: Color = InfinityColors.NeonCyan,
+    accent: Color = InfinityColors.DefaultAccent,
     enabled: Boolean = true
 ): Modifier {
     if (!enabled) return this
     return this
-        .background(InfinityColors.SpaceBase)
+        .background(InfinityColors.ObsidianBase)
         .drawBehind {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        InfinityColors.MidnightViolet.copy(alpha = 0.85f),
+                        accent.copy(alpha = 0.16f),
+                        InfinityColors.ObsidianContainer.copy(alpha = 0.45f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.22f, size.height * 0.18f),
+                    center = Offset(size.width * 0.25f, size.height * 0.18f),
                     radius = maxOf(size.width, size.height) * 0.78f
                 )
             )
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        InfinityColors.DeepVioletGlow.copy(alpha = 0.48f),
+                        accent.copy(alpha = 0.11f),
+                        InfinityColors.ObsidianElevated.copy(alpha = 0.35f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.78f, size.height * 0.28f),
-                    radius = maxOf(size.width, size.height) * 0.65f
-                )
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = 0.16f),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width * 0.50f, size.height * 0.88f),
+                    center = Offset(size.width * 0.78f, size.height * 0.76f),
                     radius = maxOf(size.width, size.height) * 0.72f
                 )
             )
@@ -144,29 +181,29 @@ fun Modifier.neonAmbientBackdrop(
 
 @Composable
 fun InfinityTheme(
-    accentColorArgb: Long = 0xFF22D3EEL,
+    accentColorArgb: Long = 0xFF38BDF8L,
     content: @Composable () -> Unit
 ) {
     val animatedAccent by animateColorAsState(
         targetValue = Color(accentColorArgb),
-        animationSpec = tween(durationMillis = 260),
+        animationSpec = tween(durationMillis = 280),
         label = "accentColor"
     )
 
     val scheme = darkColorScheme(
         primary = animatedAccent,
-        onPrimary = InfinityColors.OledBlack,
-        primaryContainer = animatedAccent.copy(alpha = 0.20f),
+        onPrimary = InfinityColors.ObsidianBase,
+        primaryContainer = animatedAccent.copy(alpha = 0.18f),
         onPrimaryContainer = InfinityColors.TextPrimary,
-        secondary = animatedAccent.copy(alpha = 0.85f),
-        onSecondary = InfinityColors.OledBlack,
-        background = InfinityColors.SpaceBase,
+        secondary = animatedAccent.copy(alpha = 0.82f),
+        onSecondary = InfinityColors.ObsidianBase,
+        background = InfinityColors.ObsidianBase,
         onBackground = InfinityColors.TextPrimary,
-        surface = InfinityColors.SurfaceObsidian,
+        surface = InfinityColors.ObsidianContainer,
         onSurface = InfinityColors.TextPrimary,
-        surfaceVariant = InfinityColors.SurfaceElevated,
+        surfaceVariant = InfinityColors.ObsidianElevated,
         onSurfaceVariant = InfinityColors.TextSecondary,
-        outline = InfinityColors.BorderSubtle,
+        outline = InfinityColors.HairlineBorder,
         error = InfinityColors.Danger,
         onError = InfinityColors.TextPrimary
     )

@@ -81,7 +81,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -135,6 +134,7 @@ import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleModalBackdrop
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleSubpageCardRow
@@ -144,11 +144,13 @@ import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.CustomEmulatorDialog
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import java.time.Instant
@@ -491,19 +493,10 @@ fun SettingsHostScreen(
             targetState = selectedSubcategory,
             transitionSpec = {
                 when {
-                    initialState == null && targetState != null -> {
-                        (slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(180)))
-                            .togetherWith(slideOutHorizontally(tween(180)) { -it / 6 } + fadeOut(tween(140)))
-                    }
-                    initialState != null && targetState == null -> {
-                        (slideInHorizontally(tween(220)) { -it / 6 } + fadeIn(tween(180)))
-                            .togetherWith(slideOutHorizontally(tween(180)) { it / 3 } + fadeOut(tween(140)))
-                    }
-                    else -> {
-                        (fadeIn(tween(160)) + slideInHorizontally(tween(160)) { it / 12 })
-                            .togetherWith(fadeOut(tween(120)) + slideOutHorizontally(tween(120)) { -it / 12 })
-                    }
-                }.using(SizeTransform(clip = false))
+                    initialState == null && targetState != null -> ConsoleMotion.drillTransition(forward = true)
+                    initialState != null && targetState == null -> ConsoleMotion.drillTransition(forward = false)
+                    else -> ConsoleMotion.crossfadeTransition()
+                }
             },
             label = "settingsSubpageSlideTransition"
         ) { targetSubcategory ->
@@ -555,8 +548,12 @@ fun SettingsHostScreen(
                                 val dir = targetState.ordinal.compareTo(initialState.ordinal).let {
                                     if (it == 0) 1 else it
                                 }
-                                (slideInVertically(tween(190)) { dir * it / 8 } + fadeIn(tween(160)))
-                                    .togetherWith(slideOutVertically(tween(140)) { -dir * it / 10 } + fadeOut(tween(110)))
+                                (slideInVertically(animationSpec = ConsoleMotion.IntOffsetSpring) { dir * (it * 0.12f).toInt().coerceAtLeast(18) } +
+                                    fadeIn(animationSpec = tween(140)))
+                                    .togetherWith(
+                                        slideOutVertically(animationSpec = tween(105)) { -dir * (it * 0.08f).toInt().coerceAtLeast(12) } +
+                                            fadeOut(animationSpec = tween(95))
+                                    )
                                     .using(SizeTransform(clip = false))
                             },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -610,17 +607,15 @@ private fun SettingsDetailTopHeader(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (!isControllerMode) {
-                    OutlinedButton(
+                    ConsoleOsActionButton(
+                        label = parentCategory.label,
+                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        accent = accent,
+                        primary = false,
+                        compact = true,
                         onClick = onBackToSubcategories,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier
-                            .testTag("settings_inline_back_button")
-                            .focusProperties { canFocus = false }
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(parentCategory.label)
-                    }
+                        modifier = Modifier.testTag("settings_inline_back_button")
+                    )
                 }
                 Icon(Icons.Rounded.Settings, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                 Text("Settings", style = MaterialTheme.typography.labelMedium, color = InfinityColors.TextMuted)
@@ -671,7 +666,7 @@ private fun SettingsAnimatedSidebar(
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val sidebarWidth by animateDpAsState(
         targetValue = if (collapsed) 68.dp else 212.dp,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = ConsoleMotion.DpContainerSpring,
         label = "settingsSidebarWidth"
     )
     val scrollState = rememberScrollState()
@@ -700,8 +695,8 @@ private fun SettingsAnimatedSidebar(
             )
             AnimatedVisibility(
                 visible = !collapsed,
-                enter = fadeIn(tween(150)) + expandHorizontally(tween(160)),
-                exit = fadeOut(tween(100)) + shrinkHorizontally(tween(120))
+                enter = fadeIn(ConsoleMotion.FastFadeSpec) + expandHorizontally(ConsoleMotion.IntSizeSpring),
+                exit = fadeOut(ConsoleMotion.FastFadeSpec) + shrinkHorizontally(ConsoleMotion.IntSizeSpring)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -737,7 +732,7 @@ private fun SettingsAnimatedSidebar(
                     isSelected -> accent.copy(alpha = 0.13f)
                     else -> Color.Transparent
                 },
-                animationSpec = tween(140),
+                animationSpec = ConsoleMotion.MicroColorSpec,
                 label = "sidebarItemBg"
             )
             val borderColor by animateColorAsState(
@@ -746,12 +741,12 @@ private fun SettingsAnimatedSidebar(
                     isSelected -> accent.copy(alpha = 0.55f)
                     else -> InfinityColors.BorderSubtle.copy(alpha = 0.45f)
                 },
-                animationSpec = tween(140),
+                animationSpec = ConsoleMotion.MicroColorSpec,
                 label = "sidebarItemBorder"
             )
             val railWidth by animateDpAsState(
                 targetValue = if (isSelected) 3.5.dp else 0.dp,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                animationSpec = ConsoleMotion.DpFocusSpring,
                 label = "sidebarRailWidth"
             )
             val catIcon = settingsCategoryIcon(category)
@@ -801,8 +796,8 @@ private fun SettingsAnimatedSidebar(
                     }
                     AnimatedVisibility(
                         visible = !collapsed,
-                        enter = fadeIn(tween(150)) + expandHorizontally(tween(160)),
-                        exit = fadeOut(tween(100)) + shrinkHorizontally(tween(120))
+                        enter = fadeIn(ConsoleMotion.FastFadeSpec) + expandHorizontally(ConsoleMotion.IntSizeSpring),
+                        exit = fadeOut(ConsoleMotion.FastFadeSpec) + shrinkHorizontally(ConsoleMotion.IntSizeSpring)
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
@@ -901,7 +896,7 @@ private fun SettingsCategoryInlinePane(
 
     val contentAlpha by animateFloatAsState(
         targetValue = if (dimUnfocused) 0.72f else 1f,
-        animationSpec = tween(160),
+        animationSpec = ConsoleMotion.FastFadeSpec,
         label = "inlinePaneAlpha"
     )
 
@@ -1424,6 +1419,8 @@ private fun categorySummary(category: SettingsCategory, uiState: InfinityUiState
                 ScreenMode.AUTO_DUAL -> if (uiState.isDualScreenActive) "Dual Active" else "Auto Dual"
                 ScreenMode.FORCE_SINGLE -> "Single"
                 ScreenMode.SPLIT_PREVIEW -> "Split"
+                ScreenMode.VERTICAL_TEST -> "Phone Test"
+                ScreenMode.VERTICAL_TEST -> "Phone Test"
             }
             val pins = uiState.settings.bottomDockPackages.count { it.isNotBlank() }
             "$mode • $pins/5 dock"
@@ -1469,6 +1466,8 @@ private fun subcategoryStatusSummary(sub: SettingsSubcategory, uiState: Infinity
                 ScreenMode.AUTO_DUAL -> "Auto Dual"
                 ScreenMode.FORCE_SINGLE -> "Force Single"
                 ScreenMode.SPLIT_PREVIEW -> "Split Preview"
+                ScreenMode.VERTICAL_TEST -> "Vertical Phone Test"
+                ScreenMode.VERTICAL_TEST -> "Vertical Phone Test"
             }
             "$mode${if (s.isScreenSwapped) " (Swapped)" else ""} • $pins/5 dock pinned"
         }
@@ -3038,13 +3037,14 @@ private fun SettingsDualScreenLayoutBlock(
         ScreenMode.AUTO_DUAL -> "Auto Dual-Screen"
         ScreenMode.FORCE_SINGLE -> "Force Single-Screen"
         ScreenMode.SPLIT_PREVIEW -> "Single-Screen Split Preview"
+        ScreenMode.VERTICAL_TEST -> "Vertical Phone Test"
     }
     val fMode = focusScope.item(
         "layout_mode_stepper", 10,
         meta = FocusedSettingsItemMeta(
             key = "layout_mode_stepper",
             title = "Display Mode",
-            description = "Switch between automatic dual-screen hardware hosting, single-screen fallback, and landscape Split Preview.",
+            description = "Switch between automatic dual-screen hardware hosting, single-screen fallback, landscape Split Preview, and portrait Vertical Phone Test.",
             currentValue = currentModeLabel,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = "Cycle"
@@ -3060,7 +3060,7 @@ private fun SettingsDualScreenLayoutBlock(
     ConsoleStepperRow(
         title = "Display Mode",
         currentValue = currentModeLabel,
-        subtitle = "Left / Right cycles Auto Dual, Force Single & Split Preview",
+        subtitle = "Left / Right cycles Auto Dual, Force Single, Split & Phone Test",
         isFocused = fMode,
         onStep = { delta ->
             actions.onTouchInput()
@@ -3611,12 +3611,12 @@ private fun SettingsThemeAccentsBlock(
                     val isSelected = uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
                     val swatchSize by animateDpAsState(
                         targetValue = if (isSelected) 34.dp else 26.dp,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        animationSpec = ConsoleMotion.DpFocusSpring,
                         label = "accentSwatchSize"
                     )
                     val ringColor by animateColorAsState(
                         targetValue = if (isSelected) InfinityColors.TextPrimary else swatchColor.copy(alpha = 0.45f),
-                        animationSpec = tween(150),
+                        animationSpec = ConsoleMotion.MicroColorSpec,
                         label = "accentSwatchRing"
                     )
                     Column(
@@ -4239,7 +4239,7 @@ private fun SettingsLazyDetailSubcategory(
         if (isActivePane && coord.settingsDetailFocused && focusedEntry != null) {
             val lazyIdx = entries.indexOfFirst { it.id == focusedEntry.id }
             if (lazyIdx >= 0) {
-                lazyListState.animateScrollToItem(lazyIdx)
+                lazyListState.smartCenterScrollToItem(lazyIdx)
             }
         }
     }
@@ -4625,7 +4625,7 @@ private fun FolderAppPickerDialog(
 
     LaunchedEffect(focusIndex, isControllerMode) {
         if (isControllerMode && focusIndex >= 2) {
-            listState.animateScrollToItem(focusIndex - 2)
+            listState.smartCenterScrollToItem(focusIndex - 2)
         }
     }
 

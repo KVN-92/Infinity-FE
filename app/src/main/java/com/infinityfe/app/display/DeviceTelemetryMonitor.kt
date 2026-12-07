@@ -4,6 +4,8 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +20,7 @@ data class DeviceTelemetry(
     val batteryTempCelsius: Float = 0f,
     val ramUsedMb: Long = 0L,
     val ramTotalMb: Long = 0L,
+    val isWifiConnected: Boolean = false,
     val clockText: String = ""
 )
 
@@ -57,12 +60,20 @@ class DeviceTelemetryMonitor(private val context: Context) {
         val availMb = memInfo.availMem / (1024L * 1024L)
         val usedMb = (totalMb - availMb).coerceAtLeast(0L)
 
+        val wifiConnected = runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val network = cm?.activeNetwork
+            val caps = network?.let { cm.getNetworkCapabilities(it) }
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }.getOrDefault(false)
+
         return DeviceTelemetry(
             batteryPercent = batteryPct,
             isCharging = isCharging,
             batteryTempCelsius = tempC,
             ramUsedMb = usedMb,
             ramTotalMb = totalMb,
+            isWifiConnected = wifiConnected,
             clockText = timeFormat.format(Date())
         )
     }
