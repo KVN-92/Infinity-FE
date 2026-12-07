@@ -61,7 +61,6 @@ import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
-import com.infinityfe.app.ui.components.BottomDeckTabRail
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.CollectionsHeaderStrip
 import com.infinityfe.app.ui.components.ConsoleCornerHud
@@ -137,42 +136,22 @@ fun SingleScreenHomeScreen(
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
-    val activeTile = uiState.openedFolderTile
-        ?: uiState.consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
-        ?: uiState.highlightedConsole
-    val contextLabel = when {
-        coord.activeSection != FrontendSection.LOCAL_LIBRARY -> coord.activeSection.label
-        coord.openedConsoleId != null && activeTile != null -> "${activeTile.displayName} • ${uiState.displayedGames.size}"
-        coord.openedConsoleCategory != null -> coord.openedConsoleCategory.displayName
-        coord.inConsolesFolder -> "Consoles"
-        else -> "Local Library"
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
     ) {
         ConsoleCornerHud(
-            contextLabel = contextLabel,
+            activeSection = coord.activeSection,
+            onSelectSection = onSelectSection,
             telemetry = uiState.telemetry,
+            activeActivityCount = uiState.activeActivityCount,
             yHoldProgress = coord.yHoldProgress,
             statusMessage = coord.statusMessage,
             onDismissStatus = onDismissStatus,
             inputMode = coord.inputMode,
             onOpenAppDrawer = onOpenAppDrawer
         )
-
-        if (!isDualScreenPrimary) {
-            BottomDeckTabRail(
-                activeSection = coord.activeSection,
-                onSelectSection = onSelectSection,
-                activeActivityCount = uiState.activeActivityCount,
-                yHoldProgress = 0f,
-                showTriggerBadges = isControllerMode,
-                compact = true
-            )
-        }
 
         AnimatedContent(
             targetState = coord.activeSection,

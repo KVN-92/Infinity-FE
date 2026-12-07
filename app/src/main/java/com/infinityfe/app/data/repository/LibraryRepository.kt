@@ -62,6 +62,10 @@ class LibraryRepository(
         platformDao.updateCustomFolder(platformId, folderPath, treeUri)
     }
 
+    suspend fun clearPlatformCustomFolder(platformId: String) {
+        platformDao.updateCustomFolder(platformId, null, null)
+    }
+
     suspend fun setGameFavorite(gameId: Long, favorite: Boolean) {
         gameDao.setFavorite(gameId, favorite)
     }

@@ -61,9 +61,7 @@ fun encodeBottomDockSlots(slots: List<String>): String {
 
 enum class ScreenMode {
     AUTO_DUAL,
-    FORCE_SINGLE,
-    SPLIT_PREVIEW,
-    VERTICAL_TEST
+    FORCE_SINGLE
 }
 
 enum class DualScreenPreset {

@@ -9,19 +9,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,12 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.repository.AndroidAppInfo
-import com.infinityfe.app.display.AynThorDisplays
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LaunchFallbackState
@@ -64,7 +65,6 @@ import com.infinityfe.app.ui.screens.SettingsTopShowcasePane
 import com.infinityfe.app.ui.screens.SingleScreenHomeScreen
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -79,7 +79,8 @@ data class ActivityCallbacks(
     val onRequestAllFilesAccess: () -> Unit,
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit,
-    val onExportDiagnosticsLog: () -> Unit
+    val onExportDiagnosticsLog: () -> Unit,
+    val onPickCoreFile: ((String) -> Unit) -> Unit = {}
 )
 
 @Composable
@@ -347,122 +348,12 @@ fun SingleScreenRootHost(
     }
 }
 
-@Composable
-fun SplitPreviewHost(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel,
-    callbacks: ActivityCallbacks,
-    modifier: Modifier = Modifier
-) {
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(InfinityColors.ObsidianBase)
-    ) {
-        val isLandscape = maxWidth >= maxHeight
-        if (isLandscape) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                val leftLabel = if (uiState.settings.isScreenSwapped) {
-                    "COMPANION ROLE • 1920×1080 (16:9)"
-                } else {
-                    "PRIMARY • 1920×1080 (16:9)"
-                }
-                val rightLabel = if (uiState.settings.isScreenSwapped) {
-                    "PRIMARY ROLE • 1240×1080 (31:27)"
-                } else {
-                    "COMPANION • 1240×1080 (31:27)"
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(AynThorDisplays.SPLIT_PREVIEW_TOP_WEIGHT)
-                        .fillMaxHeight()
-                ) {
-                    SplitPreviewPaneHeader(label = leftLabel)
-                    ProvideThorDisplayMetrics(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        AnimatedContent(
-                            targetState = uiState.settings.isScreenSwapped,
-                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                            label = "splitPreviewLeftRole"
-                        ) { swapped ->
-                            if (swapped) {
-                                BottomRoleContent(uiState, viewModel, callbacks)
-                            } else {
-                                TopRoleContent(uiState, viewModel, callbacks)
-                            }
-                        }
-                    }
-                }
-
-                VerticalDivider(
-                    thickness = 1.dp,
-                    color = InfinityColors.HairlineBorder,
-                    modifier = Modifier.fillMaxHeight().width(1.dp)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .weight(AynThorDisplays.SPLIT_PREVIEW_BOTTOM_WEIGHT)
-                        .fillMaxHeight()
-                ) {
-                    SplitPreviewPaneHeader(label = rightLabel)
-                    ProvideThorDisplayMetrics(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        AnimatedContent(
-                            targetState = uiState.settings.isScreenSwapped,
-                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                            label = "splitPreviewRightRole"
-                        ) { swapped ->
-                            if (swapped) {
-                                TopRoleContent(uiState, viewModel, callbacks)
-                            } else {
-                                BottomRoleContent(uiState, viewModel, callbacks)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                ProvideThorDisplayMetrics(modifier = Modifier.weight(0.52f).fillMaxWidth()) {
-                    AnimatedContent(
-                        targetState = uiState.settings.isScreenSwapped,
-                        transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                        label = "splitPreviewPortraitTopRole"
-                    ) { swapped ->
-                        if (swapped) {
-                            BottomRoleContent(uiState, viewModel, callbacks)
-                        } else {
-                            TopRoleContent(uiState, viewModel, callbacks)
-                        }
-                    }
-                }
-                HorizontalDivider(
-                    thickness = 1.dp,
-                    color = InfinityColors.HairlineBorder,
-                    modifier = Modifier.fillMaxWidth().height(1.dp)
-                )
-                ProvideThorDisplayMetrics(modifier = Modifier.weight(0.48f).fillMaxWidth()) {
-                    AnimatedContent(
-                        targetState = uiState.settings.isScreenSwapped,
-                        transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                        label = "splitPreviewPortraitBottomRole"
-                    ) { swapped ->
-                        if (swapped) {
-                            TopRoleContent(uiState, viewModel, callbacks)
-                        } else {
-                            BottomRoleContent(uiState, viewModel, callbacks)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
- * Portrait phone dual-screen test host: stacks Top (16:9) and Bottom (31:27) simulated displays
- * at exact aspect proportions above the virtual AYN Thor gamepad deck, keeping modals scoped to the
- * simulated screen area so virtual controls stay unobstructed.
+ * Portrait phone dual-screen test host: renders the AYN Thor Top display (1920x1080, 16:9) full
+ * edge-to-edge across the phone width with the Bottom display (1240x1080, 31:27) centered beneath
+ * at the hardware's exact 1240:1920 width ratio. Both viewports run at exact virtual 420dpi logical
+ * resolution (731x411 dp Top, 472x411 dp Bottom) above the unscaled virtual AYN Thor gamepad deck.
  */
 @Composable
 fun VerticalTestHost(
@@ -485,41 +376,40 @@ fun VerticalTestHost(
         ) {
             BoxWithConstraints(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
             ) {
                 val viewports = computeVerticalTestViewports(
                     availableWidthDp = maxWidth.value,
                     availableHeightDp = maxHeight.value,
                     dividerDp = 1f
                 )
-                val sharedWidth = viewports.sharedWidthDp.dp
+                val topWidth = viewports.topWidthDp.dp
                 val topHeight = viewports.topHeightDp.dp
+                val bottomWidth = viewports.bottomWidthDp.dp
                 val bottomHeight = viewports.bottomHeightDp.dp
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.width(sharedWidth)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .testTag("vertical_test_top_viewport")
-                            .width(sharedWidth)
-                            .height(topHeight)
-                            .clipToBounds()
-                            .border(1.dp, InfinityColors.HairlineBorder)
+                    VirtualThorDisplayViewport(
+                        physicalWidthDp = topWidth,
+                        physicalHeightDp = topHeight,
+                        virtualDensityScale = viewports.virtualDensityScale,
+                        modifier = Modifier.testTag("vertical_test_top_viewport")
                     ) {
-                        ProvideThorDisplayMetrics(modifier = Modifier.fillMaxSize()) {
-                            AnimatedContent(
-                                targetState = uiState.settings.isScreenSwapped,
-                                transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                                label = "verticalTestTopSwap"
-                            ) { swapped ->
-                                if (swapped) {
-                                    BottomRoleContent(uiState, viewModel, callbacks)
-                                } else {
-                                    TopRoleContent(uiState, viewModel, callbacks)
-                                }
+                        AnimatedContent(
+                            targetState = uiState.settings.isScreenSwapped,
+                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            label = "verticalTestTopSwap"
+                        ) { swapped ->
+                            if (swapped) {
+                                BottomRoleContent(uiState, viewModel, callbacks)
+                            } else {
+                                TopRoleContent(uiState, viewModel, callbacks)
                             }
                         }
                     }
@@ -527,28 +417,26 @@ fun VerticalTestHost(
                     HorizontalDivider(
                         thickness = 1.dp,
                         color = InfinityColors.HairlineBorder,
-                        modifier = Modifier.width(sharedWidth)
+                        modifier = Modifier.width(topWidth)
                     )
 
-                    Box(
+                    VirtualThorDisplayViewport(
+                        physicalWidthDp = bottomWidth,
+                        physicalHeightDp = bottomHeight,
+                        virtualDensityScale = viewports.virtualDensityScale,
                         modifier = Modifier
                             .testTag("vertical_test_bottom_viewport")
-                            .width(sharedWidth)
-                            .height(bottomHeight)
-                            .clipToBounds()
                             .border(1.dp, InfinityColors.HairlineBorder)
                     ) {
-                        ProvideThorDisplayMetrics(modifier = Modifier.fillMaxSize()) {
-                            AnimatedContent(
-                                targetState = uiState.settings.isScreenSwapped,
-                                transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                                label = "verticalTestBottomSwap"
-                            ) { swapped ->
-                                if (swapped) {
-                                    TopRoleContent(uiState, viewModel, callbacks)
-                                } else {
-                                    BottomRoleContent(uiState, viewModel, callbacks)
-                                }
+                        AnimatedContent(
+                            targetState = uiState.settings.isScreenSwapped,
+                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            label = "verticalTestBottomSwap"
+                        ) { swapped ->
+                            if (swapped) {
+                                TopRoleContent(uiState, viewModel, callbacks)
+                            } else {
+                                BottomRoleContent(uiState, viewModel, callbacks)
                             }
                         }
                     }
@@ -582,32 +470,34 @@ fun VerticalTestHost(
 }
 
 @Composable
-private fun SplitPreviewPaneHeader(
-    label: String,
-    modifier: Modifier = Modifier
+private fun VirtualThorDisplayViewport(
+    physicalWidthDp: Dp,
+    physicalHeightDp: Dp,
+    virtualDensityScale: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
 ) {
-    Surface(
-        color = InfinityColors.ObsidianBase,
+    val parentDensity = LocalDensity.current
+    val virtualDensity = remember(parentDensity, virtualDensityScale) {
+        Density(
+            density = (parentDensity.density * virtualDensityScale).coerceAtLeast(0.1f),
+            fontScale = 1f
+        )
+    }
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .height(18.dp)
+            .width(physicalWidthDp)
+            .height(physicalHeightDp)
+            .clipToBounds()
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = InfinityMonoFont,
-                fontWeight = FontWeight.Bold,
-                color = InfinityColors.TextMuted
-            )
+        CompositionLocalProvider(LocalDensity provides virtualDensity) {
+            ProvideThorDisplayMetrics(modifier = Modifier.fillMaxSize()) {
+                content()
+            }
         }
     }
 }
+
 
 @Composable
 fun SharedAndroidAppsContent(
@@ -769,16 +659,15 @@ fun rememberSettingsActions(
             onNavigateBack = { viewModel.navigateSettingsBack() },
             onSetSettingsDetailItemCount = viewModel::setSettingsDetailItemCount,
             onPickRomRootTree = callbacks.onPickRomRootTree,
-            onSetManualRomRootPath = { path -> viewModel.setRomRootAndScan(path, null) },
             onPickMediaRootTree = callbacks.onPickMediaRootTree,
-            onSetManualMediaRootPath = { path -> viewModel.setMediaRoot(path, null) },
             onClearMediaRoot = viewModel::clearMediaRoot,
             onPickPlatformFolder = callbacks.onPickPlatformFolder,
+            onClearPlatformFolder = viewModel::clearPlatformCustomFolder,
+            onPickCoreFile = callbacks.onPickCoreFile,
             onRequestAllFilesAccess = callbacks.onRequestAllFilesAccess,
             onTriggerScan = { viewModel.triggerLibraryScan() },
             onTriggerFullRescan = viewModel::triggerFullLibraryRescan,
             onCancelScan = viewModel::cancelLibraryScan,
-            onSetUseSortedConsolesFolder = viewModel::setUseSortedConsolesFolder,
             onSetScreenMode = viewModel::setScreenMode,
             onToggleScreenSwap = viewModel::toggleScreenSwap,
             onOpenDockSlotPicker = { slot -> viewModel.openAppDrawer(controllerFocused = true, assignDockSlot = slot) },
@@ -810,7 +699,6 @@ fun rememberSettingsActions(
             onSetDynamicAccentEnabled = viewModel::setDynamicAccentEnabled,
             onSetFixedAccentHex = viewModel::setFixedAccentHex,
             onSetShowHiddenGames = viewModel::setShowHiddenGames,
-            onSetDeckCompactListMode = viewModel::setDeckCompactListMode,
             onSetHomeLauncherEnabled = viewModel::setHomeLauncherEnabled,
             onOpenSystemHomeSettings = viewModel::openSystemHomeSettings,
             onConnectRomm = viewModel::connectRomm,
@@ -899,6 +787,7 @@ fun GameDetailHostModal(
             onVerifyRom = viewModel::verifyDetailGameRom,
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
             activeTextEditId = uiState.coordinator.activeTextEditId,
+            activeOverlayModalKey = uiState.coordinator.activeOverlayModalKey,
             modalActionNonce = uiState.coordinator.overlayModalActionNonce,
             modalLastAction = uiState.coordinator.overlayModalLastAction,
             onSetActiveOverlayModal = viewModel::setActiveOverlayModal,

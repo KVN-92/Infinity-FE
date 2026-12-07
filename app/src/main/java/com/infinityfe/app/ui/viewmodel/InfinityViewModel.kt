@@ -251,16 +251,15 @@ data class InfinityUiState(
     val isHydrated: Boolean = false
 ) {
     val isDualScreenActive: Boolean
-        get() = settings.screenMode == ScreenMode.AUTO_DUAL && topology.hasDualDisplays
-
-    val isSplitPreviewActive: Boolean
-        get() = settings.screenMode == ScreenMode.SPLIT_PREVIEW
+        get() = settings.screenMode == ScreenMode.AUTO_DUAL &&
+            topology.hasDualDisplays &&
+            !coordinator.isPortraitTestMode
 
     val isVerticalTestActive: Boolean
-        get() = settings.screenMode == ScreenMode.VERTICAL_TEST
+        get() = coordinator.isPortraitTestMode
 
     val isDualSimulatedOrActive: Boolean
-        get() = isDualScreenActive || isSplitPreviewActive || isVerticalTestActive
+        get() = isDualScreenActive || isVerticalTestActive
 }
 
 private data class BaseDataBundle(
@@ -1021,13 +1020,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         // 5. Game Detail modal
         val detailGame = state.detailGame
         if (detailGame != null) {
-            val compatible = EmulatorCatalog.profilesForPlatform(detailGame.platformId, state.customEmulators)
-            val verifySlotIndex = 2 + compatible.size
-            val notesSlotIndex = verifySlotIndex + 1
-            val scrapeSlotIndex = verifySlotIndex + 2
-            // Focus slots: 0 = Launch Game, 1 = Platform Default, 2..(1 + compatible.size) = Emulator profiles,
-            // verifySlotIndex = Verify ROM, notesSlotIndex = Notes field, scrapeSlotIndex = Scrape Title field
-            val focusItemCount = 5 + compatible.size
+            // Fixed focus slots: 0 = Launch Game, 1 = Emulator Override (opens grouped picker),
+            // 2 = Verify ROM, 3 = Notes field, 4 = Scrape Title field
+            val focusItemCount = 5
             val idx = state.coordinator.detailModalFocusIndex.coerceIn(0, focusItemCount - 1)
             return when (action) {
                 GamepadAction.UP, GamepadAction.LEFT -> {
@@ -1041,11 +1036,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 GamepadAction.CONFIRM -> {
                     when (idx) {
                         0 -> launchGame(detailGame)
-                        1 -> setGameEmulatorOverride(detailGame.id, null)
-                        verifySlotIndex -> verifyDetailGameRom()
-                        notesSlotIndex -> coordinator.beginTextEdit("detail_notes_${detailGame.id}")
-                        scrapeSlotIndex -> coordinator.beginTextEdit("detail_scrape_query_${detailGame.id}")
-                        else -> setGameEmulatorOverride(detailGame.id, compatible[idx - 2].id)
+                        1 -> coordinator.setActiveOverlayModal("detail_emulator_picker")
+                        2 -> verifyDetailGameRom()
+                        3 -> coordinator.beginTextEdit("detail_notes_${detailGame.id}")
+                        4 -> coordinator.beginTextEdit("detail_scrape_query_${detailGame.id}")
                     }
                     true
                 }
@@ -1896,6 +1890,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         verifyRomJob = null
         _detailRomVerification.value = null
         _isVerifyingDetailRom.value = false
+        if (coordinator.state.value.activeOverlayModalKey == "detail_emulator_picker") {
+            coordinator.setActiveOverlayModal(null)
+        }
         coordinator.closeDetailModal()
     }
 
@@ -1951,7 +1948,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             is OpenStorageSettingsAction -> {
                 coordinator.closeLaunchFallback()
                 coordinator.selectSection(FrontendSection.SETTINGS)
-                coordinator.selectSettingsSubcategory(SettingsSubcategory.STORAGE_PERMISSIONS_ROOT)
+                coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
             }
             is OpenGameDetailsAction -> {
                 coordinator.closeLaunchFallback()
@@ -2782,6 +2779,35 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun clearPlatformCustomFolder(platformId: String) {
+        viewModelScope.launch {
+            libraryRepo.clearPlatformCustomFolder(platformId)
+            coordinator.postStatus("Reset console folder to ES-DE default")
+            triggerLibraryScan()
+        }
+    }
+
+    fun resolvePickedDocumentPath(uri: Uri): String {
+        val docId = runCatching {
+            android.provider.DocumentsContract.getDocumentId(uri)
+        }.getOrNull()
+        if (!docId.isNullOrBlank()) {
+            val parts = docId.split(":", limit = 2)
+            if (parts.size == 2) {
+                val vol = parts[0]
+                val rel = parts[1].trimStart('/')
+                if (vol.equals("primary", ignoreCase = true)) {
+                    return if (rel.isEmpty()) "/storage/emulated/0" else "/storage/emulated/0/$rel"
+                } else if (vol.isNotBlank() && !vol.equals("raw", ignoreCase = true)) {
+                    return if (rel.isEmpty()) "/storage/$vol" else "/storage/$vol/$rel"
+                } else if (vol.equals("raw", ignoreCase = true) && rel.isNotBlank()) {
+                    return if (rel.startsWith("/")) rel else "/$rel"
+                }
+            }
+        }
+        return container.romScanner.resolveTreeUriToPosixPath(uri) ?: uri.toString()
+    }
+
     fun triggerLibraryScan(forceFullRescan: Boolean = false) {
         viewModelScope.launch {
             val s = uiState.value.settings
@@ -2806,6 +2832,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setScreenMode(mode: ScreenMode) {
         viewModelScope.launch { settingsRepo.setScreenMode(mode) }
+    }
+
+    fun setPortraitTestMode(active: Boolean) {
+        coordinator.setPortraitTestMode(active)
     }
 
     fun setYHoldProgress(progress: Float) {

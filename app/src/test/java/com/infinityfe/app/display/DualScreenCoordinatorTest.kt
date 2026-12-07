@@ -168,8 +168,8 @@ class DualScreenCoordinatorTest {
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertFalse(coordinator.navigateSettingsBack())
 
-        // Deep link to inline non-subpage (STORAGE_PERMISSIONS_ROOT) opens LIBRARY inline directly
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.STORAGE_PERMISSIONS_ROOT)
+        // Direct category selection opens LIBRARY inline directly
+        coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
@@ -213,11 +213,11 @@ class DualScreenCoordinatorTest {
 
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
         coordinator.moveFocusedSettingsCategory(1)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
 
         coordinator.enterSettingsDetailFocus()
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         coordinator.setSettingsDetailItemCount(4)
         coordinator.moveSettingsDetailFocus(1)
@@ -228,12 +228,12 @@ class DualScreenCoordinatorTest {
 
         // L1/R1 flips categories while staying focused on right side and keeping row memory
         coordinator.cycleSettingsCategoryWhileInDetail(1)
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
         coordinator.cycleSettingsCategoryWhileInDetail(-1)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
         assertTrue(coordinator.navigateSettingsBack())
@@ -381,18 +381,32 @@ class DualScreenCoordinatorTest {
         assertEquals(1920f / 3160f, AynThorDisplays.SPLIT_PREVIEW_TOP_WEIGHT, 0.0001f)
         assertEquals(1240f / 3160f, AynThorDisplays.SPLIT_PREVIEW_BOTTOM_WEIGHT, 0.0001f)
 
-        // Vertical Phone Test zero-stretch aspect fit across tall and compact portrait heights
+        // Vertical Phone Test true AYN Thor clamshell proportions (16:9 full edge-to-edge Top + 31:27 centered Bottom at 1240:1920)
         val tallFit = computeVerticalTestViewports(availableWidthDp = 411f, availableHeightDp = 620f, dividerDp = 1f)
-        assertEquals(411f, tallFit.sharedWidthDp, 0.01f)
-        assertEquals(16f / 9f, tallFit.sharedWidthDp / tallFit.topHeightDp, 0.001f)
-        assertEquals(31f / 27f, tallFit.sharedWidthDp / tallFit.bottomHeightDp, 0.001f)
+        assertEquals(411f, tallFit.topWidthDp, 0.01f)
+        assertEquals(16f / 9f, tallFit.topWidthDp / tallFit.topHeightDp, 0.001f)
+        assertEquals(31f / 27f, tallFit.bottomWidthDp / tallFit.bottomHeightDp, 0.001f)
+        assertEquals(1240f / 1920f, tallFit.bottomWidthDp / tallFit.topWidthDp, 0.001f)
+        assertEquals(tallFit.topHeightDp, tallFit.bottomHeightDp, 0.01f)
+        assertEquals(
+            tallFit.topWidthDp / AynThorDisplays.TOP_VIRTUAL_WIDTH_DP,
+            tallFit.virtualDensityScale,
+            0.0001f
+        )
+        assertEquals(
+            tallFit.bottomWidthDp / AynThorDisplays.BOTTOM_VIRTUAL_WIDTH_DP,
+            tallFit.virtualDensityScale,
+            0.0001f
+        )
         assertTrue(tallFit.topHeightDp + 1f + tallFit.bottomHeightDp <= 620.01f)
 
-        val compactFit = computeVerticalTestViewports(availableWidthDp = 360f, availableHeightDp = 400f, dividerDp = 1f)
-        assertTrue(compactFit.sharedWidthDp < 360f)
-        assertEquals(16f / 9f, compactFit.sharedWidthDp / compactFit.topHeightDp, 0.001f)
-        assertEquals(31f / 27f, compactFit.sharedWidthDp / compactFit.bottomHeightDp, 0.001f)
-        assertEquals(400f, compactFit.topHeightDp + 1f + compactFit.bottomHeightDp, 0.05f)
+        val compactFit = computeVerticalTestViewports(availableWidthDp = 360f, availableHeightDp = 360f, dividerDp = 1f)
+        assertTrue(compactFit.topWidthDp < 360f)
+        assertEquals(16f / 9f, compactFit.topWidthDp / compactFit.topHeightDp, 0.001f)
+        assertEquals(31f / 27f, compactFit.bottomWidthDp / compactFit.bottomHeightDp, 0.001f)
+        assertEquals(1240f / 1920f, compactFit.bottomWidthDp / compactFit.topWidthDp, 0.001f)
+        assertEquals(compactFit.topHeightDp, compactFit.bottomHeightDp, 0.01f)
+        assertEquals(360f, compactFit.topHeightDp + 1f + compactFit.bottomHeightDp, 0.05f)
     }
 
     @Test
@@ -428,7 +442,6 @@ class DualScreenCoordinatorTest {
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.focusedSettingsSubcategory)
     }
 
     @Test
@@ -570,11 +583,20 @@ class DualScreenCoordinatorTest {
             sortTitle = "castlevania",
             fileName = "castlevania.nds"
         )
-        val compatCount = EmulatorCatalog.profilesForPlatform("nds", emptyList()).size
-        val verifySlot = 2 + compatCount
+        // Fixed 5-slot GameDetailDialog: 0=Launch, 1=Choose Emu, 2=Verify ROM, 3=Notes, 4=Scrape
         coordinator.openDetailModal(77L)
-        coordinator.moveDetailModalFocus(verifySlot, 3 + compatCount)
+        coordinator.moveDetailModalFocus(1, 5)
+        val emuPrompts = contextButtonPromptsFor(
+            uiState = InfinityUiState(
+                coordinator = coordinator.state.value,
+                allGames = listOf(ndsGame),
+                detailGame = ndsGame
+            ),
+            inDetailModal = true
+        )
+        assertEquals("Choose Emu", emuPrompts.first().label)
 
+        coordinator.moveDetailModalFocus(1, 5)
         val detailPrompts = contextButtonPromptsFor(
             uiState = InfinityUiState(
                 coordinator = coordinator.state.value,
@@ -876,7 +898,7 @@ class DualScreenCoordinatorTest {
 
         // 4. Settings focused item metadata: TEXT_FIELD and STEPPER
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_THEME)
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
 
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(
@@ -901,7 +923,7 @@ class DualScreenCoordinatorTest {
         val textFieldPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Keyboard", textFieldPrompts.first().label)
 
-        // 5. Game Detail Modal Notes & Scrape Title slots
+        // 5. Game Detail Modal Notes & Scrape Title slots (fixed indices 3 and 4)
         val sampleGame = GameEntity(
             id = 5L,
             platformId = "snes",
@@ -911,10 +933,8 @@ class DualScreenCoordinatorTest {
             romPath = "/roms/snes/Super Metroid.sfc",
             fileName = "Super Metroid.sfc"
         )
-        val compatCount = EmulatorCatalog.profilesForPlatform("snes", emptyList()).size
-        val verifyIdx = 2 + compatCount
         coordinator.openDetailModal(5L)
-        repeat(verifyIdx + 1) { coordinator.moveDetailModalFocus(1, 5 + compatCount) }
+        repeat(3) { coordinator.moveDetailModalFocus(1, 5) }
         val notesModalPrompts = contextButtonPromptsFor(
             InfinityUiState(coordinator = coordinator.state.value, detailGame = sampleGame),
             inDetailModal = true

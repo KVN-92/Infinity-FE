@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.ui.components.ConsoleCard
-import com.infinityfe.app.ui.components.StatusHudBar
+import com.infinityfe.app.ui.components.ConsoleCornerHud
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
@@ -56,16 +56,15 @@ private fun ThorScreenChromePreview() {
                     .fillMaxSize()
                     .background(InfinityColors.OledBlack)
             ) {
-                StatusHudBar(
+                ConsoleCornerHud(
                     activeSection = FrontendSection.LOCAL_LIBRARY,
                     onSelectSection = {},
                     telemetry = DeviceTelemetry(
                         batteryPercent = 88,
                         isCharging = false,
+                        isWifiConnected = true,
                         clockText = "12:00"
-                    ),
-                    isDualScreen = true,
-                    isSplitPreview = false
+                    )
                 )
                 Box(
                     modifier = Modifier

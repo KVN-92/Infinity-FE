@@ -6,11 +6,13 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -162,14 +164,17 @@ fun formatBytes(bytes: Long): String {
 }
 
 /**
- * Slim translucent Console OS corner HUD for Top Showcase (Display 0) and Single-Screen top overlay.
- * Left: Infinity emblem + section/console context pill (+ Hold Y swap progress when held).
- * Right: live Wi-Fi status, battery percentage, and JetBrains Mono clock.
+ * Unified single-row Console OS top bar combining:
+ * - Left: Compact Infinity emblem (+ inline Hold Y swap progress when held)
+ * - Center: LT + 5-page tabs (icon-only inactive, spring-expanding icon+title active) + RT
+ * - Right: Live Wi-Fi, battery %, and JetBrains Mono clock (+ touch Apps button)
  */
 @Composable
 fun ConsoleCornerHud(
-    contextLabel: String,
+    activeSection: FrontendSection,
+    onSelectSection: (FrontendSection) -> Unit,
     telemetry: DeviceTelemetry,
+    activeActivityCount: Int = 0,
     yHoldProgress: Float = 0f,
     statusMessage: String? = null,
     onDismissStatus: (() -> Unit)? = null,
@@ -180,82 +185,80 @@ fun ConsoleCornerHud(
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.compactHud
+    val ultraCompact = metrics.widthDp < 460
+    val sectionListState = rememberLazyListState()
+
+    LaunchedEffect(activeSection) {
+        val idx = FrontendSection.entries.indexOf(activeSection)
+        if (idx >= 0) {
+            sectionListState.smartCenterScrollToItem(idx)
+        }
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(InfinityColors.ObsidianBase.copy(alpha = 0.88f))
             .testTag("console_corner_hud")
-            .padding(
-                horizontal = if (compact) 10.dp else 16.dp,
-                vertical = if (compact) 6.dp else 9.dp
-            ),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (ultraCompact) 6.dp else if (compact) 10.dp else 14.dp,
+                    vertical = if (compact) 5.dp else 7.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 5.dp else 8.dp)
         ) {
-            // Top-Left Translucent Corner Cluster
+            // Left: Compact Infinity emblem (+ inline Hold Y swap badge while holding)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f, fill = false)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f))
+                    shape = CircleShape,
+                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
+                    modifier = Modifier.size(if (ultraCompact) 26.dp else if (compact) 28.dp else 32.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.padding(
-                            horizontal = if (compact) 9.dp else 11.dp,
-                            vertical = if (compact) 4.dp else 5.dp
-                        )
-                    ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = Icons.Rounded.AllInclusive,
                             contentDescription = "Infinity FE",
                             tint = accent,
-                            modifier = Modifier.size(if (compact) 15.dp else 17.dp)
-                        )
-                        Text(
-                            text = contextLabel.uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.size(if (ultraCompact) 14.dp else if (compact) 16.dp else 18.dp)
                         )
                     }
                 }
 
                 AnimatedVisibility(
                     visible = yHoldProgress > 0.01f,
-                    enter = fadeIn(tween(90)) + scaleIn(initialScale = 0.90f, animationSpec = ConsoleMotion.FocusSpring),
-                    exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.92f, animationSpec = tween(90))
+                    enter = expandHorizontally(animationSpec = ConsoleMotion.IntSizeSpring) +
+                        fadeIn(tween(90)) +
+                        scaleIn(initialScale = 0.90f, animationSpec = ConsoleMotion.FocusSpring),
+                    exit = shrinkHorizontally(animationSpec = tween(90)) +
+                        fadeOut(tween(90)) +
+                        scaleOut(targetScale = 0.92f, animationSpec = tween(90))
                 ) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = accent.copy(alpha = 0.20f),
+                        color = accent.copy(alpha = 0.22f),
                         border = BorderStroke(1.5.dp, accent)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.SwapVert,
                                 contentDescription = "Swapping screens",
                                 tint = accent,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "SWAP ${(yHoldProgress * 100f).toInt()}%",
+                                text = "${(yHoldProgress * 100f).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
                                 fontWeight = FontWeight.Bold,
@@ -266,27 +269,176 @@ fun ConsoleCornerHud(
                 }
             }
 
-            // Top-Right Translucent Corner Telemetry Cluster (Wi-Fi, Battery, Clock)
+            // Center: LT + animated icon-only / active icon+title tabs + RT
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("bottom_deck_tab_rail")
+            ) {
+                HudTriggerBadge(label = "LT", accent = accent, compact = ultraCompact)
+
+                LazyRow(
+                    state = sectionListState,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .focusProperties { canFocus = false },
+                    horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(FrontendSection.entries, key = { it.name }) { section ->
+                        val isTabSelected = section == activeSection
+                        val bgColor by animateColorAsState(
+                            targetValue = if (isTabSelected) accent else InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
+                            animationSpec = ConsoleMotion.MicroColorSpec,
+                            label = "topTabBg"
+                        )
+                        val borderColor by animateColorAsState(
+                            targetValue = if (isTabSelected) accent else InfinityColors.HairlineBorder,
+                            animationSpec = ConsoleMotion.MicroColorSpec,
+                            label = "topTabBorder"
+                        )
+                        val contentColor by animateColorAsState(
+                            targetValue = if (isTabSelected) highContrastOnAccent(accent) else InfinityColors.TextSecondary,
+                            animationSpec = ConsoleMotion.MicroColorSpec,
+                            label = "topTabContent"
+                        )
+                        val tabScale by animateFloatAsState(
+                            targetValue = if (isTabSelected) 1.03f else 1f,
+                            animationSpec = ConsoleMotion.FocusSpring,
+                            label = "topTabScale"
+                        )
+                        val iconPop by animateFloatAsState(
+                            targetValue = if (isTabSelected) 1.08f else 0.96f,
+                            animationSpec = ConsoleMotion.FocusSpring,
+                            label = "topTabIconPop"
+                        )
+                        val icon = when (section) {
+                            FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
+                            FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
+                            FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
+                            FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
+                            FrontendSection.SETTINGS -> Icons.Rounded.Settings
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = bgColor,
+                            border = BorderStroke(if (isTabSelected) 1.5.dp else 1.dp, borderColor),
+                            shadowElevation = 0.dp,
+                            modifier = Modifier
+                                .testTag("hud_section_${section.name.lowercase()}")
+                                .graphicsLayer {
+                                    scaleX = tabScale
+                                    scaleY = tabScale
+                                }
+                                .clip(RoundedCornerShape(999.dp))
+                                .animateContentSize(animationSpec = ConsoleMotion.IntSizeSpring)
+                                .semantics {
+                                    role = Role.Tab
+                                    selected = isTabSelected
+                                    contentDescription = section.label
+                                }
+                                .focusProperties { canFocus = false }
+                                .clickable { onSelectSection(section) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(
+                                    horizontal = when {
+                                        isTabSelected && ultraCompact -> 8.dp
+                                        isTabSelected && compact -> 10.dp
+                                        isTabSelected -> 12.dp
+                                        ultraCompact -> 6.dp
+                                        compact -> 7.dp
+                                        else -> 8.dp
+                                    },
+                                    vertical = if (ultraCompact) 4.dp else if (compact) 5.dp else 6.dp
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = if (isTabSelected) null else section.label,
+                                    tint = contentColor,
+                                    modifier = Modifier
+                                        .size(if (ultraCompact) 14.dp else 15.dp)
+                                        .graphicsLayer {
+                                            scaleX = iconPop
+                                            scaleY = iconPop
+                                        }
+                                )
+
+                                AnimatedVisibility(
+                                    visible = isTabSelected,
+                                    enter = expandHorizontally(
+                                        animationSpec = ConsoleMotion.IntSizeSpring,
+                                        expandFrom = Alignment.Start
+                                    ) + fadeIn(animationSpec = tween(130)),
+                                    exit = shrinkHorizontally(
+                                        animationSpec = tween(105),
+                                        shrinkTowards = Alignment.Start
+                                    ) + fadeOut(animationSpec = tween(80))
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = if (compact || ultraCompact) section.shortLabel else section.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
+                                    Spacer(Modifier.width(4.dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isTabSelected) InfinityColors.ObsidianBase else accent
+                                    ) {
+                                        Text(
+                                            text = "$activeActivityCount",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = InfinityMonoFont,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isTabSelected) accent else highContrastOnAccent(accent),
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HudTriggerBadge(label = "RT", accent = accent, compact = ultraCompact)
+            }
+
+            // Right: Translucent Telemetry Capsule (Apps, Wi-Fi, Battery, Clock)
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.ObsidianContainer.copy(alpha = 0.78f),
+                color = InfinityColors.ObsidianContainer.copy(alpha = 0.84f),
                 border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 5.dp else if (compact) 7.dp else 9.dp),
                     modifier = Modifier.padding(
-                        horizontal = if (compact) 10.dp else 12.dp,
-                        vertical = if (compact) 4.dp else 5.dp
+                        horizontal = if (ultraCompact) 7.dp else if (compact) 9.dp else 11.dp,
+                        vertical = if (ultraCompact) 4.dp else 5.dp
                     )
                 ) {
-                    if (onOpenAppDrawer != null && inputMode == InputMode.TOUCH) {
+                    if (onOpenAppDrawer != null && inputMode == InputMode.TOUCH && !ultraCompact) {
                         Icon(
                             imageVector = Icons.Rounded.Apps,
                             contentDescription = "Open App Drawer",
                             tint = accent,
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(15.dp)
                                 .clip(CircleShape)
                                 .focusProperties { canFocus = false }
                                 .clickable { onOpenAppDrawer() }
@@ -296,11 +448,11 @@ fun ConsoleCornerHud(
                         imageVector = if (telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
                         contentDescription = if (telemetry.isWifiConnected) "Wi-Fi Connected" else "Wi-Fi Offline",
                         tint = if (telemetry.isWifiConnected) accent else InfinityColors.TextMuted,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(if (ultraCompact) 12.dp else 14.dp)
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Icon(
                             imageVector = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
@@ -310,20 +462,22 @@ fun ConsoleCornerHud(
                                 telemetry.isCharging -> InfinityColors.Success
                                 else -> InfinityColors.TextSecondary
                             },
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(if (ultraCompact) 12.dp else 14.dp)
                         )
-                        Text(
-                            text = "${telemetry.batteryPercent}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextSecondary
-                        )
+                        if (metrics.widthDp >= 340) {
+                            Text(
+                                text = "${telemetry.batteryPercent}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
                     }
                     if (telemetry.clockText.isNotBlank()) {
                         Text(
                             text = telemetry.clockText,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = if (ultraCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary
@@ -333,11 +487,7 @@ fun ConsoleCornerHud(
             }
         }
 
-        AnimatedVisibility(
-            visible = yHoldProgress > 0.01f,
-            enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(tween(80)),
-            exit = shrinkVertically(animationSpec = tween(90)) + fadeOut(tween(80))
-        ) {
+        if (yHoldProgress > 0.01f) {
             LinearProgressIndicator(
                 progress = { yHoldProgress.coerceIn(0f, 1f) },
                 color = accent,
@@ -345,7 +495,13 @@ fun ConsoleCornerHud(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp)
-                    .clip(CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(InfinityColors.HairlineBorder)
             )
         }
 
@@ -359,10 +515,12 @@ fun ConsoleCornerHud(
             exit = shrinkVertically(animationSpec = tween(100)) + fadeOut(tween(90))
         ) {
             Surface(
-                color = InfinityColors.ObsidianElevated.copy(alpha = 0.90f),
+                color = InfinityColors.ObsidianElevated.copy(alpha = 0.92f),
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -394,169 +552,6 @@ fun ConsoleCornerHud(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Slim 5-page L2 / R2 hardware tab rail hosted on the Bottom Tactical Deck (and Single-Screen header).
- */
-@Composable
-fun BottomDeckTabRail(
-    activeSection: FrontendSection,
-    onSelectSection: (FrontendSection) -> Unit,
-    activeActivityCount: Int = 0,
-    yHoldProgress: Float = 0f,
-    showTriggerBadges: Boolean = true,
-    compact: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    val sectionListState = rememberLazyListState()
-
-    LaunchedEffect(activeSection) {
-        val idx = FrontendSection.entries.indexOf(activeSection)
-        if (idx >= 0) {
-            sectionListState.smartCenterScrollToItem(idx)
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(InfinityColors.ObsidianBase.copy(alpha = 0.88f))
-            .testTag("bottom_deck_tab_rail")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (compact) 8.dp else 12.dp,
-                    vertical = if (compact) 5.dp else 7.dp
-                )
-        ) {
-            if (showTriggerBadges) {
-                HudTriggerBadge(label = "L2", accent = accent)
-            }
-
-            LazyRow(
-                state = sectionListState,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusProperties { canFocus = false },
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items(FrontendSection.entries, key = { it.name }) { section ->
-                    val isTabSelected = section == activeSection
-                    val bgColor by animateColorAsState(
-                        targetValue = if (isTabSelected) accent else InfinityColors.ObsidianContainer,
-                        animationSpec = ConsoleMotion.MicroColorSpec,
-                        label = "deckTabBg"
-                    )
-                    val borderColor by animateColorAsState(
-                        targetValue = if (isTabSelected) accent else InfinityColors.HairlineBorder,
-                        animationSpec = ConsoleMotion.MicroColorSpec,
-                        label = "deckTabBorder"
-                    )
-                    val tabScale by animateFloatAsState(
-                        targetValue = if (isTabSelected) 1.03f else 1f,
-                        animationSpec = ConsoleMotion.FocusSpring,
-                        label = "deckTabScale"
-                    )
-                    val txtColor = if (isTabSelected) InfinityColors.ObsidianBase else InfinityColors.TextSecondary
-                    val icon = when (section) {
-                        FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
-                        FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
-                        FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
-                        FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
-                        FrontendSection.SETTINGS -> Icons.Rounded.Settings
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = bgColor,
-                        border = BorderStroke(if (isTabSelected) 1.5.dp else 1.dp, borderColor),
-                        modifier = Modifier
-                            .testTag("hud_section_${section.name.lowercase()}")
-                            .graphicsLayer {
-                                scaleX = tabScale
-                                scaleY = tabScale
-                            }
-                            .clip(RoundedCornerShape(999.dp))
-                            .animateContentSize(animationSpec = ConsoleMotion.IntSizeSpring)
-                            .semantics {
-                                role = Role.Tab
-                                selected = isTabSelected
-                                contentDescription = section.label
-                            }
-                            .focusProperties { canFocus = false }
-                            .clickable { onSelectSection(section) }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            modifier = Modifier.padding(
-                                horizontal = if (isTabSelected) 11.dp else 9.dp,
-                                vertical = if (compact) 5.dp else 6.dp
-                            )
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = if (isTabSelected) null else section.label,
-                                tint = txtColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (compact || !isTabSelected) section.shortLabel else section.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isTabSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                color = txtColor,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isTabSelected) InfinityColors.ObsidianBase else accent
-                                ) {
-                                    Text(
-                                        text = "$activeActivityCount",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = InfinityMonoFont,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isTabSelected) accent else InfinityColors.ObsidianBase,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (showTriggerBadges) {
-                HudTriggerBadge(label = "R2", accent = accent)
-            }
-        }
-
-        if (yHoldProgress > 0.01f) {
-            LinearProgressIndicator(
-                progress = { yHoldProgress.coerceIn(0f, 1f) },
-                color = accent,
-                trackColor = InfinityColors.HairlineBorder,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(InfinityColors.HairlineBorder)
-            )
         }
     }
 }
@@ -746,298 +741,26 @@ fun ConsoleOsActionButton(
 }
 
 @Composable
-fun StatusHudBar(
-    activeSection: FrontendSection,
-    onSelectSection: (FrontendSection) -> Unit,
-    telemetry: DeviceTelemetry,
-    isDualScreen: Boolean,
-    isSplitPreview: Boolean,
-    compact: Boolean = false,
-    activeActivityCount: Int = 0,
-    statusMessage: String? = null,
-    onDismissStatus: (() -> Unit)? = null,
-    inputMode: InputMode = InputMode.TOUCH,
-    onOpenAppDrawer: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    val metrics = LocalThorDisplayMetrics.current
-    val isCompactBar = compact || metrics.compactHud
-    val isNarrowBottom = metrics.widthDp < 480
-    val sectionListState = rememberLazyListState()
-
-    LaunchedEffect(activeSection) {
-        val idx = FrontendSection.entries.indexOf(activeSection)
-        if (idx >= 0) {
-            sectionListState.smartCenterScrollToItem(idx)
-        }
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(InfinityColors.SpaceBase.copy(alpha = 0.65f))
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (isCompactBar) 10.dp else 14.dp,
-                    vertical = if (isCompactBar) 5.dp else 7.dp
-                )
-        ) {
-            // Left: compact Infinity emblem only
-            Surface(
-                shape = CircleShape,
-                color = accent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(if (isCompactBar) 28.dp else 32.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = Icons.Rounded.AllInclusive,
-                        contentDescription = "Infinity-FE",
-                        tint = accent,
-                        modifier = Modifier.size(if (isCompactBar) 16.dp else 18.dp)
-                    )
-                }
-            }
-
-            // Center: LT + icon-only inactive tabs / icon+title active tab + RT
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = if (isNarrowBottom) 52.dp else 96.dp)
-            ) {
-                if (inputMode == InputMode.CONTROLLER) {
-                    HudTriggerBadge(label = "LT", accent = accent)
-                    Spacer(Modifier.width(5.dp))
-                }
-
-                LazyRow(
-                    state = sectionListState,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .focusProperties { canFocus = false },
-                    horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 5.dp else 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(FrontendSection.entries, key = { it.name }) { section ->
-                        val isTabSelected = section == activeSection
-                        val bgColor by animateColorAsState(
-                            targetValue = if (isTabSelected) accent else InfinityColors.SurfaceElevated.copy(alpha = 0.85f),
-                            animationSpec = ConsoleMotion.MicroColorSpec,
-                            label = "secBg"
-                        )
-                        val borderColor by animateColorAsState(
-                            targetValue = if (isTabSelected) accent else InfinityColors.BorderSubtle,
-                            animationSpec = ConsoleMotion.MicroColorSpec,
-                            label = "secBorder"
-                        )
-                        val txtColor = if (isTabSelected) InfinityColors.SpaceBase else InfinityColors.TextSecondary
-                        val icon = when (section) {
-                            FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
-                            FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
-                            FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
-                            FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
-                            FrontendSection.SETTINGS -> Icons.Rounded.Settings
-                        }
-                        Surface(
-                            shape = if (isTabSelected) RoundedCornerShape(999.dp) else CircleShape,
-                            color = bgColor,
-                            border = BorderStroke(1.dp, borderColor),
-                            modifier = Modifier
-                                .testTag("hud_section_${section.name.lowercase()}")
-                                .clip(if (isTabSelected) RoundedCornerShape(999.dp) else CircleShape)
-                                .animateContentSize(animationSpec = ConsoleMotion.IntSizeSpring)
-                                .semantics {
-                                    role = Role.Tab
-                                    selected = isTabSelected
-                                    contentDescription = section.label
-                                }
-                                .focusProperties { canFocus = false }
-                                .clickable { onSelectSection(section) }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(
-                                    horizontal = if (isTabSelected) (if (isCompactBar) 10.dp else 13.dp) else (if (isCompactBar) 8.dp else 9.dp),
-                                    vertical = if (isCompactBar) 5.dp else 6.dp
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = if (isTabSelected) null else section.label,
-                                    tint = txtColor,
-                                    modifier = Modifier.size(if (isCompactBar) 14.dp else 15.dp)
-                                )
-                                if (isTabSelected) {
-                                    Text(
-                                        text = if (isCompactBar) section.shortLabel else section.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = txtColor,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                                if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (isTabSelected) InfinityColors.SpaceBase else accent
-                                    ) {
-                                        Text(
-                                            text = "$activeActivityCount",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isTabSelected) accent else InfinityColors.SpaceBase,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (inputMode == InputMode.CONTROLLER) {
-                    Spacer(Modifier.width(5.dp))
-                    HudTriggerBadge(label = "RT", accent = accent)
-                }
-            }
-
-            // Right: touch Apps icon, battery %, and clock (no DUAL/SINGLE pill)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isNarrowBottom) 6.dp else 9.dp),
-                modifier = Modifier.align(Alignment.CenterEnd)
-            ) {
-                if (onOpenAppDrawer != null && inputMode == InputMode.TOUCH) {
-                    Surface(
-                        shape = CircleShape,
-                        color = accent.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .focusProperties { canFocus = false }
-                            .clickable { onOpenAppDrawer() }
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = Icons.Rounded.Apps,
-                                contentDescription = "Open App Drawer",
-                                tint = accent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
-                        contentDescription = "Battery",
-                        tint = if (telemetry.batteryPercent <= 15) InfinityColors.Danger else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(2.dp))
-                    Text(
-                        text = "${telemetry.batteryPercent}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InfinityColors.TextSecondary
-                    )
-                }
-
-                if (telemetry.clockText.isNotBlank()) {
-                    Text(
-                        text = telemetry.clockText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = InfinityColors.TextPrimary
-                    )
-                }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(InfinityColors.BorderSubtle)
-        )
-
-        var lastStatus by remember { mutableStateOf("") }
-        if (!statusMessage.isNullOrBlank()) {
-            lastStatus = statusMessage
-        }
-        AnimatedVisibility(
-            visible = !statusMessage.isNullOrBlank(),
-            enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(animationSpec = ConsoleMotion.FastFadeSpec),
-            exit = shrinkVertically(animationSpec = tween(100)) + fadeOut(animationSpec = tween(90))
-        ) {
-            Surface(
-                color = accent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = lastStatus,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (onDismissStatus != null) {
-                        IconButton(
-                            onClick = onDismissStatus,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .focusProperties { canFocus = false }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Dismiss",
-                                tint = InfinityColors.TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun HudTriggerBadge(
     label: String,
-    accent: Color
+    accent: Color,
+    compact: Boolean = false
 ) {
     Surface(
         shape = RoundedCornerShape(5.dp),
-        color = InfinityColors.SurfaceCard,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+        color = InfinityColors.ObsidianContainer,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.52f))
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontFamily = InfinityMonoFont,
             fontWeight = FontWeight.Bold,
             color = accent,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+            modifier = Modifier.padding(
+                horizontal = if (compact) 4.dp else 6.dp,
+                vertical = if (compact) 1.dp else 2.dp
+            )
         )
     }
 }
@@ -1302,19 +1025,12 @@ fun contextButtonPromptsFor(
     }
 
     if (inDetailModal) {
-        val compatCount = uiState.detailGame?.let { game ->
-            com.infinityfe.app.emulator.EmulatorCatalog
-                .profilesForPlatform(game.platformId, uiState.customEmulators)
-                .size
-        } ?: 0
-        val verifySlotIndex = 2 + compatCount
-        val notesSlotIndex = verifySlotIndex + 1
-        val scrapeSlotIndex = verifySlotIndex + 2
         val confirmLabel = when (coord.detailModalFocusIndex) {
             0 -> "Launch"
-            verifySlotIndex -> "Verify ROM"
-            notesSlotIndex, scrapeSlotIndex -> "Keyboard"
-            else -> "Set Emu"
+            1 -> "Choose Emu"
+            2 -> "Verify ROM"
+            3, 4 -> "Keyboard"
+            else -> "Select"
         }
         return listOf(
             ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true),
@@ -1549,12 +1265,7 @@ fun contextButtonPromptsFor(
                 }
                 meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
                 meta?.optionsLabel?.let { add(ButtonPrompt(glyphs.details, it)) }
-                val sub = coord.selectedSettingsSubcategory
-                val isLazySubpage = sub == SettingsSubcategory.PLATFORM_FOLDERS ||
-                    sub == SettingsSubcategory.PLATFORM_EMULATORS ||
-                    sub == SettingsSubcategory.DIAGNOSTICS_LOGS ||
-                    sub == SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS
-                if (isLazySubpage) {
+                if (coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
                     add(ButtonPrompt("L1/R1", "Filter"))
                 }
                 add(ButtonPrompt(glyphs.back, "Back"))

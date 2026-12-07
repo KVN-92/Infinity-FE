@@ -27,17 +27,19 @@ class GamepadNavigationTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // Root: Sidebar focused across 7 sections
+        // Root: Sidebar focused across 6 sections
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
         // LEFT & BACK on sidebar do not leave Settings
@@ -81,7 +83,7 @@ class GamepadNavigationTest {
 
         // L1/R1 cycles categories directly while keeping right pane focused + preserving row index
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
@@ -122,7 +124,7 @@ class GamepadNavigationTest {
     fun settingsImeGuardFocusMemoryAndSmartWrappingBehaveConsistently() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_THEME)
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
 
         // Short menu (<= 5): wraps cleanly
         coordinator.setSettingsDetailItemCount(3)
@@ -152,7 +154,7 @@ class GamepadNavigationTest {
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
 
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS_THEME)
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
         coordinator.setSettingsDetailItemCount(8)
         assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
 
@@ -346,7 +348,7 @@ class GamepadNavigationTest {
     }
 
     @Test
-    fun dualScreenSwapProgressAndContextPromptsAppearOnlyInDualOrSplitPreview() {
+    fun dualScreenSwapProgressAndContextPromptsActivateInPortraitTestAndHardwareDual() {
         val coordinator = DualScreenCoordinator()
         coordinator.setYHoldProgress(0.65f)
         assertEquals(0.65f, coordinator.state.value.yHoldProgress, 0.0001f)
@@ -355,45 +357,54 @@ class GamepadNavigationTest {
         coordinator.setYHoldProgress(-0.2f)
         assertEquals(0f, coordinator.state.value.yHoldProgress, 0.0001f)
 
-        // Single-screen inactive mode omits Hold Y/X -> Swap Screens
+        // Single-screen landscape mode omits Hold Y/X -> Swap Screens
         val singleState = InfinityUiState(
             settings = AppSettings(screenMode = ScreenMode.FORCE_SINGLE),
             coordinator = coordinator.state.value
         )
+        assertFalse(singleState.isVerticalTestActive)
+        assertFalse(singleState.isDualSimulatedOrActive)
         assertFalse(contextButtonPromptsFor(singleState).any { it.label == "Swap Screens" })
 
-        // Split preview appends Hold Y -> Swap Screens (Xbox) / Hold X -> Swap Screens (Nintendo)
-        val splitXbox = InfinityUiState(
+        // AUTO_DUAL on a 1-display phone in landscape falls back cleanly to Single Screen
+        val landscapeSinglePhoneDualPref = InfinityUiState(
+            settings = AppSettings(screenMode = ScreenMode.AUTO_DUAL),
+            coordinator = coordinator.state.value,
+            topology = DisplayTopology(
+                primaryDisplay = DisplayDescriptor(0, "Phone", 2400, 1080, 120f, 420, isDefault = true, isPresentation = false),
+                secondaryDisplay = null
+            )
+        )
+        assertFalse(landscapeSinglePhoneDualPref.isDualScreenActive)
+        assertFalse(landscapeSinglePhoneDualPref.isVerticalTestActive)
+        assertFalse(landscapeSinglePhoneDualPref.isDualSimulatedOrActive)
+        assertFalse(contextButtonPromptsFor(landscapeSinglePhoneDualPref).any { it.label == "Swap Screens" })
+
+        // Portrait orientation ALWAYS enables dual-screen testing mode, even when Single Screen is selected
+        coordinator.setPortraitTestMode(true)
+        val portraitXbox = InfinityUiState(
             settings = AppSettings(
-                screenMode = ScreenMode.SPLIT_PREVIEW,
+                screenMode = ScreenMode.FORCE_SINGLE,
                 buttonGlyphStyle = ButtonGlyphStyle.XBOX
             ),
             coordinator = coordinator.state.value
         )
-        assertTrue(contextButtonPromptsFor(splitXbox).any { it.key == "Hold Y" && it.label == "Swap Screens" })
+        assertTrue(portraitXbox.isVerticalTestActive)
+        assertTrue(portraitXbox.isDualSimulatedOrActive)
+        assertFalse(portraitXbox.isDualScreenActive)
+        assertTrue(contextButtonPromptsFor(portraitXbox).any { it.key == "Hold Y" && it.label == "Swap Screens" })
 
-        val splitNintendo = InfinityUiState(
+        val portraitNintendo = InfinityUiState(
             settings = AppSettings(
-                screenMode = ScreenMode.SPLIT_PREVIEW,
+                screenMode = ScreenMode.FORCE_SINGLE,
                 buttonGlyphStyle = ButtonGlyphStyle.NINTENDO
             ),
             coordinator = coordinator.state.value
         )
-        assertTrue(contextButtonPromptsFor(splitNintendo).any { it.key == "Hold X" && it.label == "Swap Screens" })
+        assertTrue(contextButtonPromptsFor(portraitNintendo).any { it.key == "Hold X" && it.label == "Swap Screens" })
+        coordinator.setPortraitTestMode(false)
 
-        // Vertical Phone Test mode also activates dual simulated flags & Swap Screens prompt
-        val verticalTestState = InfinityUiState(
-            settings = AppSettings(
-                screenMode = ScreenMode.VERTICAL_TEST,
-                buttonGlyphStyle = ButtonGlyphStyle.XBOX
-            ),
-            coordinator = coordinator.state.value
-        )
-        assertTrue(verticalTestState.isVerticalTestActive)
-        assertTrue(verticalTestState.isDualSimulatedOrActive)
-        assertTrue(contextButtonPromptsFor(verticalTestState).any { it.key == "Hold Y" && it.label == "Swap Screens" })
-
-        // Connected dual-screen hardware also appends Swap Screens prompt
+        // Connected dual-screen hardware in landscape with AUTO_DUAL activates Dual Screen & Swap prompt
         val dualState = InfinityUiState(
             settings = AppSettings(screenMode = ScreenMode.AUTO_DUAL),
             coordinator = coordinator.state.value,
@@ -402,6 +413,8 @@ class GamepadNavigationTest {
                 secondaryDisplay = DisplayDescriptor(1, "Bottom", 1240, 1080, 60f, 369, isDefault = false, isPresentation = true)
             )
         )
+        assertTrue(dualState.isDualScreenActive)
+        assertTrue(dualState.isDualSimulatedOrActive)
         assertTrue(contextButtonPromptsFor(dualState).any { it.key == "Hold Y" && it.label == "Swap Screens" })
     }
 

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -68,6 +67,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -76,7 +76,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * Simple, high-contrast matte Obsidian virtual AYN Thor gamepad deck for portrait phone testing.
+ * High-contrast, large-target matte Obsidian virtual AYN Thor gamepad deck for portrait phone testing.
  * Routes all presses and twin analog stick vectors directly through the hardware controller pipeline.
  */
 @Composable
@@ -128,12 +128,14 @@ fun VirtualThorControllerDeck(
             .fillMaxWidth()
             .background(InfinityColors.ObsidianBase)
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Shoulder triggers + Select/Start strip
+        // Shoulder triggers + Select/Start strip (strict 52.dp height prevents vertical expansion)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -145,7 +147,7 @@ fun VirtualThorControllerDeck(
                 onTrigger = { dispatchVirtualAction(GamepadAction.PREV_SECTION) },
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .height(52.dp)
                     .testTag("vpad_l2")
             )
             VirtualHoldActionButton(
@@ -156,7 +158,7 @@ fun VirtualThorControllerDeck(
                 onTrigger = { dispatchVirtualAction(GamepadAction.PREV_PLATFORM) },
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .height(52.dp)
                     .testTag("vpad_l1")
             )
             VirtualHoldActionButton(
@@ -166,8 +168,8 @@ fun VirtualThorControllerDeck(
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.TOGGLE_APP_DRAWER) },
                 modifier = Modifier
-                    .weight(0.88f)
-                    .heightIn(min = 48.dp)
+                    .weight(0.92f)
+                    .height(52.dp)
                     .testTag("vpad_sel")
             )
             VirtualHoldActionButton(
@@ -177,8 +179,8 @@ fun VirtualThorControllerDeck(
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.SETTINGS) },
                 modifier = Modifier
-                    .weight(0.88f)
-                    .heightIn(min = 48.dp)
+                    .weight(0.92f)
+                    .height(52.dp)
                     .testTag("vpad_start")
             )
             VirtualHoldActionButton(
@@ -189,7 +191,7 @@ fun VirtualThorControllerDeck(
                 onTrigger = { dispatchVirtualAction(GamepadAction.NEXT_PLATFORM) },
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .height(52.dp)
                     .testTag("vpad_r1")
             )
             VirtualHoldActionButton(
@@ -200,72 +202,72 @@ fun VirtualThorControllerDeck(
                 onTrigger = { dispatchVirtualAction(GamepadAction.NEXT_SECTION) },
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .height(52.dp)
                     .testTag("vpad_r2")
             )
         }
 
-        // Main thumb deck: oversized D-pad (left), twin analog sticks (center-bottom), large ABXY (right)
+        // Thumb deck: large D-pad (top-left), large ABXY (top-right), twin analog sticks nested bottom-center
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
+            modifier = Modifier.fillMaxWidth()
         ) {
-            val isTightWidth = maxWidth < 375.dp
-            val crossSize = if (isTightWidth) 122.dp else 136.dp
-            val faceBtnSize = if (isTightWidth) 48.dp else 52.dp
-            val stickSize = if (isTightWidth) 72.dp else 80.dp
+            val isTightWidth = maxWidth < 368.dp
+            val dpadSize = if (isTightWidth) 132.dp else 142.dp
+            val abxySize = if (isTightWidth) 138.dp else 148.dp
+            val faceBtnSize = if (isTightWidth) 54.dp else 58.dp
+            val stickSize = if (isTightWidth) 66.dp else 72.dp
+            val stickGap = if (isTightWidth) 14.dp else 18.dp
+            val deckHeight = if (isTightWidth) 168.dp else 178.dp
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(deckHeight)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    VirtualDPadCluster(
-                        size = crossSize,
-                        accent = accent,
-                        onDirection = { dirAction -> dispatchVirtualAction(dirAction) },
-                        modifier = Modifier.testTag("vpad_dpad")
-                    )
+                VirtualDPadCluster(
+                    size = dpadSize,
+                    accent = accent,
+                    onDirection = { dirAction -> dispatchVirtualAction(dirAction) },
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .testTag("vpad_dpad")
+                )
 
-                    VirtualAbxyCluster(
-                        totalSize = crossSize,
-                        buttonSize = faceBtnSize,
-                        northLabel = glyphs.details,
-                        westLabel = glyphs.favorite,
-                        southLabel = southLabel,
-                        eastLabel = eastLabel,
-                        accent = accent,
-                        yHoldProgress = yHoldProgress,
-                        onWestPress = { dispatchVirtualAction(GamepadAction.FAVORITE) },
-                        onSouthPress = { dispatchVirtualAction(southAction) },
-                        onEastPress = { dispatchVirtualAction(eastAction) },
-                        onNorthShortPress = { dispatchVirtualAction(GamepadAction.DETAILS) },
-                        onNorthSwapTriggered = {
-                            currentOnControllerInput()
-                            currentOnSwapScreens()
-                            ControllerFeedback.dispatch(
-                                view = view,
-                                action = GamepadAction.SWAP_SCREENS,
-                                hapticsEnabled = currentHaptics,
-                                audioTickEnabled = true
-                            )
-                        },
-                        onNorthHoldProgress = { progress ->
-                            if (progress > 0f) currentOnControllerInput()
-                            currentOnYHoldProgress(progress)
-                        }
-                    )
-                }
+                VirtualAbxyCluster(
+                    totalSize = abxySize,
+                    buttonSize = faceBtnSize,
+                    northLabel = glyphs.details,
+                    westLabel = glyphs.favorite,
+                    southLabel = southLabel,
+                    eastLabel = eastLabel,
+                    accent = accent,
+                    yHoldProgress = yHoldProgress,
+                    onWestPress = { dispatchVirtualAction(GamepadAction.FAVORITE) },
+                    onSouthPress = { dispatchVirtualAction(southAction) },
+                    onEastPress = { dispatchVirtualAction(eastAction) },
+                    onNorthShortPress = { dispatchVirtualAction(GamepadAction.DETAILS) },
+                    onNorthSwapTriggered = {
+                        currentOnControllerInput()
+                        currentOnSwapScreens()
+                        ControllerFeedback.dispatch(
+                            view = view,
+                            action = GamepadAction.SWAP_SCREENS,
+                            hapticsEnabled = currentHaptics,
+                            audioTickEnabled = true
+                        )
+                    },
+                    onNorthHoldProgress = { progress ->
+                        if (progress > 0f) currentOnControllerInput()
+                        currentOnYHoldProgress(progress)
+                    },
+                    modifier = Modifier.align(Alignment.TopEnd)
+                )
 
-                // Twin Analog Sticks row cleanly centered below D-pad & ABXY
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(stickGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     VirtualAnalogStick(
@@ -290,6 +292,12 @@ fun VirtualThorControllerDeck(
     }
 }
 
+private fun virtualKeycapFill(): Color =
+    lerp(InfinityColors.SurfaceCard, InfinityColors.TextMuted, 0.22f)
+
+private fun virtualKeycapBorder(): Color =
+    lerp(InfinityColors.BorderSubtle, InfinityColors.TextSecondary, 0.45f)
+
 @Composable
 private fun VirtualHoldActionButton(
     label: String,
@@ -303,25 +311,28 @@ private fun VirtualHoldActionButton(
     val currentOnTrigger by rememberUpdatedState(onTrigger)
     val scope = rememberCoroutineScope()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.94f else 1f,
+        targetValue = if (pressed) 0.93f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f),
         label = "vpad_shoulder_scale"
     )
+    val idleFill = virtualKeycapFill()
+    val idleBorder = virtualKeycapBorder()
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = if (pressed) accent.copy(alpha = 0.28f) else InfinityColors.ObsidianElevated,
+        shape = RoundedCornerShape(12.dp),
+        color = if (pressed) accent.copy(alpha = 0.36f) else idleFill,
         border = BorderStroke(
-            width = if (pressed) 2.dp else 1.dp,
-            color = if (pressed) accent else InfinityColors.HairlineBorder
+            width = if (pressed) 2.25.dp else 1.5.dp,
+            color = if (pressed) accent else idleBorder
         ),
         shadowElevation = 0.dp,
         modifier = modifier
+            .height(52.dp)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .semantics {
                 role = Role.Button
                 contentDescription = contentDesc
@@ -357,9 +368,9 @@ private fun VirtualHoldActionButton(
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall,
                 fontFamily = InfinityMonoFont,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = if (pressed) accent else InfinityColors.TextPrimary
             )
         }
@@ -377,6 +388,8 @@ private fun VirtualDPadCluster(
     var boxPx by remember { mutableStateOf(Offset.Zero) }
     val currentOnDirection by rememberUpdatedState(onDirection)
     val scope = rememberCoroutineScope()
+    val dpadFill = virtualKeycapFill()
+    val dpadBorder = virtualKeycapBorder()
 
     fun resolveDirection(pos: Offset): GamepadAction? {
         if (boxPx.x <= 0f || boxPx.y <= 0f) return null
@@ -394,7 +407,7 @@ private fun VirtualDPadCluster(
         }
     }
 
-    val armWidth = size * 0.36f
+    val armWidth = size * 0.38f
 
     Box(
         contentAlignment = Alignment.Center,
@@ -476,24 +489,33 @@ private fun VirtualDPadCluster(
         Box(
             modifier = Modifier
                 .size(width = size, height = armWidth)
-                .clip(RoundedCornerShape(10.dp))
-                .background(InfinityColors.ObsidianElevated)
-                .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .background(dpadFill)
+                .border(1.75.dp, dpadBorder, RoundedCornerShape(12.dp))
         )
         // Vertical bar
         Box(
             modifier = Modifier
                 .size(width = armWidth, height = size)
-                .clip(RoundedCornerShape(10.dp))
-                .background(InfinityColors.ObsidianElevated)
-                .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .background(dpadFill)
+                .border(1.75.dp, dpadBorder, RoundedCornerShape(12.dp))
         )
-        // Seamless center fill
+        // Seamless center fill + subtle concave pivot ring
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(armWidth - 2.dp)
-                .background(InfinityColors.ObsidianElevated)
-        )
+                .size(armWidth - 3.dp)
+                .background(dpadFill)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(armWidth * 0.44f)
+                    .clip(CircleShape)
+                    .background(InfinityColors.ObsidianElevated)
+                    .border(1.dp, dpadBorder.copy(alpha = 0.6f), CircleShape)
+            )
+        }
 
         DPadArmCap(
             glyph = "▲",
@@ -540,17 +562,17 @@ private fun DPadArmCap(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (pressed) accent.copy(alpha = 0.28f) else Color.Transparent)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (pressed) accent.copy(alpha = 0.34f) else Color.Transparent)
             .then(
-                if (pressed) Modifier.border(1.5.dp, accent, RoundedCornerShape(8.dp)) else Modifier
+                if (pressed) Modifier.border(2.dp, accent, RoundedCornerShape(10.dp)) else Modifier
             )
     ) {
         Text(
             text = glyph,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = if (pressed) accent else InfinityColors.TextSecondary
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (pressed) accent else InfinityColors.TextPrimary
         )
     }
 }
@@ -570,9 +592,10 @@ private fun VirtualAbxyCluster(
     onNorthHoldProgress: (Float) -> Unit,
     onWestPress: () -> Unit,
     onSouthPress: () -> Unit,
-    onEastPress: () -> Unit
+    onEastPress: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Box(modifier = Modifier.size(totalSize)) {
+    Box(modifier = modifier.size(totalSize)) {
         VirtualNorthYHoldButton(
             label = northLabel,
             size = buttonSize,
@@ -631,9 +654,11 @@ private fun VirtualFaceButton(
 ) {
     var pressed by remember { mutableStateOf(false) }
     val currentOnPress by rememberUpdatedState(onPress)
-    val baseBorder = if (highlighted) accent.copy(alpha = 0.55f) else InfinityColors.HairlineBorder
+    val idleFill = virtualKeycapFill()
+    val idleBorder = virtualKeycapBorder()
+    val baseBorder = if (highlighted) accent.copy(alpha = 0.85f) else idleBorder
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
+        targetValue = if (pressed) 0.91f else 1f,
         animationSpec = spring(dampingRatio = 0.70f, stiffness = 780f),
         label = "vpad_face_scale"
     )
@@ -641,11 +666,14 @@ private fun VirtualFaceButton(
     Surface(
         shape = CircleShape,
         color = when {
-            pressed -> accent.copy(alpha = 0.30f)
-            highlighted -> InfinityColors.ObsidianElevated
-            else -> InfinityColors.ObsidianContainer
+            pressed -> accent.copy(alpha = 0.38f)
+            highlighted -> lerp(idleFill, accent, 0.22f)
+            else -> idleFill
         },
-        border = BorderStroke(if (pressed) 2.dp else 1.25.dp, if (pressed) accent else baseBorder),
+        border = BorderStroke(
+            width = if (pressed) 2.5.dp else if (highlighted) 2.dp else 1.75.dp,
+            color = if (pressed) accent else baseBorder
+        ),
         shadowElevation = 0.dp,
         modifier = modifier
             .size(size)
@@ -677,10 +705,10 @@ private fun VirtualFaceButton(
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (pressed || highlighted) accent else InfinityColors.TextPrimary
+                color = if (pressed) accent else if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextPrimary
             )
         }
     }
@@ -703,11 +731,22 @@ private fun VirtualNorthYHoldButton(
     val currentOnSwapTriggered by rememberUpdatedState(onSwapTriggered)
     val currentOnHoldProgress by rememberUpdatedState(onHoldProgress)
     val scope = rememberCoroutineScope()
+    val idleFill = virtualKeycapFill()
+    val idleBorder = lerp(virtualKeycapBorder(), accent, 0.32f)
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.91f else 1f,
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 780f),
+        label = "vpad_north_scale"
+    )
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(CircleShape)
             .semantics {
                 role = Role.Button
@@ -759,10 +798,10 @@ private fun VirtualNorthYHoldButton(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (pressed) accent.copy(alpha = 0.28f) else InfinityColors.ObsidianContainer,
+            color = if (pressed) accent.copy(alpha = 0.38f) else idleFill,
             border = BorderStroke(
-                width = if (pressed) 2.dp else 1.25.dp,
-                color = if (pressed) accent else InfinityColors.HairlineBorder
+                width = if (pressed) 2.5.dp else 1.75.dp,
+                color = if (pressed) accent else idleBorder
             ),
             shadowElevation = 0.dp,
             modifier = Modifier.fillMaxSize()
@@ -770,7 +809,7 @@ private fun VirtualNorthYHoldButton(
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontFamily = InfinityMonoFont,
                     fontWeight = FontWeight.ExtraBold,
                     color = if (pressed) accent else InfinityColors.TextPrimary
@@ -784,7 +823,7 @@ private fun VirtualNorthYHoldButton(
                     startAngle = -90f,
                     sweepAngle = 360f * yHoldProgress.coerceIn(0f, 1f),
                     useCenter = false,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.5.dp.toPx())
                 )
             }
         }
@@ -845,19 +884,22 @@ private fun VirtualAnalogStick(
         stickY = (dy * scale).coerceIn(-1f, 1f)
     }
 
-    val knobSize = size * 0.46f
-    val maxTravelPx = (minOf(socketSizePx.x, socketSizePx.y) * 0.28f).coerceAtLeast(0f)
+    val knobSize = size * 0.52f
+    val maxTravelPx = (minOf(socketSizePx.x, socketSizePx.y) * 0.25f).coerceAtLeast(0f)
     val engaged = touching || hypot(stickX.toDouble(), stickY.toDouble()) >= deadzone
+    val socketFill = lerp(InfinityColors.ObsidianElevated, InfinityColors.SurfaceCard, 0.65f)
+    val rimColor = virtualKeycapBorder()
+    val knobFill = lerp(virtualKeycapFill(), InfinityColors.TextSecondary, 0.14f)
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(InfinityColors.ObsidianContainer)
+            .background(socketFill)
             .border(
-                width = if (engaged) 1.5.dp else 1.dp,
-                color = if (engaged) accent.copy(alpha = 0.85f) else InfinityColors.HairlineBorder,
+                width = if (engaged) 2.dp else 1.5.dp,
+                color = if (engaged) accent else rimColor,
                 shape = CircleShape
             )
             .onSizeChanged { socketSizePx = Offset(it.width.toFloat(), it.height.toFloat()) }
@@ -886,8 +928,11 @@ private fun VirtualAnalogStick(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (engaged) accent.copy(alpha = 0.26f) else InfinityColors.ObsidianElevated,
-            border = BorderStroke(1.5.dp, if (engaged) accent else InfinityColors.BorderSubtle),
+            color = if (engaged) accent.copy(alpha = 0.34f) else knobFill,
+            border = BorderStroke(
+                width = 2.dp,
+                color = if (engaged) accent else lerp(rimColor, InfinityColors.TextPrimary, 0.22f)
+            ),
             shadowElevation = 0.dp,
             modifier = Modifier
                 .offset {
@@ -901,10 +946,10 @@ private fun VirtualAnalogStick(
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontFamily = InfinityMonoFont,
-                    fontWeight = FontWeight.Bold,
-                    color = if (engaged) accent else InfinityColors.TextMuted
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (engaged) accent else InfinityColors.TextPrimary
                 )
             }
         }

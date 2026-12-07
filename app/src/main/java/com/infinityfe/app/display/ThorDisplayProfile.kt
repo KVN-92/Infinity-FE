@@ -1,6 +1,7 @@
 package com.infinityfe.app.display
 
 import android.view.Window
+import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -12,6 +13,8 @@ object AynThorDisplays {
     const val TOP_REFRESH_HZ = 120f
     const val TOP_ASPECT_RATIO = TOP_WIDTH_PX.toFloat() / TOP_HEIGHT_PX.toFloat()
     const val TOP_NOMINAL_DPI = 420 // ~731x411 dp; at 480dpi = 640x360 dp
+    const val TOP_VIRTUAL_WIDTH_DP = TOP_WIDTH_PX * 160f / TOP_NOMINAL_DPI
+    const val TOP_VIRTUAL_HEIGHT_DP = TOP_HEIGHT_PX * 160f / TOP_NOMINAL_DPI
 
     const val BOTTOM_WIDTH_PX = 1240
     const val BOTTOM_HEIGHT_PX = 1080
@@ -19,6 +22,10 @@ object AynThorDisplays {
     const val BOTTOM_REFRESH_HZ = 60f
     const val BOTTOM_ASPECT_RATIO = BOTTOM_WIDTH_PX.toFloat() / BOTTOM_HEIGHT_PX.toFloat()
     const val BOTTOM_NOMINAL_DPI = 420 // ~472x411 dp; at 480dpi = 413x360 dp
+    const val BOTTOM_VIRTUAL_WIDTH_DP = BOTTOM_WIDTH_PX * 160f / BOTTOM_NOMINAL_DPI
+    const val BOTTOM_VIRTUAL_HEIGHT_DP = BOTTOM_HEIGHT_PX * 160f / BOTTOM_NOMINAL_DPI
+
+    const val BOTTOM_TO_TOP_WIDTH_RATIO = BOTTOM_WIDTH_PX.toFloat() / TOP_WIDTH_PX.toFloat()
 
     const val SPLIT_PREVIEW_TOP_WEIGHT =
         TOP_WIDTH_PX.toFloat() / (TOP_WIDTH_PX + BOTTOM_WIDTH_PX).toFloat()
@@ -99,6 +106,12 @@ fun applyImmersiveLandscapeSystemBars(window: Window) {
 
 fun applySystemBars(window: Window, immersiveHide: Boolean) {
     runCatching {
+        if (immersiveHide) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (immersiveHide) {
             controller.systemBarsBehavior =
@@ -111,11 +124,19 @@ fun applySystemBars(window: Window, immersiveHide: Boolean) {
 }
 
 data class VerticalTestViewportSizes(
-    val sharedWidthDp: Float,
+    val topWidthDp: Float,
     val topHeightDp: Float,
-    val bottomHeightDp: Float
+    val bottomWidthDp: Float,
+    val bottomHeightDp: Float,
+    val virtualDensityScale: Float
 )
 
+/**
+ * Computes exact AYN Thor clamshell dual-display bounds for portrait phone testing:
+ * Top (1920x1080, 16:9) spans the full available width edge-to-edge while Bottom (1240x1080, 31:27)
+ * centers directly beneath at the hardware's exact 1240:1920 width ratio (equal 1080px panel heights),
+ * yielding an identical 420dpi virtual density scale across both simulated displays.
+ */
 fun computeVerticalTestViewports(
     availableWidthDp: Float,
     availableHeightDp: Float,
@@ -123,13 +144,20 @@ fun computeVerticalTestViewports(
 ): VerticalTestViewportSizes {
     val safeW = availableWidthDp.coerceAtLeast(1f)
     val safeH = (availableHeightDp - dividerDp).coerceAtLeast(1f)
-    val topRatio = AynThorDisplays.TOP_HEIGHT_PX.toFloat() / AynThorDisplays.TOP_WIDTH_PX.toFloat()
-    val bottomRatio = AynThorDisplays.BOTTOM_HEIGHT_PX.toFloat() / AynThorDisplays.BOTTOM_WIDTH_PX.toFloat()
-    val totalHeightOverWidth = topRatio + bottomRatio
-    val sharedWidth = minOf(safeW, safeH / totalHeightOverWidth).coerceAtLeast(1f)
+    val topHeightRatio = AynThorDisplays.TOP_HEIGHT_PX.toFloat() / AynThorDisplays.TOP_WIDTH_PX.toFloat()
+    val bottomToTopWidth = AynThorDisplays.BOTTOM_TO_TOP_WIDTH_RATIO
+    val bottomHeightRatio = AynThorDisplays.BOTTOM_HEIGHT_PX.toFloat() / AynThorDisplays.BOTTOM_WIDTH_PX.toFloat()
+    val totalHeightOverTopWidth = topHeightRatio + (bottomToTopWidth * bottomHeightRatio)
+    val topWidth = minOf(safeW, safeH / totalHeightOverTopWidth).coerceAtLeast(1f)
+    val topHeight = topWidth * topHeightRatio
+    val bottomWidth = topWidth * bottomToTopWidth
+    val bottomHeight = bottomWidth * bottomHeightRatio
+    val virtualScale = (topWidth / AynThorDisplays.TOP_VIRTUAL_WIDTH_DP).coerceAtLeast(0.1f)
     return VerticalTestViewportSizes(
-        sharedWidthDp = sharedWidth,
-        topHeightDp = sharedWidth * topRatio,
-        bottomHeightDp = sharedWidth * bottomRatio
+        topWidthDp = topWidth,
+        topHeightDp = topHeight,
+        bottomWidthDp = bottomWidth,
+        bottomHeightDp = bottomHeight,
+        virtualDensityScale = virtualScale
     )
 }

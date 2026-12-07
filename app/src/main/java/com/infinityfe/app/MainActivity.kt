@@ -27,6 +27,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.DisposableEffect
@@ -41,9 +42,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FrontendSection
-import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.applySystemBars
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
@@ -53,7 +52,6 @@ import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.GameDetailHostModal
 import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.PageOptionsHostOverlay
-import com.infinityfe.app.ui.SplitPreviewHost
 import com.infinityfe.app.ui.SingleScreenRootHost
 import com.infinityfe.app.ui.TopRoleContent
 import com.infinityfe.app.ui.VerticalTestHost
@@ -93,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
     private var pendingArtworkTarget: Pair<Long, String>? = null
+    private var pendingCoreFileCallback: ((String) -> Unit)? = null
     private var isMainResumed by mutableStateOf(false)
     private var resumeNonce by mutableIntStateOf(0)
     private var homeIntentNonce by mutableIntStateOf(0)
@@ -181,6 +180,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pickCoreFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        isLaunchingInternalExternalIntent = false
+        val cb = pendingCoreFileCallback
+        pendingCoreFileCallback = null
+        if (uri != null && cb != null) {
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            cb(viewModel.resolvePickedDocumentPath(uri))
+        }
+    }
+
     private var hasRequestedNotificationPermission = false
 
     private val requestNotificationsLauncher = registerForActivityResult(
@@ -240,6 +253,11 @@ class MainActivity : ComponentActivity() {
             onExportDiagnosticsLog = {
                 isLaunchingInternalExternalIntent = true
                 exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt")
+            },
+            onPickCoreFile = { onPicked ->
+                pendingCoreFileCallback = onPicked
+                isLaunchingInternalExternalIntent = true
+                pickCoreFileLauncher.launch(arrayOf("*/*"))
             }
         )
 
@@ -276,18 +294,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val isVerticalTest = uiState.settings.screenMode == ScreenMode.VERTICAL_TEST
-            LaunchedEffect(uiState.isHydrated, isVerticalTest) {
+            LaunchedEffect(uiState.isHydrated) {
                 if (!uiState.isHydrated) return@LaunchedEffect
-                val targetOrientation = if (isVerticalTest) {
-                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                 }
-                if (requestedOrientation != targetOrientation) {
-                    requestedOrientation = targetOrientation
-                }
-                applySystemBars(window = window, immersiveHide = !isVerticalTest)
             }
 
             LaunchedEffect(isMainResumed, uiState.isDualScreenActive) {
@@ -386,46 +397,58 @@ class MainActivity : ComponentActivity() {
 
             InfinityTheme(accentColorArgb = coord.dynamicAccentColorArgb) {
                 ProvideThorDisplayMetrics {
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(InfinityColors.OledBlack)
-                            .systemBarsPadding()
                     ) {
-                        when {
-                            uiState.settings.screenMode == ScreenMode.VERTICAL_TEST -> {
-                                VerticalTestHost(
-                                    uiState = uiState,
-                                    viewModel = viewModel,
-                                    callbacks = callbacks,
-                                    gridColumns = currentGridColumns()
-                                )
-                            }
-                            uiState.settings.screenMode == ScreenMode.SPLIT_PREVIEW -> {
-                                SplitPreviewHost(uiState, viewModel, callbacks)
-                            }
-                            uiState.isDualScreenActive -> {
-                                AnimatedContent(
-                                    targetState = uiState.settings.isScreenSwapped,
-                                    transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                                    label = "mainDualScreenSwap"
-                                ) { swapped ->
-                                    if (swapped) {
-                                        BottomRoleContent(uiState, viewModel, callbacks)
-                                    } else {
-                                        TopRoleContent(uiState, viewModel, callbacks)
-                                    }
-                                }
-                            }
-                            else -> {
-                                SingleScreenRootHost(uiState, viewModel, callbacks)
-                            }
+                        val isPortrait = maxHeight > maxWidth
+                        LaunchedEffect(isPortrait) {
+                            viewModel.setPortraitTestMode(isPortrait)
+                            applySystemBars(window = window, immersiveHide = true)
                         }
 
-                        if (uiState.settings.screenMode != ScreenMode.VERTICAL_TEST) {
-                            GameDetailHostModal(uiState, viewModel, callbacks)
-                            LaunchFallbackHostModal(uiState, viewModel)
-                            PageOptionsHostOverlay(uiState, viewModel)
+                        Box(
+                            modifier = if (isPortrait) {
+                                Modifier.fillMaxSize()
+                            } else {
+                                Modifier
+                                    .fillMaxSize()
+                                    .systemBarsPadding()
+                            }
+                        ) {
+                            when {
+                                isPortrait -> {
+                                    VerticalTestHost(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                        callbacks = callbacks,
+                                        gridColumns = currentGridColumns()
+                                    )
+                                }
+                                uiState.isDualScreenActive -> {
+                                    AnimatedContent(
+                                        targetState = uiState.settings.isScreenSwapped,
+                                        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                                        label = "mainDualScreenSwap"
+                                    ) { swapped ->
+                                        if (swapped) {
+                                            BottomRoleContent(uiState, viewModel, callbacks)
+                                        } else {
+                                            TopRoleContent(uiState, viewModel, callbacks)
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    SingleScreenRootHost(uiState, viewModel, callbacks)
+                                }
+                            }
+
+                            if (!isPortrait) {
+                                GameDetailHostModal(uiState, viewModel, callbacks)
+                                LaunchFallbackHostModal(uiState, viewModel)
+                                PageOptionsHostOverlay(uiState, viewModel)
+                            }
                         }
                     }
                 }
@@ -436,8 +459,7 @@ class MainActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            val isVerticalTest = viewModel.uiState.value.settings.screenMode == ScreenMode.VERTICAL_TEST
-            applySystemBars(window = window, immersiveHide = !isVerticalTest)
+            applySystemBars(window = window, immersiveHide = true)
         } else {
             cancelAllInputHolds()
         }
@@ -748,8 +770,7 @@ class MainActivity : ComponentActivity() {
         val onRommLevel1 = state.coordinator.activeSection == FrontendSection.ROMM_SERVER &&
             state.rommState.openedPlatformId == null &&
             state.rommState.searchQuery.isBlank()
-        val isSimulatedDual = state.settings.screenMode == ScreenMode.SPLIT_PREVIEW ||
-            state.settings.screenMode == ScreenMode.VERTICAL_TEST
+        val isSimulatedDual = state.isVerticalTestActive
         return when {
             onRommLevel1 -> if (isSimulatedDual) 2 else 3
             isSimulatedDual -> if (onConsoleLevel1) 2 else 3

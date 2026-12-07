@@ -26,11 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
@@ -76,10 +78,12 @@ import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
-import com.infinityfe.app.emulator.EmulatorCatalog
+import com.infinityfe.app.emulator.GroupedEmulatorOptions
 import com.infinityfe.app.emulator.RomAccessStatus
 import com.infinityfe.app.emulator.RomVerificationReport
 import com.infinityfe.app.emulator.RomVerifier
+import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 
@@ -111,6 +115,7 @@ fun GameDetailDialog(
     onVerifyRom: () -> Unit = {},
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     activeTextEditId: String? = null,
+    activeOverlayModalKey: String? = null,
     modalActionNonce: Int = 0,
     modalLastAction: ModalGamepadCommand? = null,
     onSetActiveOverlayModal: (String?) -> Unit = {},
@@ -123,8 +128,19 @@ fun GameDetailDialog(
     var scrapeQuery by remember(game.id) { mutableStateOf(game.title) }
     var showNewCollection by remember { mutableStateOf(false) }
 
-    val compatibleEmulators = remember(game.platformId, customEmulators) {
-        EmulatorCatalog.profilesForPlatform(game.platformId, customEmulators)
+    val groupedEmulators = remember(
+        game.platformId,
+        platform?.defaultEmulatorId,
+        customEmulators,
+        installedPackages
+    ) {
+        buildGroupedEmulatorOptions(
+            platformId = game.platformId,
+            platformDefaultId = platform?.defaultEmulatorId,
+            customEmulators = customEmulators,
+            installedPackages = installedPackages,
+            autoTitle = "Platform Default"
+        )
     }
 
     ConsoleModalBackdrop(
@@ -242,8 +258,7 @@ fun GameDetailDialog(
                                     game = game,
                                     collections = collections,
                                     gameCollectionIds = gameCollectionIds,
-                                    compatibleEmulators = compatibleEmulators,
-                                    installedPackages = installedPackages,
+                                    groupedEmulators = groupedEmulators,
                                     isControllerMode = isControllerMode,
                                     focusIndex = focusIndex,
                                     accent = accent,
@@ -251,7 +266,7 @@ fun GameDetailDialog(
                                     onNotesDraftChange = { notesDraft = it },
                                     scrapeQuery = scrapeQuery,
                                     onScrapeQueryChange = { scrapeQuery = it },
-                                    onSelectEmulatorOverride = onSelectEmulatorOverride,
+                                    onOpenEmulatorPicker = { onSetActiveOverlayModal("detail_emulator_picker") },
                                     onToggleCollection = onToggleCollection,
                                     onOpenNewCollection = { showNewCollection = true },
                                     onUpdateNotes = onUpdateNotes,
@@ -312,8 +327,7 @@ fun GameDetailDialog(
                                     game = game,
                                     collections = collections,
                                     gameCollectionIds = gameCollectionIds,
-                                    compatibleEmulators = compatibleEmulators,
-                                    installedPackages = installedPackages,
+                                    groupedEmulators = groupedEmulators,
                                     isControllerMode = isControllerMode,
                                     focusIndex = focusIndex,
                                     accent = accent,
@@ -321,7 +335,7 @@ fun GameDetailDialog(
                                     onNotesDraftChange = { notesDraft = it },
                                     scrapeQuery = scrapeQuery,
                                     onScrapeQueryChange = { scrapeQuery = it },
-                                    onSelectEmulatorOverride = onSelectEmulatorOverride,
+                                    onOpenEmulatorPicker = { onSetActiveOverlayModal("detail_emulator_picker") },
                                     onToggleCollection = onToggleCollection,
                                     onOpenNewCollection = { showNewCollection = true },
                                     onUpdateNotes = onUpdateNotes,
@@ -346,6 +360,27 @@ fun GameDetailDialog(
                 }
             }
         }
+    }
+
+    if (activeOverlayModalKey == "detail_emulator_picker") {
+        EmulatorPickerOverlay(
+            title = "Emulator for ${game.title}",
+            subtitle = platform?.displayName ?: game.platformId.uppercase(),
+            options = groupedEmulators,
+            selectedEmulatorId = game.emulatorOverrideId,
+            isControllerMode = isControllerMode,
+            buttonGlyphStyle = buttonGlyphStyle,
+            modalKey = "detail_emulator_picker",
+            modalActionNonce = modalActionNonce,
+            modalLastAction = modalLastAction,
+            onSetActiveOverlayModal = onSetActiveOverlayModal,
+            onTouchInput = onTouchInput,
+            onSelect = { chosenId ->
+                onSelectEmulatorOverride(chosenId)
+                onSetActiveOverlayModal(null)
+            },
+            onDismiss = { onSetActiveOverlayModal(null) }
+        )
     }
 
     if (showNewCollection) {
@@ -740,8 +775,7 @@ private fun DetailConfigBody(
     game: GameEntity,
     collections: List<CollectionWithCount>,
     gameCollectionIds: Set<Long>,
-    compatibleEmulators: List<com.infinityfe.app.emulator.EmulatorProfile>,
-    installedPackages: Set<String>,
+    groupedEmulators: GroupedEmulatorOptions,
     isControllerMode: Boolean,
     focusIndex: Int,
     accent: Color,
@@ -749,7 +783,7 @@ private fun DetailConfigBody(
     onNotesDraftChange: (String) -> Unit,
     scrapeQuery: String,
     onScrapeQueryChange: (String) -> Unit,
-    onSelectEmulatorOverride: (String?) -> Unit,
+    onOpenEmulatorPicker: () -> Unit,
     onToggleCollection: (Long, Boolean) -> Unit,
     onOpenNewCollection: () -> Unit,
     onUpdateNotes: (String) -> Unit,
@@ -764,6 +798,8 @@ private fun DetailConfigBody(
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {}
 ) {
+    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+
     if (!game.synopsis.isNullOrBlank()) {
         Text(
             text = game.synopsis,
@@ -772,64 +808,114 @@ private fun DetailConfigBody(
         )
     }
 
-    // Emulator Override
+    // Emulator Override (Slot 1 → opens grouped EmulatorPickerOverlay)
+    val emuFocused = isControllerMode && focusIndex == 1
+    val emuBringIntoView = remember(game.id) { BringIntoViewRequester() }
+    LaunchedEffect(isControllerMode, focusIndex) {
+        if (emuFocused) {
+            emuBringIntoView.bringIntoView()
+        }
+    }
+    val overrideItem = remember(groupedEmulators, game.emulatorOverrideId) {
+        groupedEmulators.findItem(game.emulatorOverrideId)
+    }
+    val autoItem = groupedEmulators.resolvedAutoItem
+    val activeEmuLabel = if (overrideItem != null) {
+        if (overrideItem.isInstalled) "${overrideItem.profile.name} ✓" else overrideItem.profile.name
+    } else if (autoItem != null) {
+        val suffix = if (autoItem.isInstalled) " ✓" else ""
+        "Platform Default → ${autoItem.profile.name}$suffix"
+    } else {
+        "Platform Default"
+    }
+    val activeEmuSubtitle = if (overrideItem != null) {
+        val statusText = if (overrideItem.isInstalled) "Installed" else "Not installed"
+        "Per-game override • $statusText • Press ${glyphs.confirm} to change"
+    } else {
+        "Inherits console setting • ${groupedEmulators.installedCount} installed • Press ${glyphs.confirm} to pick"
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = "Emulator Override",
             style = MaterialTheme.typography.titleMedium,
             color = InfinityColors.TextPrimary
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (emuFocused) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceElevated,
+            border = BorderStroke(
+                width = if (emuFocused) 2.dp else 1.dp,
+                color = if (emuFocused) accent else InfinityColors.BorderSubtle
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewRequester(emuBringIntoView)
+                .focusProperties { canFocus = false }
+                .semantics {
+                    role = Role.Button
+                    selected = emuFocused
+                }
+                .testTag("detail_emulator_override_row")
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenEmulatorPicker)
         ) {
-            val defaultFocused = isControllerMode && focusIndex == 1
-            val defaultBringIntoView = remember(game.id) { BringIntoViewRequester() }
-            LaunchedEffect(isControllerMode, focusIndex) {
-                if (defaultFocused) {
-                    defaultBringIntoView.bringIntoView()
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SportsEsports,
+                    contentDescription = "Choose Emulator",
+                    tint = if (emuFocused || overrideItem != null) accent else InfinityColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = activeEmuLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (emuFocused) accent else InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = activeEmuSubtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-            }
-            ConsoleOsPill(
-                label = "Platform Default",
-                selected = game.emulatorOverrideId == null,
-                accent = accent,
-                onClick = { onSelectEmulatorOverride(null) },
-                modifier = Modifier
-                    .bringIntoViewRequester(defaultBringIntoView)
-                    .let { base ->
-                        if (defaultFocused) base.border(2.dp, accent, RoundedCornerShape(999.dp)) else base
-                    }
-            )
-            compatibleEmulators.forEachIndexed { idx, profile ->
-                val installed = profile.allCandidatePackages().any { it in installedPackages }
-                val emuFocused = isControllerMode && focusIndex == (2 + idx)
-                val chipBringIntoView = remember(game.id, profile.id) { BringIntoViewRequester() }
-                LaunchedEffect(isControllerMode, focusIndex) {
-                    if (emuFocused) {
-                        chipBringIntoView.bringIntoView()
-                    }
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (overrideItem != null) accent.copy(alpha = 0.18f) else InfinityColors.OledBlack.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, if (overrideItem != null) accent.copy(alpha = 0.6f) else InfinityColors.BorderSubtle)
+                ) {
+                    Text(
+                        text = if (overrideItem != null) "OVERRIDE" else "AUTO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (overrideItem != null) accent else InfinityColors.TextMuted,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
-                ConsoleOsPill(
-                    label = if (installed) "${profile.name} ✓" else profile.name,
-                    selected = game.emulatorOverrideId == profile.id,
-                    accent = accent,
-                    onClick = { onSelectEmulatorOverride(profile.id) },
-                    modifier = Modifier
-                        .bringIntoViewRequester(chipBringIntoView)
-                        .let { base ->
-                            if (emuFocused) base.border(2.dp, accent, RoundedCornerShape(999.dp)) else base
-                        }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = if (emuFocused) accent else InfinityColors.TextMuted,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
     }
 
-    // ROM File & Verification
-    val verifySlotIndex = 2 + compatibleEmulators.size
+    // ROM File & Verification (Slot 2)
+    val verifySlotIndex = 2
     val verifyFocused = isControllerMode && focusIndex == verifySlotIndex
-    val verifyBringIntoView = remember(game.id, verifySlotIndex) { BringIntoViewRequester() }
-    LaunchedEffect(isControllerMode, focusIndex, verifySlotIndex) {
+    val verifyBringIntoView = remember(game.id) { BringIntoViewRequester() }
+    LaunchedEffect(isControllerMode, focusIndex) {
         if (verifyFocused) {
             verifyBringIntoView.bringIntoView()
         }

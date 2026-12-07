@@ -115,92 +115,57 @@ enum class AndroidAppFilterTab(val label: String) {
 enum class SettingsSubcategory(
     val label: String,
     val description: String,
-    val isSubpage: Boolean = false
+    val isSubpage: Boolean = true,
+    val supportsScopeJump: Boolean = false
 ) {
-    // Library
-    STORAGE_PERMISSIONS_ROOT(
-        label = "Storage, ROM & Media Roots",
-        description = "All Files access, ROM directory picker, and Scraped Media folder"
-    ),
+    // Library & Media
     PLATFORM_FOLDERS(
-        label = "Platform Folders",
-        description = "Custom per-console folder overrides and ES-DE subfolder aliases",
-        isSubpage = true
-    ),
-    LIBRARY_SCANNING_VISIBILITY(
-        label = "Scanning & Visibility",
-        description = "Library scans, compact deck layout, and hidden games"
-    ),
-    BACKUP_RESTORE(
-        label = "Backup & Restore",
-        description = "Export or import non-secret settings, collections, favorites, and custom emulators"
+        label = "Per-Console Folders",
+        description = "Custom per-console folder pickers and ES-DE subfolder aliases",
+        supportsScopeJump = true
     ),
 
-    // Display
+    // Emulators
+    PLATFORM_EMULATORS(
+        label = "Console Emulator Selector",
+        description = "Categorized per-console default emulators across installed standalone apps and RetroArch cores",
+        supportsScopeJump = true
+    ),
+
+    // Display & Theme
+    SECONDARY_BOTTOM_DOCK(
+        label = "Secondary Bottom Dock",
+        description = "Pin up to 5 Android app shortcuts beside the Apps drawer on the bottom screen"
+    ),
     DISPLAY_DIAGNOSTICS(
-        label = "Display Diagnostics",
-        description = "Inspect live connected displays, select preferred 2nd screen, or reopen companion",
-        isSubpage = true
-    ),
-    DUAL_SCREEN_LAYOUT(
-        label = "Screen Mode & Bottom Dock",
-        description = "Auto dual-screen, single-screen, split preview, screen swap, and 5-slot dock"
-    ),
-    IN_GAME_COMPANION(
-        label = "In-Game Companion",
-        description = "Bottom companion overlay, dual-screen emulator auto-yield, and OLED blackout"
-    ),
-    DIAGNOSTICS_LOGS(
-        label = "Diagnostics & Logs",
-        description = "Inspect crash, launch, scan, and sync events or export diagnostic logs",
-        isSubpage = true
+        label = "Connected Displays & Diagnostics",
+        description = "Inspect live connected displays, select preferred 2nd screen, or reopen companion"
     ),
 
     // Accounts
     ROMM_ACCOUNT(
         label = "RomM Server",
-        description = "Self-hosted RomM server URL, login credentials/token, and auto-scrape on download",
-        isSubpage = true
+        description = "Self-hosted RomM server URL, login credentials or API token, and auto-scrape on download"
     ),
     RETRO_ACHIEVEMENTS_ACCOUNT(
         label = "RetroAchievements",
-        description = "RetroAchievements username, Web API key, and connection status",
-        isSubpage = true
+        description = "RetroAchievements username, Web API key, and completion sync"
     ),
     ARTWORK_SCRAPERS(
-        label = "Artwork & Scrapers",
-        description = "Local ES-DE/Daijisho media import, SteamGridDB key, and ScreenScraper credentials",
-        isSubpage = true
+        label = "Scraper Accounts & Keys",
+        description = "Optional SteamGridDB API key and ScreenScraper credentials (Libretro works zero-config)"
     ),
 
-    // Emulators & Apps
-    PLATFORM_EMULATORS(
-        label = "Platform Defaults",
-        description = "Default emulator assignment per console across RetroArch and standalone apps",
-        isSubpage = true
-    ),
-    CUSTOM_EMULATORS(
-        label = "Custom Emulators",
-        description = "Create, edit, and remove custom Android Intent emulator profiles"
-    ),
+    // Apps & System
     ANDROID_GAMES_AND_FOLDERS(
         label = "Android Games & Folders",
-        description = "Pick apps for Android Games and create multi-app console menu folders",
-        isSubpage = true
+        description = "Pin Android games, hide apps, and organize custom console menu folders",
+        supportsScopeJump = true
     ),
-    ANDROID_HOME_LAUNCHER(
-        label = "Android Home Launcher",
-        description = "Opt-in Android Home launcher alias and system default home settings"
-    ),
-
-    // Controls & Theme
-    GAMEPAD_PROMPTS(
-        label = "Gamepad & Prompts",
-        description = "Xbox (A/B) or Nintendo (B/A) button glyphs and controller shortcuts"
-    ),
-    THEME_ACCENTS(
-        label = "OLED Theme & Accents",
-        description = "Dynamic box-art accent extraction or fixed AMOLED highlight color"
+    DIAGNOSTICS_LOGS(
+        label = "Diagnostics & Event Logs",
+        description = "Inspect crash, launch, scan, and sync events or export redacted logs",
+        supportsScopeJump = true
     )
 }
 
@@ -210,61 +175,46 @@ enum class SettingsCategory(
     val subcategories: List<SettingsSubcategory>
 ) {
     LIBRARY(
-        label = "Library",
-        description = "ROM & media folders, scanning, visibility, and 85 console folder paths",
+        label = "Library & Media",
+        description = "ROM & media folder pickers, scanning, visibility, batch artwork & console folders",
         subcategories = listOf(
-            SettingsSubcategory.STORAGE_PERMISSIONS_ROOT,
-            SettingsSubcategory.LIBRARY_SCANNING_VISIBILITY,
             SettingsSubcategory.PLATFORM_FOLDERS
-        )
-    ),
-    DISPLAY(
-        label = "Display",
-        description = "Screen mode, 5-slot dock, in-game companion, and live display diagnostics",
-        subcategories = listOf(
-            SettingsSubcategory.DUAL_SCREEN_LAYOUT,
-            SettingsSubcategory.IN_GAME_COMPANION,
-            SettingsSubcategory.DISPLAY_DIAGNOSTICS
         )
     ),
     EMULATORS(
         label = "Emulators",
-        description = "Per-console default emulators and custom Android Intent profiles",
+        description = "Controller-first per-console emulator selector and custom Android Intent profiles",
         subcategories = listOf(
-            SettingsSubcategory.PLATFORM_EMULATORS,
-            SettingsSubcategory.CUSTOM_EMULATORS
+            SettingsSubcategory.PLATFORM_EMULATORS
         )
     ),
-    APPS(
-        label = "Apps",
-        description = "Android Games, custom app folders, and Android Home launcher",
+    DISPLAY(
+        label = "Display & Theme",
+        description = "Dual/Single screen mode, OLED accents, in-game companion, bottom dock & displays",
         subcategories = listOf(
-            SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
-            SettingsSubcategory.ANDROID_HOME_LAUNCHER
+            SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
+            SettingsSubcategory.DISPLAY_DIAGNOSTICS
         )
+    ),
+    CONTROLS(
+        label = "Controls",
+        description = "Face button glyphs, physical A/B swap, controller haptics & analog stick deadzone",
+        subcategories = emptyList()
     ),
     ACCOUNTS(
         label = "Accounts",
-        description = "RomM server, RetroAchievements, and artwork scraper credentials",
+        description = "RomM server, RetroAchievements, and SteamGridDB / ScreenScraper credentials",
         subcategories = listOf(
             SettingsSubcategory.ROMM_ACCOUNT,
             SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT,
             SettingsSubcategory.ARTWORK_SCRAPERS
         )
     ),
-    CONTROLS_THEME(
-        label = "Controls & Theme",
-        description = "Button prompts, A/B swap, stick deadzone, and glowing OLED neon accents",
-        subcategories = listOf(
-            SettingsSubcategory.GAMEPAD_PROMPTS,
-            SettingsSubcategory.THEME_ACCENTS
-        )
-    ),
     SYSTEM(
-        label = "System",
-        description = "Non-secret JSON backup/restore and live system diagnostics & logs",
+        label = "Apps & System",
+        description = "Android games & folders, Home launcher, JSON backup/restore & diagnostic logs",
         subcategories = listOf(
-            SettingsSubcategory.BACKUP_RESTORE,
+            SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
             SettingsSubcategory.DIAGNOSTICS_LOGS
         )
     );

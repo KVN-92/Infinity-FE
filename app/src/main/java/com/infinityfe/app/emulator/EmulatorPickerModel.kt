@@ -1,0 +1,244 @@
+package com.infinityfe.app.emulator
+
+import com.infinityfe.app.data.db.CustomEmulatorEntity
+import java.net.URLDecoder
+
+data class EmulatorPickerItem(
+    val profile: EmulatorProfile,
+    val isInstalled: Boolean,
+    val matchedPackage: String?,
+    val kindLabel: String
+) {
+    val isRetroArch: Boolean
+        get() = profile.uriMode == LaunchUriMode.RETROARCH_CORE
+
+    val coreDisplayName: String?
+        get() = profile.corePath
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.takeIf { it.isNotBlank() }
+}
+
+data class EmulatorPickerGroup(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val items: List<EmulatorPickerItem>
+)
+
+data class GroupedEmulatorOptions(
+    val platformId: String,
+    val autoTitle: String,
+    val resolvedAutoItem: EmulatorPickerItem?,
+    val groups: List<EmulatorPickerGroup>,
+    val installedCount: Int,
+    val totalCount: Int
+) {
+    val flatItems: List<EmulatorPickerItem> = groups.flatMap { it.items }
+
+    fun findItem(profileId: String?): EmulatorPickerItem? {
+        if (profileId.isNullOrBlank()) return null
+        return flatItems.firstOrNull { it.profile.id == profileId }
+    }
+}
+
+data class RetroArchCorePreset(
+    val id: String,
+    val displayName: String,
+    val coreFileName: String,
+    val corePath: String,
+    val platformIds: Set<String>
+)
+
+/**
+ * Formats Android POSIX paths and SAF document/tree URIs into clean human-readable labels
+ * (e.g. "Internal Storage / ROMs" or "SD Card (9016-4EF8) / Games") so Settings never shows
+ * raw encoded content:// strings.
+ */
+fun formatReadableStoragePath(
+    posixPath: String?,
+    treeUri: String?,
+    fallback: String = "Not configured"
+): String {
+    val cleanPosix = posixPath?.trim()?.takeIf { it.isNotEmpty() }
+    if (cleanPosix != null) {
+        return formatPosixDisplay(cleanPosix)
+    }
+
+    val cleanUri = treeUri?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
+    val decoded = runCatching { URLDecoder.decode(cleanUri, "UTF-8") }.getOrDefault(cleanUri)
+
+    val marker = when {
+        decoded.contains("/tree/") -> decoded.substringAfter("/tree/")
+        decoded.contains("/document/") -> decoded.substringAfter("/document/")
+        else -> decoded
+    }.substringBefore("?")
+
+    val colonIdx = marker.indexOf(':')
+    if (colonIdx > 0) {
+        val volume = marker.substring(0, colonIdx).substringAfterLast('/')
+        val relative = marker.substring(colonIdx + 1)
+            .trim('/')
+            .split('/')
+            .filter { it.isNotBlank() }
+            .joinToString(" / ")
+
+        return when {
+            volume.equals("primary", ignoreCase = true) -> {
+                if (relative.isEmpty()) "Internal Storage" else "Internal Storage / $relative"
+            }
+            volume.equals("raw", ignoreCase = true) -> {
+                formatPosixDisplay("/$relative")
+            }
+            else -> {
+                if (relative.isEmpty()) "SD Card ($volume)" else "SD Card ($volume) / $relative"
+            }
+        }
+    }
+
+    return formatPosixDisplay(marker)
+}
+
+private fun formatPosixDisplay(path: String): String {
+    val normalized = path.trim().replace('\\', '/')
+    val primaryPrefixes = listOf(
+        "/storage/emulated/0",
+        "/sdcard"
+    )
+    for (prefix in primaryPrefixes) {
+        if (normalized.equals(prefix, ignoreCase = true)) {
+            return "Internal Storage"
+        }
+        if (normalized.startsWith("$prefix/", ignoreCase = true)) {
+            val rel = normalized.substring(prefix.length + 1)
+                .split('/')
+                .filter { it.isNotBlank() }
+                .joinToString(" / ")
+            return if (rel.isEmpty()) "Internal Storage" else "Internal Storage / $rel"
+        }
+    }
+    if (normalized.startsWith("/storage/")) {
+        val parts = normalized.removePrefix("/storage/").split('/').filter { it.isNotBlank() }
+        if (parts.isNotEmpty() && !parts[0].equals("emulated", ignoreCase = true)) {
+            val vol = parts[0]
+            val rel = parts.drop(1).joinToString(" / ")
+            return if (rel.isEmpty()) "SD Card ($vol)" else "SD Card ($vol) / $rel"
+        }
+    }
+    return normalized
+}
+
+fun buildGroupedEmulatorOptions(
+    platformId: String,
+    customEmulators: List<CustomEmulatorEntity>,
+    installedPackages: Set<String>,
+    platformDefaultId: String? = null,
+    autoTitle: String = "Auto (Best Installed)"
+): GroupedEmulatorOptions {
+    val compatible = EmulatorCatalog.profilesForPlatform(platformId, customEmulators)
+    val items = compatible.map { profile ->
+        val matched = profile.allCandidatePackages().firstOrNull { it in installedPackages }
+        val kind = when {
+            profile.isCustom -> "Custom"
+            profile.uriMode == LaunchUriMode.RETROARCH_CORE -> "RetroArch"
+            else -> "Standalone"
+        }
+        EmulatorPickerItem(
+            profile = profile,
+            isInstalled = matched != null,
+            matchedPackage = matched,
+            kindLabel = kind
+        )
+    }
+
+    // Mirror EmulatorLauncher.resolveEmulatorForGame priority for the live Auto / Platform Default preview
+    val explicitPlatformDefault = platformDefaultId?.let { defId ->
+        items.firstOrNull { it.profile.id == defId }
+    }
+    val resolvedAuto = when {
+        explicitPlatformDefault != null && explicitPlatformDefault.isInstalled -> explicitPlatformDefault
+        else -> items.firstOrNull { it.isInstalled }
+            ?: explicitPlatformDefault
+            ?: items.firstOrNull()
+    }
+
+    val installedItems = items.filter { it.isInstalled }.sortedBy { item ->
+        when {
+            !item.profile.isCustom && !item.isRetroArch -> 0
+            item.profile.isCustom -> 1
+            else -> 2
+        }
+    }
+    val uninstalledStandalone = items.filter { !it.isInstalled && !it.profile.isCustom && !it.isRetroArch }
+    val uninstalledRetroArch = items.filter { !it.isInstalled && !it.profile.isCustom && it.isRetroArch }
+    val uninstalledCustom = items.filter { !it.isInstalled && it.profile.isCustom }
+
+    val groups = buildList {
+        if (installedItems.isNotEmpty()) {
+            add(
+                EmulatorPickerGroup(
+                    id = "installed",
+                    title = "Installed on This Device",
+                    subtitle = "${installedItems.size} ready to launch",
+                    items = installedItems
+                )
+            )
+        }
+        if (uninstalledStandalone.isNotEmpty()) {
+            add(
+                EmulatorPickerGroup(
+                    id = "standalone",
+                    title = "Other Standalone Emulators",
+                    subtitle = "Not detected on this device",
+                    items = uninstalledStandalone
+                )
+            )
+        }
+        if (uninstalledRetroArch.isNotEmpty()) {
+            add(
+                EmulatorPickerGroup(
+                    id = "retroarch",
+                    title = "Other RetroArch Cores",
+                    subtitle = "Requires RetroArch installed",
+                    items = uninstalledRetroArch
+                )
+            )
+        }
+        if (uninstalledCustom.isNotEmpty()) {
+            add(
+                EmulatorPickerGroup(
+                    id = "custom",
+                    title = "Other Custom Profiles",
+                    subtitle = "Package not currently installed",
+                    items = uninstalledCustom
+                )
+            )
+        }
+    }
+
+    return GroupedEmulatorOptions(
+        platformId = platformId,
+        autoTitle = autoTitle,
+        resolvedAutoItem = resolvedAuto,
+        groups = groups,
+        installedCount = installedItems.size,
+        totalCount = items.size
+    )
+}
+
+fun builtInRetroArchCorePresets(): List<RetroArchCorePreset> {
+    return EmulatorCatalog.builtInProfiles
+        .filter { it.uriMode == LaunchUriMode.RETROARCH_CORE && !it.corePath.isNullOrBlank() }
+        .map { profile ->
+            val path = profile.corePath.orEmpty()
+            val fileName = path.substringAfterLast('/')
+            RetroArchCorePreset(
+                id = profile.id,
+                displayName = profile.name.removePrefix("RetroArch (").removeSuffix(")"),
+                coreFileName = fileName,
+                corePath = path,
+                platformIds = profile.supportedPlatformIds
+            )
+        }
+        .sortedBy { it.displayName.lowercase() }
+}
