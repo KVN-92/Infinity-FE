@@ -166,32 +166,41 @@ fun EmulatorPickerOverlay(
         options,
         scanResult,
         installedAndroidApps,
-        allBuiltInCorePresets,
         knownStandalonePackages
     ) {
         when (activeTab) {
             EmulatorPickerTab.RECOMMENDED -> buildList<PickerRow> {
                 add(PickerRow.AutoRow)
+                var hasAny = false
                 options.groups.forEach { group ->
-                    add(PickerRow.SectionHeader(group.id, group.title, group.subtitle))
-                    group.items.forEach { item ->
-                        add(PickerRow.EmulatorRow(item, keyPrefix = "rec"))
+                    val installedGroupItems = group.items.filter { it.isInstalled || it.isCoreDetectedOnDisk }
+                    if (installedGroupItems.isNotEmpty()) {
+                        hasAny = true
+                        add(PickerRow.SectionHeader(group.id, group.title, group.subtitle))
+                        installedGroupItems.forEach { item ->
+                            add(PickerRow.EmulatorRow(item, keyPrefix = "rec"))
+                        }
                     }
+                }
+                if (!hasAny) {
+                    add(
+                        PickerRow.InfoBanner(
+                            id = "empty_rec",
+                            message = "No emulators or cores are currently installed on your system for this console."
+                        )
+                    )
                 }
             }
 
             EmulatorPickerTab.CORE_SELECTOR -> buildList<PickerRow> {
-                if (scanResult.retroArchSandboxRestricted && searchQuery.isBlank()) {
-                    add(
-                        PickerRow.InfoBanner(
-                            id = "ra_sandbox",
-                            message = "Android hides RetroArch's private cores folder from other apps. Pick any detected or built-in core below, or switch to App Picker for standalone emulators."
-                        )
-                    )
-                }
-
                 val filteredDetected = filterDetectedCores(scanResult.detectedCores, searchQuery)
+                val installedCompatibleCores = filterPickerItems(
+                    options.flatItems.filter { it.isRetroArch && (it.isInstalled || it.isCoreDetectedOnDisk) },
+                    searchQuery
+                )
+                var hasAny = false
                 if (filteredDetected.isNotEmpty()) {
+                    hasAny = true
                     val sortedDetected = filteredDetected.sortedByDescending {
                         options.platformId in it.supportedPlatformIds
                     }
@@ -212,50 +221,25 @@ fun EmulatorPickerOverlay(
                     }
                 }
 
-                val compatibleCores = filterPickerItems(
-                    options.flatItems.filter { it.isRetroArch },
-                    searchQuery
-                )
-                if (compatibleCores.isNotEmpty()) {
+                if (installedCompatibleCores.isNotEmpty()) {
+                    hasAny = true
                     add(
                         PickerRow.SectionHeader(
                             id = "compat_cores",
-                            title = "Recommended Cores for This Console",
-                            subtitle = if (scanResult.hasRetroArchInstalled) {
-                                "RetroArch installed (${scanResult.preferredRetroArchPackage})"
-                            } else {
-                                "Install RetroArch to launch these cores"
-                            }
+                            title = "Installed Recommended Cores",
+                            subtitle = "Ready for use"
                         )
                     )
-                    compatibleCores.forEach { item ->
+                    installedCompatibleCores.forEach { item ->
                         add(PickerRow.EmulatorRow(item, keyPrefix = "core"))
                     }
                 }
 
-                val compatibleProfileIds = options.flatItems.filter { it.isRetroArch }.map { it.profile.id }.toSet()
-                val otherPresets = filterCorePresets(
-                    allBuiltInCorePresets.filter { it.id !in compatibleProfileIds },
-                    searchQuery
-                )
-                if (otherPresets.isNotEmpty()) {
-                    add(
-                        PickerRow.SectionHeader(
-                            id = "all_cores",
-                            title = "All Built-In RetroArch Cores",
-                            subtitle = "${otherPresets.size} additional cores available"
-                        )
-                    )
-                    otherPresets.forEach { preset ->
-                        add(PickerRow.CorePresetRow(preset))
-                    }
-                }
-
-                if (filteredDetected.isEmpty() && compatibleCores.isEmpty() && otherPresets.isEmpty()) {
+                if (!hasAny) {
                     add(
                         PickerRow.InfoBanner(
-                            id = "empty_cores_search",
-                            message = "No RetroArch cores match \"${searchQuery.trim()}\". Clear search to browse all cores."
+                            id = "empty_cores",
+                            message = "No RetroArch cores or installed cores are available on this system for this console."
                         )
                     )
                 }
@@ -266,7 +250,14 @@ fun EmulatorPickerOverlay(
                     options.flatItems.filter { it.isInstalled && !it.isRetroArch },
                     searchQuery
                 )
+                val detectedSa = filterDetectedStandalones(scanResult.detectedStandaloneApps, searchQuery)
+                val installedEmulatorApps = filterAndroidApps(installedAndroidApps, searchQuery).filter {
+                    it.packageName in knownStandalonePackages
+                }
+
+                var hasAny = false
                 if (installedStandaloneItems.isNotEmpty()) {
+                    hasAny = true
                     add(
                         PickerRow.SectionHeader(
                             id = "compat_apps",
@@ -279,22 +270,16 @@ fun EmulatorPickerOverlay(
                     }
                 }
 
-                val shownStandaloneIds = options.flatItems.filter { it.isInstalled && !it.isRetroArch }
-                    .map { it.profile.id }
-                    .toSet()
-                val otherDetectedStandalones = filterDetectedStandalones(
-                    scanResult.detectedStandaloneApps.filter { it.profileId !in shownStandaloneIds },
-                    searchQuery
-                )
-                if (otherDetectedStandalones.isNotEmpty()) {
+                if (detectedSa.isNotEmpty()) {
+                    hasAny = true
                     add(
                         PickerRow.SectionHeader(
                             id = "other_sa",
-                            title = "Other Detected Standalone Emulators",
-                            subtitle = "Installed on this device (e.g. Azahar, Eden Duo, Dolphin)"
+                            title = "Detected Standalone Emulators",
+                            subtitle = "Installed on this device"
                         )
                     )
-                    otherDetectedStandalones.forEach { sa ->
+                    detectedSa.forEach { sa ->
                         add(
                             PickerRow.DetectedStandaloneRow(
                                 standalone = sa,
@@ -304,37 +289,30 @@ fun EmulatorPickerOverlay(
                     }
                 }
 
-                val sortedApps = filterAndroidApps(installedAndroidApps, searchQuery).sortedWith(
-                    compareByDescending<AndroidAppInfo> { it.packageName in knownStandalonePackages }
-                        .thenBy { it.label.lowercase() }
-                )
-                if (sortedApps.isNotEmpty() || searchQuery.isBlank()) {
+                if (installedEmulatorApps.isNotEmpty()) {
+                    hasAny = true
                     add(
                         PickerRow.SectionHeader(
-                            id = "all_android_apps",
-                            title = "All Installed Android Apps",
-                            subtitle = if (sortedApps.isEmpty()) {
-                                "No launchable Android apps indexed"
-                            } else {
-                                "${sortedApps.size} apps • pick any emulator or fork"
-                            }
+                            id = "installed_emulator_apps",
+                            title = "Installed Emulator Apps & Forks",
+                            subtitle = "${installedEmulatorApps.size} apps available"
                         )
                     )
-                    sortedApps.forEach { app ->
+                    installedEmulatorApps.forEach { app ->
                         add(
                             PickerRow.AndroidAppRow(
                                 app = app,
-                                isKnownEmulator = app.packageName in knownStandalonePackages
+                                isKnownEmulator = true
                             )
                         )
                     }
                 }
 
-                if (installedStandaloneItems.isEmpty() && otherDetectedStandalones.isEmpty() && sortedApps.isEmpty() && searchQuery.isNotBlank()) {
+                if (!hasAny) {
                     add(
                         PickerRow.InfoBanner(
-                            id = "empty_apps_search",
-                            message = "No installed apps or emulators match \"${searchQuery.trim()}\"."
+                            id = "empty_apps",
+                            message = "No standalone emulator apps are currently installed on your system."
                         )
                     )
                 }
@@ -435,18 +413,14 @@ fun EmulatorPickerOverlay(
             }
             else -> Unit
         }
-        if (applied && closeOnSelect) {
+        if (applied) {
             onDismiss()
         }
     }
 
     fun requestBackExit() {
         onEndTextEdit(null)
-        if (confirmExitToSettings) {
-            showExitConfirmation = true
-        } else {
-            onDismiss()
-        }
+        onDismiss()
     }
 
     fun switchTab(delta: Int) {

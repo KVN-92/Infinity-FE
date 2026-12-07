@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -2118,6 +2122,24 @@ internal fun ManageAllEmulatorsSubpage(
     val detailFocusActive = isActivePane && isControllerMode && coord.settingsDetailFocused && !effectiveModalActive
     val overrideCount = remember(rowModels) { rowModels.count { it.hasExplicitOverride } }
 
+    val gridItems = remember(rowModels) {
+        val grouped = rowModels.groupBy { row ->
+            val ch = row.pwc.platform.displayName.trim().firstOrNull()?.uppercaseChar() ?: '#'
+            if (ch in 'A'..'Z') ch else '#'
+        }.toSortedMap(compareBy { if (it == '#') '{' else it })
+
+        buildList<ManageEmulatorGridItem> {
+            grouped.forEach { (letter, rowsForLetter) ->
+                add(ManageEmulatorGridItem.Header(letter, rowsForLetter.size))
+                rowsForLetter.forEach { row ->
+                    add(ManageEmulatorGridItem.Console(row))
+                }
+            }
+        }
+    }
+
+    val gridState = rememberLazyGridState()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -2132,7 +2154,7 @@ internal fun ManageAllEmulatorsSubpage(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "All Consoles A–Z (${rowModels.size}) • Assigned core or emulator shown beside each console",
+                text = "All Consoles A–Z (${rowModels.size}) • 2-Column Grid Grouped by Letter",
                 style = MaterialTheme.typography.labelLarge,
                 color = InfinityColors.TextSecondary,
                 maxLines = 1,
@@ -2147,36 +2169,78 @@ internal fun ManageAllEmulatorsSubpage(
         }
         HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
 
-        LazyColumn(
-            state = lazyListState,
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            state = gridState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            itemsIndexed(rowModels, key = { _, row -> "manage_emu_row_${row.pwc.platform.id}" }) { idx, row ->
-                ManageConsoleEmulatorRow(
-                    row = row,
-                    isFocused = detailFocusActive && safeFocusIdx == idx,
-                    accent = accent,
-                    confirmGlyph = glyphs.confirm,
-                    onOpenPicker = {
-                        actions.onTouchInput()
-                        actions.onOpenPlatformEmulatorPicker(row.pwc.platform.id)
+            items(
+                count = gridItems.size,
+                span = { idx ->
+                    when (gridItems[idx]) {
+                        is ManageEmulatorGridItem.Header -> GridItemSpan(2)
+                        is ManageEmulatorGridItem.Console -> GridItemSpan(1)
                     }
-                )
+                },
+                key = { idx ->
+                    when (val item = gridItems[idx]) {
+                        is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"
+                        is ManageEmulatorGridItem.Console -> "console_${item.row.pwc.platform.id}"
+                    }
+                }
+            ) { idx ->
+                when (val item = gridItems[idx]) {
+                    is ManageEmulatorGridItem.Header -> {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = accent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 2.dp)
+                        ) {
+                            Text(
+                                text = "${item.letter} (${item.count})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    is ManageEmulatorGridItem.Console -> {
+                        val rowIdx = rowModels.indexOf(item.row)
+                        ManageConsoleEmulatorCard(
+                            row = item.row,
+                            isFocused = detailFocusActive && safeFocusIdx == rowIdx,
+                            accent = accent,
+                            onOpenPicker = {
+                                actions.onTouchInput()
+                                actions.onOpenPlatformEmulatorPicker(item.row.pwc.platform.id)
+                            }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+private sealed class ManageEmulatorGridItem {
+    data class Header(val letter: Char, val count: Int) : ManageEmulatorGridItem()
+    data class Console(val row: ManageConsoleEmulatorModel) : ManageEmulatorGridItem()
+}
+
 @Composable
-private fun ManageConsoleEmulatorRow(
+private fun ManageConsoleEmulatorCard(
     row: ManageConsoleEmulatorModel,
     isFocused: Boolean,
     accent: Color,
-    confirmGlyph: String,
     onOpenPicker: () -> Unit
 ) {
     val p = row.pwc.platform
@@ -2201,95 +2265,74 @@ private fun ManageConsoleEmulatorRow(
                 role = Role.Button
                 selected = isFocused
             }
-            .testTag("emu_console_row_${p.id}")
+            .testTag("emu_console_card_${p.id}")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(9.dp),
-                color = if (isFocused) accent else accent.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .size(20.dp)
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isFocused) accent else accent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isFocused) highContrastOnAccent(accent) else accent,
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(18.dp)
+                    )
+                }
                 Text(
                     text = p.displayName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = InfinityColors.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Text(
                     text = row.subtitleText,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = badgeTint.copy(alpha = if (isFocused) 0.22f else 0.12f),
-                border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.45f)),
-                modifier = Modifier.widthIn(max = 280.dp)
-            ) {
-                Text(
-                    text = row.assignedLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (row.isInstalled) badgeTint else InfinityColors.TextSecondary,
-                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.weight(1f)
                 )
-            }
-
-            val changeShape = RoundedCornerShape(8.dp)
-            Surface(
-                shape = changeShape,
-                color = if (isFocused) accent else InfinityColors.SurfaceElevated,
-                border = BorderStroke(1.dp, if (isFocused) accent else accent.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .heightIn(min = 42.dp)
-                    .clip(changeShape)
-                    .focusProperties { canFocus = false }
-                    .clickable(onClick = onOpenPicker)
-                    .testTag("emu_change_btn_${p.id}")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = badgeTint.copy(alpha = if (isFocused) 0.22f else 0.12f),
+                    border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.45f))
                 ) {
                     Text(
-                        text = if (isFocused) "$confirmGlyph Change" else "Change",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isFocused) highContrastOnAccent(accent) else accent,
+                        text = row.assignedLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (row.isInstalled) badgeTint else InfinityColors.TextSecondary,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                     )
                 }
             }
         }
     }
 }
+
