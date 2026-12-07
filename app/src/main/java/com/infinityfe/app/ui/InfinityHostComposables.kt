@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.display.EmulatorPickerTarget
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LaunchFallbackState
@@ -44,7 +45,9 @@ import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.computeVerticalTestViewports
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
+import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
+import com.infinityfe.app.ui.components.EmulatorPickerOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.VirtualThorControllerDeck
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
@@ -79,8 +82,7 @@ data class ActivityCallbacks(
     val onRequestAllFilesAccess: () -> Unit,
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit,
-    val onExportDiagnosticsLog: () -> Unit,
-    val onPickCoreFile: ((String) -> Unit) -> Unit = {}
+    val onExportDiagnosticsLog: () -> Unit
 )
 
 @Composable
@@ -99,52 +101,59 @@ fun TopRoleContent(
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
     val metrics = LocalThorDisplayMetrics.current
 
-    SingleScreenHomeScreen(
-        uiState = uiState,
-        resolvedEmulator = resolvedEmu,
-        onSelectSection = viewModel::selectSection,
-        onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
-        onHighlightConsole = viewModel::highlightConsole,
-        onOpenConsole = viewModel::openConsole,
-        onCloseOpenedConsole = viewModel::closeOpenedConsole,
-        onSelectGame = viewModel::selectGame,
-        onLaunchGame = viewModel::launchGame,
-        onToggleFavorite = viewModel::toggleFavorite,
-        onOpenDetails = viewModel::openDetails,
-        onSearchQueryChange = viewModel::setSearchQuery,
-        onCycleSortOrder = viewModel::cycleSortOrder,
-        onToggleFilterFavorites = viewModel::toggleFilterFavorites,
-        onSelectRegionFilter = viewModel::setFilterRegion,
-        onSelectCollection = viewModel::selectCollection,
-        onCreateCollection = viewModel::createCollection,
-        onRenameCollection = viewModel::renameCollection,
-        onDeleteCollection = viewModel::deleteCollection,
-        onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
-        onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
-        onDismissStatus = viewModel::dismissStatus,
-        androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
-        rommContent = {
-            SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
-        },
-        raContent = {
-            SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
-        },
-        downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
-        settingsContent = {
-            SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
-        },
-        rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
-        raDetailContent = { SharedRaTopContent(uiState, viewModel) },
-        downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
-        settingsDetailContent = { SettingsTopShowcasePane(uiState) },
-        isDualScreenPrimary = true,
-        onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
-        onBeginTextEdit = viewModel::beginTextEdit,
-        onEndTextEdit = viewModel::endTextEdit,
-        onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
-        onTouchInput = viewModel::onTouchInput,
-        modifier = modifier
-    )
+    Box(modifier = modifier.fillMaxSize()) {
+        SingleScreenHomeScreen(
+            uiState = uiState,
+            resolvedEmulator = resolvedEmu,
+            onSelectSection = viewModel::selectSection,
+            onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
+            onHighlightConsole = viewModel::highlightConsole,
+            onOpenConsole = viewModel::openConsole,
+            onCloseOpenedConsole = viewModel::closeOpenedConsole,
+            onSelectGame = viewModel::selectGame,
+            onLaunchGame = viewModel::launchGame,
+            onToggleFavorite = viewModel::toggleFavorite,
+            onOpenDetails = viewModel::openDetails,
+            onSearchQueryChange = viewModel::setSearchQuery,
+            onCycleSortOrder = viewModel::cycleSortOrder,
+            onToggleFilterFavorites = viewModel::toggleFilterFavorites,
+            onSelectRegionFilter = viewModel::setFilterRegion,
+            onSelectCollection = viewModel::selectCollection,
+            onCreateCollection = viewModel::createCollection,
+            onRenameCollection = viewModel::renameCollection,
+            onDeleteCollection = viewModel::deleteCollection,
+            onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
+            onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
+            onDismissStatus = viewModel::dismissStatus,
+            androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
+            rommContent = {
+                SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
+            },
+            raContent = {
+                SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
+            },
+            downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
+            settingsContent = {
+                SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
+            },
+            rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
+            raDetailContent = { SharedRaTopContent(uiState, viewModel) },
+            downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
+            settingsDetailContent = { SettingsTopShowcasePane(uiState) },
+            isDualScreenPrimary = true,
+            onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+            onBeginTextEdit = viewModel::beginTextEdit,
+            onEndTextEdit = viewModel::endTextEdit,
+            onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+            onTouchInput = viewModel::onTouchInput,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        FullScreenEmulatorPickerHost(
+            uiState = uiState,
+            viewModel = viewModel
+        )
+    }
 }
 
 @Composable
@@ -331,6 +340,11 @@ fun SingleScreenRootHost(
                 )
             }
         }
+
+        FullScreenEmulatorPickerHost(
+            uiState = uiState,
+            viewModel = viewModel
+        )
     }
 }
 
@@ -649,7 +663,6 @@ fun rememberSettingsActions(
             onClearMediaRoot = viewModel::clearMediaRoot,
             onPickPlatformFolder = callbacks.onPickPlatformFolder,
             onClearPlatformFolder = viewModel::clearPlatformCustomFolder,
-            onPickCoreFile = callbacks.onPickCoreFile,
             onRequestAllFilesAccess = callbacks.onRequestAllFilesAccess,
             onTriggerScan = { viewModel.triggerLibraryScan() },
             onTriggerFullRescan = viewModel::triggerFullLibraryRescan,
@@ -669,6 +682,7 @@ fun rememberSettingsActions(
             onTriggerBatchScrape = viewModel::triggerBatchScrape,
             onCancelBatchScrape = viewModel::cancelBatchScrape,
             onSetPlatformDefaultEmulator = viewModel::setPlatformDefaultEmulator,
+            onOpenPlatformEmulatorPicker = viewModel::openEmulatorPickerForPlatform,
             onAutoDetectEmulators = viewModel::autoDetectAndAssignEmulators,
             onAssignManualAppToPlatform = viewModel::assignManualAppToPlatform,
             onAssignManualCoreToPlatform = viewModel::assignManualCoreToPlatform,
@@ -743,7 +757,7 @@ fun GameDetailHostModal(
         lastGame = activeGame
     }
     AnimatedVisibility(
-        visible = activeGame != null,
+        visible = activeGame != null && uiState.coordinator.emulatorPickerTarget == null,
         enter = ConsoleMotion.backdropEnterTransition(),
         exit = ConsoleMotion.backdropExitTransition()
     ) {
@@ -765,14 +779,8 @@ fun GameDetailHostModal(
             onToggleFavorite = { viewModel.toggleFavorite(detailGame.id) },
             onToggleHidden = { viewModel.toggleHidden(detailGame.id) },
             onUpdateNotes = { notes -> viewModel.updateNotes(detailGame.id, notes) },
-            onSelectEmulatorOverride = { emuId -> viewModel.setGameEmulatorOverride(detailGame.id, emuId) },
-            onSelectManualAppOverride = { app -> viewModel.assignManualAppToGame(detailGame.id, detailGame.platformId, app) },
-            onSelectManualCoreOverride = { corePath, coreLabel ->
-                viewModel.assignManualCoreToGame(detailGame.id, detailGame.platformId, corePath, coreLabel)
-            },
-            onPickCoreFile = callbacks.onPickCoreFile,
+            onOpenEmulatorPicker = { viewModel.openEmulatorPickerForGame(detailGame.id) },
             emulatorScanResult = uiState.emulatorScanResult,
-            installedAndroidApps = uiState.androidApps,
             onToggleCollection = { colId, member -> viewModel.toggleGameInCollection(colId, detailGame.id, member) },
             onCreateCollection = { name -> viewModel.createCollection(name) },
             onScrapeGame = { query -> viewModel.scrapeSingleGame(detailGame.id, query) },
@@ -782,13 +790,127 @@ fun GameDetailHostModal(
             onVerifyRom = viewModel::verifyDetailGameRom,
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
             activeTextEditId = uiState.coordinator.activeTextEditId,
-            activeOverlayModalKey = uiState.coordinator.activeOverlayModalKey,
             modalActionNonce = uiState.coordinator.overlayModalActionNonce,
             modalLastAction = uiState.coordinator.overlayModalLastAction,
             onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
             onBeginTextEdit = viewModel::beginTextEdit,
             onEndTextEdit = viewModel::endTextEdit
         )
+    }
+}
+
+@Composable
+private fun FullScreenEmulatorPickerHost(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val target = uiState.coordinator.emulatorPickerTarget ?: return
+    val coord = uiState.coordinator
+    val isControllerMode = coord.inputMode == InputMode.CONTROLLER
+    val scanResult = uiState.emulatorScanResult
+
+    when (target) {
+        is EmulatorPickerTarget.Platform -> {
+            val platform = uiState.platforms
+                .firstOrNull { it.platform.id == target.platformId }
+                ?.platform ?: return
+            val options = remember(
+                platform.id,
+                uiState.customEmulators,
+                uiState.installedPackages,
+                scanResult
+            ) {
+                buildGroupedEmulatorOptions(
+                    platformId = platform.id,
+                    customEmulators = uiState.customEmulators,
+                    installedPackages = uiState.installedPackages,
+                    platformDefaultId = null,
+                    autoTitle = "Auto-Detect (Core → App)",
+                    scanResult = scanResult
+                )
+            }
+            EmulatorPickerOverlay(
+                title = platform.displayName,
+                subtitle = "Core Selector & App Picker",
+                options = options,
+                selectedEmulatorId = platform.defaultEmulatorId,
+                isControllerMode = isControllerMode,
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                scanResult = scanResult,
+                installedAndroidApps = uiState.androidApps,
+                modalKey = "settings_emulator_picker",
+                activeTextEditId = coord.activeTextEditId,
+                modalActionNonce = coord.overlayModalActionNonce,
+                modalLastAction = coord.overlayModalLastAction,
+                onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+                onBeginTextEdit = viewModel::beginTextEdit,
+                onEndTextEdit = viewModel::endTextEdit,
+                onTouchInput = viewModel::onTouchInput,
+                onSelect = { chosenId ->
+                    viewModel.setPlatformDefaultEmulator(platform.id, chosenId)
+                },
+                onSelectManualCore = { corePath, coreLabel ->
+                    viewModel.assignManualCoreToPlatform(platform.id, corePath, coreLabel)
+                },
+                onSelectManualApp = { app ->
+                    viewModel.assignManualAppToPlatform(platform.id, app)
+                },
+                onDismiss = viewModel::closeEmulatorPicker
+            )
+        }
+
+        is EmulatorPickerTarget.Game -> {
+            val game = uiState.detailGame?.takeIf { it.id == target.gameId }
+                ?: uiState.allGames.firstOrNull { it.id == target.gameId }
+                ?: return
+            val platform = uiState.platforms
+                .firstOrNull { it.platform.id == game.platformId }
+                ?.platform
+            val options = remember(
+                game.platformId,
+                platform?.defaultEmulatorId,
+                uiState.customEmulators,
+                uiState.installedPackages,
+                scanResult
+            ) {
+                buildGroupedEmulatorOptions(
+                    platformId = game.platformId,
+                    platformDefaultId = platform?.defaultEmulatorId,
+                    customEmulators = uiState.customEmulators,
+                    installedPackages = uiState.installedPackages,
+                    autoTitle = "Platform Default",
+                    scanResult = scanResult
+                )
+            }
+            EmulatorPickerOverlay(
+                title = "Emulator for ${game.title}",
+                subtitle = platform?.displayName ?: game.platformId.uppercase(),
+                options = options,
+                selectedEmulatorId = game.emulatorOverrideId,
+                isControllerMode = isControllerMode,
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                scanResult = scanResult,
+                installedAndroidApps = uiState.androidApps,
+                modalKey = "detail_emulator_picker",
+                activeTextEditId = coord.activeTextEditId,
+                modalActionNonce = coord.overlayModalActionNonce,
+                modalLastAction = coord.overlayModalLastAction,
+                onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+                onBeginTextEdit = viewModel::beginTextEdit,
+                onEndTextEdit = viewModel::endTextEdit,
+                onTouchInput = viewModel::onTouchInput,
+                onSelect = { chosenId ->
+                    viewModel.setGameEmulatorOverride(game.id, chosenId)
+                },
+                onSelectManualCore = { corePath, coreLabel ->
+                    viewModel.assignManualCoreToGame(game.id, game.platformId, corePath, coreLabel)
+                },
+                onSelectManualApp = { app ->
+                    viewModel.assignManualAppToGame(game.id, game.platformId, app)
+                },
+                onDismiss = viewModel::closeEmulatorPicker
+            )
+        }
     }
 }
 

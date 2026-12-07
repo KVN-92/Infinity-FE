@@ -110,7 +110,6 @@ data class SettingsActions(
     val onClearMediaRoot: () -> Unit,
     val onPickPlatformFolder: (platformId: String) -> Unit,
     val onClearPlatformFolder: (platformId: String) -> Unit = {},
-    val onPickCoreFile: ((String) -> Unit) -> Unit = {},
     val onRequestAllFilesAccess: () -> Unit,
     val onTriggerScan: () -> Unit,
     val onTriggerFullRescan: () -> Unit,
@@ -130,6 +129,7 @@ data class SettingsActions(
     val onTriggerBatchScrape: (onlyMissing: Boolean) -> Unit,
     val onCancelBatchScrape: () -> Unit,
     val onSetPlatformDefaultEmulator: (platformId: String, emulatorId: String?) -> Unit,
+    val onOpenPlatformEmulatorPicker: (platformId: String) -> Unit = {},
     val onAutoDetectEmulators: () -> Unit = {},
     val onAssignManualAppToPlatform: (platformId: String, app: AndroidAppInfo) -> Unit = { _, _ -> },
     val onAssignManualCoreToPlatform: (platformId: String, corePath: String, coreLabel: String?) -> Unit = { _, _, _ -> },
@@ -682,6 +682,7 @@ private fun SettingsModalsOverlay(
         CustomEmulatorDialog(
             initial = editingCustomEmu,
             installedApps = uiState.androidApps,
+            detectedCores = uiState.emulatorScanResult.detectedCores,
             platforms = platformsList,
             isControllerMode = isControllerMode,
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
@@ -691,7 +692,6 @@ private fun SettingsModalsOverlay(
             onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
             onBeginTextEdit = actions.onBeginTextEdit,
             onEndTextEdit = actions.onEndTextEdit,
-            onPickCoreFile = actions.onPickCoreFile,
             onTouchInput = actions.onTouchInput,
             onDismiss = onDismissCustomEmu,
             onSave = { entity ->

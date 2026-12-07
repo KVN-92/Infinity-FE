@@ -37,7 +37,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.FocusedSettingsItemMeta
@@ -48,7 +47,6 @@ import com.infinityfe.app.emulator.GroupedEmulatorOptions
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
-import com.infinityfe.app.ui.components.EmulatorPickerOverlay
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -82,7 +80,7 @@ private data class PlatformEmulatorRowModel(
  * - Slot 0: Auto-Detect & Assign All button (RetroArch cores first -> standalone apps like Azahar / Eden Duo)
  * - Slot 1: Search bar
  * - Slots 2..N+1: Per-console rows showing Core vs App status
- * - Pressing [A] opens the 3-tab EmulatorPickerOverlay (Auto & Detected, Core Selector, App Picker)
+ * - Pressing [A] opens the full-screen Top-display Emulator Picker window (Auto & Detected, Core Selector, App Picker)
  * - Pressing [X] resets an explicit assignment back to Auto
  */
 @Composable
@@ -109,7 +107,6 @@ internal fun SettingsEmulatorSelectorPane(
         )
     }
     var searchQuery by remember { mutableStateOf("") }
-    var pickingPlatform by remember { mutableStateOf<PlatformEntity?>(null) }
 
     val rowModels = remember(
         uiState.platforms,
@@ -195,8 +192,7 @@ internal fun SettingsEmulatorSelectorPane(
     // Slot 0 = Auto-Detect All button; Slot 1 = Search bar; Slots 2..rowModels.size + 1 = platform rows
     val totalFocusCount = 2 + rowModels.size
     val safeFocusIdx = coord.focusedSettingsItemIndex.coerceIn(0, (totalFocusCount - 1).coerceAtLeast(0))
-    val isPickerOpen = pickingPlatform != null
-    val effectiveModalActive = modalOverlayActive || isPickerOpen
+    val effectiveModalActive = modalOverlayActive || coord.emulatorPickerTarget != null
 
     LaunchedEffect(isActivePane, totalFocusCount) {
         if (isActivePane) {
@@ -279,7 +275,7 @@ internal fun SettingsEmulatorSelectorPane(
                     1 -> actions.onBeginTextEdit("settings_plat_emu_search")
                     else -> {
                         currentRows.getOrNull(currentSafeFocus - 2)?.let { row ->
-                            pickingPlatform = row.pwc.platform
+                            actions.onOpenPlatformEmulatorPicker(row.pwc.platform.id)
                         }
                     }
                 }
@@ -446,55 +442,12 @@ internal fun SettingsEmulatorSelectorPane(
                         bringIntoViewOnFocus = false,
                         onClick = {
                             actions.onTouchInput()
-                            pickingPlatform = p
+                            actions.onOpenPlatformEmulatorPicker(p.id)
                         },
                         modifier = Modifier.testTag("emu_selector_platform_${p.id}")
                     )
                 }
             }
         }
-    }
-
-    val activeTarget = pickingPlatform
-    if (activeTarget != null) {
-        val latestPlatform = uiState.platforms
-            .firstOrNull { it.platform.id == activeTarget.id }
-            ?.platform ?: activeTarget
-        val options = remember(latestPlatform.id, uiState.customEmulators, uiState.installedPackages, scanResult) {
-            buildGroupedEmulatorOptions(
-                platformId = latestPlatform.id,
-                customEmulators = uiState.customEmulators,
-                installedPackages = uiState.installedPackages,
-                platformDefaultId = null,
-                autoTitle = "Auto-Detect (Core → App)",
-                scanResult = scanResult
-            )
-        }
-        EmulatorPickerOverlay(
-            title = latestPlatform.displayName,
-            subtitle = "Core Selector & App Picker",
-            options = options,
-            selectedEmulatorId = latestPlatform.defaultEmulatorId,
-            isControllerMode = isControllerMode,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            scanResult = scanResult,
-            installedAndroidApps = uiState.androidApps,
-            modalKey = "settings_emulator_picker",
-            modalActionNonce = coord.overlayModalActionNonce,
-            modalLastAction = coord.overlayModalLastAction,
-            onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
-            onTouchInput = actions.onTouchInput,
-            onSelect = { chosenId ->
-                actions.onSetPlatformDefaultEmulator(latestPlatform.id, chosenId)
-            },
-            onSelectManualCore = { corePath, coreLabel ->
-                actions.onAssignManualCoreToPlatform(latestPlatform.id, corePath, coreLabel)
-            },
-            onSelectManualApp = { app ->
-                actions.onAssignManualAppToPlatform(latestPlatform.id, app)
-            },
-            onBrowseCoreFile = actions.onPickCoreFile,
-            onDismiss = { pickingPlatform = null }
-        )
     }
 }

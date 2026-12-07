@@ -1086,7 +1086,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 GamepadAction.CONFIRM -> {
                     when (idx) {
                         0 -> launchGame(detailGame)
-                        1 -> coordinator.setActiveOverlayModal("detail_emulator_picker")
+                        1 -> openEmulatorPickerForGame(detailGame.id)
                         2 -> verifyDetailGameRom()
                         3 -> coordinator.beginTextEdit("detail_notes_${detailGame.id}")
                         4 -> coordinator.beginTextEdit("detail_scrape_query_${detailGame.id}")
@@ -1946,9 +1946,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         verifyRomJob = null
         _detailRomVerification.value = null
         _isVerifyingDetailRom.value = false
-        if (coordinator.state.value.activeOverlayModalKey == "detail_emulator_picker") {
-            coordinator.setActiveOverlayModal(null)
-        }
+        coordinator.closeEmulatorPicker()
         coordinator.closeDetailModal()
     }
 
@@ -2847,27 +2845,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun resolvePickedDocumentPath(uri: Uri): String {
-        val docId = runCatching {
-            android.provider.DocumentsContract.getDocumentId(uri)
-        }.getOrNull()
-        if (!docId.isNullOrBlank()) {
-            val parts = docId.split(":", limit = 2)
-            if (parts.size == 2) {
-                val vol = parts[0]
-                val rel = parts[1].trimStart('/')
-                if (vol.equals("primary", ignoreCase = true)) {
-                    return if (rel.isEmpty()) "/storage/emulated/0" else "/storage/emulated/0/$rel"
-                } else if (vol.isNotBlank() && !vol.equals("raw", ignoreCase = true)) {
-                    return if (rel.isEmpty()) "/storage/$vol" else "/storage/$vol/$rel"
-                } else if (vol.equals("raw", ignoreCase = true) && rel.isNotBlank()) {
-                    return if (rel.startsWith("/")) rel else "/$rel"
-                }
-            }
-        }
-        return container.romScanner.resolveTreeUriToPosixPath(uri) ?: uri.toString()
-    }
-
     fun triggerLibraryScan(forceFullRescan: Boolean = false) {
         viewModelScope.launch {
             val s = uiState.value.settings
@@ -2974,6 +2951,18 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setShowHiddenGames(show: Boolean) {
         viewModelScope.launch { settingsRepo.setShowHiddenGames(show) }
+    }
+
+    fun openEmulatorPickerForPlatform(platformId: String) {
+        coordinator.openEmulatorPickerForPlatform(platformId)
+    }
+
+    fun openEmulatorPickerForGame(gameId: Long) {
+        coordinator.openEmulatorPickerForGame(gameId)
+    }
+
+    fun closeEmulatorPicker() {
+        coordinator.closeEmulatorPicker()
     }
 
     fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {

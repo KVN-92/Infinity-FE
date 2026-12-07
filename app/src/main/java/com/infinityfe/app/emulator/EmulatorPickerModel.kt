@@ -1,6 +1,7 @@
 package com.infinityfe.app.emulator
 
 import com.infinityfe.app.data.db.CustomEmulatorEntity
+import com.infinityfe.app.data.repository.AndroidAppInfo
 import java.net.URLDecoder
 
 data class EmulatorPickerItem(
@@ -273,3 +274,74 @@ fun builtInRetroArchCorePresets(): List<RetroArchCorePreset> {
         }
         .sortedBy { it.displayName.lowercase() }
 }
+
+fun filterDetectedCores(
+    cores: List<DetectedRetroArchCore>,
+    query: String
+): List<DetectedRetroArchCore> {
+    val q = query.trim()
+    if (q.isEmpty()) return cores
+    return cores.filter { core ->
+        core.displayName.contains(q, ignoreCase = true) ||
+            core.coreFileName.contains(q, ignoreCase = true) ||
+            core.coreBaseName.contains(q, ignoreCase = true) ||
+            core.sourceLabel.contains(q, ignoreCase = true) ||
+            core.supportedPlatformIds.any { it.contains(q, ignoreCase = true) }
+    }
+}
+
+fun filterCorePresets(
+    presets: List<RetroArchCorePreset>,
+    query: String
+): List<RetroArchCorePreset> {
+    val q = query.trim()
+    if (q.isEmpty()) return presets
+    return presets.filter { preset ->
+        preset.displayName.contains(q, ignoreCase = true) ||
+            preset.coreFileName.contains(q, ignoreCase = true) ||
+            preset.id.contains(q, ignoreCase = true) ||
+            preset.platformIds.any { it.contains(q, ignoreCase = true) }
+    }
+}
+
+fun filterPickerItems(
+    items: List<EmulatorPickerItem>,
+    query: String
+): List<EmulatorPickerItem> {
+    val q = query.trim()
+    if (q.isEmpty()) return items
+    return items.filter { item ->
+        item.profile.name.contains(q, ignoreCase = true) ||
+            item.profile.packageName.contains(q, ignoreCase = true) ||
+            (item.matchedPackage?.contains(q, ignoreCase = true) == true) ||
+            (item.coreDisplayName?.contains(q, ignoreCase = true) == true) ||
+            item.profile.supportedPlatformIds.any { it.contains(q, ignoreCase = true) }
+    }
+}
+
+fun filterDetectedStandalones(
+    items: List<DetectedStandaloneEmulator>,
+    query: String
+): List<DetectedStandaloneEmulator> {
+    val q = query.trim()
+    if (q.isEmpty()) return items
+    return items.filter { sa ->
+        sa.displayName.contains(q, ignoreCase = true) ||
+            sa.packageName.contains(q, ignoreCase = true) ||
+            sa.profileId.contains(q, ignoreCase = true) ||
+            sa.supportedPlatformIds.any { it.contains(q, ignoreCase = true) }
+    }
+}
+
+fun filterAndroidApps(
+    apps: List<AndroidAppInfo>,
+    query: String
+): List<AndroidAppInfo> {
+    val q = query.trim()
+    if (q.isEmpty()) return apps
+    return apps.filter { app ->
+        app.label.contains(q, ignoreCase = true) ||
+            app.packageName.contains(q, ignoreCase = true)
+    }
+}
+

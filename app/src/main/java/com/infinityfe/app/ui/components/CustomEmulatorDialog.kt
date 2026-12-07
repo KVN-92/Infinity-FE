@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -55,8 +54,12 @@ import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ModalGamepadCommand
+import com.infinityfe.app.emulator.DetectedRetroArchCore
 import com.infinityfe.app.emulator.LaunchUriMode
+import com.infinityfe.app.emulator.RetroArchCorePreset
 import com.infinityfe.app.emulator.builtInRetroArchCorePresets
+import com.infinityfe.app.emulator.filterCorePresets
+import com.infinityfe.app.emulator.filterDetectedCores
 import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -69,6 +72,33 @@ private enum class CustomEmuSubPicker {
     APP_PICKER,
     CORE_PICKER,
     PLATFORM_PICKER
+}
+
+private sealed class CustomCoreEntry(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val corePath: String,
+    val badge: String,
+    val defaultProfileName: String
+) {
+    class Detected(core: DetectedRetroArchCore) : CustomCoreEntry(
+        key = "det_${core.coreBaseName}_${core.coreFileName}",
+        title = core.displayName,
+        subtitle = "${core.coreFileName} • ${core.sourceLabel}",
+        corePath = core.corePath,
+        badge = "Detected",
+        defaultProfileName = core.displayName
+    )
+
+    class Preset(preset: RetroArchCorePreset) : CustomCoreEntry(
+        key = "pre_${preset.id}",
+        title = preset.displayName,
+        subtitle = "${preset.coreFileName} • ${preset.platformIds.take(4).joinToString(", ").uppercase()}",
+        corePath = preset.corePath,
+        badge = "Preset",
+        defaultProfileName = "RetroArch (${preset.displayName})"
+    )
 }
 
 private val COMMON_EXTRA_KEYS = listOf(
@@ -89,13 +119,14 @@ private fun uriModeDisplayName(mode: LaunchUriMode): String = when (mode) {
 
 /**
  * Controller-first Custom Emulator profile editor with zero manual path, package ID,
- * or CSV slug typing: uses an Installed App Picker, a RetroArch Core Picker (+ SAF .so browser),
- * and a multi-select Console Checklist.
+ * or CSV slug typing: uses an Installed App Picker, an in-app RetroArch Core Selector
+ * (detected on-device cores + built-in core presets), and a multi-select Console Checklist.
  */
 @Composable
 fun CustomEmulatorDialog(
     initial: CustomEmulatorEntity? = null,
     installedApps: List<AndroidAppInfo> = emptyList(),
+    detectedCores: List<DetectedRetroArchCore> = emptyList(),
     platforms: List<PlatformEntity> = emptyList(),
     isControllerMode: Boolean = false,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
@@ -105,7 +136,6 @@ fun CustomEmulatorDialog(
     onSetActiveOverlayModal: (String?) -> Unit = {},
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
-    onPickCoreFile: ((String) -> Unit) -> Unit = {},
     onTouchInput: () -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (CustomEmulatorEntity) -> Unit
@@ -161,14 +191,12 @@ fun CustomEmulatorDialog(
                 app.packageName.contains(q, ignoreCase = true)
         }
     }
-    val filteredCores = remember(corePresets, subSearchQuery) {
-        val q = subSearchQuery.trim()
-        corePresets.filter { preset ->
-            q.isEmpty() ||
-                preset.displayName.contains(q, ignoreCase = true) ||
-                preset.coreFileName.contains(q, ignoreCase = true) ||
-                preset.platformIds.any { it.contains(q, ignoreCase = true) }
-        }
+    val combinedCores = remember(detectedCores, corePresets, subSearchQuery) {
+        val filteredDetected = filterDetectedCores(detectedCores, subSearchQuery)
+        val detectedFileNames = filteredDetected.map { it.coreFileName.lowercase() }.toSet()
+        val filteredPresets = filterCorePresets(corePresets, subSearchQuery)
+            .filterNot { it.coreFileName.lowercase() in detectedFileNames }
+        filteredDetected.map(CustomCoreEntry::Detected) + filteredPresets.map(CustomCoreEntry::Preset)
     }
     val filteredPlatforms = remember(sortedPlatforms, subSearchQuery) {
         val q = subSearchQuery.trim()
@@ -209,7 +237,7 @@ fun CustomEmulatorDialog(
     val subTotalCount = when (subPicker) {
         CustomEmuSubPicker.NONE -> 0
         CustomEmuSubPicker.APP_PICKER -> 1 + filteredApps.size
-        CustomEmuSubPicker.CORE_PICKER -> 2 + filteredCores.size
+        CustomEmuSubPicker.CORE_PICKER -> 1 + combinedCores.size
         CustomEmuSubPicker.PLATFORM_PICKER -> 3 + filteredPlatforms.size
     }
     if (subTotalCount > 0) {
@@ -248,7 +276,7 @@ fun CustomEmulatorDialog(
         if (isControllerMode && subPicker != CustomEmuSubPicker.NONE) {
             val headerOffset = when (subPicker) {
                 CustomEmuSubPicker.APP_PICKER -> 1
-                CustomEmuSubPicker.CORE_PICKER -> 2
+                CustomEmuSubPicker.CORE_PICKER -> 1
                 CustomEmuSubPicker.PLATFORM_PICKER -> 3
                 CustomEmuSubPicker.NONE -> 0
             }
@@ -281,15 +309,12 @@ fun CustomEmulatorDialog(
                             }
                         }
                         CustomEmuSubPicker.CORE_PICKER -> {
-                            when (subFocusIndex) {
-                                0 -> onBeginTextEdit("custom_emu_sub_search")
-                                1 -> onPickCoreFile { picked ->
-                                    corePath = picked
-                                    subPicker = CustomEmuSubPicker.NONE
-                                }
-                                else -> filteredCores.getOrNull(subFocusIndex - 2)?.let { preset ->
-                                    corePath = preset.corePath
-                                    if (name.isBlank()) name = "RetroArch (${preset.displayName})"
+                            if (subFocusIndex == 0) {
+                                onBeginTextEdit("custom_emu_sub_search")
+                            } else {
+                                combinedCores.getOrNull(subFocusIndex - 1)?.let { entry ->
+                                    corePath = entry.corePath
+                                    if (name.isBlank()) name = entry.defaultProfileName
                                     subPicker = CustomEmuSubPicker.NONE
                                 }
                             }
@@ -381,7 +406,7 @@ fun CustomEmulatorDialog(
     }
     val coreSummary = remember(corePath) {
         if (corePath.isBlank()) {
-            "Not selected — pick a RetroArch core or browse .so file"
+            "Not selected — pick a RetroArch core"
         } else {
             val fileName = corePath.substringAfterLast('/')
             if (fileName.endsWith(".so", ignoreCase = true)) {
@@ -438,7 +463,7 @@ fun CustomEmulatorDialog(
                         text = when (subPicker) {
                             CustomEmuSubPicker.NONE -> if (initial == null) "Add Custom Emulator" else "Edit Custom Emulator"
                             CustomEmuSubPicker.APP_PICKER -> "Choose Installed App"
-                            CustomEmuSubPicker.CORE_PICKER -> "Choose RetroArch Core (.so)"
+                            CustomEmuSubPicker.CORE_PICKER -> "Choose RetroArch Core"
                             CustomEmuSubPicker.PLATFORM_PICKER -> "Select Supported Consoles"
                         },
                         style = MaterialTheme.typography.titleLarge,
@@ -714,7 +739,7 @@ fun CustomEmulatorDialog(
                             fieldId = "custom_emu_sub_search",
                             query = subSearchQuery,
                             onQueryChange = { subSearchQuery = it },
-                            placeholder = "Filter RetroArch cores (${filteredCores.size})...",
+                            placeholder = "Filter RetroArch cores (${combinedCores.size})...",
                             activeTextEditId = activeTextEditId,
                             onBeginEdit = onBeginTextEdit,
                             onEndEdit = onEndTextEdit,
@@ -723,34 +748,21 @@ fun CustomEmulatorDialog(
                             onTouchInput = onTouchInput,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        ConsoleActionRow(
-                            title = "Browse .so Core File via System Picker",
-                            subtitle = "Pick a downloaded libretro .so file from storage without typing paths",
-                            icon = Icons.Rounded.FolderOpen,
-                            isFocused = isControllerMode && subFocusIndex == 1,
-                            accent = accent,
-                            actionBadgeLabel = "${glyphs.confirm} Browse",
-                            onClick = {
-                                onTouchInput()
-                                onPickCoreFile { picked ->
-                                    corePath = picked
-                                    subPicker = CustomEmuSubPicker.NONE
-                                }
-                            },
-                            modifier = Modifier.testTag("custom_emu_browse_core_file")
-                        )
                         LazyColumn(
                             state = subListState,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            itemsIndexed(filteredCores, key = { _, preset -> preset.id }) { idx, preset ->
-                                val isFocused = isControllerMode && subFocusIndex == (2 + idx)
-                                val isSelected = corePath.endsWith(preset.coreFileName, ignoreCase = true)
+                            itemsIndexed(combinedCores, key = { _, entry -> entry.key }) { idx, entry ->
+                                val isFocused = isControllerMode && subFocusIndex == (1 + idx)
+                                val entryFileName = entry.corePath.substringAfterLast('/')
+                                val isSelected = corePath.isNotBlank() &&
+                                    (corePath.equals(entry.corePath, ignoreCase = true) ||
+                                        corePath.endsWith(entryFileName, ignoreCase = true))
                                 ConsoleActionRow(
-                                    title = preset.displayName,
-                                    subtitle = "${preset.coreFileName} • ${preset.platformIds.take(4).joinToString(", ").uppercase()}",
-                                    valueBadge = if (isSelected) "Current" else "Preset",
+                                    title = entry.title,
+                                    subtitle = entry.subtitle,
+                                    valueBadge = if (isSelected) "Current" else entry.badge,
                                     icon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Memory,
                                     isFocused = isFocused,
                                     accent = accent,
@@ -758,8 +770,8 @@ fun CustomEmulatorDialog(
                                     bringIntoViewOnFocus = false,
                                     onClick = {
                                         onTouchInput()
-                                        corePath = preset.corePath
-                                        if (name.isBlank()) name = "RetroArch (${preset.displayName})"
+                                        corePath = entry.corePath
+                                        if (name.isBlank()) name = entry.defaultProfileName
                                         subPicker = CustomEmuSubPicker.NONE
                                     }
                                 )

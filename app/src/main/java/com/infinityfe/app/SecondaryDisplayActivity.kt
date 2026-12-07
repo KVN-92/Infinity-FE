@@ -86,7 +86,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
     private var pendingArtworkTarget: Pair<Long, String>? = null
-    private var pendingCoreFileCallback: ((String) -> Unit)? = null
 
     private val pickRomRootLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -158,20 +157,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             viewModel.exportDiagnosticsLogToUri(uri)
-        }
-    }
-
-    private val pickCoreFileLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
-        val cb = pendingCoreFileCallback
-        pendingCoreFileCallback = null
-        if (uri != null && cb != null) {
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            cb(viewModel.resolvePickedDocumentPath(uri))
         }
     }
 
@@ -262,11 +247,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
             onExportDiagnosticsLog = {
                 appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt")
-            },
-            onPickCoreFile = { onPicked ->
-                pendingCoreFileCallback = onPicked
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                pickCoreFileLauncher.launch(arrayOf("*/*"))
             }
         )
 

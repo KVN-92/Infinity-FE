@@ -812,14 +812,14 @@ private fun EmulatorsInlineSection(
 
     ConsoleSettingsSectionHeader(
         title = "Custom Emulator Profiles",
-        subtitle = "Pick installed apps, RetroArch .so cores, and consoles with zero typed paths"
+        subtitle = "Pick installed apps, RetroArch cores, and consoles with zero typed paths"
     )
     val fAdd = focusScope.item(
         "custom_emu_add", 100,
         meta = FocusedSettingsItemMeta(
             key = "custom_emu_add",
             title = "Add Custom Emulator",
-            description = "Choose an installed Android emulator app, optional RetroArch .so core, and supported consoles.",
+            description = "Choose an installed Android emulator app, optional RetroArch core from your device or built-in list, and supported consoles.",
             currentValue = "${uiState.customEmulators.size} defined",
             kind = SettingsControlKind.ACTION,
             confirmLabel = "Add"
@@ -827,7 +827,7 @@ private fun EmulatorsInlineSection(
     ) { onShowCreateCustomEmu() }
     ConsoleActionRow(
         title = "Add Custom Emulator",
-        subtitle = "Pick an installed app, core preset or .so file, and supported consoles",
+        subtitle = "Pick an installed app, detected or built-in core, and supported consoles",
         icon = Icons.Rounded.Add,
         isFocused = fAdd,
         actionBadgeLabel = "${glyphs.confirm} New",

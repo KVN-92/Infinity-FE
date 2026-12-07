@@ -246,5 +246,86 @@ class EmulatorPickerModelTest {
         assertEquals("eden_duo", scan.assignmentFor("switch")?.emulatorId)
         assertEquals("custom.fork.edenduo.release", scan.assignmentFor("switch")?.packageName)
     }
+
+    @Test
+    fun searchFiltersMatchCoresBuiltInPresetsStandalonesAndInstalledApps() {
+        val cores = listOf(
+            DetectedRetroArchCore(
+                corePath = "/storage/emulated/0/RetroArch/cores/snes9x_libretro_android.so",
+                coreFileName = "snes9x_libretro_android.so",
+                coreBaseName = "snes9x",
+                displayName = "Snes9x (Current)",
+                matchedProfileId = "ra64_snes9x",
+                supportedPlatformIds = setOf("snes"),
+                sourceLabel = "RetroArch/cores"
+            ),
+            DetectedRetroArchCore(
+                corePath = "/storage/emulated/0/RetroArch/cores/mgba_libretro_android.so",
+                coreFileName = "mgba_libretro_android.so",
+                coreBaseName = "mgba",
+                displayName = "mGBA",
+                matchedProfileId = "ra64_mgba",
+                supportedPlatformIds = setOf("gba", "gb", "gbc"),
+                sourceLabel = "RetroArch/cores"
+            )
+        )
+        assertEquals(2, filterDetectedCores(cores, "").size)
+        assertEquals(listOf("snes9x"), filterDetectedCores(cores, "snes").map { it.coreBaseName })
+        assertEquals(listOf("mgba"), filterDetectedCores(cores, "mgba_libretro").map { it.coreBaseName })
+
+        val presets = builtInRetroArchCorePresets()
+        assertTrue(filterCorePresets(presets, "melon").any { it.coreFileName.contains("melondsds") })
+        assertTrue(filterCorePresets(presets, "swanstation").any { "psx" in it.platformIds })
+
+        val apps = listOf(
+            com.infinityfe.app.data.repository.AndroidAppInfo(
+                packageName = "io.github.azahar_emu.azahar",
+                label = "Azahar",
+                isAutoDetectedGame = false,
+                isGame = false,
+                icon = null,
+                isFavorite = false,
+                isHidden = false,
+                isPinnedGame = false,
+                preferredDisplayMode = "AUTO",
+                launchCount = 0,
+                lastLaunchedAt = 0L
+            ),
+            com.infinityfe.app.data.repository.AndroidAppInfo(
+                packageName = "dev.eden.eden_duo",
+                label = "Eden Duo",
+                isAutoDetectedGame = false,
+                isGame = false,
+                icon = null,
+                isFavorite = false,
+                isHidden = false,
+                isPinnedGame = false,
+                preferredDisplayMode = "AUTO",
+                launchCount = 0,
+                lastLaunchedAt = 0L
+            )
+        )
+        assertEquals(listOf("Azahar"), filterAndroidApps(apps, "azahar").map { it.label })
+        assertEquals(listOf("Eden Duo"), filterAndroidApps(apps, "dev.eden").map { it.label })
+
+        val standalones = listOf(
+            DetectedStandaloneEmulator(
+                profileId = "azahar",
+                displayName = "Azahar",
+                packageName = "io.github.azahar_emu.azahar",
+                supportedPlatformIds = setOf("n3ds"),
+                usesDualScreen = true
+            ),
+            DetectedStandaloneEmulator(
+                profileId = "eden_duo",
+                displayName = "Eden Duo",
+                packageName = "dev.eden.eden_duo",
+                supportedPlatformIds = setOf("switch"),
+                usesDualScreen = false
+            )
+        )
+        assertEquals(listOf("azahar"), filterDetectedStandalones(standalones, "n3ds").map { it.profileId })
+        assertEquals(listOf("eden_duo"), filterDetectedStandalones(standalones, "eden").map { it.profileId })
+    }
 }
 

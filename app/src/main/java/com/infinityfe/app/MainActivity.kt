@@ -92,7 +92,6 @@ class MainActivity : ComponentActivity() {
     private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
     private var pendingArtworkTarget: Pair<Long, String>? = null
-    private var pendingCoreFileCallback: ((String) -> Unit)? = null
     private var isMainResumed by mutableStateOf(false)
     private var resumeNonce by mutableIntStateOf(0)
     private var homeIntentNonce by mutableIntStateOf(0)
@@ -181,20 +180,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val pickCoreFileLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        isLaunchingInternalExternalIntent = false
-        val cb = pendingCoreFileCallback
-        pendingCoreFileCallback = null
-        if (uri != null && cb != null) {
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            cb(viewModel.resolvePickedDocumentPath(uri))
-        }
-    }
-
     private var hasRequestedNotificationPermission = false
 
     private val requestNotificationsLauncher = registerForActivityResult(
@@ -259,11 +244,6 @@ class MainActivity : ComponentActivity() {
             onExportDiagnosticsLog = {
                 isLaunchingInternalExternalIntent = true
                 exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt")
-            },
-            onPickCoreFile = { onPicked ->
-                pendingCoreFileCallback = onPicked
-                isLaunchingInternalExternalIntent = true
-                pickCoreFileLauncher.launch(arrayOf("*/*"))
             }
         )
 

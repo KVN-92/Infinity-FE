@@ -128,6 +128,11 @@ enum class ModalGamepadCommand {
     NEXT_TAB
 }
 
+sealed interface EmulatorPickerTarget {
+    data class Platform(val platformId: String) : EmulatorPickerTarget
+    data class Game(val gameId: Long) : EmulatorPickerTarget
+}
+
 data class DualScreenUiState(
     val inputMode: InputMode = InputMode.CONTROLLER,
     val activeSection: FrontendSection = FrontendSection.LOCAL_LIBRARY,
@@ -180,6 +185,7 @@ data class DualScreenUiState(
     val activePageOptionsMenu: PageOptionsMenuKind? = null,
     val pageOptionsFocusIndex: Int = 0,
     val activeOverlayModalKey: String? = null,
+    val emulatorPickerTarget: EmulatorPickerTarget? = null,
     val overlayModalActionNonce: Int = 0,
     val overlayModalLastAction: ModalGamepadCommand? = null,
     val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
@@ -227,6 +233,7 @@ class DualScreenCoordinator(
         _state.update { current ->
             current.copy(
                 activeSection = section,
+                emulatorPickerTarget = null,
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
                 pageSearchBarFocused = false,
@@ -242,6 +249,7 @@ class DualScreenCoordinator(
             val nextIdx = (idx + delta).mod(sections.size)
             current.copy(
                 activeSection = sections[nextIdx],
+                emulatorPickerTarget = null,
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
                 pageSearchBarFocused = false,
@@ -393,6 +401,7 @@ class DualScreenCoordinator(
             current.copy(
                 detailModalGameId = null,
                 detailModalFocusIndex = 0,
+                emulatorPickerTarget = if (current.emulatorPickerTarget is EmulatorPickerTarget.Game) null else current.emulatorPickerTarget,
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce
             )
@@ -571,6 +580,37 @@ class DualScreenCoordinator(
                     }
                 )
             }
+        }
+    }
+
+    fun openEmulatorPickerForPlatform(platformId: String) {
+        _state.update { current ->
+            current.copy(
+                emulatorPickerTarget = EmulatorPickerTarget.Platform(platformId),
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce
+            )
+        }
+    }
+
+    fun openEmulatorPickerForGame(gameId: Long) {
+        _state.update { current ->
+            current.copy(
+                emulatorPickerTarget = EmulatorPickerTarget.Game(gameId),
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce
+            )
+        }
+    }
+
+    fun closeEmulatorPicker() {
+        _state.update { current ->
+            if (current.emulatorPickerTarget == null) current
+            else current.copy(
+                emulatorPickerTarget = null,
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce
+            )
         }
     }
 
@@ -756,6 +796,7 @@ class DualScreenCoordinator(
                 settingsDetailFocused = false,
                 focusedSettingsItemIndex = 0,
                 focusedSettingsItemMeta = null,
+                emulatorPickerTarget = null,
                 activeTextEditId = null
             )
         }

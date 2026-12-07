@@ -2,6 +2,7 @@ package com.infinityfe.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,11 +17,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
@@ -62,9 +62,15 @@ import com.infinityfe.app.emulator.GroupedEmulatorOptions
 import com.infinityfe.app.emulator.RetroArchCorePreset
 import com.infinityfe.app.emulator.SystemEmulatorScanResult
 import com.infinityfe.app.emulator.builtInRetroArchCorePresets
+import com.infinityfe.app.emulator.filterAndroidApps
+import com.infinityfe.app.emulator.filterCorePresets
+import com.infinityfe.app.emulator.filterDetectedCores
+import com.infinityfe.app.emulator.filterDetectedStandalones
+import com.infinityfe.app.emulator.filterPickerItems
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 
 enum class EmulatorPickerTab(val label: String, val tagSuffix: String) {
@@ -80,19 +86,18 @@ private sealed class PickerRow(val key: String) {
     data class EmulatorRow(val item: EmulatorPickerItem, val keyPrefix: String = "emu") : PickerRow("${keyPrefix}_${item.profile.id}")
     data class DetectedCoreRow(val core: DetectedRetroArchCore, val matchesPlatform: Boolean) : PickerRow("det_core_${core.coreBaseName}")
     data class CorePresetRow(val preset: RetroArchCorePreset) : PickerRow("preset_${preset.id}")
-    data object BrowseCoreFileRow : PickerRow("browse_core_so")
     data class DetectedStandaloneRow(val standalone: DetectedStandaloneEmulator, val matchesPlatform: Boolean) : PickerRow("det_sa_${standalone.profileId}")
     data class AndroidAppRow(val app: AndroidAppInfo, val isKnownEmulator: Boolean) : PickerRow("app_${app.packageName}")
 }
 
 /**
- * Shared controller-first emulator selector overlay used by both
- * Settings → Emulators (platform default) and Game Details (per-game override).
+ * Full-screen Top-display controller-first & touch-friendly emulator/core/app selector window
+ * used by both Settings -> Emulators (platform default) and Game Details (per-game override).
  *
  * Provides 3 tabs switchable via tap or L1/R1 / Left/Right:
  *  1) Auto & Detected: Live Auto (RetroArch Core -> Standalone App) + grouped catalog options
- *  2) Core Selector: Detected on-disk RetroArch `.so` cores, recommended cores, SAF `.so` file picker, and all built-in cores
- *  3) App Picker: Detected standalone emulators (Azahar, Eden Duo, Dolphin, etc.) + all installed Android apps
+ *  2) Core Selector: Searchable list of detected RetroArch cores on device, recommended cores, and all built-in cores
+ *  3) App Picker: Searchable list of detected standalone emulators (Azahar, Eden Duo, Dolphin, etc.) + all installed Android apps
  */
 @Composable
 fun EmulatorPickerOverlay(
@@ -105,20 +110,26 @@ fun EmulatorPickerOverlay(
     scanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
     installedAndroidApps: List<AndroidAppInfo> = emptyList(),
     modalKey: String = "emulator_picker",
+    activeTextEditId: String? = null,
     modalActionNonce: Int = 0,
     modalLastAction: ModalGamepadCommand? = null,
     onSetActiveOverlayModal: (String?) -> Unit = {},
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
     onSelect: (String?) -> Unit,
     onSelectManualCore: ((corePath: String, coreLabel: String?) -> Unit)? = null,
     onSelectManualApp: ((AndroidAppInfo) -> Unit)? = null,
-    onBrowseCoreFile: (((String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val accent = LocalAccentColor.current
     val glyphs = buttonGlyphsFor(buttonGlyphStyle)
     val listState = rememberLazyListState()
     var activeTab by remember(options.platformId) { mutableStateOf(EmulatorPickerTab.RECOMMENDED) }
+    var searchQuery by remember(options.platformId, activeTab) { mutableStateOf("") }
+
+    val hasSearchBar = activeTab == EmulatorPickerTab.CORE_SELECTOR || activeTab == EmulatorPickerTab.APP_PICKER
+    val searchFieldId = "${modalKey}_${activeTab.tagSuffix}_search"
 
     val allBuiltInCorePresets = remember { builtInRetroArchCorePresets() }
 
@@ -128,12 +139,12 @@ fun EmulatorPickerOverlay(
 
     val rows = remember(
         activeTab,
+        searchQuery,
         options,
         scanResult,
         installedAndroidApps,
         allBuiltInCorePresets,
-        onBrowseCoreFile != null,
-        onSelectManualCore != null
+        knownStandalonePackages
     ) {
         when (activeTab) {
             EmulatorPickerTab.RECOMMENDED -> buildList<PickerRow> {
@@ -147,17 +158,18 @@ fun EmulatorPickerOverlay(
             }
 
             EmulatorPickerTab.CORE_SELECTOR -> buildList<PickerRow> {
-                if (scanResult.retroArchSandboxRestricted) {
+                if (scanResult.retroArchSandboxRestricted && searchQuery.isBlank()) {
                     add(
                         PickerRow.InfoBanner(
                             id = "ra_sandbox",
-                            message = "Android hides RetroArch's private cores folder from other apps. Pick any core preset below or browse for a .so file on storage."
+                            message = "Android hides RetroArch's private cores folder from other apps. Pick any detected or built-in core below, or switch to App Picker for standalone emulators."
                         )
                     )
                 }
 
-                if (scanResult.detectedCores.isNotEmpty()) {
-                    val sortedDetected = scanResult.detectedCores.sortedByDescending {
+                val filteredDetected = filterDetectedCores(scanResult.detectedCores, searchQuery)
+                if (filteredDetected.isNotEmpty()) {
+                    val sortedDetected = filteredDetected.sortedByDescending {
                         options.platformId in it.supportedPlatformIds
                     }
                     add(
@@ -177,7 +189,10 @@ fun EmulatorPickerOverlay(
                     }
                 }
 
-                val compatibleCores = options.flatItems.filter { it.isRetroArch }
+                val compatibleCores = filterPickerItems(
+                    options.flatItems.filter { it.isRetroArch },
+                    searchQuery
+                )
                 if (compatibleCores.isNotEmpty()) {
                     add(
                         PickerRow.SectionHeader(
@@ -195,19 +210,11 @@ fun EmulatorPickerOverlay(
                     }
                 }
 
-                if (onBrowseCoreFile != null && onSelectManualCore != null) {
-                    add(
-                        PickerRow.SectionHeader(
-                            id = "browse_so_hdr",
-                            title = "Manual .so Core File",
-                            subtitle = "Pick any libretro .so file from internal storage or SD card"
-                        )
-                    )
-                    add(PickerRow.BrowseCoreFileRow)
-                }
-
-                val compatibleProfileIds = compatibleCores.map { it.profile.id }.toSet()
-                val otherPresets = allBuiltInCorePresets.filter { it.id !in compatibleProfileIds }
+                val compatibleProfileIds = options.flatItems.filter { it.isRetroArch }.map { it.profile.id }.toSet()
+                val otherPresets = filterCorePresets(
+                    allBuiltInCorePresets.filter { it.id !in compatibleProfileIds },
+                    searchQuery
+                )
                 if (otherPresets.isNotEmpty()) {
                     add(
                         PickerRow.SectionHeader(
@@ -220,10 +227,22 @@ fun EmulatorPickerOverlay(
                         add(PickerRow.CorePresetRow(preset))
                     }
                 }
+
+                if (filteredDetected.isEmpty() && compatibleCores.isEmpty() && otherPresets.isEmpty()) {
+                    add(
+                        PickerRow.InfoBanner(
+                            id = "empty_cores_search",
+                            message = "No RetroArch cores match \"${searchQuery.trim()}\". Clear search to browse all cores."
+                        )
+                    )
+                }
             }
 
             EmulatorPickerTab.APP_PICKER -> buildList<PickerRow> {
-                val installedStandaloneItems = options.flatItems.filter { it.isInstalled && !it.isRetroArch }
+                val installedStandaloneItems = filterPickerItems(
+                    options.flatItems.filter { it.isInstalled && !it.isRetroArch },
+                    searchQuery
+                )
                 if (installedStandaloneItems.isNotEmpty()) {
                     add(
                         PickerRow.SectionHeader(
@@ -237,8 +256,13 @@ fun EmulatorPickerOverlay(
                     }
                 }
 
-                val shownStandaloneIds = installedStandaloneItems.map { it.profile.id }.toSet()
-                val otherDetectedStandalones = scanResult.detectedStandaloneApps.filter { it.profileId !in shownStandaloneIds }
+                val shownStandaloneIds = options.flatItems.filter { it.isInstalled && !it.isRetroArch }
+                    .map { it.profile.id }
+                    .toSet()
+                val otherDetectedStandalones = filterDetectedStandalones(
+                    scanResult.detectedStandaloneApps.filter { it.profileId !in shownStandaloneIds },
+                    searchQuery
+                )
                 if (otherDetectedStandalones.isNotEmpty()) {
                     add(
                         PickerRow.SectionHeader(
@@ -257,26 +281,37 @@ fun EmulatorPickerOverlay(
                     }
                 }
 
-                val sortedApps = installedAndroidApps.sortedWith(
+                val sortedApps = filterAndroidApps(installedAndroidApps, searchQuery).sortedWith(
                     compareByDescending<AndroidAppInfo> { it.packageName in knownStandalonePackages }
                         .thenBy { it.label.lowercase() }
                 )
-                add(
-                    PickerRow.SectionHeader(
-                        id = "all_android_apps",
-                        title = "All Installed Android Apps",
-                        subtitle = if (sortedApps.isEmpty()) {
-                            "No launchable Android apps indexed"
-                        } else {
-                            "${sortedApps.size} apps • pick any emulator or fork"
-                        }
-                    )
-                )
-                sortedApps.forEach { app ->
+                if (sortedApps.isNotEmpty() || searchQuery.isBlank()) {
                     add(
-                        PickerRow.AndroidAppRow(
-                            app = app,
-                            isKnownEmulator = app.packageName in knownStandalonePackages
+                        PickerRow.SectionHeader(
+                            id = "all_android_apps",
+                            title = "All Installed Android Apps",
+                            subtitle = if (sortedApps.isEmpty()) {
+                                "No launchable Android apps indexed"
+                            } else {
+                                "${sortedApps.size} apps • pick any emulator or fork"
+                            }
+                        )
+                    )
+                    sortedApps.forEach { app ->
+                        add(
+                            PickerRow.AndroidAppRow(
+                                app = app,
+                                isKnownEmulator = app.packageName in knownStandalonePackages
+                            )
+                        )
+                    }
+                }
+
+                if (installedStandaloneItems.isEmpty() && otherDetectedStandalones.isEmpty() && sortedApps.isEmpty() && searchQuery.isNotBlank()) {
+                    add(
+                        PickerRow.InfoBanner(
+                            id = "empty_apps_search",
+                            message = "No installed apps or emulators match \"${searchQuery.trim()}\"."
                         )
                     )
                 }
@@ -290,7 +325,9 @@ fun EmulatorPickerOverlay(
         }
     }
 
-    val initialSelectionSlot = remember(activeTab, options, selectedEmulatorId, selectableRowIndices) {
+    val selectableOffset = if (hasSearchBar) 1 else 0
+
+    val initialSelectionSlot = remember(activeTab, options, selectedEmulatorId, selectableRowIndices, hasSearchBar) {
         if (activeTab == EmulatorPickerTab.RECOMMENDED && selectedEmulatorId == null) {
             0
         } else if (selectedEmulatorId != null) {
@@ -300,16 +337,17 @@ fun EmulatorPickerOverlay(
                     (row is PickerRow.CorePresetRow && row.preset.id == selectedEmulatorId) ||
                     (row is PickerRow.DetectedStandaloneRow && row.standalone.profileId == selectedEmulatorId)
             }
-            selectableRowIndices.indexOf(matchRowIdx).coerceAtLeast(0)
+            val listSlot = selectableRowIndices.indexOf(matchRowIdx)
+            if (listSlot >= 0) selectableOffset + listSlot else if (hasSearchBar && selectableRowIndices.isNotEmpty()) 1 else 0
         } else {
-            0
+            if (hasSearchBar && selectableRowIndices.isNotEmpty()) 1 else 0
         }
     }
 
     var focusSlot by remember(options.platformId, activeTab, selectedEmulatorId) {
         mutableIntStateOf(initialSelectionSlot)
     }
-    val maxSlot = (selectableRowIndices.size - 1).coerceAtLeast(0)
+    val maxSlot = (selectableOffset + selectableRowIndices.size - 1).coerceAtLeast(0)
     focusSlot = focusSlot.coerceIn(0, maxSlot)
 
     fun activateRow(row: PickerRow?) {
@@ -340,14 +378,6 @@ fun EmulatorPickerOverlay(
                     onSelectManualCore(row.preset.corePath, "RetroArch (${row.preset.displayName})")
                 }
                 onDismiss()
-            }
-            is PickerRow.BrowseCoreFileRow -> {
-                if (onBrowseCoreFile != null && onSelectManualCore != null) {
-                    onBrowseCoreFile { pickedPath ->
-                        onSelectManualCore(pickedPath, null)
-                        onDismiss()
-                    }
-                }
             }
             is PickerRow.DetectedStandaloneRow -> {
                 if (row.matchesPlatform || onSelectManualApp == null) {
@@ -382,6 +412,7 @@ fun EmulatorPickerOverlay(
     }
 
     fun switchTab(delta: Int) {
+        onEndTextEdit(null)
         val tabs = EmulatorPickerTab.entries
         val next = (tabs.indexOf(activeTab) + delta).mod(tabs.size)
         activeTab = tabs[next]
@@ -389,12 +420,18 @@ fun EmulatorPickerOverlay(
 
     DisposableEffect(modalKey) {
         onSetActiveOverlayModal(modalKey)
-        onDispose { onSetActiveOverlayModal(null) }
+        onDispose {
+            onEndTextEdit(null)
+            onSetActiveOverlayModal(null)
+        }
     }
 
     LaunchedEffect(focusSlot, isControllerMode, rows.size, activeTab) {
-        val lazyIdx = selectableRowIndices.getOrNull(focusSlot) ?: return@LaunchedEffect
-        if (isControllerMode) {
+        if (!isControllerMode) return@LaunchedEffect
+        if (hasSearchBar && focusSlot == 0) {
+            listState.animateScrollToItem(0)
+        } else {
+            val lazyIdx = selectableRowIndices.getOrNull(focusSlot - selectableOffset) ?: return@LaunchedEffect
             listState.smartCenterScrollToItem(lazyIdx)
         }
     }
@@ -417,8 +454,12 @@ fun EmulatorPickerOverlay(
                     switchTab(1)
                 }
                 ModalGamepadCommand.CONFIRM -> {
-                    val rowIdx = selectableRowIndices.getOrNull(focusSlot)
-                    activateRow(rowIdx?.let { rows.getOrNull(it) })
+                    if (hasSearchBar && focusSlot == 0) {
+                        onBeginTextEdit(searchFieldId)
+                    } else {
+                        val rowIdx = selectableRowIndices.getOrNull(focusSlot - selectableOffset)
+                        activateRow(rowIdx?.let { rows.getOrNull(it) })
+                    }
                 }
                 ModalGamepadCommand.SECONDARY -> {
                     onSelect(null)
@@ -430,28 +471,58 @@ fun EmulatorPickerOverlay(
         }
     }
 
-    val focusedLazyIdx = selectableRowIndices.getOrNull(focusSlot)
+    val focusedLazyIdx = if (focusSlot >= selectableOffset) {
+        selectableRowIndices.getOrNull(focusSlot - selectableOffset)
+    } else {
+        null
+    }
+    val consumeBackdropInteraction = remember { MutableInteractionSource() }
 
-    ConsoleModalBackdrop(
-        onDismiss = onDismiss,
-        onTouchInput = onTouchInput,
-        maxWidthDp = 660,
-        maxHeightFraction = 0.90f
+    Surface(
+        color = InfinityColors.ObsidianBase,
+        modifier = Modifier
+            .fillMaxSize()
+            .neonAmbientBackdrop(accent)
+            .clickable(
+                interactionSource = consumeBackdropInteraction,
+                indication = null
+            ) {
+                onTouchInput()
+            }
+            .testTag("emulator_picker_overlay")
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("emulator_picker_overlay")
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Header
+            // Full-Screen Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(
+                    onClick = {
+                        onTouchInput()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("emulator_picker_close")
+                        .focusProperties { canFocus = false }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = InfinityColors.TextPrimary
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
@@ -476,27 +547,13 @@ fun EmulatorPickerOverlay(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (!isControllerMode) {
-                    IconButton(
-                        onClick = {
-                            onTouchInput()
-                            onDismiss()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("emulator_picker_close")
-                            .focusProperties { canFocus = false }
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextSecondary)
-                    }
-                }
             }
 
             // 3-Tab Strip: Auto & Detected | Core Selector | App Picker
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -527,6 +584,7 @@ fun EmulatorPickerOverlay(
                             }
                             .clickable {
                                 onTouchInput()
+                                onEndTextEdit(null)
                                 activeTab = tab
                             }
                     ) {
@@ -558,13 +616,37 @@ fun EmulatorPickerOverlay(
                 }
             }
 
+            if (hasSearchBar) {
+                ControllerSearchBar(
+                    fieldId = searchFieldId,
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = if (activeTab == EmulatorPickerTab.CORE_SELECTOR) {
+                        "Search detected & built-in RetroArch cores..."
+                    } else {
+                        "Search standalone emulators & installed apps..."
+                    },
+                    activeTextEditId = activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && focusSlot == 0,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    onTouchInput = onTouchInput,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("emulator_picker_search_${activeTab.tagSuffix}")
+                )
+            }
+
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .testTag("emulator_picker_list")
             ) {
                 itemsIndexed(rows, key = { _, row -> row.key }) { rowIdx, row ->
                     val isFocused = isControllerMode && focusedLazyIdx == rowIdx
@@ -699,25 +781,6 @@ fun EmulatorPickerOverlay(
                             )
                         }
 
-                        is PickerRow.BrowseCoreFileRow -> {
-                            EmulatorPickerRowCard(
-                                title = "Browse for .so Core File",
-                                subtitle = "Select any libretro .so file from internal storage or SD card",
-                                subtitleColor = InfinityColors.TextSecondary,
-                                isSelected = false,
-                                isFocused = isFocused,
-                                leadingIcon = Icons.Rounded.FolderOpen,
-                                badges = listOf("STORAGE PICKER" to accent),
-                                accent = accent,
-                                confirmGlyph = glyphs.confirm,
-                                onClick = {
-                                    onTouchInput()
-                                    activateRow(row)
-                                },
-                                modifier = Modifier.testTag("emulator_picker_browse_core_file")
-                            )
-                        }
-
                         is PickerRow.CorePresetRow -> {
                             val preset = row.preset
                             val isSelected = selectedEmulatorId == preset.id
@@ -806,10 +869,14 @@ fun EmulatorPickerOverlay(
             if (isControllerMode) {
                 ButtonPromptBar(
                     prompts = listOf(
-                        ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
+                        ButtonPrompt(
+                            glyphs.confirm,
+                            if (hasSearchBar && focusSlot == 0) "Open Keyboard" else "Select",
+                            highlighted = true
+                        ),
                         ButtonPrompt("L1/R1", "Switch Tab"),
                         ButtonPrompt(glyphs.favorite, "Auto Default"),
-                        ButtonPrompt(glyphs.back, "Cancel")
+                        ButtonPrompt(glyphs.back, if (activeTextEditId != null) "Close Keyboard" else "Back")
                     )
                 )
             }

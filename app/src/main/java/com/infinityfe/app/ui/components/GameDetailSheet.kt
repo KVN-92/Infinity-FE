@@ -76,7 +76,6 @@ import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.emulator.GroupedEmulatorOptions
@@ -107,12 +106,8 @@ fun GameDetailDialog(
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
     onUpdateNotes: (String) -> Unit,
-    onSelectEmulatorOverride: (String?) -> Unit,
-    onSelectManualAppOverride: ((AndroidAppInfo) -> Unit)? = null,
-    onSelectManualCoreOverride: ((String, String?) -> Unit)? = null,
-    onPickCoreFile: (((String) -> Unit) -> Unit)? = null,
+    onOpenEmulatorPicker: () -> Unit,
     emulatorScanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
-    installedAndroidApps: List<AndroidAppInfo> = emptyList(),
     onToggleCollection: (Long, Boolean) -> Unit,
     onCreateCollection: (String) -> Unit,
     onScrapeGame: (String?) -> Unit,
@@ -122,7 +117,6 @@ fun GameDetailDialog(
     onVerifyRom: () -> Unit = {},
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     activeTextEditId: String? = null,
-    activeOverlayModalKey: String? = null,
     modalActionNonce: Int = 0,
     modalLastAction: ModalGamepadCommand? = null,
     onSetActiveOverlayModal: (String?) -> Unit = {},
@@ -275,7 +269,7 @@ fun GameDetailDialog(
                                     onNotesDraftChange = { notesDraft = it },
                                     scrapeQuery = scrapeQuery,
                                     onScrapeQueryChange = { scrapeQuery = it },
-                                    onOpenEmulatorPicker = { onSetActiveOverlayModal("detail_emulator_picker") },
+                                    onOpenEmulatorPicker = onOpenEmulatorPicker,
                                     onToggleCollection = onToggleCollection,
                                     onOpenNewCollection = { showNewCollection = true },
                                     onUpdateNotes = onUpdateNotes,
@@ -344,7 +338,7 @@ fun GameDetailDialog(
                                     onNotesDraftChange = { notesDraft = it },
                                     scrapeQuery = scrapeQuery,
                                     onScrapeQueryChange = { scrapeQuery = it },
-                                    onOpenEmulatorPicker = { onSetActiveOverlayModal("detail_emulator_picker") },
+                                    onOpenEmulatorPicker = onOpenEmulatorPicker,
                                     onToggleCollection = onToggleCollection,
                                     onOpenNewCollection = { showNewCollection = true },
                                     onUpdateNotes = onUpdateNotes,
@@ -369,42 +363,6 @@ fun GameDetailDialog(
                 }
             }
         }
-    }
-
-    if (activeOverlayModalKey == "detail_emulator_picker") {
-        EmulatorPickerOverlay(
-            title = "Emulator for ${game.title}",
-            subtitle = platform?.displayName ?: game.platformId.uppercase(),
-            options = groupedEmulators,
-            selectedEmulatorId = game.emulatorOverrideId,
-            isControllerMode = isControllerMode,
-            buttonGlyphStyle = buttonGlyphStyle,
-            scanResult = emulatorScanResult,
-            installedAndroidApps = installedAndroidApps,
-            modalKey = "detail_emulator_picker",
-            modalActionNonce = modalActionNonce,
-            modalLastAction = modalLastAction,
-            onSetActiveOverlayModal = onSetActiveOverlayModal,
-            onTouchInput = onTouchInput,
-            onSelect = { chosenId ->
-                onSelectEmulatorOverride(chosenId)
-                onSetActiveOverlayModal(null)
-            },
-            onSelectManualCore = onSelectManualCoreOverride?.let { handler ->
-                { corePath, coreLabel ->
-                    handler(corePath, coreLabel)
-                    onSetActiveOverlayModal(null)
-                }
-            },
-            onSelectManualApp = onSelectManualAppOverride?.let { handler ->
-                { app ->
-                    handler(app)
-                    onSetActiveOverlayModal(null)
-                }
-            },
-            onBrowseCoreFile = onPickCoreFile,
-            onDismiss = { onSetActiveOverlayModal(null) }
-        )
     }
 
     if (showNewCollection) {

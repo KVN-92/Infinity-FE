@@ -1072,4 +1072,36 @@ class DualScreenCoordinatorTest {
         assertTrue(itemGuide.explanation.contains("Home App", ignoreCase = true))
         assertNotNull(itemGuide.tip)
     }
+
+    @Test
+    fun fullScreenEmulatorPickerTargetLifecycleCoversPlatformAndGameScopes() {
+        val coordinator = DualScreenCoordinator()
+        assertNull(coordinator.state.value.emulatorPickerTarget)
+
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsCategory(SettingsCategory.EMULATORS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_EMULATORS)
+        coordinator.openEmulatorPickerForPlatform("snes")
+        assertEquals(EmulatorPickerTarget.Platform("snes"), coordinator.state.value.emulatorPickerTarget)
+
+        coordinator.closeEmulatorPicker()
+        assertNull(coordinator.state.value.emulatorPickerTarget)
+
+        coordinator.openEmulatorPickerForPlatform("gba")
+        coordinator.exitSettingsDetailFocus()
+        assertNull(coordinator.state.value.emulatorPickerTarget)
+
+        coordinator.selectSection(FrontendSection.LOCAL_LIBRARY)
+        coordinator.openDetailModal(42L)
+        coordinator.openEmulatorPickerForGame(42L)
+        assertEquals(EmulatorPickerTarget.Game(42L), coordinator.state.value.emulatorPickerTarget)
+
+        coordinator.closeDetailModal()
+        assertNull(coordinator.state.value.emulatorPickerTarget)
+        assertNull(coordinator.state.value.detailModalGameId)
+
+        coordinator.openEmulatorPickerForPlatform("psx")
+        coordinator.selectSection(FrontendSection.ROMM_SERVER)
+        assertNull(coordinator.state.value.emulatorPickerTarget)
+    }
 }
