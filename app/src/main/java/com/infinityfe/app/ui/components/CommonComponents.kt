@@ -36,7 +36,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +64,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
@@ -1653,3 +1659,122 @@ fun CompactLandscapeSearchBar(
         }
     }
 }
+
+/**
+ * Universal scroll indicator overlay that shows subtle floating arrows at the top and bottom
+ * whenever more content can be scrolled through. When the user reaches the top or bottom,
+ * the corresponding arrow automatically disappears.
+ */
+@Composable
+fun ConsoleScrollIndicatorsBox(
+    canScrollBackward: Boolean,
+    canScrollForward: Boolean,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(modifier = modifier) {
+        content()
+
+        // Top Scroll Indicator Arrow
+        AnimatedVisibility(
+            visible = canScrollBackward,
+            enter = fadeIn(animationSpec = tween(140)) + scaleIn(initialScale = 0.85f),
+            exit = fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.85f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 4.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = InfinityColors.ObsidianElevated.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .size(24.dp)
+                    .focusProperties { canFocus = false }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = "Scroll up available",
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        // Bottom Scroll Indicator Arrow
+        AnimatedVisibility(
+            visible = canScrollForward,
+            enter = fadeIn(animationSpec = tween(140)) + scaleIn(initialScale = 0.85f),
+            exit = fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.85f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = InfinityColors.ObsidianElevated.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .size(24.dp)
+                    .focusProperties { canFocus = false }
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Scroll down available",
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConsoleScrollIndicatorsBox(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current,
+    content: @Composable BoxScope.() -> Unit
+) = ConsoleScrollIndicatorsBox(
+    canScrollBackward = listState.canScrollBackward,
+    canScrollForward = listState.canScrollForward,
+    modifier = modifier,
+    accent = accent,
+    content = content
+)
+
+@Composable
+fun ConsoleScrollIndicatorsBox(
+    gridState: LazyGridState,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current,
+    content: @Composable BoxScope.() -> Unit
+) = ConsoleScrollIndicatorsBox(
+    canScrollBackward = gridState.canScrollBackward,
+    canScrollForward = gridState.canScrollForward,
+    modifier = modifier,
+    accent = accent,
+    content = content
+)
+
+@Composable
+fun ConsoleScrollIndicatorsBox(
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current,
+    content: @Composable BoxScope.() -> Unit
+) = ConsoleScrollIndicatorsBox(
+    canScrollBackward = scrollState.canScrollBackward,
+    canScrollForward = scrollState.canScrollForward,
+    modifier = modifier,
+    accent = accent,
+    content = content
+)
+

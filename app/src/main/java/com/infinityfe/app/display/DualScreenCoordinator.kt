@@ -172,6 +172,7 @@ data class DualScreenUiState(
     val focusedSettingsItemMeta: FocusedSettingsItemMeta? = null,
     val rememberedDetailIndexByCategory: Map<SettingsCategory, Int> = emptyMap(),
     val rememberedDetailIndexBySubcategory: Map<SettingsSubcategory, Int> = emptyMap(),
+    val settingsGridPositions: Map<Int, Pair<Int, Int>>? = null,
     val activeTextEditId: String? = null,
     val textEditCloseNonce: Int = 0,
     val pageSearchBarFocused: Boolean = false,
@@ -864,6 +865,94 @@ class DualScreenCoordinator(
             }
             current.copy(
                 focusedSettingsItemIndex = next,
+                rememberedDetailIndexByCategory = updatedCatMem,
+                rememberedDetailIndexBySubcategory = updatedSubMem
+            )
+        }
+    }
+
+    fun setSettingsGridPositions(positions: Map<Int, Pair<Int, Int>>?) {
+        _state.update { it.copy(settingsGridPositions = positions) }
+    }
+
+    fun moveSettingsGridFocus(deltaRow: Int, deltaCol: Int, columns: Int = 4) {
+        _state.update { current ->
+            val count = current.settingsDetailItemCount
+            if (count <= 0) return@update current
+            val positions = current.settingsGridPositions
+            val currentIdx = current.focusedSettingsItemIndex.coerceIn(0, count - 1)
+            val nextIdx: Int
+            if (positions != null && positions.isNotEmpty()) {
+                val currentPos = positions[currentIdx] ?: Pair(currentIdx / columns, currentIdx % columns)
+                val (curRow, curCol) = currentPos
+                if (deltaCol != 0) {
+                    val targetCol = curCol + deltaCol
+                    val match = positions.entries
+                        .filter { it.value.first == curRow && it.value.second == targetCol }
+                        .minByOrNull { it.key }
+                    nextIdx = match?.key ?: currentIdx
+                } else if (deltaRow != 0) {
+                    val existingRows = positions.values.map { it.first }.distinct().sorted()
+                    val curRowIndex = existingRows.indexOf(curRow)
+                    val targetRow = when {
+                        deltaRow > 0 && curRowIndex >= 0 && curRowIndex < existingRows.size - 1 ->
+                            existingRows[curRowIndex + 1]
+                        deltaRow < 0 && curRowIndex > 0 ->
+                            existingRows[curRowIndex - 1]
+                        else -> null
+                    }
+                    if (targetRow != null) {
+                        val candidateEntries = positions.entries.filter { it.value.first == targetRow }
+                        val best = candidateEntries.minByOrNull { kotlin.math.abs(it.value.second - curCol) }
+                        nextIdx = best?.key ?: currentIdx
+                    } else {
+                        nextIdx = currentIdx
+                    }
+                } else {
+                    nextIdx = currentIdx
+                }
+            } else {
+                val curRow = currentIdx / columns
+                val curCol = currentIdx % columns
+                if (deltaCol != 0) {
+                    val targetCol = curCol + deltaCol
+                    if (targetCol in 0 until columns) {
+                        val candidate = curRow * columns + targetCol
+                        nextIdx = if (candidate in 0 until count) candidate else currentIdx
+                    } else {
+                        nextIdx = currentIdx
+                    }
+                } else if (deltaRow != 0) {
+                    val targetRow = curRow + deltaRow
+                    val candidate = targetRow * columns + curCol
+                    nextIdx = if (candidate in 0 until count) {
+                        candidate
+                    } else if (targetRow >= 0 && targetRow * columns < count) {
+                        (count - 1)
+                    } else {
+                        currentIdx
+                    }
+                } else {
+                    nextIdx = currentIdx
+                }
+            }
+
+            if (nextIdx == current.focusedSettingsItemIndex) return@update current
+
+            val sub = current.selectedSettingsSubcategory
+            val cat = current.selectedSettingsCategory ?: current.focusedSettingsCategory
+            val updatedSubMem = if (sub != null) {
+                current.rememberedDetailIndexBySubcategory + (sub to nextIdx)
+            } else {
+                current.rememberedDetailIndexBySubcategory
+            }
+            val updatedCatMem = if (sub == null) {
+                current.rememberedDetailIndexByCategory + (cat to nextIdx)
+            } else {
+                current.rememberedDetailIndexByCategory
+            }
+            current.copy(
+                focusedSettingsItemIndex = nextIdx,
                 rememberedDetailIndexByCategory = updatedCatMem,
                 rememberedDetailIndexBySubcategory = updatedSubMem
             )

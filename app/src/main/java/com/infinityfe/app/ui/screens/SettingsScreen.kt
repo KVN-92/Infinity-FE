@@ -159,6 +159,7 @@ data class SettingsActions(
     val onBeginTextEdit: (String) -> Unit = {},
     val onEndTextEdit: (String?) -> Unit = {},
     val onUpdateFocusedSettingsMeta: (FocusedSettingsItemMeta?) -> Unit = {},
+    val onUpdateSettingsGridPositions: (Map<Int, Pair<Int, Int>>?) -> Unit = {},
     val onSetActiveOverlayModal: (String?) -> Unit = {}
 )
 

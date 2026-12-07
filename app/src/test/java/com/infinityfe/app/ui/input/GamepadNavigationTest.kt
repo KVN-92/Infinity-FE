@@ -488,4 +488,64 @@ class GamepadNavigationTest {
         assertNull(repeater.pollHeldAction(nowMs = t + 100L))
         assertEquals(GamepadAction.LEFT, repeater.pollHeldAction(nowMs = t + 210L))
     }
+
+    @Test
+    fun emulatorManagerGrid2DNavigationAndRowEdgeStopping() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.setSettingsDetailItemCount(8)
+
+        // 4-column layout with 2 rows:
+        // row 1: items 0, 1, 2, 3 (col 0, 1, 2, 3)
+        // row 2: items 4, 5, 6, 7 (col 0, 1, 2, 3)
+        val positions = mapOf(
+            0 to Pair(1, 0),
+            1 to Pair(1, 1),
+            2 to Pair(1, 2),
+            3 to Pair(1, 3),
+            4 to Pair(2, 0),
+            5 to Pair(2, 1),
+            6 to Pair(2, 2),
+            7 to Pair(2, 3)
+        )
+        coordinator.setSettingsGridPositions(positions)
+
+        // Start at item 0 (row 1, col 0)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // LEFT at edge of row stops (remains at item 0)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // RIGHT moves horizontally within the same row
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
+        // DOWN moves straight down into same column in next row: (row 2, col 1) -> item 5 (NO ZIGZAG)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(5, coordinator.state.value.focusedSettingsItemIndex)
+
+        // UP moves straight up to previous row, same column: (row 1, col 1) -> item 1
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Move to right edge: items 2, 3
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+
+        // RIGHT at edge of row stops at the edge (no wrap to item 4)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+
+        // DOWN from right edge moves straight down into col 3 of row 2 -> item 7
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
+
+        // L1/R1 trigger scope jumps for Show All toggle
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        assertEquals(1, coordinator.state.value.settingsJumpNonce)
+    }
 }

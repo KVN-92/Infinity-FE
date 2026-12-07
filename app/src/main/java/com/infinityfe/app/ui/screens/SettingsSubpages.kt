@@ -34,12 +34,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,6 +57,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +97,7 @@ import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleModalBackdrop
 import com.infinityfe.app.ui.components.ConsoleOptionItem
+import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
@@ -208,14 +212,19 @@ internal fun SettingsStandardDetailSubcategory(
         detailScrollState.scrollTo(0)
     }
 
-    Column(
+    ConsoleScrollIndicatorsBox(
+        scrollState = detailScrollState,
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
-            .verticalScroll(detailScrollState)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(detailScrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         when (subcategory) {
             SettingsSubcategory.SECONDARY_BOTTOM_DOCK -> {
                 ConsoleSettingsSectionHeader(
@@ -867,6 +876,7 @@ internal fun SettingsStandardDetailSubcategory(
             else -> Unit
         }
         Spacer(Modifier.height(10.dp))
+        }
     }
 
     BindSettingsFocusEffects(
@@ -1465,14 +1475,18 @@ internal fun SettingsLazyDetailSubcategory(
         }
     }
 
-    LazyColumn(
-        state = lazyListState,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ConsoleScrollIndicatorsBox(
+        listState = lazyListState,
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
     ) {
+        LazyColumn(
+            state = lazyListState,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
         itemsIndexed(entries, key = { _, e -> e.id }) { _, entry ->
             val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !modalOverlayActive && focusedEntry?.id == entry.id
             when (entry) {
@@ -1556,6 +1570,7 @@ internal fun SettingsLazyDetailSubcategory(
             }
         }
     }
+}
 }
 
 @Composable
@@ -1978,16 +1993,36 @@ internal fun ManageAllEmulatorsSubpage(
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
-    val lazyListState = rememberLazyListState()
     val scan = uiState.emulatorScanResult
+
+    var showAllConsoles by rememberSaveable { mutableStateOf(false) }
+    val hasAnyGames = remember(uiState.platforms) { uiState.platforms.any { it.gameCount > 0 } }
+
+    var handledJumpNonce by remember { mutableIntStateOf(coord.settingsJumpNonce) }
+    LaunchedEffect(coord.settingsJumpNonce) {
+        if (coord.settingsJumpNonce > handledJumpNonce) {
+            handledJumpNonce = coord.settingsJumpNonce
+            if (hasAnyGames) {
+                showAllConsoles = !showAllConsoles
+            }
+        }
+    }
 
     val rowModels = remember(
         uiState.platforms,
         uiState.customEmulators,
         uiState.installedPackages,
-        scan
+        scan,
+        showAllConsoles,
+        hasAnyGames
     ) {
-        uiState.platforms
+        val platformsToDisplay = if (!showAllConsoles && hasAnyGames) {
+            uiState.platforms.filter { it.gameCount > 0 }
+        } else {
+            uiState.platforms
+        }
+
+        platformsToDisplay
             .sortedBy { it.platform.displayName.lowercase() }
             .map { pwc ->
                 val p = pwc.platform
@@ -2082,9 +2117,65 @@ internal fun ManageAllEmulatorsSubpage(
         }
     }
 
-    LaunchedEffect(isActivePane, coord.settingsDetailFocused, safeFocusIdx, rowModels.size, effectiveModalActive) {
+    val gridItems = remember(rowModels) {
+        val grouped = rowModels.groupBy { row ->
+            val ch = row.pwc.platform.displayName.trim().firstOrNull()?.uppercaseChar() ?: '#'
+            if (ch in 'A'..'Z') ch else '#'
+        }.toSortedMap(compareBy { if (it == '#') '{' else it })
+
+        buildList<ManageEmulatorGridItem> {
+            grouped.forEach { (letter, rowsForLetter) ->
+                add(ManageEmulatorGridItem.Header(letter, rowsForLetter.size))
+                rowsForLetter.forEach { row ->
+                    add(ManageEmulatorGridItem.Console(row))
+                }
+            }
+        }
+    }
+
+    val gridPositions = remember(rowModels) {
+        val grouped = rowModels.groupBy { row ->
+            val ch = row.pwc.platform.displayName.trim().firstOrNull()?.uppercaseChar() ?: '#'
+            if (ch in 'A'..'Z') ch else '#'
+        }.toSortedMap(compareBy { if (it == '#') '{' else it })
+
+        val positions = mutableMapOf<Int, Pair<Int, Int>>()
+        var currentRow = 0
+        grouped.forEach { (_, rowsForLetter) ->
+            currentRow++ // header occupies row
+            rowsForLetter.forEachIndexed { i, row ->
+                val col = i % 4
+                val rowWithinGroup = i / 4
+                val absRow = currentRow + rowWithinGroup
+                val modelIdx = rowModels.indexOf(row)
+                if (modelIdx >= 0) {
+                    positions[modelIdx] = Pair(absRow, col)
+                }
+            }
+            val fullRowsUsed = (rowsForLetter.size + 3) / 4
+            currentRow += fullRowsUsed
+        }
+        positions
+    }
+
+    DisposableEffect(isActivePane, gridPositions) {
+        if (isActivePane) {
+            actions.onUpdateSettingsGridPositions(gridPositions)
+        }
+        onDispose {
+            actions.onUpdateSettingsGridPositions(null)
+        }
+    }
+
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(isActivePane, coord.settingsDetailFocused, safeFocusIdx, gridItems.size, effectiveModalActive) {
         if (isActivePane && coord.settingsDetailFocused && !effectiveModalActive && rowModels.isNotEmpty()) {
-            lazyListState.smartCenterScrollToItem(safeFocusIdx)
+            val focusedRow = rowModels.getOrNull(safeFocusIdx)
+            val targetGridIdx = gridItems.indexOfFirst { it is ManageEmulatorGridItem.Console && it.row == focusedRow }
+            if (targetGridIdx >= 0) {
+                gridState.smartCenterScrollToItem(targetGridIdx)
+            }
         }
     }
 
@@ -2122,24 +2213,6 @@ internal fun ManageAllEmulatorsSubpage(
     val detailFocusActive = isActivePane && isControllerMode && coord.settingsDetailFocused && !effectiveModalActive
     val overrideCount = remember(rowModels) { rowModels.count { it.hasExplicitOverride } }
 
-    val gridItems = remember(rowModels) {
-        val grouped = rowModels.groupBy { row ->
-            val ch = row.pwc.platform.displayName.trim().firstOrNull()?.uppercaseChar() ?: '#'
-            if (ch in 'A'..'Z') ch else '#'
-        }.toSortedMap(compareBy { if (it == '#') '{' else it })
-
-        buildList<ManageEmulatorGridItem> {
-            grouped.forEach { (letter, rowsForLetter) ->
-                add(ManageEmulatorGridItem.Header(letter, rowsForLetter.size))
-                rowsForLetter.forEach { row ->
-                    add(ManageEmulatorGridItem.Console(row))
-                }
-            }
-        }
-    }
-
-    val gridState = rememberLazyGridState()
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -2149,18 +2222,56 @@ internal fun ManageAllEmulatorsSubpage(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = "All Consoles A–Z (${rowModels.size}) • 2-Column Grid Grouped by Letter",
-                style = MaterialTheme.typography.labelLarge,
-                color = InfinityColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                Text(
+                    text = if (showAllConsoles || !hasAnyGames) "All Consoles (${rowModels.size})" else "Consoles with Games (${rowModels.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (hasAnyGames) {
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = if (showAllConsoles) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, if (showAllConsoles) accent.copy(alpha = 0.65f) else InfinityColors.BorderSubtle),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .clickable {
+                                actions.onTouchInput()
+                                showAllConsoles = !showAllConsoles
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (showAllConsoles) Icons.Rounded.Visibility else Icons.Rounded.FilterList,
+                                contentDescription = null,
+                                tint = if (showAllConsoles) accent else InfinityColors.TextSecondary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (showAllConsoles) "Show All: ON" else "Show All: OFF",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (showAllConsoles) accent else InfinityColors.TextSecondary
+                            )
+                        }
+                    }
+                }
+            }
             ConsoleActionBadge(
                 text = if (overrideCount > 0) "$overrideCount Manual • ${scan.detectedCoreCount} Cores" else "${scan.detectedCoreCount} Cores • ${scan.detectedStandaloneCount} Apps",
                 accent = accent,
@@ -2169,61 +2280,66 @@ internal fun ManageAllEmulatorsSubpage(
         }
         HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            state = gridState,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ConsoleScrollIndicatorsBox(
+            gridState = gridState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            items(
-                count = gridItems.size,
-                span = { idx ->
-                    when (gridItems[idx]) {
-                        is ManageEmulatorGridItem.Header -> GridItemSpan(2)
-                        is ManageEmulatorGridItem.Console -> GridItemSpan(1)
-                    }
-                },
-                key = { idx ->
-                    when (val item = gridItems[idx]) {
-                        is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"
-                        is ManageEmulatorGridItem.Console -> "console_${item.row.pwc.platform.id}"
-                    }
-                }
-            ) { idx ->
-                when (val item = gridItems[idx]) {
-                    is ManageEmulatorGridItem.Header -> {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = accent.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp, bottom = 2.dp)
-                        ) {
-                            Text(
-                                text = "${item.letter} (${item.count})",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                state = gridState,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(
+                    count = gridItems.size,
+                    span = { idx ->
+                        when (gridItems[idx]) {
+                            is ManageEmulatorGridItem.Header -> GridItemSpan(4)
+                            is ManageEmulatorGridItem.Console -> GridItemSpan(1)
+                        }
+                    },
+                    key = { idx ->
+                        when (val item = gridItems[idx]) {
+                            is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"
+                            is ManageEmulatorGridItem.Console -> "console_${item.row.pwc.platform.id}"
                         }
                     }
-                    is ManageEmulatorGridItem.Console -> {
-                        val rowIdx = rowModels.indexOf(item.row)
-                        ManageConsoleEmulatorCard(
-                            row = item.row,
-                            isFocused = detailFocusActive && safeFocusIdx == rowIdx,
-                            accent = accent,
-                            onOpenPicker = {
-                                actions.onTouchInput()
-                                actions.onOpenPlatformEmulatorPicker(item.row.pwc.platform.id)
+                ) { idx ->
+                    when (val item = gridItems[idx]) {
+                        is ManageEmulatorGridItem.Header -> {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = accent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp, bottom = 2.dp)
+                            ) {
+                                Text(
+                                    text = "${item.letter} (${item.count})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
                             }
-                        )
+                        }
+                        is ManageEmulatorGridItem.Console -> {
+                            val rowIdx = rowModels.indexOf(item.row)
+                            ManageConsoleEmulatorCard(
+                                row = item.row,
+                                isFocused = detailFocusActive && safeFocusIdx == rowIdx,
+                                accent = accent,
+                                onOpenPicker = {
+                                    actions.onTouchInput()
+                                    actions.onOpenPlatformEmulatorPicker(item.row.pwc.platform.id)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -2270,16 +2386,16 @@ private fun ManageConsoleEmulatorCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(7.dp),
                     color = if (isFocused) accent else accent.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
                 ) {
@@ -2288,13 +2404,13 @@ private fun ManageConsoleEmulatorCard(
                         contentDescription = null,
                         tint = if (isFocused) highContrastOnAccent(accent) else accent,
                         modifier = Modifier
-                            .padding(6.dp)
-                            .size(18.dp)
+                            .padding(5.dp)
+                            .size(16.dp)
                     )
                 }
                 Text(
                     text = p.displayName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = InfinityColors.TextPrimary,
                     maxLines = 1,
@@ -2303,18 +2419,16 @@ private fun ManageConsoleEmulatorCard(
                 )
             }
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = row.subtitleText,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    overflow = TextOverflow.Ellipsis
                 )
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -2328,7 +2442,7 @@ private fun ManageConsoleEmulatorCard(
                         color = if (row.isInstalled) badgeTint else InfinityColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }

@@ -83,6 +83,7 @@ import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.ui.components.ConsoleCard
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -753,31 +754,36 @@ fun GameListView(
         }
     }
 
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("games_vertical_list")
+    ConsoleScrollIndicatorsBox(
+        listState = listState,
+        modifier = modifier.fillMaxSize()
     ) {
-        items(games, key = { it.id }) { game ->
-            val plat = platformsById[game.platformId]
-            val selected = game.id == selectedGameId
-            GameListRow(
-                game = game,
-                platformShortName = plat?.shortName ?: game.platformId.uppercase(),
-                platformAccentHex = plat?.accentHex ?: "#38BDF8",
-                isSelected = selected,
-                isControllerMode = isControllerMode,
-                compact = compact,
-                onSelectFocus = { onSelectGame(game.id) },
-                onClick = {
-                    if (selected) onLaunchGame(game) else onSelectGame(game.id)
-                },
-                onLongClick = { onOpenDetails(game.id) },
-                onOpenDetails = { onOpenDetails(game.id) }
-            )
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("games_vertical_list")
+        ) {
+            items(games, key = { it.id }) { game ->
+                val plat = platformsById[game.platformId]
+                val selected = game.id == selectedGameId
+                GameListRow(
+                    game = game,
+                    platformShortName = plat?.shortName ?: game.platformId.uppercase(),
+                    platformAccentHex = plat?.accentHex ?: "#38BDF8",
+                    isSelected = selected,
+                    isControllerMode = isControllerMode,
+                    compact = compact,
+                    onSelectFocus = { onSelectGame(game.id) },
+                    onClick = {
+                        if (selected) onLaunchGame(game) else onSelectGame(game.id)
+                    },
+                    onLongClick = { onOpenDetails(game.id) },
+                    onOpenDetails = { onOpenDetails(game.id) }
+                )
+            }
         }
     }
 }

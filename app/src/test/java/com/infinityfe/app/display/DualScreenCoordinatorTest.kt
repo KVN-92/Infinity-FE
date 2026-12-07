@@ -1123,4 +1123,58 @@ class DualScreenCoordinatorTest {
         coordinator.selectSection(FrontendSection.ROMM_SERVER)
         assertNull(coordinator.state.value.emulatorPickerTarget)
     }
+
+    @Test
+    fun settingsGridFocusMovementAndBoundaryHandling() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.setSettingsDetailItemCount(7)
+
+        // Row 1: items 0, 1, 2, 3 (col 0..3)
+        // Row 2: items 4, 5, 6 (col 0..2)
+        val positions = mapOf(
+            0 to Pair(1, 0),
+            1 to Pair(1, 1),
+            2 to Pair(1, 2),
+            3 to Pair(1, 3),
+            4 to Pair(2, 0),
+            5 to Pair(2, 1),
+            6 to Pair(2, 2)
+        )
+        coordinator.setSettingsGridPositions(positions)
+
+        // Starting at index 0 (row 1, col 0)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Moving down goes straight to row 2 col 0 -> item 4
+        coordinator.moveSettingsGridFocus(deltaRow = 1, deltaCol = 0, columns = 4)
+        assertEquals(4, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Moving down again at last row does not move
+        coordinator.moveSettingsGridFocus(deltaRow = 1, deltaCol = 0, columns = 4)
+        assertEquals(4, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Moving up returns to row 1 col 0 -> item 0
+        coordinator.moveSettingsGridFocus(deltaRow = -1, deltaCol = 0, columns = 4)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Moving left at col 0 stops at edge
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = -1, columns = 4)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Move to col 3 (item 3)
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = 4) // 1
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = 4) // 2
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = 4) // 3
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Move right at edge of row stops (no wrap)
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = 4)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Move down from col 3 to row 2 (which only has cols 0..2): clamps to closest col (col 2 -> item 6)
+        coordinator.moveSettingsGridFocus(deltaRow = 1, deltaCol = 0, columns = 4)
+        assertEquals(6, coordinator.state.value.focusedSettingsItemIndex)
+    }
 }

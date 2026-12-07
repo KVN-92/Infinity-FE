@@ -701,15 +701,20 @@ fun EmulatorPickerOverlay(
                 )
             }
 
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ConsoleScrollIndicatorsBox(
+                listState = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .testTag("emulator_picker_list")
             ) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("emulator_picker_list")
+                ) {
                 itemsIndexed(rows, key = { _, row -> row.key }) { rowIdx, row ->
                     val isFocused = isControllerMode && focusedLazyIdx == rowIdx
                     when (row) {
@@ -935,6 +940,7 @@ fun EmulatorPickerOverlay(
                     }
                 }
             }
+        }
 
             if (isControllerMode) {
                 ButtonPromptBar(

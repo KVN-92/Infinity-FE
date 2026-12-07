@@ -9,6 +9,7 @@ import android.view.View
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.SettingsControlKind
+import com.infinityfe.app.display.SettingsSubcategory
 
 enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     UP(allowsKeyRepeat = true),
@@ -83,48 +84,98 @@ fun handleSettingsGamepadAction(
             else -> false
         }
 
-        coord.selectedSettingsSubcategory != null -> when (action) {
-            GamepadAction.UP -> {
-                coordinator.moveSettingsDetailFocus(-1)
-                true
+        coord.selectedSettingsSubcategory != null -> {
+            val isGrid = coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS ||
+                coord.settingsGridPositions != null
+            if (isGrid) {
+                when (action) {
+                    GamepadAction.UP -> {
+                        coordinator.moveSettingsGridFocus(-1, 0, columns = 4)
+                        true
+                    }
+                    GamepadAction.DOWN -> {
+                        coordinator.moveSettingsGridFocus(1, 0, columns = 4)
+                        true
+                    }
+                    GamepadAction.LEFT -> {
+                        coordinator.moveSettingsGridFocus(0, -1, columns = 4)
+                        true
+                    }
+                    GamepadAction.RIGHT -> {
+                        coordinator.moveSettingsGridFocus(0, 1, columns = 4)
+                        true
+                    }
+                    GamepadAction.CONFIRM -> {
+                        coordinator.activateFocusedSettingsItem()
+                        true
+                    }
+                    GamepadAction.FAVORITE -> {
+                        coordinator.secondaryFocusedSettingsItem()
+                        true
+                    }
+                    GamepadAction.DETAILS -> {
+                        coordinator.optionsFocusedSettingsItem()
+                        true
+                    }
+                    GamepadAction.PREV_PLATFORM -> {
+                        coordinator.jumpSettingsDetail(-1)
+                        true
+                    }
+                    GamepadAction.NEXT_PLATFORM -> {
+                        coordinator.jumpSettingsDetail(1)
+                        true
+                    }
+                    GamepadAction.BACK -> {
+                        coordinator.navigateSettingsBack()
+                        true
+                    }
+                    else -> false
+                }
+            } else {
+                when (action) {
+                    GamepadAction.UP -> {
+                        coordinator.moveSettingsDetailFocus(-1)
+                        true
+                    }
+                    GamepadAction.DOWN -> {
+                        coordinator.moveSettingsDetailFocus(1)
+                        true
+                    }
+                    GamepadAction.LEFT -> {
+                        coordinator.stepFocusedSettingsItem(-1)
+                        true
+                    }
+                    GamepadAction.RIGHT -> {
+                        coordinator.stepFocusedSettingsItem(1)
+                        true
+                    }
+                    GamepadAction.CONFIRM -> {
+                        coordinator.activateFocusedSettingsItem()
+                        true
+                    }
+                    GamepadAction.FAVORITE -> {
+                        coordinator.secondaryFocusedSettingsItem()
+                        true
+                    }
+                    GamepadAction.DETAILS -> {
+                        coordinator.optionsFocusedSettingsItem()
+                        true
+                    }
+                    GamepadAction.PREV_PLATFORM -> {
+                        coordinator.jumpSettingsDetail(-1)
+                        true
+                    }
+                    GamepadAction.NEXT_PLATFORM -> {
+                        coordinator.jumpSettingsDetail(1)
+                        true
+                    }
+                    GamepadAction.BACK -> {
+                        coordinator.navigateSettingsBack()
+                        true
+                    }
+                    else -> false
+                }
             }
-            GamepadAction.DOWN -> {
-                coordinator.moveSettingsDetailFocus(1)
-                true
-            }
-            GamepadAction.LEFT -> {
-                coordinator.stepFocusedSettingsItem(-1)
-                true
-            }
-            GamepadAction.RIGHT -> {
-                coordinator.stepFocusedSettingsItem(1)
-                true
-            }
-            GamepadAction.CONFIRM -> {
-                coordinator.activateFocusedSettingsItem()
-                true
-            }
-            GamepadAction.FAVORITE -> {
-                coordinator.secondaryFocusedSettingsItem()
-                true
-            }
-            GamepadAction.DETAILS -> {
-                coordinator.optionsFocusedSettingsItem()
-                true
-            }
-            GamepadAction.PREV_PLATFORM -> {
-                coordinator.jumpSettingsDetail(-1)
-                true
-            }
-            GamepadAction.NEXT_PLATFORM -> {
-                coordinator.jumpSettingsDetail(1)
-                true
-            }
-            GamepadAction.BACK -> {
-                coordinator.navigateSettingsBack()
-                true
-            }
-            else -> false
         }
 
         else -> when (action) {

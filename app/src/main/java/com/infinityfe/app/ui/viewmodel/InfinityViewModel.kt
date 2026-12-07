@@ -2675,6 +2675,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         coordinator.setFocusedSettingsItemMeta(meta)
     }
 
+    fun setSettingsGridPositions(positions: Map<Int, Pair<Int, Int>>?) {
+        coordinator.setSettingsGridPositions(positions)
+    }
+
     fun setPageSearchBarFocused(focused: Boolean) {
         coordinator.setPageSearchBarFocused(focused)
     }

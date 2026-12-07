@@ -713,6 +713,7 @@ fun rememberSettingsActions(
             onBeginTextEdit = viewModel::beginTextEdit,
             onEndTextEdit = viewModel::endTextEdit,
             onUpdateFocusedSettingsMeta = viewModel::setFocusedSettingsItemMeta,
+            onUpdateSettingsGridPositions = viewModel::setSettingsGridPositions,
             onSetActiveOverlayModal = viewModel::setActiveOverlayModal
         )
     }

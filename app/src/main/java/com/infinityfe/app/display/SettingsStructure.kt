@@ -128,7 +128,8 @@ enum class SettingsSubcategory(
     // Emulators
     MANAGE_ALL_EMULATORS(
         label = "Manage All Emulator Cores/Emulators",
-        description = "Full-width alphabetical list of all consoles to inspect and change RetroArch cores or standalone emulators"
+        description = "Full-width alphabetical list of all consoles to inspect and change RetroArch cores or standalone emulators",
+        supportsScopeJump = true
     ),
 
     // Display & Theme

@@ -82,6 +82,7 @@ import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleFocusItem
+import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -512,17 +513,22 @@ fun AppDrawerSheetContent(
                     )
                 }
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(gridColumns.coerceIn(4, 7)),
-                    state = gridState,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ConsoleScrollIndicatorsBox(
+                    gridState = gridState,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .focusProperties { canFocus = false }
                 ) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(gridColumns.coerceIn(4, 7)),
+                        state = gridState,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .focusProperties { canFocus = false }
+                    ) {
                     items(visibleApps, key = { it.packageName }) { app ->
                         val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
                         val dockSlotIdx = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
@@ -648,6 +654,7 @@ fun AppDrawerSheetContent(
                     }
                 }
             }
+        }
 
             if (isControllerFocused) {
                 ButtonPromptBar(

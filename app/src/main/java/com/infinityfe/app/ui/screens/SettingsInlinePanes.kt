@@ -63,6 +63,7 @@ import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.ui.components.ConsoleActionRow
+import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleSubpageCardRow
@@ -112,15 +113,20 @@ internal fun SettingsCategoryInlinePane(
         scrollState.scrollTo(0)
     }
 
-    Column(
+    ConsoleScrollIndicatorsBox(
+        scrollState = scrollState,
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
             .alpha(if (dimUnfocused) 0.74f else 1f)
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
         when (category) {
             SettingsCategory.LIBRARY -> {
                 LibraryInlineSection(
@@ -181,6 +187,7 @@ internal fun SettingsCategoryInlinePane(
             }
         }
         Spacer(Modifier.height(10.dp))
+        }
     }
 
     BindSettingsFocusEffects(
