@@ -66,13 +66,27 @@ class EmulatorPickerModelTest {
             usesDualScreen = true
         )
 
-        // Case 1: Only RetroArch + custom emulator installed -> Installed group contains both, standalone before retroarch
+        // Case 1: RetroArch with detected core on disk + custom emulator installed -> Installed group contains both
         val installedSet = setOf("com.retroarch.aarch64", "com.custom.nds")
+        val scanResultWithCore = SystemEmulatorScanResult(
+            detectedCores = listOf(
+                DetectedRetroArchCore(
+                    coreFileName = "melondsds_libretro_android.so",
+                    coreBaseName = "melondsds",
+                    corePath = "/cores/melondsds_libretro_android.so",
+                    displayName = "RetroArch (melonDS DS)",
+                    matchedProfileId = "ra64_melondsds",
+                    supportedPlatformIds = setOf("nds"),
+                    sourceLabel = "RetroArch/cores"
+                )
+            )
+        )
         val grouped = buildGroupedEmulatorOptions(
             platformId = "nds",
             customEmulators = listOf(customProfile),
             installedPackages = installedSet,
-            platformDefaultId = null
+            platformDefaultId = null,
+            scanResult = scanResultWithCore
         )
 
         assertTrue(grouped.installedCount >= 2)
@@ -88,7 +102,8 @@ class EmulatorPickerModelTest {
             customEmulators = listOf(customProfile),
             installedPackages = installedSet,
             platformDefaultId = "custom_42",
-            autoTitle = "Platform Default"
+            autoTitle = "Platform Default",
+            scanResult = scanResultWithCore
         )
         assertEquals("Platform Default", withExplicitDefault.autoTitle)
         assertEquals("custom_42", withExplicitDefault.resolvedAutoItem?.profile?.id)
@@ -104,6 +119,17 @@ class EmulatorPickerModelTest {
         assertEquals(0, noneInstalled.installedCount)
         assertFalse(noneInstalled.groups.any { it.id == "installed" })
         assertTrue(noneInstalled.groups.any { it.id == "custom" && it.items.any { item -> item.profile.id == "custom_42" } })
+
+        // Case 4: RetroArch APK is installed, but core .so is NOT on disk -> resolvedAutoItem is null
+        val apkOnlyNoCores = buildGroupedEmulatorOptions(
+            platformId = "nds",
+            customEmulators = emptyList(),
+            installedPackages = setOf("com.retroarch.aarch64"),
+            platformDefaultId = null,
+            scanResult = null
+        )
+        assertEquals(0, apkOnlyNoCores.installedCount)
+        org.junit.Assert.assertNull(apkOnlyNoCores.resolvedAutoItem)
     }
 
     @Test
@@ -327,5 +353,111 @@ class EmulatorPickerModelTest {
         assertEquals(listOf("azahar"), filterDetectedStandalones(standalones, "n3ds").map { it.profileId })
         assertEquals(listOf("eden_duo"), filterDetectedStandalones(standalones, "eden").map { it.profileId })
     }
-}
 
+    @Test
+    fun buildCompatibleRetroArchCoreOptionsPrioritizesDetectedAndDeduplicatesByBaseName() {
+        val snesCore = EmulatorAutoDetector.matchCoreFileToDetectedCore(
+            coreFileName = "snes9x_libretro_android.so",
+            fullPath = "/storage/emulated/0/RetroArch/cores/snes9x_libretro_android.so",
+            sourceLabel = "RetroArch/cores"
+        )
+        val scan = EmulatorAutoDetector.computeAutoDetectPlan(
+            platformIds = listOf("snes"),
+            installedPackages = setOf("com.retroarch.aarch64"),
+            detectedCores = listOf(snesCore),
+            customEmulators = emptyList()
+        )
+        val options = buildGroupedEmulatorOptions(
+            platformId = "snes",
+            customEmulators = emptyList(),
+            installedPackages = setOf("com.retroarch.aarch64"),
+            scanResult = scan
+        )
+
+        val allCompatibleCores = buildCompatibleRetroArchCoreOptions(
+            platformId = "snes",
+            options = options,
+            scanResult = scan,
+            searchQuery = ""
+        )
+        assertTrue(allCompatibleCores.isNotEmpty())
+        // Detected snes9x core sorts first and is not duplicated by catalog/extra presets
+        assertEquals("snes9x", allCompatibleCores.first().coreBaseName)
+        assertTrue(allCompatibleCores.first().isDetectedOnDisk)
+        assertEquals(1, allCompatibleCores.count { it.coreBaseName == "snes9x" })
+        // Extra presets like bsnes/mesen-s are included for SNES
+        assertTrue(allCompatibleCores.any { it.coreBaseName == "mesen-s" || it.coreBaseName == "snes9x2010" })
+
+        val searched = buildCompatibleRetroArchCoreOptions(
+            platformId = "snes",
+            options = options,
+            scanResult = scan,
+            searchQuery = "snes9x2010"
+        )
+        assertEquals(listOf("snes9x2010"), searched.map { it.coreBaseName })
+    }
+
+    @Test
+    fun filterInstalledAppsForConsoleFiltersToCapableAppsUnlessShowAllAppsIsEnabled() {
+        fun fakeApp(pkg: String, label: String) = com.infinityfe.app.data.repository.AndroidAppInfo(
+            packageName = pkg,
+            label = label,
+            isAutoDetectedGame = false,
+            isGame = false,
+            icon = null,
+            isFavorite = false,
+            isHidden = false,
+            isPinnedGame = false,
+            preferredDisplayMode = "AUTO",
+            launchCount = 0,
+            lastLaunchedAt = 0L
+        )
+
+        val installedApps = listOf(
+            fakeApp("com.infinityfe.app", "Infinity-FE"),
+            fakeApp("io.github.azahar_emu.azahar", "Azahar"),
+            fakeApp("org.dolphinemu.dolphinemu", "Dolphin Emulator"),
+            fakeApp("com.google.android.youtube", "YouTube"),
+            fakeApp("com.discord", "Discord"),
+            fakeApp("com.swordfish.lemuroid", "Lemuroid")
+        )
+
+        // Strict capable-only filter for 3DS ("n3ds"): Azahar + Lemuroid (excludes Dolphin, YouTube, Discord, Infinity-FE)
+        val filtered3ds = filterInstalledAppsForConsole(
+            platformId = "n3ds",
+            installedAndroidApps = installedApps,
+            showAllApps = false
+        )
+        assertEquals(listOf("Azahar", "Lemuroid"), filtered3ds.map { it.app.label })
+        assertTrue(filtered3ds.all { it.isCapableForPlatform })
+
+        // Capable-only filter for GameCube ("gc"): Dolphin + Lemuroid (excludes Azahar, YouTube, Discord)
+        val filteredGc = filterInstalledAppsForConsole(
+            platformId = "gc",
+            installedAndroidApps = installedApps,
+            showAllApps = false
+        )
+        assertEquals(listOf("Dolphin Emulator", "Lemuroid"), filteredGc.map { it.app.label })
+
+        // Show All Apps fallback toggle includes YouTube and Discord too (sorting compatible first, still excluding Infinity-FE)
+        val showAll3ds = filterInstalledAppsForConsole(
+            platformId = "n3ds",
+            installedAndroidApps = installedApps,
+            showAllApps = true
+        )
+        assertFalse(showAll3ds.any { it.app.packageName == "com.infinityfe.app" })
+        assertEquals(listOf("Azahar", "Lemuroid", "Discord", "Dolphin Emulator", "YouTube"), showAll3ds.map { it.app.label })
+        assertTrue(showAll3ds[0].isCapableForPlatform)
+        assertTrue(showAll3ds[1].isCapableForPlatform)
+        assertFalse(showAll3ds[2].isCapableForPlatform)
+
+        // Search inside Show All Apps works cleanly
+        val searchAll = filterInstalledAppsForConsole(
+            platformId = "n3ds",
+            installedAndroidApps = installedApps,
+            showAllApps = true,
+            searchQuery = "discord"
+        )
+        assertEquals(listOf("Discord"), searchAll.map { it.app.label })
+    }
+}

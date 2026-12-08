@@ -231,6 +231,7 @@ fun LiveDownloadSpeedGraphCard(
     currentBytesPerSec: Long,
     isActive: Boolean,
     accent: Color,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val plotSamples = if (samples.size >= 2) samples else List(36) { 0L }
@@ -251,8 +252,8 @@ fun LiveDownloadSpeedGraphCard(
             .testTag("companion_download_speed_graph")
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(if (compact) 8.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -311,12 +312,12 @@ fun LiveDownloadSpeedGraphCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(74.dp)
+                    .height(if (compact) 48.dp else 74.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(InfinityColors.ObsidianBase)
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .padding(horizontal = 6.dp, vertical = if (compact) 4.dp else 6.dp)
             ) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(62.dp)) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(if (compact) 40.dp else 62.dp)) {
                     val w = size.width
                     val h = size.height
                     if (w <= 1f || h <= 1f) return@Canvas
@@ -406,6 +407,7 @@ fun LiveDownloadSpeedGraphCard(
 fun MultiStorageVolumesCard(
     volumes: List<StorageVolumeInfo>,
     accent: Color,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     if (volumes.isEmpty()) return
@@ -418,8 +420,8 @@ fun MultiStorageVolumesCard(
             .testTag("companion_storage_volumes_card")
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(if (compact) 8.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -507,11 +509,13 @@ fun MultiStorageVolumesCard(
                         )
                     }
 
-                    Text(
-                        text = "${formatBytes(vol.usedBytes)} used (${vol.usedPercentInt}%)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextMuted
-                    )
+                    if (!compact) {
+                        Text(
+                            text = "${formatBytes(vol.usedBytes)} used (${vol.usedPercentInt}%)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextMuted
+                        )
+                    }
                 }
             }
         }

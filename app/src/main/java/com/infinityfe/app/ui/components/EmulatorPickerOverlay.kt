@@ -1,9 +1,7 @@
 package com.infinityfe.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,17 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
@@ -39,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,54 +53,47 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ModalGamepadCommand
-import com.infinityfe.app.emulator.DetectedRetroArchCore
-import com.infinityfe.app.emulator.DetectedStandaloneEmulator
+import com.infinityfe.app.emulator.CompatibleRetroArchCoreChoice
+import com.infinityfe.app.emulator.CompatibleRetroArchCoreOption
 import com.infinityfe.app.emulator.DetectionSource
 import com.infinityfe.app.emulator.EmulatorAutoDetector
-import com.infinityfe.app.emulator.EmulatorPickerItem
+import com.infinityfe.app.emulator.FilteredAndroidAppOption
 import com.infinityfe.app.emulator.GroupedEmulatorOptions
-import com.infinityfe.app.emulator.RetroArchCorePreset
 import com.infinityfe.app.emulator.SystemEmulatorScanResult
-import com.infinityfe.app.emulator.builtInRetroArchCorePresets
-import com.infinityfe.app.emulator.filterAndroidApps
-import com.infinityfe.app.emulator.filterCorePresets
-import com.infinityfe.app.emulator.filterDetectedCores
-import com.infinityfe.app.emulator.filterDetectedStandalones
-import com.infinityfe.app.emulator.filterPickerItems
+import com.infinityfe.app.emulator.buildCompatibleRetroArchCoreOptions
+import com.infinityfe.app.emulator.filterInstalledAppsForConsole
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 
 enum class EmulatorPickerTab(val label: String, val tagSuffix: String) {
-    RECOMMENDED("Auto & Detected", "recommended"),
-    CORE_SELECTOR("Core Selector", "core_selector"),
-    APP_PICKER("App Picker", "app_picker")
+    ALL("All Options", "all"),
+    CORE_SELECTOR("RetroArch Cores", "core_selector"),
+    APP_PICKER("Installed Apps", "app_picker")
 }
 
 private sealed class PickerRow(val key: String) {
     data object AutoRow : PickerRow("auto_default")
     data class SectionHeader(val id: String, val title: String, val subtitle: String?) : PickerRow("hdr_$id")
     data class InfoBanner(val id: String, val message: String) : PickerRow("info_$id")
-    data class EmulatorRow(val item: EmulatorPickerItem, val keyPrefix: String = "emu") : PickerRow("${keyPrefix}_${item.profile.id}")
-    data class DetectedCoreRow(val core: DetectedRetroArchCore, val matchesPlatform: Boolean) : PickerRow("det_core_${core.coreBaseName}")
-    data class CorePresetRow(val preset: RetroArchCorePreset) : PickerRow("preset_${preset.id}")
-    data class DetectedStandaloneRow(val standalone: DetectedStandaloneEmulator, val matchesPlatform: Boolean) : PickerRow("det_sa_${standalone.profileId}")
-    data class AndroidAppRow(val app: AndroidAppInfo, val isKnownEmulator: Boolean) : PickerRow("app_${app.packageName}")
+    data class CompatibleCoreRow(val coreOption: CompatibleRetroArchCoreOption) : PickerRow("core_${coreOption.id}")
+    data object ShowAllAppsToggleRow : PickerRow("show_all_apps_toggle")
+    data class FilteredAppRow(val appOption: FilteredAndroidAppOption) : PickerRow("app_${appOption.app.packageName}")
 }
 
 /**
- * Full-screen Top-display controller-first & touch-friendly emulator/core/app selector window
- * used by both Settings -> Emulators (platform default) and Game Details (per-game override).
+ * Controller-first & touch-friendly Console Selection Modal used by Settings -> Manage Emulators
+ * and Game Details (per-game override).
  *
- * Provides 3 tabs switchable via tap or L1/R1 / Left/Right:
- *  1) Auto & Detected: Live Auto (RetroArch Core -> Standalone App) + grouped catalog options
- *  2) Core Selector: Searchable list of detected RetroArch cores on device, recommended cores, and all built-in cores
- *  3) App Picker: Searchable list of detected standalone emulators (Azahar, Eden Duo, Dolphin, etc.) + all installed Android apps
+ * Offers:
+ *  - Compatible RetroArch Cores for the selected console (locally detected `.so` cores + catalog/Libretro presets)
+ *  - Installed App Picker filtered to installed Android apps/emulators capable of launching that console's ROMs
+ *    with a controller-focusable "Show All Installed Apps" fallback toggle switch.
  */
 @Composable
 fun EmulatorPickerOverlay(
@@ -114,6 +105,7 @@ fun EmulatorPickerOverlay(
     buttonGlyphStyle: ButtonGlyphStyle,
     scanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
     installedAndroidApps: List<AndroidAppInfo> = emptyList(),
+    customEmulators: List<CustomEmulatorEntity> = emptyList(),
     modalKey: String = "emulator_picker",
     closeOnSelect: Boolean = false,
     confirmExitToSettings: Boolean = false,
@@ -133,18 +125,50 @@ fun EmulatorPickerOverlay(
     val accent = LocalAccentColor.current
     val glyphs = buttonGlyphsFor(buttonGlyphStyle)
     val listState = rememberLazyListState()
-    var activeTab by remember(options.platformId) { mutableStateOf(EmulatorPickerTab.RECOMMENDED) }
-    var searchQuery by remember(options.platformId, activeTab) { mutableStateOf("") }
-    var showExitConfirmation by remember(modalKey, options.platformId) { mutableStateOf(false) }
+    var activeTab by remember(options.platformId) { mutableStateOf(EmulatorPickerTab.ALL) }
+    var searchQuery by remember(options.platformId) { mutableStateOf("") }
+    var showAllApps by rememberSaveable(options.platformId) { mutableStateOf(false) }
 
-    val hasSearchBar = activeTab == EmulatorPickerTab.CORE_SELECTOR || activeTab == EmulatorPickerTab.APP_PICKER
-    val searchFieldId = "${modalKey}_${activeTab.tagSuffix}_search"
+    val searchFieldId = "emulator_picker_search"
 
-    val allBuiltInCorePresets = remember { builtInRetroArchCorePresets() }
-
-    val knownStandalonePackages = remember(scanResult) {
-        scanResult.detectedStandaloneApps.map { it.packageName }.toSet()
+    val compatibleCores = remember(options, scanResult, searchQuery) {
+        buildCompatibleRetroArchCoreOptions(
+            platformId = options.platformId,
+            options = options,
+            scanResult = scanResult,
+            searchQuery = searchQuery
+        )
     }
+
+    val filteredApps = remember(
+        options.platformId,
+        installedAndroidApps,
+        customEmulators,
+        scanResult,
+        showAllApps,
+        searchQuery
+    ) {
+        filterInstalledAppsForConsole(
+            platformId = options.platformId,
+            installedAndroidApps = installedAndroidApps,
+            customEmulators = customEmulators,
+            scanResult = scanResult,
+            showAllApps = showAllApps,
+            searchQuery = searchQuery
+        )
+    }
+
+    val capableAppsCount = remember(options.platformId, installedAndroidApps, customEmulators, scanResult) {
+        filterInstalledAppsForConsole(
+            platformId = options.platformId,
+            installedAndroidApps = installedAndroidApps,
+            customEmulators = customEmulators,
+            scanResult = scanResult,
+            showAllApps = false,
+            searchQuery = ""
+        ).size
+    }
+
     val activeSelectedItem = remember(options, selectedEmulatorId) {
         options.findItem(selectedEmulatorId)
     }
@@ -155,7 +179,7 @@ fun EmulatorPickerOverlay(
         when {
             activeSelectedItem != null -> activeSelectedItem.profile.name
             selectedEmulatorId == null ->
-                options.resolvedAutoItem?.let { "Auto → ${it.profile.name}" } ?: options.autoTitle
+                options.resolvedAutoItem?.let { "Auto → ${it.profile.name}" } ?: "None Installed"
             else -> selectedEmulatorId
         }
     }
@@ -163,156 +187,83 @@ fun EmulatorPickerOverlay(
     val rows = remember(
         activeTab,
         searchQuery,
-        options,
-        scanResult,
-        installedAndroidApps,
-        knownStandalonePackages
+        showAllApps,
+        compatibleCores,
+        filteredApps,
+        capableAppsCount,
+        scanResult.hasRetroArchInstalled
     ) {
-        when (activeTab) {
-            EmulatorPickerTab.RECOMMENDED -> buildList<PickerRow> {
+        buildList<PickerRow> {
+            if (activeTab == EmulatorPickerTab.ALL) {
                 add(PickerRow.AutoRow)
-                var hasAny = false
-                options.groups.forEach { group ->
-                    val installedGroupItems = group.items.filter { it.isInstalled || it.isCoreDetectedOnDisk }
-                    if (installedGroupItems.isNotEmpty()) {
-                        hasAny = true
-                        add(PickerRow.SectionHeader(group.id, group.title, group.subtitle))
-                        installedGroupItems.forEach { item ->
-                            add(PickerRow.EmulatorRow(item, keyPrefix = "rec"))
-                        }
-                    }
-                }
-                if (!hasAny) {
-                    add(
-                        PickerRow.InfoBanner(
-                            id = "empty_rec",
-                            message = "No emulators or cores are currently installed on your system for this console."
-                        )
-                    )
-                }
             }
 
-            EmulatorPickerTab.CORE_SELECTOR -> buildList<PickerRow> {
-                val filteredDetected = filterDetectedCores(scanResult.detectedCores, searchQuery)
-                val installedCompatibleCores = filterPickerItems(
-                    options.flatItems.filter { it.isRetroArch && (it.isInstalled || it.isCoreDetectedOnDisk) },
-                    searchQuery
+            if (activeTab == EmulatorPickerTab.ALL || activeTab == EmulatorPickerTab.CORE_SELECTOR) {
+                val detectedCount = compatibleCores.count { it.isDetectedOnDisk }
+                val coreSubtitle = when {
+                    compatibleCores.isEmpty() -> "No RetroArch cores mapped for this console"
+                    detectedCount > 0 && scanResult.hasRetroArchInstalled ->
+                        "$detectedCount detected on device • ${compatibleCores.size} compatible"
+                    scanResult.hasRetroArchInstalled ->
+                        "RetroArch installed • ${compatibleCores.size} compatible core${if (compatibleCores.size == 1) "" else "s"}"
+                    else ->
+                        "${compatibleCores.size} compatible core${if (compatibleCores.size == 1) "" else "s"} (Install RetroArch to run)"
+                }
+                add(
+                    PickerRow.SectionHeader(
+                        id = "compatible_cores",
+                        title = "Compatible RetroArch Cores",
+                        subtitle = coreSubtitle
+                    )
                 )
-                var hasAny = false
-                if (filteredDetected.isNotEmpty()) {
-                    hasAny = true
-                    val sortedDetected = filteredDetected.sortedByDescending {
-                        options.platformId in it.supportedPlatformIds
+                if (compatibleCores.isNotEmpty()) {
+                    compatibleCores.forEach { coreOpt ->
+                        add(PickerRow.CompatibleCoreRow(coreOpt))
                     }
-                    add(
-                        PickerRow.SectionHeader(
-                            id = "detected_cores",
-                            title = "Detected RetroArch Cores on Device",
-                            subtitle = "${sortedDetected.size} core${if (sortedDetected.size == 1) "" else "s"} discovered"
-                        )
-                    )
-                    sortedDetected.forEach { core ->
-                        add(
-                            PickerRow.DetectedCoreRow(
-                                core = core,
-                                matchesPlatform = options.platformId in core.supportedPlatformIds
-                            )
-                        )
-                    }
-                }
-
-                if (installedCompatibleCores.isNotEmpty()) {
-                    hasAny = true
-                    add(
-                        PickerRow.SectionHeader(
-                            id = "compat_cores",
-                            title = "Installed Recommended Cores",
-                            subtitle = "Ready for use"
-                        )
-                    )
-                    installedCompatibleCores.forEach { item ->
-                        add(PickerRow.EmulatorRow(item, keyPrefix = "core"))
-                    }
-                }
-
-                if (!hasAny) {
+                } else {
                     add(
                         PickerRow.InfoBanner(
                             id = "empty_cores",
-                            message = "No RetroArch cores or installed cores are available on this system for this console."
+                            message = if (searchQuery.isNotBlank()) {
+                                "No compatible RetroArch cores match \"$searchQuery\"."
+                            } else {
+                                "No compatible RetroArch cores apply to this console. Choose an installed standalone app below."
+                            }
                         )
                     )
                 }
             }
 
-            EmulatorPickerTab.APP_PICKER -> buildList<PickerRow> {
-                val installedStandaloneItems = filterPickerItems(
-                    options.flatItems.filter { it.isInstalled && !it.isRetroArch },
-                    searchQuery
+            if (activeTab == EmulatorPickerTab.ALL || activeTab == EmulatorPickerTab.APP_PICKER) {
+                val appsSubtitle = if (showAllApps) {
+                    "Showing all ${filteredApps.size} installed Android apps"
+                } else {
+                    "$capableAppsCount capable emulator app${if (capableAppsCount == 1) "" else "s"} installed"
+                }
+                add(
+                    PickerRow.SectionHeader(
+                        id = "installed_app_picker",
+                        title = "Installed App Picker",
+                        subtitle = appsSubtitle
+                    )
                 )
-                val detectedSa = filterDetectedStandalones(scanResult.detectedStandaloneApps, searchQuery)
-                val installedEmulatorApps = filterAndroidApps(installedAndroidApps, searchQuery).filter {
-                    it.packageName in knownStandalonePackages
-                }
-
-                var hasAny = false
-                if (installedStandaloneItems.isNotEmpty()) {
-                    hasAny = true
-                    add(
-                        PickerRow.SectionHeader(
-                            id = "compat_apps",
-                            title = "Compatible Standalone Emulators (Installed)",
-                            subtitle = "${installedStandaloneItems.size} ready for this console"
-                        )
-                    )
-                    installedStandaloneItems.forEach { item ->
-                        add(PickerRow.EmulatorRow(item, keyPrefix = "sa"))
+                add(PickerRow.ShowAllAppsToggleRow)
+                if (filteredApps.isNotEmpty()) {
+                    filteredApps.forEach { appOpt ->
+                        add(PickerRow.FilteredAppRow(appOpt))
                     }
-                }
-
-                if (detectedSa.isNotEmpty()) {
-                    hasAny = true
-                    add(
-                        PickerRow.SectionHeader(
-                            id = "other_sa",
-                            title = "Detected Standalone Emulators",
-                            subtitle = "Installed on this device"
-                        )
-                    )
-                    detectedSa.forEach { sa ->
-                        add(
-                            PickerRow.DetectedStandaloneRow(
-                                standalone = sa,
-                                matchesPlatform = options.platformId in sa.supportedPlatformIds
-                            )
-                        )
-                    }
-                }
-
-                if (installedEmulatorApps.isNotEmpty()) {
-                    hasAny = true
-                    add(
-                        PickerRow.SectionHeader(
-                            id = "installed_emulator_apps",
-                            title = "Installed Emulator Apps & Forks",
-                            subtitle = "${installedEmulatorApps.size} apps available"
-                        )
-                    )
-                    installedEmulatorApps.forEach { app ->
-                        add(
-                            PickerRow.AndroidAppRow(
-                                app = app,
-                                isKnownEmulator = true
-                            )
-                        )
-                    }
-                }
-
-                if (!hasAny) {
+                } else {
                     add(
                         PickerRow.InfoBanner(
                             id = "empty_apps",
-                            message = "No standalone emulator apps are currently installed on your system."
+                            message = when {
+                                searchQuery.isNotBlank() && !showAllApps ->
+                                    "No compatible emulator apps match \"$searchQuery\". Turn on 'Show All Apps' above to search every installed app."
+                                searchQuery.isNotBlank() ->
+                                    "No installed apps match \"$searchQuery\"."
+                                else ->
+                                    "No compatible standalone emulator apps detected on this device. Turn on 'Show All Apps' above to pick any installed Android app."
+                            }
                         )
                     )
                 }
@@ -326,22 +277,28 @@ fun EmulatorPickerOverlay(
         }
     }
 
-    val selectableOffset = if (hasSearchBar) 1 else 0
-
-    val initialSelectionSlot = remember(activeTab, options, selectedEmulatorId, selectableRowIndices, hasSearchBar) {
-        if (activeTab == EmulatorPickerTab.RECOMMENDED && selectedEmulatorId == null) {
-            0
-        } else if (selectedEmulatorId != null) {
-            val matchRowIdx = rows.indexOfFirst { row ->
-                (row is PickerRow.EmulatorRow && row.item.profile.id == selectedEmulatorId) ||
-                    (row is PickerRow.DetectedCoreRow && row.core.matchedProfileId == selectedEmulatorId) ||
-                    (row is PickerRow.CorePresetRow && row.preset.id == selectedEmulatorId) ||
-                    (row is PickerRow.DetectedStandaloneRow && row.standalone.profileId == selectedEmulatorId)
+    val selectableOffset = 1 // Slot 0 = Search Bar
+    val initialSelectionSlot = remember(activeTab, options, selectedEmulatorId, selectableRowIndices) {
+        when {
+            activeTab == EmulatorPickerTab.ALL && selectedEmulatorId == null -> 1
+            selectedEmulatorId != null -> {
+                val matchRowIdx = rows.indexOfFirst { row ->
+                    when (row) {
+                        is PickerRow.CompatibleCoreRow -> row.coreOption.id == selectedEmulatorId ||
+                            (activeSelectedCoreBase != null && activeSelectedCoreBase.equals(row.coreOption.coreBaseName, ignoreCase = true))
+                        is PickerRow.FilteredAppRow -> activeSelectedItem != null &&
+                            !activeSelectedItem.isRetroArch &&
+                            (activeSelectedItem.matchedPackage?.equals(row.appOption.app.packageName, ignoreCase = true) == true ||
+                                row.appOption.app.packageName in activeSelectedItem.profile.allCandidatePackages())
+                        else -> false
+                    }
+                }
+                val listSlot = selectableRowIndices.indexOf(matchRowIdx)
+                if (listSlot >= 0) selectableOffset + listSlot
+                else if (selectableRowIndices.isNotEmpty()) 1 else 0
             }
-            val listSlot = selectableRowIndices.indexOf(matchRowIdx)
-            if (listSlot >= 0) selectableOffset + listSlot else if (hasSearchBar && selectableRowIndices.isNotEmpty()) 1 else 0
-        } else {
-            if (hasSearchBar && selectableRowIndices.isNotEmpty()) 1 else 0
+            selectableRowIndices.isNotEmpty() -> 1
+            else -> 0
         }
     }
 
@@ -351,6 +308,12 @@ fun EmulatorPickerOverlay(
     val maxSlot = (selectableOffset + selectableRowIndices.size - 1).coerceAtLeast(0)
     focusSlot = focusSlot.coerceIn(0, maxSlot)
 
+    LaunchedEffect(activeTextEditId) {
+        if (activeTextEditId == searchFieldId) {
+            focusSlot = 0
+        }
+    }
+
     fun activateRow(row: PickerRow?) {
         var applied = false
         when (row) {
@@ -358,56 +321,58 @@ fun EmulatorPickerOverlay(
                 onSelect(null)
                 applied = true
             }
-            is PickerRow.EmulatorRow -> {
-                onSelect(row.item.profile.id)
-                applied = true
-            }
-            is PickerRow.DetectedCoreRow -> {
-                val matchedId = row.core.matchedProfileId
-                if (matchedId != null && row.matchesPlatform) {
-                    onSelect(matchedId)
-                    applied = true
-                } else if (onSelectManualCore != null) {
-                    onSelectManualCore(row.core.corePath, row.core.displayName)
-                    applied = true
-                } else if (matchedId != null) {
-                    onSelect(matchedId)
-                    applied = true
+            is PickerRow.CompatibleCoreRow -> {
+                when (val choice = row.coreOption.choice) {
+                    is CompatibleRetroArchCoreChoice.CatalogProfile -> {
+                        onSelect(choice.item.profile.id)
+                        applied = true
+                    }
+                    is CompatibleRetroArchCoreChoice.DetectedCore -> {
+                        val matchedId = choice.core.matchedProfileId
+                        if (matchedId != null && options.platformId in choice.core.supportedPlatformIds) {
+                            onSelect(matchedId)
+                            applied = true
+                        } else if (onSelectManualCore != null) {
+                            onSelectManualCore(choice.core.corePath, choice.core.displayName)
+                            applied = true
+                        } else if (matchedId != null) {
+                            onSelect(matchedId)
+                            applied = true
+                        }
+                    }
+                    is CompatibleRetroArchCoreChoice.PresetCore -> {
+                        if (options.findItem(choice.preset.id) != null) {
+                            onSelect(choice.preset.id)
+                            applied = true
+                        } else if (onSelectManualCore != null) {
+                            onSelectManualCore(choice.preset.corePath, "RetroArch (${choice.preset.displayName})")
+                            applied = true
+                        } else {
+                            onSelect(choice.preset.id)
+                            applied = true
+                        }
+                    }
                 }
             }
-            is PickerRow.CorePresetRow -> {
-                if (options.platformId in row.preset.platformIds || onSelectManualCore == null) {
-                    onSelect(row.preset.id)
-                } else {
-                    onSelectManualCore(row.preset.corePath, "RetroArch (${row.preset.displayName})")
-                }
-                applied = true
+            is PickerRow.ShowAllAppsToggleRow -> {
+                showAllApps = !showAllApps
             }
-            is PickerRow.DetectedStandaloneRow -> {
-                if (row.matchesPlatform || onSelectManualApp == null) {
-                    onSelect(row.standalone.profileId)
-                } else {
-                    val matchedApp = installedAndroidApps.firstOrNull { it.packageName == row.standalone.packageName }
-                        ?: AndroidAppInfo(
-                            packageName = row.standalone.packageName,
-                            label = row.standalone.displayName,
-                            isAutoDetectedGame = false,
-                            isGame = false,
-                            icon = null,
-                            isFavorite = false,
-                            isHidden = false,
-                            isPinnedGame = false,
-                            preferredDisplayMode = "AUTO",
-                            launchCount = 0,
-                            lastLaunchedAt = 0L
+            is PickerRow.FilteredAppRow -> {
+                val app = row.appOption.app
+                val exactProfileMatch = options.flatItems.firstOrNull { item ->
+                    !item.isRetroArch && (
+                        item.matchedPackage?.equals(app.packageName, ignoreCase = true) == true ||
+                            item.profile.allCandidatePackages().any { it.equals(app.packageName, ignoreCase = true) }
                         )
-                    onSelectManualApp(matchedApp)
                 }
-                applied = true
-            }
-            is PickerRow.AndroidAppRow -> {
-                if (onSelectManualApp != null) {
-                    onSelectManualApp(row.app)
+                if (exactProfileMatch != null && (exactProfileMatch.matchedPackage == null || exactProfileMatch.matchedPackage.equals(app.packageName, ignoreCase = true))) {
+                    onSelect(exactProfileMatch.profile.id)
+                    applied = true
+                } else if (onSelectManualApp != null) {
+                    onSelectManualApp(app)
+                    applied = true
+                } else if (exactProfileMatch != null) {
+                    onSelect(exactProfileMatch.profile.id)
                     applied = true
                 }
             }
@@ -438,25 +403,30 @@ fun EmulatorPickerOverlay(
         }
     }
 
-    val focusedRow = remember(rows, focusSlot, selectableOffset, selectableRowIndices, hasSearchBar) {
-        val lazyIdx = if (hasSearchBar && focusSlot == 0) null else selectableRowIndices.getOrNull(focusSlot - selectableOffset)
+    val focusedRow = remember(rows, focusSlot, selectableRowIndices) {
+        val lazyIdx = if (focusSlot == 0) null else selectableRowIndices.getOrNull(focusSlot - selectableOffset)
         lazyIdx?.let { rows.getOrNull(it) }
     }
-    LaunchedEffect(focusedRow, title, subtitle) {
+
+    LaunchedEffect(focusedRow, title, subtitle, showAllApps) {
         when (val r = focusedRow) {
             is PickerRow.AutoRow -> onFocusedItemChanged(options.autoTitle, "Auto-Detect Core or Standalone App")
-            is PickerRow.EmulatorRow -> onFocusedItemChanged(r.item.profile.name, r.item.matchedPackage ?: r.item.profile.packageName)
-            is PickerRow.DetectedCoreRow -> onFocusedItemChanged(r.core.displayName, r.core.coreFileName)
-            is PickerRow.CorePresetRow -> onFocusedItemChanged("RetroArch (${r.preset.displayName})", r.preset.coreFileName)
-            is PickerRow.DetectedStandaloneRow -> onFocusedItemChanged(r.standalone.displayName, r.standalone.packageName)
-            is PickerRow.AndroidAppRow -> onFocusedItemChanged(r.app.label, r.app.packageName)
+            is PickerRow.CompatibleCoreRow -> onFocusedItemChanged(r.coreOption.displayName, r.coreOption.coreFileName)
+            is PickerRow.ShowAllAppsToggleRow -> onFocusedItemChanged(
+                "Show All Installed Apps",
+                if (showAllApps) "Showing all installed Android apps" else "Filtered to capable emulator apps"
+            )
+            is PickerRow.FilteredAppRow -> onFocusedItemChanged(
+                r.appOption.app.label.ifBlank { r.appOption.app.packageName },
+                r.appOption.app.packageName
+            )
             else -> onFocusedItemChanged(title, subtitle)
         }
     }
 
     LaunchedEffect(focusSlot, isControllerMode, rows.size, activeTab) {
         if (!isControllerMode) return@LaunchedEffect
-        if (hasSearchBar && focusSlot == 0) {
+        if (focusSlot == 0) {
             listState.animateScrollToItem(0)
         } else {
             val lazyIdx = selectableRowIndices.getOrNull(focusSlot - selectableOffset) ?: return@LaunchedEffect
@@ -468,19 +438,6 @@ fun EmulatorPickerOverlay(
     LaunchedEffect(modalActionNonce) {
         if (modalActionNonce > handledNonce) {
             handledNonce = modalActionNonce
-            if (showExitConfirmation) {
-                when (modalLastAction) {
-                    ModalGamepadCommand.CONFIRM -> {
-                        showExitConfirmation = false
-                        onDismiss()
-                    }
-                    ModalGamepadCommand.BACK -> {
-                        showExitConfirmation = false
-                    }
-                    else -> Unit
-                }
-                return@LaunchedEffect
-            }
             when (modalLastAction) {
                 ModalGamepadCommand.UP -> {
                     focusSlot = (focusSlot - 1).coerceAtLeast(0)
@@ -488,14 +445,24 @@ fun EmulatorPickerOverlay(
                 ModalGamepadCommand.DOWN -> {
                     focusSlot = (focusSlot + 1).coerceAtMost(maxSlot)
                 }
-                ModalGamepadCommand.PREV_TAB, ModalGamepadCommand.LEFT -> {
-                    switchTab(-1)
+                ModalGamepadCommand.PREV_TAB -> switchTab(-1)
+                ModalGamepadCommand.NEXT_TAB -> switchTab(1)
+                ModalGamepadCommand.LEFT -> {
+                    if (focusedRow is PickerRow.ShowAllAppsToggleRow) {
+                        showAllApps = !showAllApps
+                    } else {
+                        switchTab(-1)
+                    }
                 }
-                ModalGamepadCommand.NEXT_TAB, ModalGamepadCommand.RIGHT -> {
-                    switchTab(1)
+                ModalGamepadCommand.RIGHT -> {
+                    if (focusedRow is PickerRow.ShowAllAppsToggleRow) {
+                        showAllApps = !showAllApps
+                    } else {
+                        switchTab(1)
+                    }
                 }
                 ModalGamepadCommand.CONFIRM -> {
-                    if (hasSearchBar && focusSlot == 0) {
+                    if (focusSlot == 0) {
                         onBeginTextEdit(searchFieldId)
                     } else {
                         val rowIdx = selectableRowIndices.getOrNull(focusSlot - selectableOffset)
@@ -519,103 +486,86 @@ fun EmulatorPickerOverlay(
     } else {
         null
     }
-    val consumeBackdropInteraction = remember { MutableInteractionSource() }
 
-    Surface(
-        color = InfinityColors.ObsidianBase,
-        modifier = Modifier
-            .fillMaxSize()
-            .neonAmbientBackdrop(accent)
-            .clickable(
-                interactionSource = consumeBackdropInteraction,
-                indication = null
-            ) {
-                onTouchInput()
-            }
-            .testTag("emulator_picker_overlay")
+    ConsoleModalBackdrop(
+        onDismiss = ::requestBackExit,
+        onTouchInput = onTouchInput,
+        maxWidthDp = 640,
+        maxHeightFraction = 0.92f,
+        modifier = Modifier.testTag("emulator_picker_overlay")
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                // Full-Screen Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            onTouchInput()
-                            requestBackExit()
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("emulator_picker_close")
-                            .focusProperties { canFocus = false }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = InfinityColors.TextPrimary
-                        )
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() }
-                        )
-                        val summaryLine = buildString {
-                            append(subtitle)
-                            if (scanResult.detectedCoreCount > 0) {
-                                append(" • ${scanResult.detectedCoreCount} core${if (scanResult.detectedCoreCount == 1) "" else "s"} detected")
-                            }
-                            append(" • ${options.installedCount} ready")
-                        }
-                        Text(
-                            text = summaryLine,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    // Live Active Assignment Pill (updates immediately when user picks a core or emulator)
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = accent.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-                        modifier = Modifier.testTag("emulator_picker_active_pill")
-                    ) {
-                        Text(
-                            text = "Assigned: $currentAssignedSummary",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-
-            // 3-Tab Strip: Auto & Detected | Core Selector | App Picker
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Modal Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        onTouchInput()
+                        requestBackExit()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("emulator_picker_close")
+                        .focusProperties { canFocus = false }
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = InfinityColors.TextPrimary
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    val summaryLine = "$subtitle • ${compatibleCores.size} core${if (compatibleCores.size == 1) "" else "s"} • $capableAppsCount capable app${if (capableAppsCount == 1) "" else "s"}"
+                    Text(
+                        text = summaryLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                    modifier = Modifier.testTag("emulator_picker_active_pill")
+                ) {
+                    Text(
+                        text = "Assigned: $currentAssignedSummary",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            // 3-Tab Strip: All Options | RetroArch Cores | Installed Apps
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -623,7 +573,7 @@ fun EmulatorPickerOverlay(
                     val isSelectedTab = tab == activeTab
                     val shape = RoundedCornerShape(9.dp)
                     val tabIcon = when (tab) {
-                        EmulatorPickerTab.RECOMMENDED -> Icons.Rounded.AutoAwesome
+                        EmulatorPickerTab.ALL -> Icons.Rounded.Layers
                         EmulatorPickerTab.CORE_SELECTOR -> Icons.Rounded.Memory
                         EmulatorPickerTab.APP_PICKER -> Icons.Rounded.Apps
                     }
@@ -636,7 +586,7 @@ fun EmulatorPickerOverlay(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = 42.dp)
                             .clip(shape)
                             .testTag("emulator_picker_tab_${tab.tagSuffix}")
                             .focusProperties { canFocus = false }
@@ -653,7 +603,7 @@ fun EmulatorPickerOverlay(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -663,7 +613,7 @@ fun EmulatorPickerOverlay(
                                 tint = if (isSelectedTab) accent else InfinityColors.TextSecondary,
                                 modifier = Modifier
                                     .padding(end = 6.dp)
-                                    .size(16.dp)
+                                    .size(15.dp)
                             )
                             Text(
                                 text = tab.label,
@@ -678,28 +628,27 @@ fun EmulatorPickerOverlay(
                 }
             }
 
-            if (hasSearchBar) {
-                ControllerSearchBar(
-                    fieldId = searchFieldId,
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = if (activeTab == EmulatorPickerTab.CORE_SELECTOR) {
-                        "Search detected & built-in RetroArch cores..."
-                    } else {
-                        "Search standalone emulators & installed apps..."
-                    },
-                    activeTextEditId = activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = isControllerMode && focusSlot == 0,
-                    buttonGlyphStyle = buttonGlyphStyle,
-                    onTouchInput = onTouchInput,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .testTag("emulator_picker_search_${activeTab.tagSuffix}")
-                )
-            }
+            // Unified Search Bar ([Y] Search opens keyboard anywhere inside modal)
+            ControllerSearchBar(
+                fieldId = searchFieldId,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = when (activeTab) {
+                    EmulatorPickerTab.ALL -> "Search compatible RetroArch cores & apps..."
+                    EmulatorPickerTab.CORE_SELECTOR -> "Search compatible RetroArch cores..."
+                    EmulatorPickerTab.APP_PICKER -> if (showAllApps) "Search all installed Android apps..." else "Search capable emulator apps..."
+                },
+                activeTextEditId = activeTextEditId,
+                onBeginEdit = onBeginTextEdit,
+                onEndEdit = onEndTextEdit,
+                isFocused = isControllerMode && focusSlot == 0,
+                buttonGlyphStyle = buttonGlyphStyle,
+                onTouchInput = onTouchInput,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+                    .testTag("emulator_picker_search")
+            )
 
             ConsoleScrollIndicatorsBox(
                 listState = listState,
@@ -709,372 +658,196 @@ fun EmulatorPickerOverlay(
             ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("emulator_picker_list")
                 ) {
-                itemsIndexed(rows, key = { _, row -> row.key }) { rowIdx, row ->
-                    val isFocused = isControllerMode && focusedLazyIdx == rowIdx
-                    when (row) {
-                        is PickerRow.AutoRow -> {
-                            val isSelected = selectedEmulatorId == null
-                            val resolved = options.resolvedAutoItem
-                            val resolvedSubtitle = when {
-                                resolved != null && resolved.isCoreDetectedOnDisk ->
-                                    "Auto Core: ${resolved.profile.name} ✓"
-                                resolved != null && resolved.isInstalled ->
-                                    "Auto App: ${resolved.profile.name} ✓"
-                                resolved != null ->
-                                    "Fallback: ${resolved.profile.name} (Not installed)"
-                                else -> "No compatible emulator profile detected"
-                            }
-                            EmulatorPickerRowCard(
-                                title = options.autoTitle,
-                                subtitle = resolvedSubtitle,
-                                subtitleColor = if (resolved?.isInstalled == true) InfinityColors.Success else InfinityColors.TextSecondary,
-                                isSelected = isSelected,
-                                isFocused = isFocused,
-                                leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                                badges = buildList {
-                                    if (isSelected) add("ACTIVE" to accent)
-                                    when (resolved?.detectionSource) {
-                                        DetectionSource.RETROARCH_CORE -> add("DETECTED CORE" to InfinityColors.Success)
-                                        DetectionSource.STANDALONE_APP -> add("STANDALONE APP" to InfinityColors.NeonCyan)
-                                        DetectionSource.CUSTOM_EMULATOR -> add("CUSTOM" to InfinityColors.TextSecondary)
-                                        else -> if (resolved?.isInstalled == true) add("READY" to InfinityColors.Success)
-                                    }
-                                },
-                                accent = accent,
-                                confirmGlyph = glyphs.confirm,
-                                onClick = {
-                                    onTouchInput()
-                                    activateRow(row)
-                                },
-                                modifier = Modifier.testTag("emulator_picker_auto_row")
-                            )
-                        }
-
-                        is PickerRow.SectionHeader -> {
-                            ConsoleSettingsSectionHeader(
-                                title = row.title,
-                                subtitle = row.subtitle,
-                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                            )
-                        }
-
-                        is PickerRow.InfoBanner -> {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = InfinityColors.SurfaceElevated,
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = row.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InfinityColors.TextSecondary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    itemsIndexed(rows, key = { _, row -> row.key }) { rowIdx, row ->
+                        val isFocused = isControllerMode && focusedLazyIdx == rowIdx
+                        when (row) {
+                            is PickerRow.AutoRow -> {
+                                val isSelected = selectedEmulatorId == null
+                                val resolved = options.resolvedAutoItem
+                                val resolvedSubtitle = when {
+                                    resolved != null && resolved.isCoreDetectedOnDisk ->
+                                        "Auto Core: ${resolved.profile.name} ✓"
+                                    resolved != null && resolved.isInstalled ->
+                                        "Auto App: ${resolved.profile.name} ✓"
+                                    else -> "None (No cores or emulators installed on device)"
+                                }
+                                EmulatorPickerRowCard(
+                                    title = options.autoTitle,
+                                    subtitle = resolvedSubtitle,
+                                    subtitleColor = if (resolved?.isInstalled == true) InfinityColors.Success else InfinityColors.TextSecondary,
+                                    isSelected = isSelected,
+                                    isFocused = isFocused,
+                                    leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                                    badges = buildList {
+                                        if (isSelected) add("ACTIVE" to accent)
+                                        when (resolved?.detectionSource) {
+                                            DetectionSource.RETROARCH_CORE -> add("DETECTED CORE" to InfinityColors.Success)
+                                            DetectionSource.STANDALONE_APP -> add("STANDALONE APP" to InfinityColors.NeonCyan)
+                                            DetectionSource.CUSTOM_EMULATOR -> add("CUSTOM" to InfinityColors.TextSecondary)
+                                            else -> if (resolved?.isInstalled == true) add("READY" to InfinityColors.Success)
+                                        }
+                                    },
+                                    accent = accent,
+                                    confirmGlyph = glyphs.confirm,
+                                    onClick = {
+                                        onTouchInput()
+                                        activateRow(row)
+                                    },
+                                    modifier = Modifier.testTag("emulator_picker_auto_row")
                                 )
                             }
-                        }
 
-                        is PickerRow.EmulatorRow -> {
-                            val item = row.item
-                            val isSelected = selectedEmulatorId == item.profile.id
-                            val sub = buildString {
-                                append(item.matchedPackage ?: item.profile.packageName)
-                                item.coreDisplayName?.let { append(" • $it") }
+                            is PickerRow.SectionHeader -> {
+                                ConsoleSettingsSectionHeader(
+                                    title = row.title,
+                                    subtitle = row.subtitle,
+                                    modifier = Modifier.padding(top = 4.dp, bottom = 1.dp)
+                                )
                             }
-                            val badges = buildList<Pair<String, Color>> {
-                                if (isSelected) add("ACTIVE" to accent)
-                                when {
-                                    item.isCoreDetectedOnDisk -> add("DETECTED CORE" to InfinityColors.Success)
-                                    item.isInstalled -> add("INSTALLED" to InfinityColors.Success)
-                                    else -> add("NOT INSTALLED" to InfinityColors.TextMuted)
-                                }
-                                if (item.profile.usesDualScreen) {
-                                    add("DUAL-SCREEN" to InfinityColors.NeonCyan)
-                                }
-                                add(item.kindLabel.uppercase() to InfinityColors.TextSecondary)
-                            }
-                            EmulatorPickerRowCard(
-                                title = item.profile.name,
-                                subtitle = sub,
-                                subtitleColor = InfinityColors.TextMuted,
-                                isSelected = isSelected,
-                                isFocused = isFocused,
-                                leadingIcon = when {
-                                    isSelected -> Icons.Rounded.CheckCircle
-                                    item.isRetroArch -> Icons.Rounded.Memory
-                                    else -> Icons.Rounded.SportsEsports
-                                },
-                                badges = badges,
-                                accent = accent,
-                                confirmGlyph = glyphs.confirm,
-                                onClick = {
-                                    onTouchInput()
-                                    activateRow(row)
-                                },
-                                modifier = Modifier.testTag("emulator_picker_item_${item.profile.id}")
-                            )
-                        }
 
-                        is PickerRow.DetectedCoreRow -> {
-                            val core = row.core
-                            val isSelected = (core.matchedProfileId != null && selectedEmulatorId == core.matchedProfileId) ||
-                                (activeSelectedCoreBase != null && activeSelectedCoreBase == core.coreBaseName)
-                            val badges = buildList<Pair<String, Color>> {
-                                if (isSelected) add("ACTIVE" to accent)
-                                add("DETECTED CORE" to InfinityColors.Success)
-                                if (row.matchesPlatform) add("MATCHES SYSTEM" to InfinityColors.NeonCyan)
-                                add(core.sourceLabel.uppercase() to InfinityColors.TextSecondary)
-                            }
-                            EmulatorPickerRowCard(
-                                title = core.displayName,
-                                subtitle = core.coreFileName,
-                                subtitleColor = InfinityColors.TextSecondary,
-                                isSelected = isSelected,
-                                isFocused = isFocused,
-                                leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Memory,
-                                badges = badges,
-                                accent = accent,
-                                confirmGlyph = glyphs.confirm,
-                                onClick = {
-                                    onTouchInput()
-                                    activateRow(row)
-                                },
-                                modifier = Modifier.testTag("emulator_picker_detected_core_${core.coreBaseName}")
-                            )
-                        }
-
-                        is PickerRow.CorePresetRow -> {
-                            val preset = row.preset
-                            val presetBase = EmulatorAutoDetector.extractCoreBaseName(preset.corePath)
-                            val isSelected = selectedEmulatorId == preset.id ||
-                                (activeSelectedCoreBase != null && activeSelectedCoreBase == presetBase)
-                            val badges = buildList<Pair<String, Color>> {
-                                if (isSelected) add("ACTIVE" to accent)
-                                if (preset.id in scanResult.detectedCoreProfileIds) {
-                                    add("DETECTED CORE" to InfinityColors.Success)
-                                } else {
-                                    add("LIBRETRO CORE" to InfinityColors.TextSecondary)
+                            is PickerRow.InfoBanner -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = InfinityColors.SurfaceElevated,
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = row.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = InfinityColors.TextSecondary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    )
                                 }
                             }
-                            EmulatorPickerRowCard(
-                                title = "RetroArch (${preset.displayName})",
-                                subtitle = preset.coreFileName,
-                                subtitleColor = InfinityColors.TextMuted,
-                                isSelected = isSelected,
-                                isFocused = isFocused,
-                                leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Memory,
-                                badges = badges,
-                                accent = accent,
-                                confirmGlyph = glyphs.confirm,
-                                onClick = {
-                                    onTouchInput()
-                                    activateRow(row)
-                                },
-                                modifier = Modifier.testTag("emulator_picker_preset_${preset.id}")
-                            )
-                        }
 
-                        is PickerRow.DetectedStandaloneRow -> {
-                            val sa = row.standalone
-                            val isSelected = selectedEmulatorId == sa.profileId ||
-                                (activeSelectedItem != null && !activeSelectedItem.isRetroArch && sa.packageName in activeSelectedItem.profile.allCandidatePackages())
-                            val badges = buildList<Pair<String, Color>> {
-                                if (isSelected) add("ACTIVE" to accent)
-                                add("INSTALLED" to InfinityColors.Success)
-                                if (sa.usesDualScreen) add("DUAL-SCREEN" to InfinityColors.NeonCyan)
-                                add("STANDALONE" to InfinityColors.TextSecondary)
-                            }
-                            EmulatorPickerRowCard(
-                                title = sa.displayName,
-                                subtitle = sa.packageName,
-                                subtitleColor = InfinityColors.TextMuted,
-                                isSelected = isSelected,
-                                isFocused = isFocused,
-                                leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.SportsEsports,
-                                badges = badges,
-                                accent = accent,
-                                confirmGlyph = glyphs.confirm,
-                                onClick = {
-                                    onTouchInput()
-                                    activateRow(row)
-                                },
-                                modifier = Modifier.testTag("emulator_picker_standalone_${sa.profileId}")
-                            )
-                        }
-
-                        is PickerRow.AndroidAppRow -> {
-                            val app = row.app
-                            val isSelected = activeSelectedItem != null &&
-                                !activeSelectedItem.isRetroArch &&
-                                app.packageName in activeSelectedItem.profile.allCandidatePackages()
-                            val badges = buildList<Pair<String, Color>> {
-                                if (isSelected) add("ACTIVE" to accent)
-                                if (row.isKnownEmulator) {
-                                    add("EMULATOR" to InfinityColors.NeonCyan)
+                            is PickerRow.CompatibleCoreRow -> {
+                                val coreOpt = row.coreOption
+                                val isSelected = (selectedEmulatorId != null && selectedEmulatorId == coreOpt.id) ||
+                                    (activeSelectedCoreBase != null && activeSelectedCoreBase.equals(coreOpt.coreBaseName, ignoreCase = true))
+                                val badges = buildList<Pair<String, Color>> {
+                                    if (isSelected) add("ACTIVE" to accent)
+                                    when {
+                                        coreOpt.isDetectedOnDisk -> add("DETECTED CORE" to InfinityColors.Success)
+                                        scanResult.hasRetroArchInstalled -> add("COMPATIBLE CORE" to InfinityColors.NeonCyan)
+                                        else -> add("REQUIRES RETROARCH" to InfinityColors.TextMuted)
+                                    }
+                                    coreOpt.sourceLabel?.takeIf { it != "Detected" }?.let {
+                                        add(it.uppercase() to InfinityColors.TextSecondary)
+                                    }
                                 }
-                                add("INSTALLED APP" to InfinityColors.Success)
+                                EmulatorPickerRowCard(
+                                    title = coreOpt.displayName,
+                                    subtitle = coreOpt.coreFileName.ifBlank { coreOpt.coreBaseName },
+                                    subtitleColor = if (coreOpt.isDetectedOnDisk) InfinityColors.TextSecondary else InfinityColors.TextMuted,
+                                    isSelected = isSelected,
+                                    isFocused = isFocused,
+                                    leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Memory,
+                                    badges = badges,
+                                    accent = accent,
+                                    confirmGlyph = glyphs.confirm,
+                                    onClick = {
+                                        onTouchInput()
+                                        activateRow(row)
+                                    },
+                                    modifier = Modifier.testTag("emulator_picker_core_${coreOpt.coreBaseName}")
+                                )
                             }
-                            EmulatorPickerRowCard(
-                                title = app.label.ifBlank { app.packageName },
-                                subtitle = app.packageName,
-                                subtitleColor = InfinityColors.TextMuted,
-                                isSelected = isSelected,
-                                isFocused = isFocused,
-                                leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Apps,
-                                badges = badges,
-                                accent = accent,
-                                confirmGlyph = glyphs.confirm,
-                                onClick = {
-                                    onTouchInput()
-                                    activateRow(row)
-                                },
-                                modifier = Modifier.testTag("emulator_picker_android_app_${app.packageName}")
-                            )
+
+                            is PickerRow.ShowAllAppsToggleRow -> {
+                                ConsoleToggleRow(
+                                    title = "Show All Installed Apps",
+                                    subtitle = if (showAllApps) {
+                                        "Fallback active: listing all installed Android apps (${filteredApps.size})"
+                                    } else {
+                                        "Filtered to apps capable of launching this console's ROMs ($capableAppsCount found)"
+                                    },
+                                    checked = showAllApps,
+                                    onCheckedChange = { checked ->
+                                        onTouchInput()
+                                        showAllApps = checked
+                                    },
+                                    isFocused = isFocused,
+                                    accent = accent,
+                                    confirmGlyph = glyphs.confirm,
+                                    bringIntoViewOnFocus = false,
+                                    modifier = Modifier.testTag("emulator_picker_show_all_apps_toggle")
+                                )
+                            }
+
+                            is PickerRow.FilteredAppRow -> {
+                                val appOpt = row.appOption
+                                val app = appOpt.app
+                                val isSelected = activeSelectedItem != null &&
+                                    !activeSelectedItem.isRetroArch &&
+                                    (activeSelectedItem.matchedPackage?.equals(app.packageName, ignoreCase = true) == true ||
+                                        app.packageName in activeSelectedItem.profile.allCandidatePackages())
+                                val badges = buildList<Pair<String, Color>> {
+                                    if (isSelected) add("ACTIVE" to accent)
+                                    if (appOpt.isCapableForPlatform) {
+                                        add("COMPATIBLE" to InfinityColors.NeonCyan)
+                                    } else {
+                                        add("ALL APPS" to InfinityColors.TextSecondary)
+                                    }
+                                    add("INSTALLED" to InfinityColors.Success)
+                                }
+                                EmulatorPickerRowCard(
+                                    title = app.label.ifBlank { app.packageName },
+                                    subtitle = app.packageName,
+                                    subtitleColor = InfinityColors.TextMuted,
+                                    isSelected = isSelected,
+                                    isFocused = isFocused,
+                                    leadingIcon = if (isSelected) Icons.Rounded.CheckCircle else if (appOpt.isCapableForPlatform) Icons.Rounded.SportsEsports else Icons.Rounded.Apps,
+                                    badges = badges,
+                                    accent = accent,
+                                    confirmGlyph = glyphs.confirm,
+                                    onClick = {
+                                        onTouchInput()
+                                        activateRow(row)
+                                    },
+                                    modifier = Modifier.testTag("emulator_picker_android_app_${app.packageName}")
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
             if (isControllerMode) {
                 ButtonPromptBar(
-                    prompts = listOf(
-                        ButtonPrompt(
-                            glyphs.confirm,
-                            if (hasSearchBar && focusSlot == 0) "Open Keyboard" else "Select",
-                            highlighted = true
-                        ),
-                        ButtonPrompt("L1/R1", "Switch Tab"),
-                        ButtonPrompt(glyphs.favorite, "Auto Default"),
-                        ButtonPrompt(
-                            glyphs.back,
-                            when {
-                                activeTextEditId != null -> "Close Keyboard"
-                                confirmExitToSettings -> "Back to Settings"
-                                else -> "Back"
-                            }
-                        )
-                    )
-                )
-            }
-        }
-
-            if (showExitConfirmation) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(InfinityColors.SpaceBase.copy(alpha = 0.82f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onTouchInput()
-                            showExitConfirmation = false
-                        }
-                        .padding(20.dp)
-                        .testTag("emulator_picker_exit_confirm_dialog"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = InfinityColors.SurfaceObsidian.copy(alpha = 0.98f),
-                        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.78f)),
-                        modifier = Modifier
-                            .widthIn(max = 460.dp)
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { /* consume click inside dialog */ }
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = accent.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier
-                                            .padding(8.dp)
-                                            .size(20.dp)
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "Return to Settings?",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InfinityColors.TextPrimary,
-                                        modifier = Modifier.semantics { heading() }
-                                    )
-                                    Text(
-                                        text = "$title • $currentAssignedSummary",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = accent,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = "Are you sure you want to go back to the Settings page? Press ${glyphs.confirm} to confirm, or press ${glyphs.back} to continue changing emulators.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = InfinityColors.TextSecondary
+                    prompts = buildList {
+                        add(
+                            ButtonPrompt(
+                                glyphs.confirm,
+                                when {
+                                    focusSlot == 0 -> "Keyboard"
+                                    focusedRow is PickerRow.ShowAllAppsToggleRow -> "Toggle"
+                                    else -> "Select"
+                                },
+                                highlighted = true
                             )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                ConsoleOsActionButton(
-                                    label = "Continue Changing",
-                                    onClick = {
-                                        onTouchInput()
-                                        showExitConfirmation = false
-                                    },
-                                    accent = accent,
-                                    primary = false,
-                                    buttonGlyph = glyphs.back,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("emulator_picker_exit_cancel")
-                                )
-                                ConsoleOsActionButton(
-                                    label = "Go Back",
-                                    onClick = {
-                                        onTouchInput()
-                                        showExitConfirmation = false
-                                        onDismiss()
-                                    },
-                                    accent = accent,
-                                    primary = true,
-                                    buttonGlyph = glyphs.confirm,
-                                    isFocused = isControllerMode,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("emulator_picker_exit_confirm")
-                                )
-                            }
-                        }
+                        )
+                        add(ButtonPrompt("L1/R1", "Tab"))
+                        add(ButtonPrompt(glyphs.search, "Search"))
+                        add(ButtonPrompt(glyphs.favorite, "Auto"))
+                        add(
+                            ButtonPrompt(
+                                glyphs.back,
+                                when {
+                                    activeTextEditId != null -> "Done"
+                                    confirmExitToSettings -> "Back"
+                                    else -> "Close"
+                                }
+                            )
+                        )
                     }
-                }
+                )
             }
         }
     }
@@ -1112,7 +885,7 @@ private fun EmulatorPickerRowCard(
         border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 50.dp)
             .clip(shape)
             .focusProperties { canFocus = false }
             .semantics {
@@ -1124,7 +897,7 @@ private fun EmulatorPickerRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -1135,12 +908,12 @@ private fun EmulatorPickerRowCard(
                     isSelected || isFocused -> accent
                     else -> InfinityColors.TextSecondary
                 },
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = title,

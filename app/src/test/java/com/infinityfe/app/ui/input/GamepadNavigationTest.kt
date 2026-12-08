@@ -322,13 +322,13 @@ class GamepadNavigationTest {
         assertEquals(0f, tracker.progress(1000L), 0.0001f)
         assertEquals(ButtonYReleaseOutcome.NONE, tracker.onUp())
 
-        // Short press (< 2000ms) yields SHORT_PRESS_DETAILS on release
+        // Short press (< 2000ms) yields SHORT_PRESS_SEARCH on release
         assertTrue(tracker.onDown(1000L))
         assertFalse(tracker.onDown(1100L)) // repeat down ignored while held
         assertTrue(tracker.isHolding())
         assertEquals(0.5f, tracker.progress(2000L), 0.0001f)
         assertFalse(tracker.pollSwapReady(2999L))
-        assertEquals(ButtonYReleaseOutcome.SHORT_PRESS_DETAILS, tracker.onUp())
+        assertEquals(ButtonYReleaseOutcome.SHORT_PRESS_SEARCH, tracker.onUp())
         assertFalse(tracker.isHolding())
         assertEquals(0f, tracker.progress(3100L), 0.0001f)
 
@@ -548,4 +548,131 @@ class GamepadNavigationTest {
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(1, coordinator.state.value.settingsJumpNonce)
     }
+
+    @Test
+    fun buttonYMappedExclusivelyToSearch() {
+        assertEquals(GamepadAction.SEARCH, GamepadKeyMapper.mapKeyCode(android.view.KeyEvent.KEYCODE_BUTTON_Y))
+        val xboxGlyphs = buttonGlyphsFor(com.infinityfe.app.data.prefs.ButtonGlyphStyle.XBOX)
+        assertEquals("Y", xboxGlyphs.search)
+        val nintendoGlyphs = buttonGlyphsFor(com.infinityfe.app.data.prefs.ButtonGlyphStyle.NINTENDO)
+        assertEquals("X", nintendoGlyphs.search)
+    }
+
+    @Test
+    fun analogAndDigitalTriggerDebounceSinglePullHysteresis() {
+        val repeater = AnalogStickRepeater()
+
+        // 1. Analog trigger press crosses 0.50f threshold -> fires once
+        val action1 = repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.65f, rightTrigger = 0f, nowMs = 1000L)
+        assertEquals(GamepadAction.PREV_SECTION, action1)
+
+        // Still held past threshold in subsequent frame -> does NOT double fire
+        val action2 = repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.90f, rightTrigger = 0f, nowMs = 1032L)
+        assertNull(action2)
+
+        // Bottoming out digital keycode while analog is still pulled -> suppressed by single-pull lock
+        val acceptDigitalWhilePulled = repeater.shouldAcceptDigitalTrigger(
+            action = GamepadAction.PREV_SECTION,
+            keyCode = android.view.KeyEvent.KEYCODE_BUTTON_L2,
+            repeatCount = 0,
+            nowMs = 1040L
+        )
+        assertFalse(acceptDigitalWhilePulled)
+
+        // OS repeat on digital key -> suppressed
+        val acceptRepeat = repeater.shouldAcceptDigitalTrigger(
+            action = GamepadAction.PREV_SECTION,
+            keyCode = android.view.KeyEvent.KEYCODE_BUTTON_L2,
+            repeatCount = 1,
+            nowMs = 1500L
+        )
+        assertFalse(acceptRepeat)
+
+        // Hysteresis deadband: releasing to 0.35f (above release threshold 0.20f) does NOT reset pull
+        repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.35f, rightTrigger = 0f, nowMs = 1100L)
+        val action3 = repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.70f, rightTrigger = 0f, nowMs = 1150L)
+        assertNull(action3)
+
+        // Releasing fully below 0.20f AND releasing digital key completes pull
+        repeater.onDigitalTriggerUp(android.view.KeyEvent.KEYCODE_BUTTON_L2)
+        repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.10f, rightTrigger = 0f, nowMs = 1200L)
+
+        // Second distinct physical pull after dedup window -> fires cleanly
+        val action4 = repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.80f, rightTrigger = 0f, nowMs = 1600L)
+        assertEquals(GamepadAction.PREV_SECTION, action4)
+
+        // Test pure digital trigger controller (no analog movement):
+        repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0f, rightTrigger = 0f, nowMs = 2000L)
+        repeater.onDigitalTriggerUp(android.view.KeyEvent.KEYCODE_BUTTON_L2)
+        repeater.onDigitalTriggerUp(android.view.KeyEvent.KEYCODE_BUTTON_R2)
+
+        // Digital RT press -> fires once
+        val acceptRight = repeater.shouldAcceptDigitalTrigger(
+            action = GamepadAction.NEXT_SECTION,
+            keyCode = android.view.KeyEvent.KEYCODE_BUTTON_R2,
+            repeatCount = 0,
+            nowMs = 2100L
+        )
+        assertTrue(acceptRight)
+
+        // Simultaneous axis event following digital key -> suppressed
+        val actionRightAnalog = repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0f, rightTrigger = 0.85f, nowMs = 2110L)
+        assertNull(actionRightAnalog)
+
+        // Key up + axis release -> reset
+        repeater.onDigitalTriggerUp(android.view.KeyEvent.KEYCODE_BUTTON_R2)
+        repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0f, rightTrigger = 0.05f, nowMs = 2200L)
+
+        // Next digital press -> fires
+        val acceptRight2 = repeater.shouldAcceptDigitalTrigger(
+            action = GamepadAction.NEXT_SECTION,
+            keyCode = android.view.KeyEvent.KEYCODE_BUTTON_R2,
+            repeatCount = 0,
+            nowMs = 2500L
+        )
+        assertTrue(acceptRight2)
+    }
+
+    @Test
+    fun manageAllEmulatorsTwoColumnTopControlsAndQuickFilterNavigation() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        // Row 0: Toggle (0), Search (1)
+        // Row 1: Quick Filters (2, 3, 4)
+        // Row 2: Consoles 2-col (5, 6)
+        // Row 3: Consoles 2-col (7, 8)
+        val positions = mapOf(
+            0 to Pair(0, 0),
+            1 to Pair(0, 1),
+            2 to Pair(1, 0),
+            3 to Pair(1, 1),
+            4 to Pair(1, 2),
+            5 to Pair(2, 0),
+            6 to Pair(2, 1),
+            7 to Pair(3, 0),
+            8 to Pair(3, 1)
+        )
+        coordinator.setSettingsGridPositions(positions)
+        coordinator.setSettingsDetailItemCount(9)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // RIGHT on Row 0 focuses Search Bar (1); DOWN moves into Quick Filters row col 1 (3)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+
+        // DOWN moves into 2-column grid col 1 (6), LEFT moves to col 0 (5), DOWN moves to row 3 col 0 (7)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(6, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertEquals(5, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
+
+        // CONFIRM opens Console Selection Modal (nonce increments)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
+        assertEquals(1, coordinator.state.value.settingsActivateNonce)
+    }
 }
+

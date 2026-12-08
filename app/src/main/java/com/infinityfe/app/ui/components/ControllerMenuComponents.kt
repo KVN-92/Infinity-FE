@@ -477,8 +477,8 @@ fun ConsoleSettingsSectionHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(top = 4.dp, bottom = 1.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -487,13 +487,13 @@ fun ConsoleSettingsSectionHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 3.dp, height = 14.dp)
+                    .size(width = 3.dp, height = 12.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(accent)
             )
             Text(
                 text = title.uppercase(),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 letterSpacing = 0.8.sp,
                 fontWeight = FontWeight.Bold,
                 color = accent,
@@ -510,7 +510,7 @@ fun ConsoleSettingsSectionHeader(
         }
         HorizontalDivider(
             color = InfinityColors.BorderSubtle,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = 2.dp)
         )
     }
 }
@@ -546,13 +546,13 @@ fun ConsoleActionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) {
                 Surface(
-                    shape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = if (isFocused) effectiveTint else effectiveTint.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, effectiveTint.copy(alpha = 0.4f))
                 ) {
@@ -560,14 +560,14 @@ fun ConsoleActionRow(
                         imageVector = icon,
                         contentDescription = null,
                         tint = if (isFocused) highContrastOnAccent(effectiveTint) else effectiveTint,
-                        modifier = Modifier.padding(7.dp).size(18.dp)
+                        modifier = Modifier.padding(5.dp).size(16.dp)
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = when {
                         !enabled -> InfinityColors.TextMuted
@@ -589,7 +589,7 @@ fun ConsoleActionRow(
             }
             if (!valueBadge.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(7.dp),
+                    shape = RoundedCornerShape(6.dp),
                     color = InfinityColors.SurfaceElevated,
                     border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
                 ) {
@@ -599,7 +599,7 @@ fun ConsoleActionRow(
                         fontWeight = FontWeight.SemiBold,
                         color = if (isFocused) effectiveTint else InfinityColors.TextSecondary,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -614,7 +614,7 @@ fun ConsoleActionRow(
 }
 
 @Composable
-private fun AnimatedNeonToggle(
+fun AnimatedNeonToggle(
     checked: Boolean,
     enabled: Boolean,
     accent: Color,
@@ -632,7 +632,7 @@ private fun AnimatedNeonToggle(
         label = "toggleBorder"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 24.dp else 4.dp,
+        targetValue = if (checked) 22.dp else 3.dp,
         animationSpec = ConsoleMotion.DpFocusSpring,
         label = "toggleThumbOffset"
     )
@@ -644,7 +644,7 @@ private fun AnimatedNeonToggle(
 
     Box(
         modifier = modifier
-            .size(width = 46.dp, height = 26.dp)
+            .size(width = 42.dp, height = 24.dp)
             .clip(CircleShape)
             .background(trackColor)
             .border(width = if (checked && enabled) 1.5.dp else 1.dp, color = borderColor, shape = CircleShape)
@@ -653,8 +653,8 @@ private fun AnimatedNeonToggle(
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset, y = 4.dp)
-                .size(18.dp)
+                .offset(x = thumbOffset, y = 3.dp)
+                .size(16.dp)
                 .clip(CircleShape)
                 .background(thumbColor)
         )
@@ -688,14 +688,14 @@ fun ConsoleToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (enabled) InfinityColors.TextPrimary else InfinityColors.TextMuted
                 )
@@ -756,14 +756,14 @@ fun ConsoleStepperRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = InfinityColors.TextPrimary,
                     maxLines = 1,
@@ -785,32 +785,32 @@ fun ConsoleStepperRow(
             }
 
             Surface(
-                shape = RoundedCornerShape(9.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = if (isFocused) InfinityColors.OledBlack else InfinityColors.SurfaceElevated,
                 border = BorderStroke(1.dp, if (isFocused) accent else InfinityColors.BorderSubtle)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
                 ) {
                     IconButton(
                         onClick = { triggerStep(-1) },
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(24.dp)
                             .focusProperties { canFocus = false }
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                             contentDescription = "Previous",
                             tint = if (isFocused) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                     if (swatchColor != null) {
                         Box(
                             modifier = Modifier
-                                .size(12.dp)
+                                .size(10.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .border(1.dp, InfinityColors.TextPrimary.copy(alpha = 0.6f), CircleShape)
@@ -827,12 +827,12 @@ fun ConsoleStepperRow(
                         label = "stepperValueSlide"
                     ) { targetVal ->
                         Box(
-                            modifier = Modifier.widthIn(min = 56.dp, max = 180.dp),
+                            modifier = Modifier.widthIn(min = 48.dp, max = 160.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = targetVal,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isFocused) accent else InfinityColors.TextPrimary,
                                 maxLines = 1,
@@ -843,14 +843,14 @@ fun ConsoleStepperRow(
                     IconButton(
                         onClick = { triggerStep(1) },
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(24.dp)
                             .focusProperties { canFocus = false }
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = "Next",
                             tint = if (isFocused) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -891,12 +891,12 @@ fun ConsoleSubpageCardRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = if (isFocused) accent else accent.copy(alpha = 0.14f),
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
             ) {
@@ -904,13 +904,13 @@ fun ConsoleSubpageCardRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                    modifier = Modifier.padding(8.dp).size(20.dp)
+                    modifier = Modifier.padding(6.dp).size(16.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = InfinityColors.TextPrimary,
                     maxLines = 1,
@@ -942,7 +942,7 @@ fun ConsoleSubpageCardRow(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = if (isFocused) accent else InfinityColors.TextMuted,
-                modifier = Modifier.offset(x = chevronOffset).size(20.dp)
+                modifier = Modifier.offset(x = chevronOffset).size(18.dp)
             )
         }
     }

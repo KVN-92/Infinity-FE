@@ -22,10 +22,20 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 private val Context.credentialsDataStore: DataStore<Preferences> by preferencesDataStore(name = "infinity_credentials")
 
 const val BOTTOM_DOCK_SLOT_COUNT = 5
+const val MIN_BOTTOM_DOCK_SLOT_COUNT = 2
+const val MAX_BOTTOM_DOCK_SLOT_COUNT = 8
+const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = BOTTOM_DOCK_SLOT_COUNT
 
-fun normalizeBottomDockSlots(slots: List<String>): List<String> {
+fun normalizeBottomDockSlotCount(count: Int): Int =
+    count.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
+
+fun normalizeBottomDockSlots(
+    slots: List<String>,
+    slotCount: Int = BOTTOM_DOCK_SLOT_COUNT
+): List<String> {
+    val safeCount = slotCount.coerceIn(1, MAX_BOTTOM_DOCK_SLOT_COUNT)
     val seen = HashSet<String>()
-    return List(BOTTOM_DOCK_SLOT_COUNT) { idx ->
+    return List(safeCount) { idx ->
         val pkg = slots.getOrNull(idx)?.trim().orEmpty()
         if (pkg.isNotEmpty() && seen.add(pkg)) pkg else ""
     }
@@ -34,13 +44,15 @@ fun normalizeBottomDockSlots(slots: List<String>): List<String> {
 fun assignBottomDockSlot(
     slots: List<String>,
     slotIndex: Int,
-    packageName: String?
+    packageName: String?,
+    slotCount: Int = BOTTOM_DOCK_SLOT_COUNT
 ): List<String> {
-    val normalized = normalizeBottomDockSlots(slots).toMutableList()
-    if (slotIndex !in 0 until BOTTOM_DOCK_SLOT_COUNT) return normalized
+    val safeCount = slotCount.coerceIn(1, MAX_BOTTOM_DOCK_SLOT_COUNT)
+    val normalized = normalizeBottomDockSlots(slots, safeCount).toMutableList()
+    if (slotIndex !in 0 until safeCount) return normalized
     val targetPkg = packageName?.trim().orEmpty()
     if (targetPkg.isNotEmpty()) {
-        for (i in 0 until BOTTOM_DOCK_SLOT_COUNT) {
+        for (i in 0 until safeCount) {
             if (i != slotIndex && normalized[i] == targetPkg) {
                 normalized[i] = ""
             }
@@ -50,13 +62,37 @@ fun assignBottomDockSlot(
     return normalized
 }
 
-fun parseBottomDockSlots(encoded: String?): List<String> {
-    if (encoded.isNullOrEmpty()) return List(BOTTOM_DOCK_SLOT_COUNT) { "" }
-    return normalizeBottomDockSlots(encoded.split('|'))
+fun swapBottomDockSlots(
+    slots: List<String>,
+    fromIndex: Int,
+    toIndex: Int,
+    slotCount: Int = MAX_BOTTOM_DOCK_SLOT_COUNT
+): List<String> {
+    val safeCount = slotCount.coerceIn(1, MAX_BOTTOM_DOCK_SLOT_COUNT)
+    val normalized = normalizeBottomDockSlots(slots, safeCount).toMutableList()
+    if (fromIndex == toIndex || fromIndex !in 0 until safeCount || toIndex !in 0 until safeCount) {
+        return normalized
+    }
+    val tmp = normalized[fromIndex]
+    normalized[fromIndex] = normalized[toIndex]
+    normalized[toIndex] = tmp
+    return normalized
 }
 
-fun encodeBottomDockSlots(slots: List<String>): String {
-    return normalizeBottomDockSlots(slots).joinToString("|")
+fun parseBottomDockSlots(
+    encoded: String?,
+    slotCount: Int = BOTTOM_DOCK_SLOT_COUNT
+): List<String> {
+    val safeCount = slotCount.coerceIn(1, MAX_BOTTOM_DOCK_SLOT_COUNT)
+    if (encoded.isNullOrEmpty()) return List(safeCount) { "" }
+    return normalizeBottomDockSlots(encoded.split('|'), safeCount)
+}
+
+fun encodeBottomDockSlots(
+    slots: List<String>,
+    slotCount: Int = BOTTOM_DOCK_SLOT_COUNT
+): String {
+    return normalizeBottomDockSlots(slots, slotCount).joinToString("|")
 }
 
 enum class ScreenMode {
@@ -115,7 +151,9 @@ data class AppSettings(
     val rommAutoScrapeAfterDownload: Boolean = true,
     val raUsername: String = "",
     val raWebApiKey: String = "",
-    val bottomDockPackages: List<String> = List(BOTTOM_DOCK_SLOT_COUNT) { "" }
+    val autoHideBottomDock: Boolean = false,
+    val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
+    val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" }
 )
 
 class SettingsRepository(
@@ -159,6 +197,8 @@ class SettingsRepository(
         val ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD = booleanPreferencesKey("romm_auto_scrape_after_download")
         val RA_USERNAME = stringPreferencesKey("ra_username")
         val RA_WEB_API_KEY = stringPreferencesKey("ra_web_api_key")
+        val AUTO_HIDE_BOTTOM_DOCK = booleanPreferencesKey("auto_hide_bottom_dock")
+        val BOTTOM_DOCK_SLOT_COUNT = intPreferencesKey("bottom_dock_slot_count")
         val BOTTOM_DOCK_PACKAGES = stringPreferencesKey("bottom_dock_packages")
 
         val SECRET_KEYS: List<Preferences.Key<String>> = listOf(
@@ -240,7 +280,14 @@ class SettingsRepository(
             rommAutoScrapeAfterDownload = prefs[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] ?: true,
             raUsername = prefs[Keys.RA_USERNAME] ?: "",
             raWebApiKey = readSecret(creds, prefs, Keys.RA_WEB_API_KEY),
-            bottomDockPackages = parseBottomDockSlots(prefs[Keys.BOTTOM_DOCK_PACKAGES])
+            autoHideBottomDock = prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] ?: false,
+            bottomDockSlotCount = normalizeBottomDockSlotCount(
+                prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] ?: DEFAULT_BOTTOM_DOCK_SLOT_COUNT
+            ),
+            bottomDockPackages = parseBottomDockSlots(
+                encoded = prefs[Keys.BOTTOM_DOCK_PACKAGES],
+                slotCount = MAX_BOTTOM_DOCK_SLOT_COUNT
+            )
         )
     }
 
@@ -430,16 +477,32 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setAutoHideBottomDock(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_HIDE_BOTTOM_DOCK] = enabled }
+    }
+
+    suspend fun setBottomDockSlotCount(count: Int) {
+        context.dataStore.edit { it[Keys.BOTTOM_DOCK_SLOT_COUNT] = normalizeBottomDockSlotCount(count) }
+    }
+
     suspend fun setBottomDockPackages(slots: List<String>) {
-        val encoded = encodeBottomDockSlots(slots)
+        val encoded = encodeBottomDockSlots(slots, MAX_BOTTOM_DOCK_SLOT_COUNT)
         context.dataStore.edit { it[Keys.BOTTOM_DOCK_PACKAGES] = encoded }
     }
 
     suspend fun setBottomDockSlot(slotIndex: Int, packageName: String?) {
         context.dataStore.edit { prefs ->
-            val current = parseBottomDockSlots(prefs[Keys.BOTTOM_DOCK_PACKAGES])
-            val updated = assignBottomDockSlot(current, slotIndex, packageName)
-            prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(updated)
+            val current = parseBottomDockSlots(prefs[Keys.BOTTOM_DOCK_PACKAGES], MAX_BOTTOM_DOCK_SLOT_COUNT)
+            val updated = assignBottomDockSlot(current, slotIndex, packageName, MAX_BOTTOM_DOCK_SLOT_COUNT)
+            prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(updated, MAX_BOTTOM_DOCK_SLOT_COUNT)
+        }
+    }
+
+    suspend fun swapBottomDockSlots(fromIndex: Int, toIndex: Int) {
+        context.dataStore.edit { prefs ->
+            val current = parseBottomDockSlots(prefs[Keys.BOTTOM_DOCK_PACKAGES], MAX_BOTTOM_DOCK_SLOT_COUNT)
+            val updated = swapBottomDockSlots(current, fromIndex, toIndex, MAX_BOTTOM_DOCK_SLOT_COUNT)
+            prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(updated, MAX_BOTTOM_DOCK_SLOT_COUNT)
         }
     }
 
@@ -523,7 +586,9 @@ class SettingsRepository(
             prefs[Keys.ROMM_USERNAME] = snapshot.rommUsername
             prefs[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] = snapshot.rommAutoScrapeAfterDownload
             prefs[Keys.RA_USERNAME] = snapshot.raUsername
-            prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(snapshot.bottomDockPackages)
+            prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = snapshot.autoHideBottomDock
+            prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = normalizeBottomDockSlotCount(snapshot.bottomDockSlotCount)
+            prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(snapshot.bottomDockPackages, MAX_BOTTOM_DOCK_SLOT_COUNT)
         }
     }
 }

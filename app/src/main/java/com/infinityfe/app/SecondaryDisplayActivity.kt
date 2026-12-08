@@ -269,6 +269,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
             // Close cleanly if secondary display disconnects or user disables dual-screen mode after hydration
             LaunchedEffect(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays) {
                 if (shouldSecondaryActivityFinish(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays)) {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                    window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                    appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+                    MainActivity.transferFocusToPrimaryDisplay(
+                        context = this@SecondaryDisplayActivity,
+                        hostDisplayId = if (requestedHostId != Display.INVALID_DISPLAY) requestedHostId else Display.DEFAULT_DISPLAY
+                    )
                     finish()
                 }
             }
@@ -290,28 +298,30 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 }
             }
 
-            InfinityTheme(accentColorArgb = coord.dynamicAccentColorArgb) {
-                ProvideThorDisplayMetrics {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(InfinityColors.OledBlack)
-                            .systemBarsPadding()
-                    ) {
-                        AnimatedContent(
-                            targetState = uiState.settings.isScreenSwapped,
-                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                            label = "secondaryDualScreenSwap"
-                        ) { swapped ->
-                            if (swapped) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    TopRoleContent(uiState, viewModel, callbacks)
-                                    GameDetailHostModal(uiState, viewModel, callbacks)
-                                    LaunchFallbackHostModal(uiState, viewModel)
-                                    PageOptionsHostOverlay(uiState, viewModel)
+            if (uiState.isDualScreenActive) {
+                InfinityTheme(accentColorArgb = coord.dynamicAccentColorArgb) {
+                    ProvideThorDisplayMetrics {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(InfinityColors.OledBlack)
+                                .systemBarsPadding()
+                        ) {
+                            AnimatedContent(
+                                targetState = uiState.settings.isScreenSwapped,
+                                transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                                label = "secondaryDualScreenSwap"
+                            ) { swapped ->
+                                if (swapped) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        TopRoleContent(uiState, viewModel, callbacks)
+                                        GameDetailHostModal(uiState, viewModel, callbacks)
+                                        LaunchFallbackHostModal(uiState, viewModel)
+                                        PageOptionsHostOverlay(uiState, viewModel)
+                                    }
+                                } else {
+                                    BottomRoleContent(uiState, viewModel, callbacks)
                                 }
-                            } else {
-                                BottomRoleContent(uiState, viewModel, callbacks)
                             }
                         }
                     }
@@ -384,17 +394,18 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 yHoldJob?.cancel()
                 yHoldJob = null
                 viewModel.setYHoldProgress(0f)
-                if (yHoldTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_DETAILS) {
+                if (yHoldTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_SEARCH) {
                     clearFocusAndKeyboard?.invoke()
-                    val handled = viewModel.handleGamepadAction(GamepadAction.DETAILS, currentGridColumns())
+                    val handled = viewModel.handleGamepadAction(GamepadAction.SEARCH, currentGridColumns())
                     if (handled) {
-                        performControllerFeedback(GamepadAction.DETAILS)
+                        performControllerFeedback(GamepadAction.SEARCH)
                     }
                 }
                 return true
             }
         }
         if (event.action == KeyEvent.ACTION_UP) {
+            analogRepeater.onDigitalTriggerUp(event.keyCode)
             if (keyHoldTracker.release(event.keyCode)) {
                 keyHoldJob?.cancel()
                 keyHoldJob = null
@@ -461,7 +472,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
             return true
         }
         if ((action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) &&
-            !analogRepeater.shouldAcceptDigitalTrigger(action)
+            !analogRepeater.shouldAcceptDigitalTrigger(
+                action = action,
+                keyCode = event.keyCode,
+                repeatCount = event.repeatCount,
+                nowMs = SystemClock.uptimeMillis()
+            )
         ) {
             return true
         }

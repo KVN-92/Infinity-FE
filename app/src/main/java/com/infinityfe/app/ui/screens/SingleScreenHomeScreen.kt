@@ -99,6 +99,7 @@ fun SingleScreenHomeScreen(
     onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    onAndroidAppSearchQueryChange: (String) -> Unit = {},
     onCycleSortOrder: () -> Unit,
     onToggleFilterFavorites: () -> Unit,
     onSelectRegionFilter: (String?) -> Unit,
@@ -247,8 +248,45 @@ fun SingleScreenHomeScreen(
                         val isAndroidOrCustomFolderOpen = tier.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
                             parseCustomFolderId(tier.openedConsoleId) != null
 
+                        val isSearchOpen = coord.pageSearchBarFocused ||
+                            coord.activeTextEditId == "library_search" ||
+                            (coord.activeSection == FrontendSection.LOCAL_LIBRARY && coord.searchQuery.isNotBlank())
+                        val isAndroidSearchOpen = coord.pageSearchBarFocused ||
+                            coord.activeTextEditId == "android_apps_search" ||
+                            (coord.activeSection == FrontendSection.LOCAL_LIBRARY && coord.androidAppSearchQuery.isNotBlank())
+
                         Column(modifier = Modifier.fillMaxSize()) {
                             if (isAtConsoleLevel1) {
+                                LocalLibraryHeaderBar(
+                                    title = if (coord.inConsolesFolder && coord.openedConsoleCategory != null) coord.openedConsoleCategory.displayName else "Consoles",
+                                    subtitle = "${uiState.allGamesCount} games",
+                                    isAtRoot = !coord.inConsolesFolder,
+                                    isControllerMode = isControllerMode,
+                                    onBack = onCloseOpenedConsole,
+                                    backLabel = "Library",
+                                    searchQuery = coord.searchQuery,
+                                    onSearchQueryChange = onSearchQueryChange,
+                                    isSearchOpen = isSearchOpen,
+                                    onOpenSearch = {
+                                        onTouchInput()
+                                        val firstConsole = uiState.highlightedConsole ?: uiState.consoleTiles.firstOrNull()
+                                        if (firstConsole != null) {
+                                            onOpenConsole(firstConsole.id)
+                                        }
+                                        onBeginTextEdit("library_search")
+                                    },
+                                    onCloseSearch = {
+                                        onTouchInput()
+                                        onSearchQueryChange("")
+                                        onEndTextEdit(null)
+                                    },
+                                    activeTextEditId = coord.activeTextEditId,
+                                    onBeginTextEdit = onBeginTextEdit,
+                                    onEndTextEdit = onEndTextEdit,
+                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                    onTouchInput = onTouchInput,
+                                    accentColor = accent
+                                )
                                 if (!isDualScreenPrimary && useTwoPane) {
                                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                         Box(
@@ -280,7 +318,7 @@ fun SingleScreenHomeScreen(
                                                 allGamesCount = uiState.allGamesCount,
                                                 isControllerMode = isControllerMode,
                                                 buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                                inConsolesFolder = coord.inConsolesFolder,
+                                                inConsolesFolder = false,
                                                 openedCategory = coord.openedConsoleCategory,
                                                 onHighlightConsole = onHighlightConsole,
                                                 onOpenConsole = onOpenConsole,
@@ -298,7 +336,7 @@ fun SingleScreenHomeScreen(
                                         allGamesCount = uiState.allGamesCount,
                                         isControllerMode = isControllerMode,
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                        inConsolesFolder = coord.inConsolesFolder,
+                                        inConsolesFolder = false,
                                         openedCategory = coord.openedConsoleCategory,
                                         onHighlightConsole = onHighlightConsole,
                                         onOpenConsole = onOpenConsole,
@@ -315,7 +353,26 @@ fun SingleScreenHomeScreen(
                                         console = folderTile,
                                         isControllerMode = isControllerMode,
                                         onBackToConsoles = onCloseOpenedConsole,
-                                        backLabel = "Library"
+                                        backLabel = "Library",
+                                        searchQuery = coord.androidAppSearchQuery,
+                                        onSearchQueryChange = onAndroidAppSearchQueryChange,
+                                        isSearchOpen = isAndroidSearchOpen,
+                                        onOpenSearch = {
+                                            onTouchInput()
+                                            onBeginTextEdit("android_apps_search")
+                                        },
+                                        onCloseSearch = {
+                                            onTouchInput()
+                                            onAndroidAppSearchQueryChange("")
+                                            onEndTextEdit(null)
+                                        },
+                                        activeTextEditId = coord.activeTextEditId,
+                                        onBeginTextEdit = onBeginTextEdit,
+                                        onEndTextEdit = onEndTextEdit,
+                                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                        onTouchInput = onTouchInput,
+                                        searchFieldId = "android_apps_search",
+                                        searchPlaceholder = "Search ${folderTile.displayName}..."
                                     )
                                 }
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -329,7 +386,26 @@ fun SingleScreenHomeScreen(
                             console = openedTile,
                             isControllerMode = isControllerMode,
                             onBackToConsoles = onCloseOpenedConsole,
-                            backLabel = "Library"
+                            backLabel = "Library",
+                            searchQuery = coord.searchQuery,
+                            onSearchQueryChange = onSearchQueryChange,
+                            isSearchOpen = isSearchOpen,
+                            onOpenSearch = {
+                                onTouchInput()
+                                onBeginTextEdit("library_search")
+                            },
+                            onCloseSearch = {
+                                onTouchInput()
+                                onSearchQueryChange("")
+                                onEndTextEdit(null)
+                            },
+                            activeTextEditId = coord.activeTextEditId,
+                            onBeginTextEdit = onBeginTextEdit,
+                            onEndTextEdit = onEndTextEdit,
+                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                            onTouchInput = onTouchInput,
+                            searchFieldId = "library_search",
+                            searchPlaceholder = "Search ROMs..."
                         )
                     }
                     if (coord.openedConsoleId == COLLECTIONS_FOLDER_ID ||
@@ -360,51 +436,33 @@ fun SingleScreenHomeScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 3.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ControllerSearchBar(
-                                    fieldId = "library_search",
-                                    query = coord.searchQuery,
-                                    onQueryChange = onSearchQueryChange,
-                                    placeholder = "Search ROMs...",
-                                    activeTextEditId = coord.activeTextEditId,
-                                    onBeginEdit = onBeginTextEdit,
-                                    onEndEdit = onEndTextEdit,
-                                    isFocused = isControllerMode && coord.pageSearchBarFocused,
-                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                    onTouchInput = onTouchInput,
-                                    modifier = Modifier.weight(1f)
+                                SingleFilterPill(
+                                    label = coord.sortOrder.label,
+                                    selected = false,
+                                    accent = accent,
+                                    onClick = onCycleSortOrder
                                 )
-                                Row(
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SingleFilterPill(
-                                        label = coord.sortOrder.label,
-                                        selected = false,
-                                        accent = accent,
-                                        onClick = onCycleSortOrder
-                                    )
-                                    SingleFilterPill(
-                                        label = "Favorites",
-                                        selected = coord.filterOnlyFavorites,
-                                        accent = accent,
-                                        onClick = onToggleFilterFavorites
-                                    )
-                                    if (uiState.availableRegions.isNotEmpty()) {
-                                        uiState.availableRegions.take(4).forEach { region ->
-                                            SingleFilterPill(
-                                                label = region,
-                                                selected = coord.filterRegion == region,
-                                                accent = accent,
-                                                onClick = {
-                                                    onSelectRegionFilter(if (coord.filterRegion == region) null else region)
-                                                }
-                                            )
-                                        }
+                                SingleFilterPill(
+                                    label = "Favorites",
+                                    selected = coord.filterOnlyFavorites,
+                                    accent = accent,
+                                    onClick = onToggleFilterFavorites
+                                )
+                                if (uiState.availableRegions.isNotEmpty()) {
+                                    uiState.availableRegions.take(4).forEach { region ->
+                                        SingleFilterPill(
+                                            label = region,
+                                            selected = coord.filterRegion == region,
+                                            accent = accent,
+                                            onClick = {
+                                                onSelectRegionFilter(if (coord.filterRegion == region) null else region)
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -438,21 +496,6 @@ fun SingleScreenHomeScreen(
                                     .weight(0.56f)
                                     .fillMaxHeight()
                             ) {
-                                ControllerSearchBar(
-                                    fieldId = "library_search",
-                                    query = coord.searchQuery,
-                                    onQueryChange = onSearchQueryChange,
-                                    placeholder = "Search ROMs...",
-                                    activeTextEditId = coord.activeTextEditId,
-                                    onBeginEdit = onBeginTextEdit,
-                                    onEndEdit = onEndTextEdit,
-                                    isFocused = isControllerMode && coord.pageSearchBarFocused,
-                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                    onTouchInput = onTouchInput,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -652,27 +695,11 @@ fun SingleScreenHomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(horizontal = 14.dp, vertical = 3.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            ControllerSearchBar(
-                                fieldId = "library_search",
-                                query = coord.searchQuery,
-                                onQueryChange = onSearchQueryChange,
-                                placeholder = "Search ROMs...",
-                                activeTextEditId = coord.activeTextEditId,
-                                onBeginEdit = onBeginTextEdit,
-                                onEndEdit = onEndTextEdit,
-                                isFocused = isControllerMode && coord.pageSearchBarFocused,
-                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                onTouchInput = onTouchInput,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
                                 ConsoleOsPill(
                                     label = coord.sortOrder.label,
                                     selected = false,
@@ -721,7 +748,6 @@ fun SingleScreenHomeScreen(
                                     onOpenDetails = onOpenDetails
                                 )
                             }
-                        }
                         }
                     }
                 }

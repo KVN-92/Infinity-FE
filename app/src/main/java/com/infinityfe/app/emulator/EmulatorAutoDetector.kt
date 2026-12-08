@@ -185,6 +185,117 @@ object EmulatorAutoDetector {
         "rpcsx" to listOf("rpcsx")
     )
 
+    // Extra standalone emulator label/package matchers used to filter the Installed App Picker per console
+    private val EXTRA_STANDALONE_PLATFORM_HINTS: List<Pair<Set<String>, List<String>>> = listOf(
+        setOf("switch") to listOf("citron", "suyu", "uzuy", "ryujinx", "kenji", "nyushu"),
+        setOf("gb", "gbc") to listOf("pizza boy c", "pizzaboyc", "my oldboy", "myoldboy", "gbc.emu"),
+        setOf("gba") to listOf("pizza boy gba", "pizza boy a", "pizzaboya", "my boy", "myboy", "gba.emu", "linkboy"),
+        setOf("nes", "fds") to listOf("nes.emu", "nostalgia.nes"),
+        setOf("snes") to listOf("snes9x ex+", "snes9x ex"),
+        setOf("n64") to listOf("mupen64plus fz", "m64plus fz", "n64"),
+        setOf("nds") to listOf("nds", "melon", "drastic"),
+        setOf("n3ds") to listOf("azahar", "lime3ds", "citra", "mandarine", "borscht"),
+        setOf("psx") to listOf("duckstation", "epsxe", "fpse"),
+        setOf("ps2") to listOf("nethersx2", "aethersx2", "armsx2", "pcsx2"),
+        setOf("psp") to listOf("ppsspp"),
+        setOf("gc", "wii") to listOf("dolphin"),
+        setOf("dreamcast") to listOf("flycast", "redream"),
+        setOf("saturn") to listOf("yaba sanshiro", "yabasanshiro", "saturn.emu"),
+        setOf("megadrive", "mastersystem", "gamegear", "segacd") to listOf("md.emu"),
+        setOf("pcengine", "tg-cd", "supergrafx") to listOf("pce.emu"),
+        setOf("atarilynx") to listOf("lynx.emu"),
+        setOf("arcade", "mame", "fbneo", "cps", "neogeo") to listOf("mame4droid", "finalburn", "fbneo"),
+        setOf("windows", "ports") to listOf("winlator", "gamehub", "mobox", "exagear"),
+        setOf("scummvm") to listOf("scummvm"),
+        setOf("dos") to listOf("magic dosbox", "dosbox")
+    )
+
+    private val MULTI_PLATFORM_EMULATOR_TOKENS: List<String> = listOf(
+        "lemuroid",
+        "retroarch"
+    )
+
+    fun extraCorePresetsForPlatform(platformId: String): List<RetroArchCorePreset> {
+        val norm = platformId.lowercase()
+        return EXTRA_CORE_PLATFORM_HINTS
+            .filter { (_, platforms) -> norm in platforms }
+            .map { (base, platforms) ->
+                val pretty = base.split('_', '-')
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+                RetroArchCorePreset(
+                    id = "extra_core_$base",
+                    displayName = pretty,
+                    coreFileName = "${base}_libretro_android.so",
+                    corePath = "/data/user/0/com.retroarch.aarch64/cores/${base}_libretro_android.so",
+                    platformIds = platforms
+                )
+            }
+            .sortedBy { it.displayName.lowercase() }
+    }
+
+    fun isAppCapableForPlatform(
+        app: AndroidAppInfo,
+        platformId: String,
+        customEmulators: List<CustomEmulatorEntity> = emptyList(),
+        detectedStandalones: List<DetectedStandaloneEmulator> = emptyList()
+    ): Boolean {
+        val norm = platformId.lowercase()
+        val pkgLow = app.packageName.lowercase()
+        val labelLow = app.label.lowercase()
+
+        // Never surface Infinity-FE itself as an emulator
+        if (pkgLow == "com.infinityfe.app") return false
+
+        // 1. Direct match in detected standalone emulators for this console
+        if (detectedStandalones.any { it.packageName.equals(app.packageName, ignoreCase = true) && norm in it.supportedPlatformIds }) {
+            return true
+        }
+
+        // 2. Built-in or custom emulator profile matching this console
+        val profiles = EmulatorCatalog.profilesForPlatform(norm, customEmulators)
+        if (profiles.any { profile ->
+                profile.uriMode != LaunchUriMode.RETROARCH_CORE &&
+                    profile.allCandidatePackages().any { it.equals(app.packageName, ignoreCase = true) }
+            }
+        ) {
+            return true
+        }
+
+        // 3. Standalone label/package fuzzy matchers backed by catalog platforms
+        val standaloneCatalog = EmulatorCatalog.builtInProfiles.filter { it.uriMode != LaunchUriMode.RETROARCH_CORE }
+        for ((profileId, tokens) in STANDALONE_APP_LABEL_MATCHERS) {
+            val catalogProfile = standaloneCatalog.firstOrNull { it.id == profileId } ?: continue
+            if (norm !in catalogProfile.supportedPlatformIds) continue
+            val matched = tokens.any { token ->
+                if (profileId == "eden") {
+                    (labelLow.contains(token) || pkgLow.contains(token)) && !labelLow.contains("duo") && !pkgLow.contains("duo")
+                } else {
+                    labelLow.contains(token) || pkgLow.contains(token)
+                }
+            }
+            if (matched) return true
+        }
+
+        // 4. Extra standalone emulator hints (Citron, Suyu, Pizza Boy, MAME4droid, Winlator, etc.)
+        if (EXTRA_STANDALONE_PLATFORM_HINTS.any { (platforms, tokens) ->
+                norm in platforms && tokens.any { token -> labelLow.contains(token) || pkgLow.contains(token) }
+            }
+        ) {
+            return true
+        }
+
+        // 5. Multi-system frontend/emulator apps (Lemuroid) - exclude RetroArch packages since RetroArch cores have their own section
+        if (MULTI_PLATFORM_EMULATOR_TOKENS.any { token ->
+                token != "retroarch" && (labelLow.contains(token) || pkgLow.contains(token))
+            }
+        ) {
+            return true
+        }
+
+        return false
+    }
+
     fun extractCoreBaseName(fileName: String): String {
         val leaf = fileName.substringAfterLast('/').substringAfterLast('\\').trim()
         return leaf

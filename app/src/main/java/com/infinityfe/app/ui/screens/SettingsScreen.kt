@@ -117,6 +117,8 @@ data class SettingsActions(
     val onOpenDockSlotPicker: (Int) -> Unit = {},
     val onClearBottomDockSlot: (Int) -> Unit = {},
     val onClearAllBottomDockSlots: () -> Unit = {},
+    val onSetAutoHideBottomDock: (Boolean) -> Unit = {},
+    val onSetBottomDockSlotCount: (Int) -> Unit = {},
     val onSetPreferredSecondaryDisplayId: (Int?) -> Unit,
     val onReopenSecondaryScreen: () -> Unit,
     val onSetCompanionEnabled: (Boolean) -> Unit,
@@ -433,16 +435,18 @@ fun SettingsHostScreen(
             if (targetSubcategory != null) {
                 val parentCat = SettingsCategory.parentOf(targetSubcategory)
                 Column(modifier = Modifier.fillMaxSize()) {
-                    SettingsDetailTopHeader(
-                        parentCategory = parentCat,
-                        subcategory = targetSubcategory,
-                        isControllerMode = isControllerMode,
-                        isEditingText = coord.activeTextEditId != null,
-                        onBackToSubcategories = {
-                            actions.onTouchInput()
-                            actions.onSelectSubcategory(null)
-                        }
-                    )
+                    if (targetSubcategory != SettingsSubcategory.MANAGE_ALL_EMULATORS) {
+                        SettingsDetailTopHeader(
+                            parentCategory = parentCat,
+                            subcategory = targetSubcategory,
+                            isControllerMode = isControllerMode,
+                            isEditingText = coord.activeTextEditId != null,
+                            onBackToSubcategories = {
+                                actions.onTouchInput()
+                                actions.onSelectSubcategory(null)
+                            }
+                        )
+                    }
                     SettingsSubcategoryContent(
                         subcategory = targetSubcategory,
                         uiState = uiState,

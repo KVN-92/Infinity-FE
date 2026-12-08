@@ -167,8 +167,8 @@ fun InGameCompanionScreen(
         modifier = modifier
             .fillMaxSize()
             .background(InfinityColors.OledBlack)
-            .padding(if (isCompact) 10.dp else 14.dp),
-        verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
+            .padding(if (isCompact) 8.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)
     ) {
         // Companion Header
         Row(
@@ -252,14 +252,14 @@ fun InGameCompanionScreen(
 
         // Active Game Card
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(12.dp),
             color = InfinityColors.SurfaceObsidian,
             border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(if (isCompact) 10.dp else 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(if (isCompact) 8.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val art = artworkModel(session.coverArtPath ?: session.heroArtPath)
@@ -269,28 +269,29 @@ fun InGameCompanionScreen(
                         contentDescription = session.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(if (isCompact) 56.dp else 72.dp)
+                            .width(if (isCompact) 50.dp else 64.dp)
                             .aspectRatio(0.72f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(7.dp))
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = session.platformName,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = accent,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = session.title,
-                        style = if (isCompact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Running on ${session.emulatorName}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = session.emulatorName,
+                        style = MaterialTheme.typography.bodySmall,
                         color = InfinityColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -302,7 +303,7 @@ fun InGameCompanionScreen(
         // Live Telemetry Strip
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             TelemetryTile(
                 icon = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
@@ -332,7 +333,7 @@ fun InGameCompanionScreen(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -340,8 +341,9 @@ fun InGameCompanionScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Game Notes & Guide",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "Game Notes",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary
                 )
                 if (!isControllerMode && notesDraft != session.notes) {
@@ -369,10 +371,10 @@ fun InGameCompanionScreen(
                 },
                 isFocused = isControllerMode && activeTextEditId == null,
                 buttonGlyphStyle = buttonGlyphStyle,
-                placeholder = "Keep boss strats, puzzle codes, or walkthrough notes handy while playing...",
+                placeholder = "Keep strats or puzzle codes handy...",
                 singleLine = false,
-                minLines = if (isCompact) 3 else 4,
-                maxLines = if (isCompact) 6 else 10,
+                minLines = if (isCompact) 2 else 3,
+                maxLines = if (isCompact) 4 else 8,
                 onDone = { onSaveNotes(session.gameId, notesDraft) },
                 onTouchInput = onTouchInput
             )
@@ -382,7 +384,6 @@ fun InGameCompanionScreen(
             val glyphs = buttonGlyphsFor(buttonGlyphStyle)
             ButtonPromptBar(
                 prompts = listOf(
-                    ButtonPrompt(glyphs.details, "OLED Dim", highlighted = true),
                     ButtonPrompt(glyphs.favorite, if (session.isPaused) "Resume" else "Pause"),
                     ButtonPrompt("Start", "OLED Dim"),
                     ButtonPrompt(glyphs.back, "End Session")
@@ -409,16 +410,16 @@ private fun TelemetryTile(
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (compact) 8.dp else 10.dp,
-                vertical = if (compact) 6.dp else 8.dp
+                horizontal = if (compact) 7.dp else 9.dp,
+                vertical = if (compact) 5.dp else 7.dp
             ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
             Column {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-                Text(value, style = MaterialTheme.typography.labelLarge, color = InfinityColors.TextPrimary)
+                Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
             }
         }
     }

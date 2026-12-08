@@ -2,6 +2,8 @@ package com.infinityfe.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -26,6 +28,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +41,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,6 +100,7 @@ class MainActivity : ComponentActivity() {
     private var isMainResumed by mutableStateOf(false)
     private var resumeNonce by mutableIntStateOf(0)
     private var homeIntentNonce by mutableIntStateOf(0)
+    private var primaryFocusRequestNonce by mutableIntStateOf(0)
     private var userLeftMain = false
     private var isLaunchingInternalExternalIntent = false
 
@@ -396,14 +402,32 @@ class MainActivity : ComponentActivity() {
                             applySystemBars(window = window, immersiveHide = true)
                         }
 
+                        val primaryRootFocusRequester = remember { FocusRequester() }
+                        LaunchedEffect(
+                            uiState.isDualScreenActive,
+                            uiState.settings.screenMode,
+                            primaryFocusRequestNonce
+                        ) {
+                            if (!uiState.isDualScreenActive || primaryFocusRequestNonce > 0) {
+                                window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                                window?.decorView?.requestFocus()
+                                runCatching { primaryRootFocusRequester.requestFocus() }
+                                delay(32L)
+                                window?.decorView?.requestFocus()
+                                runCatching { primaryRootFocusRequester.requestFocus() }
+                            }
+                        }
+
                         Box(
-                            modifier = if (isPortrait) {
+                            modifier = (if (isPortrait) {
                                 Modifier.fillMaxSize()
                             } else {
                                 Modifier
                                     .fillMaxSize()
                                     .systemBarsPadding()
-                            }
+                            })
+                                .focusRequester(primaryRootFocusRequester)
+                                .focusable()
                         ) {
                             when {
                                 isPortrait -> {
@@ -463,6 +487,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_FOCUS_PRIMARY_DISPLAY, false)) {
+            userLeftMain = false
+            isLaunchingInternalExternalIntent = false
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+            window?.decorView?.requestFocus()
+            viewModel.onControllerInput()
+            primaryFocusRequestNonce++
+            return
+        }
         if (isHomeIntent(intent)) {
             userLeftMain = false
             isLaunchingInternalExternalIntent = false
@@ -527,17 +560,18 @@ class MainActivity : ComponentActivity() {
                 yHoldJob?.cancel()
                 yHoldJob = null
                 viewModel.setYHoldProgress(0f)
-                if (yHoldTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_DETAILS) {
+                if (yHoldTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_SEARCH) {
                     clearFocusAndKeyboard?.invoke()
-                    val handled = viewModel.handleGamepadAction(GamepadAction.DETAILS, currentGridColumns())
+                    val handled = viewModel.handleGamepadAction(GamepadAction.SEARCH, currentGridColumns())
                     if (handled) {
-                        performControllerFeedback(GamepadAction.DETAILS)
+                        performControllerFeedback(GamepadAction.SEARCH)
                     }
                 }
                 return true
             }
         }
         if (event.action == KeyEvent.ACTION_UP) {
+            analogRepeater.onDigitalTriggerUp(event.keyCode)
             if (keyHoldTracker.release(event.keyCode)) {
                 keyHoldJob?.cancel()
                 keyHoldJob = null
@@ -604,7 +638,12 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if ((action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) &&
-            !analogRepeater.shouldAcceptDigitalTrigger(action)
+            !analogRepeater.shouldAcceptDigitalTrigger(
+                action = action,
+                keyCode = event.keyCode,
+                repeatCount = event.repeatCount,
+                nowMs = SystemClock.uptimeMillis()
+            )
         ) {
             return true
         }
@@ -799,6 +838,31 @@ class MainActivity : ComponentActivity() {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 runCatching { startActivity(fallback) }
+            }
+        }
+    }
+
+    companion object {
+        const val EXTRA_FOCUS_PRIMARY_DISPLAY = "com.infinityfe.app.extra.FOCUS_PRIMARY_DISPLAY"
+
+        fun transferFocusToPrimaryDisplay(
+            context: Context,
+            hostDisplayId: Int = Display.DEFAULT_DISPLAY
+        ) {
+            runCatching {
+                val intent = Intent(context, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    putExtra(EXTRA_FOCUS_PRIMARY_DISPLAY, true)
+                }
+                val options = ActivityOptions.makeBasic()
+                    .setLaunchDisplayId(
+                        if (hostDisplayId != Display.INVALID_DISPLAY) hostDisplayId else Display.DEFAULT_DISPLAY
+                    )
+                    .toBundle()
+                context.startActivity(intent, options)
             }
         }
     }

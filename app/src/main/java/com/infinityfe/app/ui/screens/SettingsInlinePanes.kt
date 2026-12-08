@@ -735,49 +735,51 @@ private fun DisplayAndThemeInlineSection(
     glyphs: ButtonGlyphLabels,
     accent: Color
 ) {
-    // 1. Display Mode (Strictly Dual Screen & Single Screen)
+    // 1. Display Mode (Direct Boolean Toggle Switch: Dual-Screen / Single-Screen)
     ConsoleSettingsSectionHeader(
         title = "Display Mode",
         subtitle = "Rotating a phone vertically automatically activates Portrait Dual-Screen Testing Mode"
     )
-    val modeOptions = ScreenMode.entries
-    val currentModeLabel = when (uiState.settings.screenMode) {
-        ScreenMode.AUTO_DUAL -> "Dual Screen"
-        ScreenMode.FORCE_SINGLE -> "Single Screen"
+    val isDualScreenMode = uiState.settings.screenMode == ScreenMode.AUTO_DUAL
+    val currentModeLabel = if (isDualScreenMode) "Dual-Screen" else "Single-Screen"
+    val modeSubtitle = if (isDualScreenMode) {
+        "Dual-Screen ON • Uses both displays on AYN Thor (toggle OFF for Single-Screen)"
+    } else {
+        "Single-Screen ON • Renders all controls and showcase on the primary display"
     }
-    val modeSubtitle = when (uiState.settings.screenMode) {
-        ScreenMode.AUTO_DUAL -> "Uses both displays on AYN Thor; falls back to Single Screen on 1-display landscape phones"
-        ScreenMode.FORCE_SINGLE -> "Always uses Single Screen in landscape (Portrait still shows Dual-Screen Test Mode)"
+    val toggleScreenMode = {
+        val nextMode = if (uiState.settings.screenMode == ScreenMode.AUTO_DUAL) {
+            ScreenMode.FORCE_SINGLE
+        } else {
+            ScreenMode.AUTO_DUAL
+        }
+        actions.onSetScreenMode(nextMode)
     }
     val fMode = focusScope.item(
-        "display_mode_stepper", 10,
+        "display_mode_toggle", 10,
         meta = FocusedSettingsItemMeta(
-            key = "display_mode_stepper",
-            title = "Display Mode",
+            key = "display_mode_toggle",
+            title = "Dual-Screen Mode",
             description = modeSubtitle,
             currentValue = currentModeLabel,
-            kind = SettingsControlKind.STEPPER,
-            confirmLabel = "Switch"
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
         ),
-        onStep = { delta ->
-            val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + delta).mod(modeOptions.size)
-            actions.onSetScreenMode(modeOptions[nextIdx])
-        }
+        onStep = { _ -> toggleScreenMode() }
     ) {
-        val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + 1).mod(modeOptions.size)
-        actions.onSetScreenMode(modeOptions[nextIdx])
+        toggleScreenMode()
     }
-    ConsoleStepperRow(
-        title = "Display Mode",
-        currentValue = currentModeLabel,
+    ConsoleToggleRow(
+        title = "Dual-Screen Mode",
         subtitle = modeSubtitle,
-        isFocused = fMode,
-        onStep = { delta ->
+        checked = isDualScreenMode,
+        onCheckedChange = { enabled ->
             actions.onTouchInput()
-            val nextIdx = (modeOptions.indexOf(uiState.settings.screenMode) + delta).mod(modeOptions.size)
-            actions.onSetScreenMode(modeOptions[nextIdx])
+            actions.onSetScreenMode(if (enabled) ScreenMode.AUTO_DUAL else ScreenMode.FORCE_SINGLE)
         },
-        modifier = Modifier.testTag("settings_display_mode_stepper")
+        isFocused = fMode,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_display_mode_toggle")
     )
 
     val fSwap = focusScope.item(
@@ -803,16 +805,20 @@ private fun DisplayAndThemeInlineSection(
         confirmGlyph = glyphs.confirm
     )
 
-    val pinnedDockCount = remember(uiState.settings.bottomDockPackages) {
-        uiState.settings.bottomDockPackages.count { it.isNotBlank() }
+    val slotCount = uiState.settings.bottomDockSlotCount
+    val pinnedDockCount = remember(uiState.settings.bottomDockPackages, slotCount) {
+        uiState.settings.bottomDockPackages.take(slotCount).count { it.isNotBlank() }
     }
-    val dockStatus = "$pinnedDockCount / 5 pinned"
+    val dockStatus = buildString {
+        append("$pinnedDockCount / $slotCount pinned")
+        if (uiState.settings.autoHideBottomDock) append(" • Auto-Hide")
+    }
     val fDockSub = focusScope.item(
         "display_dock_sub", 30,
         meta = FocusedSettingsItemMeta(
             key = "display_dock_sub",
-            title = "Secondary Bottom Dock",
-            description = "Pin up to 5 favorite Android apps to the circular bottom shortcut bar.",
+            title = "Secondary Bottom Deck",
+            description = "Configure Auto-Hide Dock, 2–8 shortcut slots, and pick pinned apps on the top screen.",
             currentValue = dockStatus,
             kind = SettingsControlKind.ACTION,
             confirmLabel = "Open",
@@ -823,8 +829,8 @@ private fun DisplayAndThemeInlineSection(
         }
     ) { actions.onSelectSubcategory(SettingsSubcategory.SECONDARY_BOTTOM_DOCK) }
     ConsoleSubpageCardRow(
-        title = "Secondary Bottom Dock (5 Shortcuts)",
-        subtitle = "Pin or clear apps on the bottom screen shortcut dock",
+        title = "Secondary Bottom Deck ($slotCount Shortcuts)",
+        subtitle = "Auto-hide dock, 2–8 slots & pin bottom shortcut apps",
         statusBadge = dockStatus,
         icon = Icons.Rounded.Apps,
         isFocused = fDockSub,

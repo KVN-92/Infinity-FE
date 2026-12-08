@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,13 +23,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -100,8 +105,19 @@ fun TopRoleContent(
     } else null
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
     val metrics = LocalThorDisplayMetrics.current
+    val topRootFocusRequester = remember { FocusRequester() }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    LaunchedEffect(uiState.isDualScreenActive, uiState.settings.screenMode) {
+        withFrameNanos { }
+        runCatching { topRootFocusRequester.requestFocus() }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .focusRequester(topRootFocusRequester)
+            .focusable()
+    ) {
         SingleScreenHomeScreen(
             uiState = uiState,
             resolvedEmulator = resolvedEmu,
@@ -115,6 +131,7 @@ fun TopRoleContent(
             onToggleFavorite = viewModel::toggleFavorite,
             onOpenDetails = viewModel::openDetails,
             onSearchQueryChange = viewModel::setSearchQuery,
+            onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
             onCycleSortOrder = viewModel::cycleSortOrder,
             onToggleFilterFavorites = viewModel::toggleFilterFavorites,
             onSelectRegionFilter = viewModel::setFilterRegion,
@@ -147,6 +164,13 @@ fun TopRoleContent(
             onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
             onTouchInput = viewModel::onTouchInput,
             modifier = Modifier.fillMaxSize()
+        )
+
+        AppDrawerHostOverlay(
+            uiState = uiState,
+            viewModel = viewModel,
+            visible = uiState.coordinator.isAppDrawerOpen && uiState.coordinator.appDrawerOnPrimaryTop,
+            gridColumns = 5
         )
 
         FullScreenEmulatorPickerHost(
@@ -186,6 +210,8 @@ fun BottomRoleContent(
         onSelectAppDrawerPackage = viewModel::selectAppDrawerPackage,
         onLaunchAppSmart = { pkg -> viewModel.launchAndroidAppSmart(pkg) },
         onSetBottomDockSlot = viewModel::setBottomDockSlot,
+        onSwapBottomDockSlots = viewModel::swapBottomDockSlots,
+        onSetBottomDockEditMode = viewModel::setBottomDockEditMode,
         onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
         onCloseAppActionMenu = viewModel::closeAppDrawerActionMenu,
         onExecuteAppQuickAction = viewModel::executeAppQuickAction,
@@ -223,8 +249,20 @@ fun SingleScreenRootHost(
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
+    val singleRootFocusRequester = remember { FocusRequester() }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    LaunchedEffect(uiState.isDualScreenActive, uiState.settings.screenMode) {
+        runCatching { singleRootFocusRequester.requestFocus() }
+        withFrameNanos { }
+        runCatching { singleRootFocusRequester.requestFocus() }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .focusRequester(singleRootFocusRequester)
+            .focusable()
+    ) {
         SingleScreenHomeScreen(
             uiState = uiState,
             resolvedEmulator = resolvedEmu,
@@ -238,6 +276,7 @@ fun SingleScreenRootHost(
             onToggleFavorite = viewModel::toggleFavorite,
             onOpenDetails = viewModel::openDetails,
             onSearchQueryChange = viewModel::setSearchQuery,
+            onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
             onCycleSortOrder = viewModel::cycleSortOrder,
             onToggleFilterFavorites = viewModel::toggleFilterFavorites,
             onSelectRegionFilter = viewModel::setFilterRegion,
@@ -272,78 +311,95 @@ fun SingleScreenRootHost(
             modifier = Modifier.fillMaxSize()
         )
 
-        AnimatedVisibility(
+        AppDrawerHostOverlay(
+            uiState = uiState,
+            viewModel = viewModel,
             visible = coord.isAppDrawerOpen,
-            enter = ConsoleMotion.backdropEnterTransition(),
-            exit = ConsoleMotion.backdropExitTransition()
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .clickable(enabled = coord.isAppDrawerOpen) { viewModel.closeAppDrawer() },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .animateEnterExit(
-                            enter = ConsoleMotion.sheetSlideEnterTransition(),
-                            exit = ConsoleMotion.sheetSlideExitTransition()
-                        )
-                        .clickable(enabled = false) {}
-                ) {
-                    AppDrawerSheetContent(
-                        uiState = uiState,
-                        gridColumns = 5,
-                        onSearchQueryChange = viewModel::setAppDrawerSearchQuery,
-                        onSelectPackage = viewModel::selectAppDrawerPackage,
-                        onLaunchAppSmart = { pkg -> viewModel.launchAndroidAppSmart(pkg) },
-                        onAssignDockSlot = viewModel::setBottomDockSlot,
-                        onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
-                        onCloseDrawer = viewModel::closeAppDrawer,
-                        onBeginTextEdit = viewModel::beginTextEdit,
-                        onEndTextEdit = viewModel::endTextEdit,
-                        onTouchInput = viewModel::onTouchInput,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
-
-        val actionMenuPkg = coord.appDrawerActionMenuPackage
-        val currentActionApp = actionMenuPkg?.let { pkg ->
-            uiState.androidApps.firstOrNull { it.packageName == pkg }
-        }
-        var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
-        if (currentActionApp != null) {
-            lastActionApp = currentActionApp
-        }
-        AnimatedVisibility(
-            visible = currentActionApp != null,
-            enter = ConsoleMotion.backdropEnterTransition(),
-            exit = ConsoleMotion.backdropExitTransition()
-        ) {
-            val app = lastActionApp
-            if (app != null) {
-                AppQuickActionOverlay(
-                    app = app,
-                    dockSlots = uiState.settings.bottomDockPackages,
-                    isDualScreenActive = uiState.isDualScreenActive,
-                    isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
-                    focusedIndex = coord.appDrawerActionMenuFocusIndex,
-                    contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
-                    onExecuteAction = viewModel::executeAppQuickAction,
-                    onSetDockSlot = viewModel::setBottomDockSlot,
-                    onDismiss = viewModel::closeAppDrawerActionMenu
-                )
-            }
-        }
+            gridColumns = 5
+        )
 
         FullScreenEmulatorPickerHost(
             uiState = uiState,
             viewModel = viewModel
         )
+    }
+}
+
+@Composable
+private fun AppDrawerHostOverlay(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel,
+    visible: Boolean,
+    gridColumns: Int
+) {
+    val coord = uiState.coordinator
+    AnimatedVisibility(
+        visible = visible,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .clickable(enabled = visible) { viewModel.closeAppDrawer() },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .animateEnterExit(
+                        enter = ConsoleMotion.sheetSlideEnterTransition(),
+                        exit = ConsoleMotion.sheetSlideExitTransition()
+                    )
+                    .clickable(enabled = false) {}
+            ) {
+                AppDrawerSheetContent(
+                    uiState = uiState,
+                    gridColumns = gridColumns,
+                    onSearchQueryChange = viewModel::setAppDrawerSearchQuery,
+                    onSelectPackage = viewModel::selectAppDrawerPackage,
+                    onLaunchAppSmart = { pkg -> viewModel.launchAndroidAppSmart(pkg) },
+                    onAssignDockSlot = viewModel::setBottomDockSlot,
+                    onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
+                    onCloseDrawer = viewModel::closeAppDrawer,
+                    onBeginTextEdit = viewModel::beginTextEdit,
+                    onEndTextEdit = viewModel::endTextEdit,
+                    onTouchInput = viewModel::onTouchInput,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+
+    val actionMenuPkg = coord.appDrawerActionMenuPackage
+    val currentActionApp = if (visible) {
+        actionMenuPkg?.let { pkg -> uiState.androidApps.firstOrNull { it.packageName == pkg } }
+    } else null
+    var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
+    if (currentActionApp != null) {
+        lastActionApp = currentActionApp
+    }
+    AnimatedVisibility(
+        visible = currentActionApp != null,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val app = lastActionApp
+        if (app != null) {
+            AppQuickActionOverlay(
+                app = app,
+                dockSlots = uiState.settings.bottomDockPackages,
+                dockSlotCount = uiState.settings.bottomDockSlotCount,
+                isDualScreenActive = uiState.isDualScreenActive,
+                isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
+                focusedIndex = coord.appDrawerActionMenuFocusIndex,
+                contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
+                onExecuteAction = viewModel::executeAppQuickAction,
+                onSetDockSlot = viewModel::setBottomDockSlot,
+                onDismiss = viewModel::closeAppDrawerActionMenu
+            )
+        }
     }
 }
 
@@ -668,9 +724,18 @@ fun rememberSettingsActions(
             onCancelScan = viewModel::cancelLibraryScan,
             onSetScreenMode = viewModel::setScreenMode,
             onToggleScreenSwap = viewModel::toggleScreenSwap,
-            onOpenDockSlotPicker = { slot -> viewModel.openAppDrawer(controllerFocused = false, assignDockSlot = slot) },
+            onOpenDockSlotPicker = { slot ->
+                val isCtrl = viewModel.uiState.value.coordinator.inputMode == InputMode.CONTROLLER
+                viewModel.openAppDrawer(
+                    controllerFocused = isCtrl,
+                    assignDockSlot = slot,
+                    showOnPrimaryTop = true
+                )
+            },
             onClearBottomDockSlot = { slot -> viewModel.setBottomDockSlot(slot, null) },
             onClearAllBottomDockSlots = viewModel::clearAllBottomDockSlots,
+            onSetAutoHideBottomDock = viewModel::setAutoHideBottomDock,
+            onSetBottomDockSlotCount = viewModel::setBottomDockSlotCount,
             onSetPreferredSecondaryDisplayId = viewModel::setPreferredSecondaryDisplayId,
             onReopenSecondaryScreen = viewModel::requestReopenSecondaryScreen,
             onSetCompanionEnabled = viewModel::setCompanionEnabled,
@@ -836,6 +901,7 @@ private fun FullScreenEmulatorPickerHost(
                 buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                 scanResult = scanResult,
                 installedAndroidApps = uiState.androidApps,
+                customEmulators = uiState.customEmulators,
                 modalKey = "settings_emulator_picker",
                 closeOnSelect = true,
                 confirmExitToSettings = false,
@@ -895,6 +961,7 @@ private fun FullScreenEmulatorPickerHost(
                 buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                 scanResult = scanResult,
                 installedAndroidApps = uiState.androidApps,
+                customEmulators = uiState.customEmulators,
                 modalKey = "detail_emulator_picker",
                 activeTextEditId = coord.activeTextEditId,
                 modalActionNonce = coord.overlayModalActionNonce,

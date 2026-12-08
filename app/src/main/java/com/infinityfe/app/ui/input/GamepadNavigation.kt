@@ -19,7 +19,7 @@ enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     CONFIRM,
     BACK,
     FAVORITE,
-    DETAILS,
+    SEARCH,
     SWAP_SCREENS,
     PREV_PLATFORM(allowsKeyRepeat = true),
     NEXT_PLATFORM(allowsKeyRepeat = true),
@@ -33,7 +33,8 @@ data class ButtonGlyphLabels(
     val confirm: String,
     val back: String,
     val favorite: String,
-    val details: String
+    val search: String,
+    val details: String = search
 )
 
 fun buttonGlyphsFor(style: ButtonGlyphStyle): ButtonGlyphLabels {
@@ -42,12 +43,14 @@ fun buttonGlyphsFor(style: ButtonGlyphStyle): ButtonGlyphLabels {
             confirm = "A",
             back = "B",
             favorite = "X",
+            search = "Y",
             details = "Y"
         )
         ButtonGlyphStyle.NINTENDO -> ButtonGlyphLabels(
             confirm = "B",
             back = "A",
             favorite = "Y",
+            search = "X",
             details = "X"
         )
     }
@@ -87,22 +90,23 @@ fun handleSettingsGamepadAction(
         coord.selectedSettingsSubcategory != null -> {
             val isGrid = coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS ||
                 coord.settingsGridPositions != null
+            val gridColumns = if (coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS) 2 else 3
             if (isGrid) {
                 when (action) {
                     GamepadAction.UP -> {
-                        coordinator.moveSettingsGridFocus(-1, 0, columns = 4)
+                        coordinator.moveSettingsGridFocus(-1, 0, columns = gridColumns)
                         true
                     }
                     GamepadAction.DOWN -> {
-                        coordinator.moveSettingsGridFocus(1, 0, columns = 4)
+                        coordinator.moveSettingsGridFocus(1, 0, columns = gridColumns)
                         true
                     }
                     GamepadAction.LEFT -> {
-                        coordinator.moveSettingsGridFocus(0, -1, columns = 4)
+                        coordinator.moveSettingsGridFocus(0, -1, columns = gridColumns)
                         true
                     }
                     GamepadAction.RIGHT -> {
-                        coordinator.moveSettingsGridFocus(0, 1, columns = 4)
+                        coordinator.moveSettingsGridFocus(0, 1, columns = gridColumns)
                         true
                     }
                     GamepadAction.CONFIRM -> {
@@ -111,10 +115,6 @@ fun handleSettingsGamepadAction(
                     }
                     GamepadAction.FAVORITE -> {
                         coordinator.secondaryFocusedSettingsItem()
-                        true
-                    }
-                    GamepadAction.DETAILS -> {
-                        coordinator.optionsFocusedSettingsItem()
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
@@ -155,10 +155,6 @@ fun handleSettingsGamepadAction(
                     }
                     GamepadAction.FAVORITE -> {
                         coordinator.secondaryFocusedSettingsItem()
-                        true
-                    }
-                    GamepadAction.DETAILS -> {
-                        coordinator.optionsFocusedSettingsItem()
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
@@ -212,10 +208,6 @@ fun handleSettingsGamepadAction(
                 coordinator.secondaryFocusedSettingsItem()
                 true
             }
-            GamepadAction.DETAILS -> {
-                coordinator.optionsFocusedSettingsItem()
-                true
-            }
             GamepadAction.PREV_PLATFORM -> {
                 coordinator.cycleSettingsCategoryWhileInDetail(-1)
                 true
@@ -259,7 +251,7 @@ object GamepadKeyMapper {
             KeyEvent.KEYCODE_BACK,
             KeyEvent.KEYCODE_ESCAPE -> GamepadAction.BACK
             KeyEvent.KEYCODE_BUTTON_X -> GamepadAction.FAVORITE
-            KeyEvent.KEYCODE_BUTTON_Y -> GamepadAction.DETAILS
+            KeyEvent.KEYCODE_BUTTON_Y -> GamepadAction.SEARCH
             KeyEvent.KEYCODE_BUTTON_L1 -> GamepadAction.PREV_PLATFORM
             KeyEvent.KEYCODE_BUTTON_R1 -> GamepadAction.NEXT_PLATFORM
             KeyEvent.KEYCODE_BUTTON_L2 -> GamepadAction.PREV_SECTION
@@ -360,7 +352,8 @@ class KeyHoldRepeatTracker {
 class AnalogStickRepeater(
     private var threshold: Float = 0.55f,
     private val repeatIntervalMs: Long = 180L,
-    private val triggerReleaseThreshold: Float = 0.25f,
+    private val triggerPressThreshold: Float = 0.50f,
+    private val triggerReleaseThreshold: Float = 0.20f,
     private val triggerDedupWindowMs: Long = 250L,
     private val useProgressiveAcceleration: Boolean = true
 ) {
@@ -377,17 +370,22 @@ class AnalogStickRepeater(
     companion object {
         const val MIN_DEADZONE = 0.20f
         const val MAX_DEADZONE = 0.85f
+        private const val NEVER_FIRED = -100_000L
     }
 
     private var lastAction: GamepadAction? = null
     private var lastTriggerMs: Long = 0L
     private var repeatStep: Int = 0
-    private var leftTriggerPressed: Boolean = false
-    private var rightTriggerPressed: Boolean = false
-    private var lastAnalogPrevSectionMs: Long? = null
-    private var lastAnalogNextSectionMs: Long? = null
-    private var lastDigitalPrevSectionMs: Long? = null
-    private var lastDigitalNextSectionMs: Long? = null
+
+    // Single-pull trigger state tracking with axis hysteresis & digital key synchronization
+    private var leftTriggerEngaged: Boolean = false
+    private var rightTriggerEngaged: Boolean = false
+    private var leftAxisEngaged: Boolean = false
+    private var rightAxisEngaged: Boolean = false
+    private var leftDigitalEngaged: Boolean = false
+    private var rightDigitalEngaged: Boolean = false
+    private var lastLeftTriggerFiredMs: Long = NEVER_FIRED
+    private var lastRightTriggerFiredMs: Long = NEVER_FIRED
 
     fun activeDirectionAction(): GamepadAction? = lastAction
 
@@ -396,7 +394,18 @@ class AnalogStickRepeater(
         repeatStep = 0
     }
 
-    fun onMotionEvent(event: MotionEvent, nowMs: Long = System.currentTimeMillis()): GamepadAction? {
+    fun resetTriggers() {
+        leftTriggerEngaged = false
+        rightTriggerEngaged = false
+        leftAxisEngaged = false
+        rightAxisEngaged = false
+        leftDigitalEngaged = false
+        rightDigitalEngaged = false
+        lastLeftTriggerFiredMs = NEVER_FIRED
+        lastRightTriggerFiredMs = NEVER_FIRED
+    }
+
+    fun onMotionEvent(event: MotionEvent, nowMs: Long = android.os.SystemClock.uptimeMillis()): GamepadAction? {
         if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK &&
             (event.source and InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
         ) {
@@ -435,33 +444,35 @@ class AnalogStickRepeater(
         stickY: Float,
         leftTrigger: Float = 0f,
         rightTrigger: Float = 0f,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = android.os.SystemClock.uptimeMillis()
     ): GamepadAction? {
+        // 1. Analog axis release hysteresis
         if (leftTrigger <= triggerReleaseThreshold) {
-            leftTriggerPressed = false
+            leftAxisEngaged = false
+            leftTriggerEngaged = false
+            leftDigitalEngaged = false
         }
         if (rightTrigger <= triggerReleaseThreshold) {
-            rightTriggerPressed = false
+            rightAxisEngaged = false
+            rightTriggerEngaged = false
+            rightDigitalEngaged = false
         }
 
-        if (!leftTriggerPressed && leftTrigger >= threshold) {
-            leftTriggerPressed = true
-            val recentDigital = lastDigitalPrevSectionMs?.let {
-                (nowMs - it) in 0L until triggerDedupWindowMs
-            } == true
-            if (!recentDigital) {
-                lastAnalogPrevSectionMs = nowMs
+        // 2. Analog trigger press with single-pull lock
+        if (leftTrigger >= triggerPressThreshold) {
+            leftAxisEngaged = true
+            if (!leftTriggerEngaged && (nowMs - lastLeftTriggerFiredMs >= triggerDedupWindowMs)) {
+                leftTriggerEngaged = true
+                lastLeftTriggerFiredMs = nowMs
                 return GamepadAction.PREV_SECTION
             }
         }
 
-        if (!rightTriggerPressed && rightTrigger >= threshold) {
-            rightTriggerPressed = true
-            val recentDigital = lastDigitalNextSectionMs?.let {
-                (nowMs - it) in 0L until triggerDedupWindowMs
-            } == true
-            if (!recentDigital) {
-                lastAnalogNextSectionMs = nowMs
+        if (rightTrigger >= triggerPressThreshold) {
+            rightAxisEngaged = true
+            if (!rightTriggerEngaged && (nowMs - lastRightTriggerFiredMs >= triggerDedupWindowMs)) {
+                rightTriggerEngaged = true
+                lastRightTriggerFiredMs = nowMs
                 return GamepadAction.NEXT_SECTION
             }
         }
@@ -507,7 +518,7 @@ class AnalogStickRepeater(
      * Advances repeat state when a physical stick or hat remains held steady without emitting
      * fresh Android ACTION_MOVE events.
      */
-    fun pollHeldAction(nowMs: Long = System.currentTimeMillis()): GamepadAction? {
+    fun pollHeldAction(nowMs: Long = android.os.SystemClock.uptimeMillis()): GamepadAction? {
         val current = lastAction ?: return null
         val requiredDelay = if (useProgressiveAcceleration) {
             ProgressiveRepeatCurve.delayAfterStep(repeatStep)
@@ -524,39 +535,57 @@ class AnalogStickRepeater(
 
     fun shouldAcceptDigitalTrigger(
         action: GamepadAction,
-        nowMs: Long = System.currentTimeMillis()
+        keyCode: Int = 0,
+        repeatCount: Int = 0,
+        nowMs: Long = android.os.SystemClock.uptimeMillis()
     ): Boolean {
+        if (repeatCount > 0) return false
         return when (action) {
             GamepadAction.PREV_SECTION -> {
-                val recentAnalog = lastAnalogPrevSectionMs?.let {
-                    (nowMs - it) in 0L until triggerDedupWindowMs
-                } == true
-                if (recentAnalog) {
+                leftDigitalEngaged = true
+                if (leftTriggerEngaged || (nowMs - lastLeftTriggerFiredMs in 0L until triggerDedupWindowMs)) {
                     false
                 } else {
-                    lastDigitalPrevSectionMs = nowMs
+                    leftTriggerEngaged = true
+                    lastLeftTriggerFiredMs = nowMs
                     true
                 }
             }
             GamepadAction.NEXT_SECTION -> {
-                val recentAnalog = lastAnalogNextSectionMs?.let {
-                    (nowMs - it) in 0L until triggerDedupWindowMs
-                } == true
-                if (recentAnalog) {
+                rightDigitalEngaged = true
+                if (rightTriggerEngaged || (nowMs - lastRightTriggerFiredMs in 0L until triggerDedupWindowMs)) {
                     false
                 } else {
-                    lastDigitalNextSectionMs = nowMs
+                    rightTriggerEngaged = true
+                    lastRightTriggerFiredMs = nowMs
                     true
                 }
             }
             else -> true
         }
     }
+
+    fun onDigitalTriggerUp(keyCode: Int) {
+        when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L2 -> {
+                leftDigitalEngaged = false
+                if (!leftAxisEngaged) {
+                    leftTriggerEngaged = false
+                }
+            }
+            KeyEvent.KEYCODE_BUTTON_R2 -> {
+                rightDigitalEngaged = false
+                if (!rightAxisEngaged) {
+                    rightTriggerEngaged = false
+                }
+            }
+        }
+    }
 }
 
 enum class ButtonYReleaseOutcome {
     NONE,
-    SHORT_PRESS_DETAILS,
+    SHORT_PRESS_SEARCH,
     SWAPPED_ALREADY
 }
 
@@ -596,7 +625,7 @@ class ControllerButtonYHoldTracker(
         val outcome = if (swapTriggered) {
             ButtonYReleaseOutcome.SWAPPED_ALREADY
         } else {
-            ButtonYReleaseOutcome.SHORT_PRESS_DETAILS
+            ButtonYReleaseOutcome.SHORT_PRESS_SEARCH
         }
         pressedAtMs = null
         swapTriggered = false
@@ -633,7 +662,7 @@ object ControllerFeedback {
                 GamepadAction.CONFIRM,
                 GamepadAction.BACK,
                 GamepadAction.FAVORITE,
-                GamepadAction.DETAILS,
+                GamepadAction.SEARCH,
                 GamepadAction.SWAP_SCREENS -> HapticFeedbackConstants.CONTEXT_CLICK
                 else -> HapticFeedbackConstants.CLOCK_TICK
             }

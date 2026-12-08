@@ -247,7 +247,7 @@ fun VirtualThorControllerDeck(
                     onNorthPress = { dispatchVirtualAction(GamepadAction.FAVORITE) },
                     onSouthPress = { dispatchVirtualAction(southAction) },
                     onEastPress = { dispatchVirtualAction(eastAction) },
-                    onWestShortPress = { dispatchVirtualAction(GamepadAction.DETAILS) },
+                    onWestShortPress = { dispatchVirtualAction(GamepadAction.SEARCH) },
                     onWestSwapTriggered = {
                         currentOnControllerInput()
                         currentOnSwapScreens()
@@ -782,7 +782,7 @@ private fun VirtualYHoldButton(
                         }
                         holdJob.cancel()
                         currentOnHoldProgress(0f)
-                        if (yTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_DETAILS) {
+                        if (yTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_SEARCH) {
                             currentOnShortPress()
                         }
                     } catch (t: Throwable) {

@@ -10,11 +10,15 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,17 +45,14 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,10 +60,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,25 +78,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
-import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
-import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.retroachievements.raBadgeUrl
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
@@ -115,6 +120,7 @@ import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.appDisplayModeLabel
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 @Composable
 fun SecondaryCompanionHost(
@@ -131,6 +137,8 @@ fun SecondaryCompanionHost(
     onSelectAppDrawerPackage: (String?) -> Unit,
     onLaunchAppSmart: (String) -> Unit,
     onSetBottomDockSlot: (slotIndex: Int, packageName: String?) -> Unit,
+    onSwapBottomDockSlots: (fromSlotIndex: Int, toSlotIndex: Int) -> Unit = { _, _ -> },
+    onSetBottomDockEditMode: (Boolean) -> Unit = {},
     onOpenAppActionMenu: (packageName: String, slotIndex: Int?) -> Unit,
     onCloseAppActionMenu: () -> Unit,
     onExecuteAppQuickAction: (AndroidAppInfo, AppQuickActionItem) -> Unit,
@@ -155,6 +163,47 @@ fun SecondaryCompanionHost(
     val activeSession = coord.activeSession
     val inActiveCompanion = activeSession != null && !coord.secondarySuppressedForSession
     val isCompanionBlackout = inActiveCompanion && coord.isCompanionBlackout
+    val isBottomDrawerVisible = coord.isAppDrawerOpen && !coord.appDrawerOnPrimaryTop && !isCompanionBlackout
+    val autoHideDock = uiState.settings.autoHideBottomDock
+    var isDockRevealed by remember(autoHideDock) { mutableStateOf(!autoHideDock) }
+    var dockInteractionNonce by remember { mutableIntStateOf(0) }
+    val keepDockOpen = !autoHideDock || coord.isBottomDockEditMode || isBottomDrawerVisible
+
+    LaunchedEffect(autoHideDock, isDockRevealed, dockInteractionNonce, keepDockOpen) {
+        if (autoHideDock && isDockRevealed && !keepDockOpen) {
+            delay(4000L)
+            isDockRevealed = false
+        }
+    }
+
+    val renderBottomDock: @Composable (Modifier) -> Unit = { dockModifier ->
+        SecondaryBottomDock(
+            dockPackages = uiState.settings.bottomDockPackages,
+            slotCount = uiState.settings.bottomDockSlotCount,
+            installedApps = uiState.androidApps,
+            isDrawerOpen = isBottomDrawerVisible,
+            isDualScreenActive = uiState.isDualScreenActive,
+            isEditMode = coord.isBottomDockEditMode,
+            onEnterEditMode = { onSetBottomDockEditMode(true) },
+            onExitEditMode = { onSetBottomDockEditMode(false) },
+            onClearDockSlot = { slot -> onSetBottomDockSlot(slot, null) },
+            onSwapDockSlots = onSwapBottomDockSlots,
+            onDockInteraction = { dockInteractionNonce++ },
+            onHideDock = if (autoHideDock) { { isDockRevealed = false } } else null,
+            onToggleAppDrawer = {
+                if (isBottomDrawerVisible) {
+                    onCloseAppDrawer()
+                } else {
+                    onOpenAppDrawer(false, null)
+                }
+            },
+            onOpenAppDrawerSwipeUp = { onOpenAppDrawer(false, null) },
+            onLaunchAppSmart = onLaunchAppSmart,
+            onOpenDockSlotAssign = { slot -> onOpenAppDrawer(false, slot) },
+            onOpenAppActionMenu = { pkg, slot -> onOpenAppActionMenu(pkg, slot) },
+            modifier = dockModifier
+        )
+    }
 
     Box(
         modifier = modifier
@@ -211,52 +260,7 @@ fun SecondaryCompanionHost(
                             )
                         }
 
-                        var lastStatus by remember { mutableStateOf("") }
-                        if (!coord.statusMessage.isNullOrBlank()) {
-                            lastStatus = coord.statusMessage
-                        }
-                        AnimatedVisibility(
-                            visible = !coord.statusMessage.isNullOrBlank(),
-                            enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(animationSpec = ConsoleMotion.FastFadeSpec),
-                            exit = shrinkVertically(animationSpec = tween(100)) + fadeOut(animationSpec = tween(90))
-                        ) {
-                            Surface(
-                                color = InfinityColors.ObsidianElevated.copy(alpha = 0.92f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = lastStatus,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = InfinityColors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = onDismissStatus,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .focusProperties { canFocus = false }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Dismiss",
-                                            tint = InfinityColors.TextSecondary,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
+
 
                         Box(
                             modifier = Modifier
@@ -281,31 +285,30 @@ fun SecondaryCompanionHost(
                 }
             }
 
-            if (!isCompanionBlackout) {
-                SecondaryBottomDock(
-                    dockPackages = uiState.settings.bottomDockPackages,
-                    installedApps = uiState.androidApps,
-                    isDrawerOpen = coord.isAppDrawerOpen,
-                    isDualScreenActive = uiState.isDualScreenActive,
-                    onToggleAppDrawer = {
-                        if (coord.isAppDrawerOpen) {
-                            onCloseAppDrawer()
-                        } else {
-                            onOpenAppDrawer(false, null)
-                        }
-                    },
-                    onOpenAppDrawerSwipeUp = { onOpenAppDrawer(false, null) },
-                    onLaunchAppSmart = onLaunchAppSmart,
-                    onOpenDockSlotAssign = { slot -> onOpenAppDrawer(false, slot) },
-                    onOpenAppActionMenu = { pkg, slot -> onOpenAppActionMenu(pkg, slot) }
-                )
+            if (!isCompanionBlackout && !autoHideDock) {
+                renderBottomDock(Modifier)
             }
         }
 
+        if (coord.isBottomDockEditMode && !isCompanionBlackout) {
+            val currentExitEdit by rememberUpdatedState(onSetBottomDockEditMode)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1f)
+                    .pointerInput(Unit) {
+                        detectTapGestures { currentExitEdit(false) }
+                    }
+            )
+        }
+
         AnimatedVisibility(
-            visible = coord.isAppDrawerOpen && !isCompanionBlackout,
+            visible = isBottomDrawerVisible,
             enter = ConsoleMotion.sheetSlideEnterTransition(),
-            exit = ConsoleMotion.sheetSlideExitTransition()
+            exit = ConsoleMotion.sheetSlideExitTransition(),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(1.5f)
         ) {
             AppDrawerSheetContent(
                 uiState = uiState,
@@ -323,8 +326,78 @@ fun SecondaryCompanionHost(
             )
         }
 
+        if (!isCompanionBlackout && autoHideDock) {
+            val showOverlayDock = isDockRevealed || coord.isBottomDockEditMode || isBottomDrawerVisible
+            AnimatedVisibility(
+                visible = showOverlayDock,
+                enter = slideInVertically { it } + fadeIn(tween(150)),
+                exit = slideOutVertically { it } + fadeOut(tween(120)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(2f)
+            ) {
+                renderBottomDock(Modifier)
+            }
+
+            AnimatedVisibility(
+                visible = !showOverlayDock,
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(100)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 5.dp)
+                    .zIndex(2f)
+            ) {
+                var revealDrag by remember { mutableFloatStateOf(0f) }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.ObsidianElevated.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            isDockRevealed = true
+                            dockInteractionNonce++
+                        }
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragStart = { revealDrag = 0f },
+                                onVerticalDrag = { _, dy ->
+                                    revealDrag += dy
+                                    if (revealDrag < -18f) {
+                                        revealDrag = 0f
+                                        isDockRevealed = true
+                                        dockInteractionNonce++
+                                    }
+                                }
+                            )
+                        }
+                        .testTag("dock_reveal_handle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = "Show Bottom Dock",
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Dock",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
         val actionMenuPkg = coord.appDrawerActionMenuPackage
-        val currentActionApp = if (!isCompanionBlackout && actionMenuPkg != null) {
+        val currentActionApp = if (!isCompanionBlackout && !coord.appDrawerOnPrimaryTop && actionMenuPkg != null) {
             uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
         } else null
         var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
@@ -334,13 +407,17 @@ fun SecondaryCompanionHost(
         AnimatedVisibility(
             visible = currentActionApp != null,
             enter = ConsoleMotion.backdropEnterTransition(),
-            exit = ConsoleMotion.backdropExitTransition()
+            exit = ConsoleMotion.backdropExitTransition(),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(3f)
         ) {
             val app = lastActionApp
             if (app != null) {
                 AppQuickActionOverlay(
                     app = app,
                     dockSlots = uiState.settings.bottomDockPackages,
+                    dockSlotCount = uiState.settings.bottomDockSlotCount,
                     isDualScreenActive = uiState.isDualScreenActive,
                     isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
                     focusedIndex = coord.appDrawerActionMenuFocusIndex,
@@ -530,25 +607,25 @@ private fun CompanionLocalGameShowcase(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val companionMetrics = LocalThorDisplayMetrics.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (companionMetrics.heightDp < 380) 126.dp else 168.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .height(if (companionMetrics.heightDp < 380) 114.dp else 132.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Tappable artwork frame cycling cover / screenshot / fanart
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = InfinityColors.SurfaceElevated,
                     border = BorderStroke(1.5.dp, platAccent.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(0.75f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .focusProperties { canFocus = false }
                         .clickable(enabled = mediaGallery.size > 1) {
                             mediaIndex = (mediaIndex + 1) % mediaGallery.size
@@ -573,7 +650,7 @@ private fun CompanionLocalGameShowcase(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(8.dp),
+                                        .padding(6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -587,17 +664,17 @@ private fun CompanionLocalGameShowcase(
                         }
                         if (mediaGallery.size > 1 && activeMedia != null) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = RoundedCornerShape(5.dp),
                                 color = Color.Black.copy(alpha = 0.78f),
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(4.dp)
+                                    .padding(3.dp)
                             ) {
                                 Text(
                                     text = "${activeMedia.first} ${(mediaIndex % mediaGallery.size) + 1}/${mediaGallery.size}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = InfinityColors.TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
                             }
                         }
@@ -608,10 +685,10 @@ private fun CompanionLocalGameShowcase(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CompanionBadge(
@@ -627,7 +704,7 @@ private fun CompanionLocalGameShowcase(
                                 imageVector = Icons.Rounded.Favorite,
                                 contentDescription = "Favorite",
                                 tint = Color(0xFFF43F5E),
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -639,13 +716,13 @@ private fun CompanionLocalGameShowcase(
                             contentDescription = game.title,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
-                                .height(40.dp)
+                                .height(34.dp)
                                 .fillMaxWidth(0.9f)
                         )
                     } else {
                         Text(
                             text = game.title,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 2,
@@ -708,7 +785,7 @@ private fun CompanionLocalGameShowcase(
 
             // Scrollable synopsis & notes (touch-only scroll)
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = InfinityColors.SurfaceObsidian.copy(alpha = 0.9f),
                 border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                 modifier = Modifier
@@ -721,8 +798,8 @@ private fun CompanionLocalGameShowcase(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .focusProperties { canFocus = false }
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     if (!game.synopsis.isNullOrBlank()) {
                         Text(
@@ -738,14 +815,14 @@ private fun CompanionLocalGameShowcase(
                         )
                     } else {
                         Text(
-                            text = "No synopsis scraped yet — press Y (Details) on Primary to scrape metadata or verify ROM checksums.",
+                            text = "No synopsis scraped yet — open Details to fetch metadata.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InfinityColors.TextMuted
                         )
                     }
                     if (game.notes.isNotBlank()) {
                         Text(
-                            text = "PERSONAL NOTES",
+                            text = "NOTES",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = accent
@@ -761,14 +838,14 @@ private fun CompanionLocalGameShowcase(
 
             if (matchedRa != null) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
                     border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -776,7 +853,7 @@ private fun CompanionLocalGameShowcase(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "RETROACHIEVEMENTS PROGRESS",
+                                text = "RETROACHIEVEMENTS",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
                                 fontWeight = FontWeight.Bold,
@@ -799,7 +876,7 @@ private fun CompanionLocalGameShowcase(
                             trackColor = InfinityColors.ObsidianElevated,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(5.dp)
+                                .height(4.dp)
                                 .clip(CircleShape)
                         )
                     }
@@ -817,6 +894,7 @@ private fun CompanionLocalGameShowcase(
                     onClick = { onToggleFavorite(game.id) },
                     accent = Color(0xFFF43F5E),
                     primary = true,
+                    compact = true,
                     leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     buttonGlyph = glyphs.favorite,
                     modifier = Modifier
@@ -828,8 +906,8 @@ private fun CompanionLocalGameShowcase(
                     onClick = { onOpenDetails(game.id) },
                     accent = accent,
                     primary = false,
+                    compact = true,
                     leadingIcon = Icons.Rounded.Info,
-                    buttonGlyph = glyphs.details,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("companion_details_button")
@@ -892,12 +970,12 @@ private fun CompanionConsoleOverview(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             if (console == null) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = InfinityColors.SurfaceObsidian,
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                     modifier = Modifier
@@ -907,29 +985,29 @@ private fun CompanionConsoleOverview(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.AllInclusive, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.AllInclusive, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                             Text(
-                                text = "Infinity-FE Companion Ready",
-                                style = MaterialTheme.typography.titleLarge,
+                                text = "Infinity-FE Companion",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary
                             )
                         }
                         Text(
-                            text = "Select a ROM folder in Settings on the Primary screen or tap Apps in the Dock below to launch your favorite Android apps.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "Set your ROM folder in Settings or launch pinned apps from the dock below.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = InfinityColors.TextSecondary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             CompanionStatCard(
                                 label = "Local Games",
@@ -951,15 +1029,15 @@ private fun CompanionConsoleOverview(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(148.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .height(114.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CompanionBadge(text = console.shortName, color = platAccent, filled = true)
@@ -969,7 +1047,7 @@ private fun CompanionConsoleOverview(
                         }
                         Text(
                             text = console.displayName,
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 2,
@@ -977,29 +1055,29 @@ private fun CompanionConsoleOverview(
                         )
                         Text(
                             text = when (console.kind) {
-                                ConsoleTileKind.FAVORITES_FOLDER -> "${console.subtitle ?: "${console.gameCount} games"} • Pinned favorites"
-                                ConsoleTileKind.RECENT_FOLDER -> "${console.subtitle ?: ""} • Recently launched titles"
-                                ConsoleTileKind.COLLECTIONS_FOLDER -> "${console.subtitle ?: ""} • Curated custom game sets"
-                                ConsoleTileKind.CONSOLES_FOLDER -> "${console.subtitle ?: "Sorted Consoles"} • ${console.gameCount} total games"
+                                ConsoleTileKind.FAVORITES_FOLDER -> "${console.subtitle ?: "${console.gameCount} games"} • Favorites"
+                                ConsoleTileKind.RECENT_FOLDER -> "${console.subtitle ?: ""} • Recently launched"
+                                ConsoleTileKind.COLLECTIONS_FOLDER -> "${console.subtitle ?: ""} • Custom collections"
+                                ConsoleTileKind.CONSOLES_FOLDER -> "${console.subtitle ?: "Consoles"} • ${console.gameCount} games"
                                 ConsoleTileKind.CONSOLE_CATEGORY -> "${console.subtitle ?: console.displayName} • ${console.gameCount} games"
-                                ConsoleTileKind.ANDROID_GAMES -> "Detected & selected Android games"
-                                ConsoleTileKind.CUSTOM_FOLDER -> "Custom app console folder"
+                                ConsoleTileKind.ANDROID_GAMES -> "Detected & pinned Android games"
+                                ConsoleTileKind.CUSTOM_FOLDER -> "Custom app folder"
                                 ConsoleTileKind.ROM_PLATFORM -> "${console.manufacturer} • ${console.releaseYear}"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = InfinityColors.TextSecondary,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         defaultEmu?.let { emu ->
-                            CompanionBadge(text = "Emulator: ${emu.name}", color = accent)
+                            CompanionBadge(text = emu.name, color = accent)
                         }
                     }
 
                     if (console.previewCovers.isNotEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxHeight(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             console.previewCovers.take(2).forEach { coverPath ->
                                 val model = artworkModel(coverPath)
@@ -1011,7 +1089,7 @@ private fun CompanionConsoleOverview(
                                         modifier = Modifier
                                             .fillMaxHeight()
                                             .aspectRatio(0.70f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(InfinityColors.SurfaceElevated)
                                     )
                                 }
@@ -1020,27 +1098,26 @@ private fun CompanionConsoleOverview(
                     }
                 }
 
-                // Library & System Stats Grid
+                // Library & System Stats Grid (fits cleanly without scroll)
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
                         .focusProperties { canFocus = false },
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         CompanionStatCard(
-                            label = if (console.isAndroidApps) "Apps in Folder" else "System Games",
+                            label = if (console.isAndroidApps) "Folder Apps" else "System Games",
                             value = "${console.gameCount}",
                             color = platAccent,
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
-                            label = if (console.isAndroidApps) "All Android Apps" else "System Playtime",
+                            label = if (console.isAndroidApps) "Visible Apps" else "System Playtime",
                             value = if (console.isAndroidApps) "${uiState.androidApps.count { !it.isHidden }}" else formatPlaytime(console.totalPlaytimeSeconds),
                             color = accent,
                             modifier = Modifier.weight(1f)
@@ -1048,16 +1125,16 @@ private fun CompanionConsoleOverview(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         CompanionStatCard(
-                            label = "Library Favorites",
+                            label = "Favorites",
                             value = "$favCount",
                             color = Color(0xFFF43F5E),
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
-                            label = "Total Library Playtime",
+                            label = "Total Playtime",
                             value = formatPlaytime(totalPlaytime),
                             color = InfinityColors.Success,
                             modifier = Modifier.weight(1f)
@@ -1076,7 +1153,6 @@ private fun CompanionAndroidFolderOverview(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val apps = uiState.currentAndroidFolderApps
     val selected = apps.firstOrNull { it.packageName == uiState.coordinator.selectedAndroidAppPackage }
         ?: apps.firstOrNull()
@@ -1085,28 +1161,27 @@ private fun CompanionAndroidFolderOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
-            .verticalScroll(rememberScrollState())
+            .padding(10.dp)
             .focusProperties { canFocus = false },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "$folderTitle Inspector",
-            style = MaterialTheme.typography.titleMedium,
+            text = folderTitle,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = accent
         )
         if (selected != null) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = InfinityColors.ObsidianContainer,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     val bitmap = remember(selected.packageName, selected.icon) {
                         selected.icon?.let { drawableToImageBitmap(it) }
@@ -1116,17 +1191,17 @@ private fun CompanionAndroidFolderOverview(
                             bitmap = bitmap,
                             contentDescription = selected.label,
                             modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
                         )
                     } else {
-                        Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = accent, modifier = Modifier.size(44.dp))
+                        Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = accent, modifier = Modifier.size(38.dp))
                     }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(selected.label, style = MaterialTheme.typography.titleLarge, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(selected.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(selected.packageName, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         CompanionBadge(text = appDisplayModeLabel(selected), color = accent)
                     }
@@ -1135,7 +1210,7 @@ private fun CompanionAndroidFolderOverview(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             CompanionStatCard(label = "Folder Items", value = "${apps.size}", color = accent, modifier = Modifier.weight(1f))
             CompanionStatCard(label = "Launches", value = "${selected?.launchCount ?: 0}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
@@ -1156,18 +1231,18 @@ private fun CompanionRommOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         // Server Health Strip
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = InfinityColors.SurfaceObsidian,
             border = BorderStroke(1.dp, if (romm.isConnected) InfinityColors.Success.copy(alpha = 0.45f) else InfinityColors.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1175,12 +1250,12 @@ private fun CompanionRommOverview(
                     imageVector = if (romm.isConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudDownload,
                     contentDescription = null,
                     tint = if (romm.isConnected) InfinityColors.Success else InfinityColors.TextMuted,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (romm.isConnected) "RomM Server Connected" else "RomM Server Disconnected",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = if (romm.isConnected) "RomM Connected" else "RomM Disconnected",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
                     )
@@ -1188,7 +1263,7 @@ private fun CompanionRommOverview(
                         text = if (romm.isConnected) {
                             "${romm.user?.username ?: "User"} @ ${romm.serverUrl}"
                         } else {
-                            "Sign in on the Primary screen to browse & download remote ROMs"
+                            "Sign in on top screen to browse remote ROMs"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = InfinityColors.TextSecondary,
@@ -1205,10 +1280,10 @@ private fun CompanionRommOverview(
         if (!romm.isConnected) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 CompanionStatCard(label = "Local ROMs", value = "${uiState.allGamesCount}", color = accent, modifier = Modifier.weight(1f))
-                CompanionStatCard(label = "Downloads Queued", value = "${uiState.downloads.count { it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING }}", color = InfinityColors.Warning, modifier = Modifier.weight(1f))
+                CompanionStatCard(label = "Queued", value = "${uiState.downloads.count { it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING }}", color = InfinityColors.Warning, modifier = Modifier.weight(1f))
             }
             return
         }
@@ -1228,11 +1303,11 @@ private fun CompanionRommOverview(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(144.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .height(114.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(9.dp),
                     color = InfinityColors.SurfaceElevated,
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                     modifier = Modifier
@@ -1251,30 +1326,30 @@ private fun CompanionRommOverview(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(rom.platformName, style = MaterialTheme.typography.labelMedium, color = accent, fontWeight = FontWeight.Bold)
-                    Text(rom.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(rom.platformName, style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
+                    Text(rom.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         CompanionBadge(text = formatBytes(rom.sizeBytes), color = InfinityColors.TextSecondary)
                         rom.releaseYear?.let { CompanionBadge(text = "$it", color = InfinityColors.TextSecondary) }
                         rom.regions.firstOrNull()?.takeIf { it.isNotBlank() }?.let { region ->
                             CompanionBadge(text = region.uppercase(), color = InfinityColors.TextSecondary)
                         }
                         if (rom.raGameId != null) {
-                            CompanionBadge(text = "RA Trophies", color = InfinityColors.Warning)
+                            CompanionBadge(text = "RA", color = InfinityColors.Warning)
                         }
                         if (localInstalled) {
-                            CompanionBadge(text = "Installed Locally", color = InfinityColors.Success)
+                            CompanionBadge(text = "Installed", color = InfinityColors.Success)
                         }
                         if (activeDl != null && (activeDl.statusEnum == DownloadStatus.DOWNLOADING || activeDl.statusEnum == DownloadStatus.QUEUED)) {
-                            CompanionBadge(text = "Downloading ${(activeDl.fraction * 100).toInt()}%", color = accent)
+                            CompanionBadge(text = "${(activeDl.fraction * 100).toInt()}%", color = accent)
                         }
                     }
                     val metaSubline = buildList {
                         rom.companies.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
                         if (rom.genres.isNotEmpty()) add(rom.genres.take(2).joinToString(" • "))
-                    }.joinToString("  •  ")
+                    }.joinToString(" • ")
                     if (metaSubline.isNotBlank()) {
                         Text(
                             text = metaSubline,
@@ -1288,7 +1363,7 @@ private fun CompanionRommOverview(
             }
 
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = InfinityColors.SurfaceObsidian,
                 border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                 modifier = Modifier
@@ -1300,10 +1375,9 @@ private fun CompanionRommOverview(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .focusProperties { canFocus = false }
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text("REMOTE ROM METADATA", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
                     Text(
                         text = rom.summary?.takeIf { it.isNotBlank() } ?: "No synopsis provided on server.",
                         style = MaterialTheme.typography.bodySmall,
@@ -1314,7 +1388,7 @@ private fun CompanionRommOverview(
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = InfinityMonoFont,
                         color = InfinityColors.TextMuted,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1336,42 +1410,32 @@ private fun CompanionRommOverview(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 CompanionStatCard(label = "Remote ROMs", value = "$totalServerRoms", color = accent, modifier = Modifier.weight(1f))
-                CompanionStatCard(label = "Server Archive", value = formatBytes(totalServerBytes), color = InfinityColors.Success, modifier = Modifier.weight(1f))
+                CompanionStatCard(label = "Archive Size", value = formatBytes(totalServerBytes), color = InfinityColors.Success, modifier = Modifier.weight(1f))
             }
             if (highlighted != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = InfinityColors.SurfaceObsidian,
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("SELECTED REMOTE CONSOLE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent)
-                        Text(highlighted.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            CompanionBadge(text = "${highlighted.romCount} Remote ROMs", color = accent)
+                    Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(highlighted.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            CompanionBadge(text = "${highlighted.romCount} ROMs", color = accent)
                             CompanionBadge(text = formatBytes(highlighted.sizeBytes), color = InfinityColors.TextSecondary)
                             CompanionBadge(
                                 text = "Local: ${matchedLocalPlatform?.gameCount ?: 0}",
                                 color = if ((matchedLocalPlatform?.gameCount ?: 0) > 0) InfinityColors.Success else InfinityColors.TextMuted
                             )
                             CompanionBadge(
-                                text = "Folder: ${matchedLocalPlatform?.platform?.primaryEsdeFolder() ?: highlighted.fsSlug}",
+                                text = matchedLocalPlatform?.platform?.primaryEsdeFolder() ?: highlighted.fsSlug,
                                 color = InfinityColors.TextSecondary
                             )
                         }
-                        Text(
-                            text = if (matchedLocalPlatform != null) {
-                                "Downloads from ${highlighted.name} sync directly into your local ${matchedLocalPlatform.platform.displayName} library folder."
-                            } else {
-                                "Folder slug '${highlighted.fsSlug}' — downloaded games will automatically map into your ROM directory."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary
-                        )
                     }
                 }
             }
@@ -1390,64 +1454,66 @@ private fun CompanionRaOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
-            .verticalScroll(rememberScrollState())
+            .padding(10.dp)
             .focusProperties { canFocus = false },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         if (!ra.isLoggedIn) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = InfinityColors.SurfaceObsidian,
                 border = BorderStroke(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(28.dp))
-                    Text("RetroAchievements Companion", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
-                    Text("Sign in on the Primary screen to see your points, mastery progress, badge wall, and Next Up achievements here.", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(24.dp))
+                    Text("RetroAchievements", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
+                    Text("Sign in on the top screen to track mastery, points, and unlock badges.", style = MaterialTheme.typography.bodySmall, color = InfinityColors.TextSecondary)
                 }
             }
             return
         }
 
-        // Profile Summary
+        // Combined Profile & Stats Card
         val profile = ra.profile
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = InfinityColors.SurfaceObsidian,
             border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                modifier = Modifier.padding(9.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (!profile?.userPicUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = profile?.userPicUrl,
-                        contentDescription = ra.username,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(32.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    if (!profile?.userPicUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = profile?.userPicUrl,
+                            contentDescription = ra.username,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                        )
+                    } else {
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(26.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(profile?.username ?: ra.username, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val rankText = profile?.rank?.let { "#$it" } ?: "Unranked"
+                        Text("${profile?.totalPoints ?: 0} pts • ${profile?.totalTruePoints ?: 0} True • Rank $rankText", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(profile?.username ?: ra.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
-                    val rankText = profile?.rank?.let { "#$it" } ?: "Unranked"
-                    Text("${profile?.totalPoints ?: 0} pts • ${profile?.totalTruePoints ?: 0} True • Rank $rankText", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CompanionStatCard(label = "Mastered", value = "${ra.masteredCount}", color = Color(0xFFFBBF24), modifier = Modifier.weight(1f))
+                    CompanionStatCard(label = "Beaten", value = "${ra.beatenCount}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
+                    CompanionStatCard(label = "Planned", value = "${ra.activePlannedCount}", color = accent, modifier = Modifier.weight(1f))
                 }
             }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CompanionStatCard(label = "Mastered", value = "${ra.masteredCount}", color = Color(0xFFFBBF24), modifier = Modifier.weight(1f))
-            CompanionStatCard(label = "Beaten", value = "${ra.beatenCount}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
-            CompanionStatCard(label = "Planned", value = "${ra.activePlannedCount}", color = accent, modifier = Modifier.weight(1f))
         }
 
         val detail = ra.selectedGameDetail
@@ -1457,13 +1523,15 @@ private fun CompanionRaOverview(
 
         if (detail != null) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = InfinityColors.SurfaceObsidian,
                 border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         val artUrl = detail.imageBoxArtUrl ?: detail.imageIconUrl
                         if (!artUrl.isNullOrBlank()) {
                             AsyncImage(
@@ -1471,13 +1539,13 @@ private fun CompanionRaOverview(
                                 contentDescription = detail.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(7.dp))
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(detail.consoleName, style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.Bold)
-                            Text(detail.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(detail.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${detail.earnedCount}/${detail.numAchievements} Earned • ${detail.earnedPoints}/${detail.totalPoints} pts", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
                         }
                     }
@@ -1490,30 +1558,29 @@ private fun CompanionRaOverview(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(8.dp),
+                                modifier = Modifier.padding(7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 AsyncImage(
                                     model = highlightedAch.badgeUrl,
                                     contentDescription = highlightedAch.title,
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(30.dp)
                                         .clip(RoundedCornerShape(6.dp))
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("${highlightedAch.title} (${highlightedAch.points} pts)", style = MaterialTheme.typography.labelLarge, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(highlightedAch.description, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("${highlightedAch.title} (${highlightedAch.points} pts)", style = MaterialTheme.typography.labelMedium, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(highlightedAch.description, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
 
-                    val badges = detail.achievements.take(18)
+                    val badges = detail.achievements.take(12)
                     if (badges.isNotEmpty()) {
-                        Text("BADGE WALL", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextMuted)
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusProperties { canFocus = false }
@@ -1524,8 +1591,8 @@ private fun CompanionRaOverview(
                                     model = badgeUrl,
                                     contentDescription = ach.title,
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(InfinityColors.SurfaceElevated)
                                 )
                             }
@@ -1535,28 +1602,28 @@ private fun CompanionRaOverview(
             }
         } else if (highlightedGame != null) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = InfinityColors.SurfaceObsidian,
                 border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(9.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     if (!highlightedGame.imageIconUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = highlightedGame.imageIconUrl,
                             contentDescription = highlightedGame.title,
                             modifier = Modifier
-                                .size(50.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(7.dp))
                         )
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(highlightedGame.consoleName, style = MaterialTheme.typography.labelSmall, color = accent)
-                        Text(highlightedGame.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(highlightedGame.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${highlightedGame.bestEarnedCount}/${highlightedGame.maxPossible} (${highlightedGame.completionPercentInt}%)", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
                         LinearProgressIndicator(progress = { highlightedGame.completionFraction }, modifier = Modifier.fillMaxWidth())
                     }
@@ -1600,57 +1667,54 @@ private fun CompanionDownloadsOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
-            .verticalScroll(rememberScrollState())
+            .padding(10.dp)
             .focusProperties { canFocus = false },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             CompanionStatCard(label = "Active / Queue", value = "${activeList.size}", color = accent, modifier = Modifier.weight(1f))
             CompanionStatCard(label = "Completed", value = "$completedCount", color = InfinityColors.Success, modifier = Modifier.weight(1f))
             CompanionStatCard(
-                label = "Throughput",
+                label = "Speed",
                 value = if (totalSpeed > 0L) "${formatBytes(totalSpeed)}/s" else "Idle",
                 color = if (totalSpeed > 0L) accent else InfinityColors.TextMuted,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // Live rolling download speeds graph
         LiveDownloadSpeedGraphCard(
             samples = uiState.downloadSpeedHistory,
             currentBytesPerSec = totalSpeed,
             isActive = activeList.isNotEmpty() || totalSpeed > 0L,
-            accent = accent
+            accent = accent,
+            compact = true
         )
 
-        // Internal Storage & SD Card usage bars
         MultiStorageVolumesCard(
             volumes = storageVolumes,
-            accent = accent
+            accent = accent,
+            compact = true
         )
 
-        // Selected Download Card
         if (selectedDownload != null) {
             val e = selectedDownload.entity
             val coverReq = rommImageRequest(context, e.coverUrl, uiState.rommState.authHeader)
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = InfinityColors.SurfaceObsidian,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (coverReq != null) {
-                            AsyncImage(model = coverReq, contentDescription = e.title, contentScale = ContentScale.Crop, modifier = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)))
+                            AsyncImage(model = coverReq, contentDescription = e.title, contentScale = ContentScale.Crop, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
                         } else {
-                            Icon(Icons.Rounded.Downloading, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
+                            Icon(Icons.Rounded.Downloading, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(e.platformName, style = MaterialTheme.typography.labelSmall, color = accent)
-                            Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${formatBytes(selectedDownload.effectiveDownloaded)} / ${formatBytes(selectedDownload.effectiveTotal)} • ${selectedDownload.statusEnum.name}", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                            Text(e.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${e.platformName} • ${formatBytes(selectedDownload.effectiveDownloaded)} / ${formatBytes(selectedDownload.effectiveTotal)} • ${selectedDownload.statusEnum.name}", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (selectedDownload.statusEnum == DownloadStatus.DOWNLOADING || selectedDownload.statusEnum == DownloadStatus.QUEUED) {
@@ -1662,14 +1726,13 @@ private fun CompanionDownloadsOverview(
 
         if (scrape.isScraping) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(10.dp),
                 color = InfinityColors.SurfaceObsidian,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Batch Media Scrape Running", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
-                    Text("${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Scraping ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val frac = if (scrape.total > 0) (scrape.completed.toFloat() / scrape.total.toFloat()).coerceIn(0f, 1f) else 0f
                     LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
                 }
@@ -1698,31 +1761,50 @@ fun SettingsTopShowcasePane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(12.dp)
-            .verticalScroll(rememberScrollState())
+            .padding(10.dp)
             .focusProperties { canFocus = false },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // Telemetry Row
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CompanionStatCard(
-                label = if (telemetry.isCharging) "Battery (Charging)" else "Battery",
-                value = "${telemetry.batteryPercent}%",
-                color = if (telemetry.batteryPercent <= 15) InfinityColors.Danger else InfinityColors.Success,
-                modifier = Modifier.weight(1f)
-            )
-            CompanionStatCard(
-                label = "Thermal",
-                value = String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius),
-                color = if (telemetry.batteryTempCelsius >= 45f) InfinityColors.Warning else InfinityColors.TextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            CompanionStatCard(
-                label = "RAM Used",
-                value = if (telemetry.ramTotalMb > 0) "${telemetry.ramUsedMb}/${telemetry.ramTotalMb}MB" else "N/A",
-                color = accent,
-                modifier = Modifier.weight(1f)
-            )
+        // Slim Unified Telemetry Bar (Battery / Thermal / RAM / Storage Free)
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = InfinityColors.ObsidianContainer,
+            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${if (telemetry.isCharging) "CHG " else "BAT "}${telemetry.batteryPercent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = InfinityMonoFont,
+                    fontWeight = FontWeight.Bold,
+                    color = if (telemetry.batteryPercent <= 15) InfinityColors.Danger else InfinityColors.Success
+                )
+                Text(
+                    text = String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = InfinityMonoFont,
+                    color = if (telemetry.batteryTempCelsius >= 45f) InfinityColors.Warning else InfinityColors.TextPrimary
+                )
+                Text(
+                    text = if (telemetry.ramTotalMb > 0) "RAM ${telemetry.ramUsedMb}/${telemetry.ramTotalMb}MB" else "RAM —",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = InfinityMonoFont,
+                    color = accent
+                )
+                if (freeBytes != null) {
+                    Text(
+                        text = "${formatBytes(freeBytes)} free",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        color = InfinityColors.TextSecondary
+                    )
+                }
+            }
         }
 
         // Animated Plain-English Live Guide Inspector Card
@@ -1730,7 +1812,7 @@ fun SettingsTopShowcasePane(
         val targetStateKey = Triple(emulatorTarget != null, coord.focusedEmulatorPickerTitle ?: "", Triple(focusedCategory, activeSubpage, meta?.key ?: ""))
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = if (isEditingText) accent.copy(alpha = 0.14f) else InfinityColors.SurfaceObsidian,
             border = BorderStroke(
                 width = if (isEditingText) 1.5.dp else 1.dp,
@@ -1761,20 +1843,20 @@ fun SettingsTopShowcasePane(
                     )
                 }
                 val headerTitle = if (emulatorTarget != null) {
-                    "Emulator Manager › Core & App Picker"
+                    "Emulator Manager › Picker"
                 } else {
                     buildString {
                         append(focusedCategory.label)
                         if (activeSubpage != null) append(" › ${activeSubpage.label}")
                     }
                 }
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Info, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
                         Text(
                             text = headerTitle,
                             style = MaterialTheme.typography.labelSmall,
@@ -1788,9 +1870,9 @@ fun SettingsTopShowcasePane(
                             CompanionBadge(text = "EMULATOR", color = accent, filled = true)
                         } else if (coord.settingsDetailFocused && meta != null) {
                             val badgeLabel = when {
-                                isEditingText -> "EDITING TEXT"
+                                isEditingText -> "EDITING"
                                 meta.opensSubpage -> "SUB-PAGE"
-                                meta.kind == SettingsControlKind.TEXT_FIELD -> "TEXT INPUT"
+                                meta.kind == SettingsControlKind.TEXT_FIELD -> "TEXT"
                                 meta.kind == SettingsControlKind.STEPPER -> "STEPPER"
                                 meta.kind == SettingsControlKind.TOGGLE -> "TOGGLE"
                                 meta.kind == SettingsControlKind.ACTION -> "ACTION"
@@ -1806,17 +1888,19 @@ fun SettingsTopShowcasePane(
 
                     Text(
                         text = guide.headline,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
                     Text(
                         text = guide.explanation,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextPrimary.copy(alpha = 0.88f)
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InfinityColors.TextPrimary.copy(alpha = 0.88f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     if (coord.settingsDetailFocused && meta != null && meta.currentValue.isNotBlank()) {
@@ -1826,7 +1910,7 @@ fun SettingsTopShowcasePane(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "Current Setting:",
+                                text = "Value:",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InfinityColors.TextMuted
                             )
@@ -1841,7 +1925,7 @@ fun SettingsTopShowcasePane(
                     val tipLine = guide.tip
                     if (!tipLine.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(7.dp),
                             color = InfinityColors.SurfaceElevated,
                             border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                             modifier = Modifier.fillMaxWidth()
@@ -1850,7 +1934,9 @@ fun SettingsTopShowcasePane(
                                 text = tipLine,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InfinityColors.TextPrimary.copy(alpha = 0.9f),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -1873,17 +1959,17 @@ fun SettingsTopShowcasePane(
                         com.infinityfe.app.data.prefs.ButtonGlyphStyle.NINTENDO -> "Nintendo"
                     }
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = InfinityColors.SurfaceObsidian,
                         border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.padding(9.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Canvas(modifier = Modifier.size(62.dp)) {
+                            Canvas(modifier = Modifier.size(54.dp)) {
                                 val center = Offset(size.width / 2f, size.height / 2f)
                                 val outerRadius = size.minDimension / 2f - 4.dp.toPx()
                                 val dzRadius = outerRadius * deadzoneFraction
@@ -1924,7 +2010,7 @@ fun SettingsTopShowcasePane(
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1933,7 +2019,7 @@ fun SettingsTopShowcasePane(
                                 ) {
                                     Text(
                                         text = "$glyphStyleLabel Glyphs • Deadzone $deadzonePct%",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = InfinityColors.TextPrimary
                                     )
@@ -1947,17 +2033,16 @@ fun SettingsTopShowcasePane(
                                     trackColor = InfinityColors.SurfaceElevated,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(6.dp)
+                                        .height(5.dp)
                                         .clip(RoundedCornerShape(3.dp))
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     CompanionBadge(text = "${glyphs.confirm}: OK", color = accent, filled = true)
                                     CompanionBadge(text = "${glyphs.back}: Back", color = InfinityColors.TextSecondary, filled = false)
-                                    CompanionBadge(text = "${glyphs.favorite}: Sec", color = InfinityColors.TextSecondary, filled = false)
-                                    CompanionBadge(text = "${glyphs.details}: Opts", color = InfinityColors.TextSecondary, filled = false)
+                                    CompanionBadge(text = "${glyphs.search}: Search", color = InfinityColors.TextSecondary, filled = false)
                                 }
                             }
                         }
@@ -1966,6 +2051,7 @@ fun SettingsTopShowcasePane(
 
                 SettingsCategory.DISPLAY -> {
                     val activeHex = meta?.accentHex ?: uiState.settings.fixedAccentHex
+                    val activeSlotCount = normalizeBottomDockSlotCount(uiState.settings.bottomDockSlotCount)
                     val dockApps = uiState.settings.bottomDockPackages
                     val modeEnum = uiState.settings.screenMode
                     val swapped = uiState.settings.isScreenSwapped
@@ -1974,21 +2060,21 @@ fun SettingsTopShowcasePane(
                         modeEnum == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL -> "Dual Screen"
                         else -> "Single Screen"
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = InfinityColors.SurfaceObsidian,
                             border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Clamshell Role & 5-Slot Dock",
+                                        text = "Clamshell & ${activeSlotCount}-Slot Deck",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = InfinityColors.TextPrimary
@@ -2000,27 +2086,26 @@ fun SettingsTopShowcasePane(
                                     )
                                 }
 
-                                // Mini Clamshell Dual-Screen Diagram
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(5.dp),
+                                            shape = RoundedCornerShape(4.dp),
                                             color = accent.copy(alpha = 0.18f),
-                                            border = BorderStroke(1.2.dp, accent),
-                                            modifier = Modifier.size(width = 76.dp, height = 40.dp)
+                                            border = BorderStroke(1.dp, accent),
+                                            modifier = Modifier.size(width = 58.dp, height = 30.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Text(
                                                     text = when {
-                                                        uiState.isVerticalTestActive -> "TOP / BTM"
-                                                        swapped -> "COMPANION"
+                                                        uiState.isVerticalTestActive -> "TOP/BTM"
+                                                        swapped -> "COMP"
                                                         else -> "PRIMARY"
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
@@ -2029,29 +2114,22 @@ fun SettingsTopShowcasePane(
                                                 )
                                             }
                                         }
-                                        Box(
-                                            modifier = Modifier
-                                                .width(62.dp)
-                                                .height(3.dp)
-                                                .clip(CircleShape)
-                                                .background(InfinityColors.BorderSubtle)
-                                        )
                                         val bottomActive = uiState.isDualSimulatedOrActive
                                         Surface(
-                                            shape = RoundedCornerShape(5.dp),
+                                            shape = RoundedCornerShape(4.dp),
                                             color = if (bottomActive) InfinityColors.SurfaceElevated else InfinityColors.OledBlack,
                                             border = BorderStroke(
                                                 1.dp,
                                                 if (bottomActive) accent.copy(alpha = 0.7f) else InfinityColors.BorderSubtle.copy(alpha = 0.4f)
                                             ),
-                                            modifier = Modifier.size(width = 58.dp, height = 36.dp)
+                                            modifier = Modifier.size(width = 46.dp, height = 26.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Text(
                                                     text = when {
                                                         !bottomActive -> "OFF"
-                                                        swapped -> "PRIMARY"
-                                                        else -> "DOCK"
+                                                        swapped -> "MAIN"
+                                                        else -> if (uiState.settings.autoHideBottomDock) "AUTO" else "DECK"
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (bottomActive) InfinityColors.TextPrimary else InfinityColors.TextMuted
@@ -2060,18 +2138,19 @@ fun SettingsTopShowcasePane(
                                         }
                                     }
 
-                                    // 5 Circular Dock Slot Badges
                                     Row(
                                         modifier = Modifier.weight(1f),
                                         horizontalArrangement = Arrangement.SpaceEvenly,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        dockApps.forEachIndexed { idx, pkg ->
+                                        val previewSize = if (activeSlotCount > 6) 24.dp else 28.dp
+                                        for (idx in 0 until activeSlotCount) {
+                                            val pkg = dockApps.getOrNull(idx).orEmpty()
                                             val appLabel = uiState.androidApps.firstOrNull { it.packageName == pkg }?.label
                                             val isPinned = appLabel != null
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Surface(
@@ -2081,24 +2160,17 @@ fun SettingsTopShowcasePane(
                                                         width = if (isPinned) 1.5.dp else 1.dp,
                                                         color = if (isPinned) accent else InfinityColors.BorderSubtle
                                                     ),
-                                                    modifier = Modifier.size(32.dp)
+                                                    modifier = Modifier.size(previewSize)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Text(
                                                             text = appLabel?.firstOrNull()?.uppercaseChar()?.toString() ?: "${idx + 1}",
-                                                            style = MaterialTheme.typography.labelMedium,
+                                                            style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
                                                             color = if (isPinned) accent else InfinityColors.TextMuted
                                                         )
                                                     }
                                                 }
-                                                Text(
-                                                    text = appLabel ?: "Empty",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (isPinned) InfinityColors.TextPrimary else InfinityColors.TextMuted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
                                             }
                                         }
                                     }
@@ -2108,12 +2180,12 @@ fun SettingsTopShowcasePane(
 
                         // Glowing Neon Accent Swatches Card
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = InfinityColors.SurfaceObsidian,
                             border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2121,7 +2193,7 @@ fun SettingsTopShowcasePane(
                                 ) {
                                     Text(
                                         text = if (uiState.settings.dynamicAccentEnabled) "Theme • Dynamic Artwork" else "OLED Neon Accent",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = InfinityColors.TextPrimary
                                     )
@@ -2141,7 +2213,7 @@ fun SettingsTopShowcasePane(
                                         val selected = !uiState.settings.dynamicAccentEnabled &&
                                             activeHex.equals(hex, ignoreCase = true)
                                         val swatchSize by animateDpAsState(
-                                            targetValue = if (selected) 28.dp else 20.dp,
+                                            targetValue = if (selected) 24.dp else 18.dp,
                                             animationSpec = ConsoleMotion.DpFocusSpring,
                                             label = "companionSwatchSize"
                                         )
@@ -2149,28 +2221,13 @@ fun SettingsTopShowcasePane(
                                             shape = CircleShape,
                                             color = swatchColor,
                                             border = BorderStroke(
-                                                width = if (selected) 2.5.dp else 1.dp,
+                                                width = if (selected) 2.dp else 1.dp,
                                                 color = if (selected) InfinityColors.TextPrimary else InfinityColors.BorderSubtle
                                             ),
                                             modifier = Modifier.size(swatchSize)
                                         ) {}
                                     }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    accent.copy(alpha = 0.25f),
-                                                    accent,
-                                                    InfinityColors.NeonMagenta.copy(alpha = 0.75f)
-                                                )
-                                            )
-                                        )
-                                )
                             }
                         }
                     }
@@ -2179,43 +2236,28 @@ fun SettingsTopShowcasePane(
                 SettingsCategory.ACCOUNTS -> {
                     val hasScraperKeys = uiState.settings.steamGridDbApiKey.isNotBlank() ||
                         uiState.settings.screenScraperUser.isNotBlank()
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Connected Service Status",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                CompanionStatCard(
-                                    label = "RomM Server",
-                                    value = if (uiState.rommState.isConnected) "Online" else "Offline",
-                                    color = if (uiState.rommState.isConnected) InfinityColors.Success else InfinityColors.TextMuted,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "RetroAchievements",
-                                    value = if (uiState.raState.isLoggedIn) "${uiState.raState.profile?.totalPoints ?: 0} pts" else "Signed Out",
-                                    color = if (uiState.raState.isLoggedIn) accent else InfinityColors.TextMuted,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "Scrapers",
-                                    value = if (hasScraperKeys) "Custom Keys" else "Libretro",
-                                    color = accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+                        CompanionStatCard(
+                            label = "RomM",
+                            value = if (uiState.rommState.isConnected) "Online" else "Offline",
+                            color = if (uiState.rommState.isConnected) InfinityColors.Success else InfinityColors.TextMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "RA",
+                            value = if (uiState.raState.isLoggedIn) "${uiState.raState.profile?.totalPoints ?: 0} pts" else "Signed Out",
+                            color = if (uiState.raState.isLoggedIn) accent else InfinityColors.TextMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "Scrapers",
+                            value = if (hasScraperKeys) "Custom" else "Libretro",
+                            color = accent,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
@@ -2224,201 +2266,84 @@ fun SettingsTopShowcasePane(
                     val customFolders = uiState.platforms.count {
                         it.platform.customFolderPath != null || it.platform.customTreeUri != null
                     }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Local Library Overview",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CompanionStatCard(
-                                    label = "Indexed ROMs",
-                                    value = "${uiState.allGamesCount}",
-                                    color = accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "Systems",
-                                    value = "$populatedCount / ${uiState.platforms.size}",
-                                    color = InfinityColors.TextPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "Custom Folders",
-                                    value = "$customFolders",
-                                    color = if (customFolders > 0) accent else InfinityColors.TextMuted,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+                        CompanionStatCard(
+                            label = "ROMs",
+                            value = "${uiState.allGamesCount}",
+                            color = accent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "Systems",
+                            value = "$populatedCount/${uiState.platforms.size}",
+                            color = InfinityColors.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "Overrides",
+                            value = "$customFolders",
+                            color = if (customFolders > 0) accent else InfinityColors.TextMuted,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
                 SettingsCategory.EMULATORS -> {
                     val explicitEmuCount = uiState.platforms.count { it.platform.defaultEmulatorId != null }
                     val scan = uiState.emulatorScanResult
-                    val detectedNames = remember(scan.detectedStandaloneApps) {
-                        scan.detectedStandaloneApps
-                            .take(4)
-                            .joinToString(" • ") { it.displayName.substringBefore(" (") }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CompanionStatCard(
-                                    label = "RA Cores",
-                                    value = "${scan.detectedCoreCount}",
-                                    color = if (scan.detectedCoreCount > 0) InfinityColors.Success else InfinityColors.TextMuted,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "Standalone Apps",
-                                    value = "${scan.detectedStandaloneCount}",
-                                    color = if (scan.detectedStandaloneCount > 0) InfinityColors.NeonCyan else InfinityColors.TextMuted,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "Assigned",
-                                    value = "$explicitEmuCount",
-                                    color = accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (detectedNames.isNotBlank()) {
-                                Text(
-                                    text = "Detected apps: $detectedNames",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinityColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        CompanionStatCard(
+                            label = "RA Cores",
+                            value = "${scan.detectedCoreCount}",
+                            color = if (scan.detectedCoreCount > 0) InfinityColors.Success else InfinityColors.TextMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "Apps",
+                            value = "${scan.detectedStandaloneCount}",
+                            color = if (scan.detectedStandaloneCount > 0) InfinityColors.NeonCyan else InfinityColors.TextMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "Assigned",
+                            value = "$explicitEmuCount",
+                            color = accent,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
                 SettingsCategory.SYSTEM -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = InfinityColors.SurfaceObsidian,
-                            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CompanionStatCard(
-                                    label = "Installed Apps",
-                                    value = "${uiState.androidApps.size}",
-                                    color = accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "App Folders",
-                                    value = "${uiState.appFolders.size}",
-                                    color = InfinityColors.TextPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "Home Mode",
-                                    value = if (uiState.isDefaultHomeLauncher) "Default" else "Ready",
-                                    color = if (uiState.isDefaultHomeLauncher) InfinityColors.Success else InfinityColors.TextMuted,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = InfinityColors.SurfaceObsidian,
-                            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CompanionStatCard(
-                                    label = "Collections",
-                                    value = "${uiState.collections.size}",
-                                    color = accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "RA Plan Items",
-                                    value = "${uiState.raState.plannedAchievements.size}",
-                                    color = InfinityColors.TextPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                CompanionStatCard(
-                                    label = "Diagnostic Logs",
-                                    value = "${uiState.diagnosticLogs.size}/250",
-                                    color = accent,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CompanionStatCard(
+                            label = "Apps",
+                            value = "${uiState.androidApps.size}",
+                            color = accent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "Home",
+                            value = if (uiState.isDefaultHomeLauncher) "Default" else "Ready",
+                            color = if (uiState.isDefaultHomeLauncher) InfinityColors.Success else InfinityColors.TextMuted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompanionStatCard(
+                            label = "Logs",
+                            value = "${uiState.diagnosticLogs.size}/250",
+                            color = accent,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
-            }
-        }
-
-        // Displays & Storage Health
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Devices, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                    Text("System & Service Health", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
-                }
-                val dualLabel = when {
-                    uiState.isVerticalTestActive -> "Portrait Test"
-                    uiState.isDualScreenActive -> "Active"
-                    else -> "Off"
-                }
-                Text(
-                    text = "Displays: ${uiState.topology.allDisplays.size} connected • Dual-Screen: $dualLabel",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinityColors.TextSecondary
-                )
-                Text(
-                    text = "ROM Root: ${formatReadableStoragePath(uiState.settings.romRootPath, uiState.settings.romRootTreeUri)}" +
-                        (freeBytes?.let { " (${formatBytes(it)} free)" } ?: ""),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "RomM: ${if (uiState.rommState.isConnected) "Online" else "Offline"} • RA: ${if (uiState.raState.isLoggedIn) "Signed In" else "Signed Out"} • Logs: ${uiState.diagnosticLogs.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinityColors.TextSecondary
-                )
             }
         }
     }
@@ -2432,14 +2357,14 @@ private fun CompanionStatCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(9.dp),
         color = InfinityColors.ObsidianContainer,
         border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = label,
@@ -2450,7 +2375,7 @@ private fun CompanionStatCard(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.Bold,
                 color = color,

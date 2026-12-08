@@ -96,8 +96,20 @@ import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.highContrastOnAccent
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 
@@ -155,75 +167,269 @@ fun ConsoleHierarchyBar(
 }
 
 @Composable
+fun LocalLibraryHeaderBar(
+    title: String,
+    subtitle: String? = null,
+    isAtRoot: Boolean = false,
+    isControllerMode: Boolean = false,
+    onBack: () -> Unit = {},
+    backLabel: String = "Library",
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    isSearchOpen: Boolean = false,
+    onOpenSearch: () -> Unit = {},
+    onCloseSearch: () -> Unit = {},
+    activeTextEditId: String? = null,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    onTouchInput: () -> Unit = {},
+    searchFieldId: String = "library_search",
+    searchPlaceholder: String = "Search ROMs...",
+    accentColor: Color = LocalAccentColor.current,
+    modifier: Modifier = Modifier,
+    filterContent: (@Composable () -> Unit)? = null
+) {
+    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val isQueryActive = searchQuery.isNotBlank()
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("local_library_header_bar")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Top-Left: Back button (if inside a folder & touch mode) + App Logo + clean Title
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                if (!isAtRoot && !isControllerMode) {
+                    ConsoleOsActionButton(
+                        label = backLabel,
+                        onClick = {
+                            onTouchInput()
+                            onBack()
+                        },
+                        accent = accentColor,
+                        primary = false,
+                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        compact = true,
+                        modifier = Modifier.testTag("library_header_back_button")
+                    )
+                }
+
+                // App Logo
+                Surface(
+                    shape = CircleShape,
+                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Rounded.AllInclusive,
+                            contentDescription = "Infinity FE",
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                // Clean folder / section Title (stripped of redundant prefix badges)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("library_header_title")
+                )
+
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Center / Intermediate: Filter pills when search bar is collapsed
+            if (filterContent != null && !isSearchOpen) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    filterContent()
+                }
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            // Top-Right: Search Trigger (compact magnifying glass + Y button glyph directly beneath top-right clock)
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (isSearchOpen || isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, if (isSearchOpen || isQueryActive) accentColor else InfinityColors.HairlineBorder),
+                modifier = Modifier
+                    .testTag("library_search_trigger")
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                        onTouchInput()
+                        if (isSearchOpen) onCloseSearch() else onOpenSearch()
+                    }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = if (isSearchOpen || isQueryActive) accentColor else InfinityColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (isSearchOpen || isQueryActive) accentColor else InfinityColors.SurfaceCard,
+                        border = BorderStroke(1.dp, (if (isSearchOpen || isQueryActive) accentColor else InfinityColors.TextSecondary).copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = glyphs.search,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSearchOpen || isQueryActive) highContrastOnAccent(accentColor) else InfinityColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                    if (isQueryActive && !isSearchOpen) {
+                        Text(
+                            text = searchQuery,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Expandable Search Input / Overlay when search is opened
+        AnimatedVisibility(
+            visible = isSearchOpen,
+            enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(tween(110)),
+            exit = shrinkVertically(animationSpec = tween(90)) + fadeOut(tween(90))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ControllerSearchBar(
+                    fieldId = searchFieldId,
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    placeholder = searchPlaceholder,
+                    activeTextEditId = activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    onTouchInput = onTouchInput,
+                    modifier = Modifier.weight(1f)
+                )
+                ConsoleOsActionButton(
+                    label = if (searchQuery.isNotBlank()) "Clear" else "Close",
+                    onClick = {
+                        onTouchInput()
+                        if (searchQuery.isNotBlank()) onSearchQueryChange("")
+                        onCloseSearch()
+                    },
+                    accent = accentColor,
+                    primary = false,
+                    compact = true,
+                    leadingIcon = Icons.Rounded.Close,
+                    modifier = Modifier.testTag("library_search_close_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun ConsoleDetailHeaderBar(
     console: ConsoleTileInfo,
     isControllerMode: Boolean,
     onBackToConsoles: () -> Unit,
     backLabel: String = "Back",
-    modifier: Modifier = Modifier
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    isSearchOpen: Boolean = false,
+    onOpenSearch: () -> Unit = {},
+    onCloseSearch: () -> Unit = {},
+    activeTextEditId: String? = null,
+    onBeginTextEdit: (String) -> Unit = {},
+    onEndTextEdit: (String?) -> Unit = {},
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    onTouchInput: () -> Unit = {},
+    searchFieldId: String = "library_search",
+    searchPlaceholder: String = "Search ROMs...",
+    modifier: Modifier = Modifier,
+    filterContent: (@Composable () -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
     val platColor = DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (!isControllerMode) {
-            ConsoleOsActionButton(
-                label = backLabel,
-                onClick = onBackToConsoles,
-                accent = platColor,
-                primary = false,
-                leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                compact = true,
-                modifier = Modifier.testTag("console_detail_back_button")
-            )
-        }
-
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = platColor.copy(alpha = 0.2f),
-            border = BorderStroke(1.dp, platColor.copy(alpha = 0.5f))
-        ) {
-            Text(
-                text = console.shortName,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = platColor,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = console.displayName,
-                style = MaterialTheme.typography.titleMedium,
-                color = InfinityColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        val countLabel = when (console.kind) {
-            ConsoleTileKind.FAVORITES_FOLDER,
-            ConsoleTileKind.RECENT_FOLDER,
-            ConsoleTileKind.COLLECTIONS_FOLDER,
-            ConsoleTileKind.CONSOLES_FOLDER,
-            ConsoleTileKind.CONSOLE_CATEGORY,
-            ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
-            ConsoleTileKind.ANDROID_GAMES,
-            ConsoleTileKind.ROM_PLATFORM -> "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
-        }
-        Text(
-            text = countLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = InfinityColors.TextSecondary
-        )
+    val countLabel = when (console.kind) {
+        ConsoleTileKind.FAVORITES_FOLDER,
+        ConsoleTileKind.RECENT_FOLDER,
+        ConsoleTileKind.COLLECTIONS_FOLDER,
+        ConsoleTileKind.CONSOLES_FOLDER,
+        ConsoleTileKind.CONSOLE_CATEGORY,
+        ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
+        ConsoleTileKind.ANDROID_GAMES,
+        ConsoleTileKind.ROM_PLATFORM -> "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
     }
+
+    LocalLibraryHeaderBar(
+        title = console.displayName,
+        subtitle = countLabel,
+        isAtRoot = false,
+        isControllerMode = isControllerMode,
+        onBack = onBackToConsoles,
+        backLabel = backLabel,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
+        isSearchOpen = isSearchOpen,
+        onOpenSearch = onOpenSearch,
+        onCloseSearch = onCloseSearch,
+        activeTextEditId = activeTextEditId,
+        onBeginTextEdit = onBeginTextEdit,
+        onEndTextEdit = onEndTextEdit,
+        buttonGlyphStyle = buttonGlyphStyle,
+        onTouchInput = onTouchInput,
+        searchFieldId = searchFieldId,
+        searchPlaceholder = searchPlaceholder,
+        accentColor = platColor,
+        filterContent = filterContent,
+        modifier = modifier
+    )
 }
 
 @Composable

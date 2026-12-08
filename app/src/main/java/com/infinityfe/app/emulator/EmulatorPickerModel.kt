@@ -147,6 +147,7 @@ fun buildGroupedEmulatorOptions(
             ?: detectedStandaloneById[profile.id]?.packageName
         val isRa = profile.uriMode == LaunchUriMode.RETROARCH_CORE
         val isCoreDetected = isRa && matched != null && profile.id in detectedCoreProfileIds
+        val isInstalled = if (isRa) isCoreDetected else (matched != null)
         val source = when {
             isCoreDetected -> DetectionSource.RETROARCH_CORE
             !isRa && !profile.isCustom && matched != null -> DetectionSource.STANDALONE_APP
@@ -161,7 +162,7 @@ fun buildGroupedEmulatorOptions(
         }
         EmulatorPickerItem(
             profile = profile,
-            isInstalled = matched != null,
+            isInstalled = isInstalled,
             matchedPackage = matched,
             kindLabel = kind,
             isCoreDetectedOnDisk = isCoreDetected,
@@ -184,8 +185,6 @@ fun buildGroupedEmulatorOptions(
             ?: items.firstOrNull { it.isInstalled && !it.isRetroArch && !it.profile.isCustom }
             ?: items.firstOrNull { it.isInstalled && it.profile.isCustom }
             ?: items.firstOrNull { it.isInstalled }
-            ?: explicitPlatformDefault
-            ?: items.firstOrNull()
     }
 
     val installedItems = items.filter { it.isInstalled }.sortedBy { item ->
@@ -343,5 +342,155 @@ fun filterAndroidApps(
         app.label.contains(q, ignoreCase = true) ||
             app.packageName.contains(q, ignoreCase = true)
     }
+}
+
+sealed interface CompatibleRetroArchCoreChoice {
+    data class CatalogProfile(val item: EmulatorPickerItem) : CompatibleRetroArchCoreChoice
+    data class DetectedCore(val core: DetectedRetroArchCore) : CompatibleRetroArchCoreChoice
+    data class PresetCore(val preset: RetroArchCorePreset, val isDetectedOnDisk: Boolean) : CompatibleRetroArchCoreChoice
+}
+
+data class CompatibleRetroArchCoreOption(
+    val id: String,
+    val displayName: String,
+    val coreFileName: String,
+    val coreBaseName: String,
+    val isDetectedOnDisk: Boolean,
+    val sourceLabel: String?,
+    val choice: CompatibleRetroArchCoreChoice
+)
+
+data class FilteredAndroidAppOption(
+    val app: AndroidAppInfo,
+    val isCapableForPlatform: Boolean
+)
+
+/**
+ * Builds the deduplicated list of RetroArch cores compatible with [platformId],
+ * prioritizing cores detected locally on device first, followed by compatible catalog
+ * and extra Libretro presets for that console.
+ */
+fun buildCompatibleRetroArchCoreOptions(
+    platformId: String,
+    options: GroupedEmulatorOptions,
+    scanResult: SystemEmulatorScanResult,
+    searchQuery: String = ""
+): List<CompatibleRetroArchCoreOption> {
+    val norm = platformId.lowercase()
+    val seenBases = LinkedHashSet<String>()
+    val result = mutableListOf<CompatibleRetroArchCoreOption>()
+
+    // 1. Detected cores on device matching this console
+    val matchingDetected = scanResult.detectedCores.filter { norm in it.supportedPlatformIds }
+    for (core in matchingDetected) {
+        val base = core.coreBaseName.lowercase()
+        if (!seenBases.add(base)) continue
+        val matchedItem = core.matchedProfileId?.let { options.findItem(it) }
+        result += CompatibleRetroArchCoreOption(
+            id = core.matchedProfileId ?: "det_${core.coreBaseName}",
+            displayName = core.displayName,
+            coreFileName = core.coreFileName,
+            coreBaseName = base,
+            isDetectedOnDisk = true,
+            sourceLabel = core.sourceLabel,
+            choice = if (matchedItem != null) {
+                CompatibleRetroArchCoreChoice.CatalogProfile(matchedItem)
+            } else {
+                CompatibleRetroArchCoreChoice.DetectedCore(core)
+            }
+        )
+    }
+
+    // 2. Compatible built-in & custom RetroArch catalog items for this console
+    val catalogCoreItems = options.flatItems.filter { it.isRetroArch }
+    for (item in catalogCoreItems) {
+        val base = item.profile.corePath?.let(EmulatorAutoDetector::extractCoreBaseName)?.lowercase()
+            ?: item.profile.id.lowercase()
+        if (!seenBases.add(base)) continue
+        result += CompatibleRetroArchCoreOption(
+            id = item.profile.id,
+            displayName = item.profile.name,
+            coreFileName = item.coreDisplayName ?: item.profile.corePath.orEmpty(),
+            coreBaseName = base,
+            isDetectedOnDisk = item.isCoreDetectedOnDisk,
+            sourceLabel = if (item.isCoreDetectedOnDisk) "Detected" else null,
+            choice = CompatibleRetroArchCoreChoice.CatalogProfile(item)
+        )
+    }
+
+    // 3. Extra core presets (e.g., nestopia, snes9x2010, mesen-s, desmume, citra, dolphin, etc.)
+    val extraPresets = EmulatorAutoDetector.extraCorePresetsForPlatform(norm)
+    for (preset in extraPresets) {
+        val base = EmulatorAutoDetector.extractCoreBaseName(preset.coreFileName).lowercase()
+        if (!seenBases.add(base)) continue
+        val isDetected = scanResult.detectedCoreFileNames.contains(preset.coreFileName.lowercase()) ||
+            scanResult.detectedCores.any { it.coreBaseName.equals(base, ignoreCase = true) }
+        result += CompatibleRetroArchCoreOption(
+            id = preset.id,
+            displayName = "RetroArch (${preset.displayName})",
+            coreFileName = preset.coreFileName,
+            coreBaseName = base,
+            isDetectedOnDisk = isDetected,
+            sourceLabel = if (isDetected) "Detected" else null,
+            choice = CompatibleRetroArchCoreChoice.PresetCore(preset, isDetectedOnDisk = isDetected)
+        )
+    }
+
+    val q = searchQuery.trim()
+    val filtered = if (q.isEmpty()) {
+        result
+    } else {
+        result.filter { opt ->
+            opt.displayName.contains(q, ignoreCase = true) ||
+                opt.coreFileName.contains(q, ignoreCase = true) ||
+                opt.coreBaseName.contains(q, ignoreCase = true) ||
+                (opt.sourceLabel?.contains(q, ignoreCase = true) == true)
+        }
+    }
+
+    return filtered.sortedWith(
+        compareByDescending<CompatibleRetroArchCoreOption> { it.isDetectedOnDisk }
+            .thenBy { it.displayName.lowercase() }
+    )
+}
+
+/**
+ * Filters installed Android apps for the Console Selection Modal's App Picker.
+ * When [showAllApps] is false, returns only apps/emulators capable of launching [platformId]'s ROMs.
+ * When [showAllApps] is true, returns all installed Android apps (sorting compatible emulators first).
+ */
+fun filterInstalledAppsForConsole(
+    platformId: String,
+    installedAndroidApps: List<AndroidAppInfo>,
+    customEmulators: List<CustomEmulatorEntity> = emptyList(),
+    scanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
+    showAllApps: Boolean = false,
+    searchQuery: String = ""
+): List<FilteredAndroidAppOption> {
+    val q = searchQuery.trim()
+    val candidates = installedAndroidApps
+        .asSequence()
+        .filter { !it.packageName.equals("com.infinityfe.app", ignoreCase = true) }
+        .filter { app ->
+            q.isEmpty() ||
+                app.label.contains(q, ignoreCase = true) ||
+                app.packageName.contains(q, ignoreCase = true)
+        }
+        .map { app ->
+            val capable = EmulatorAutoDetector.isAppCapableForPlatform(
+                app = app,
+                platformId = platformId,
+                customEmulators = customEmulators,
+                detectedStandalones = scanResult.detectedStandaloneApps
+            )
+            FilteredAndroidAppOption(app = app, isCapableForPlatform = capable)
+        }
+        .filter { option -> showAllApps || option.isCapableForPlatform }
+        .toList()
+
+    return candidates.sortedWith(
+        compareByDescending<FilteredAndroidAppOption> { it.isCapableForPlatform }
+            .thenBy { it.app.label.ifBlank { it.app.packageName }.lowercase() }
+    )
 }
 

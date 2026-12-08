@@ -14,8 +14,11 @@ import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
@@ -157,8 +160,11 @@ fun buildAppQuickActions(
     app: AndroidAppInfo,
     isDualScreen: Boolean,
     dockSlots: List<String>,
-    contextSlotIndex: Int? = null
+    contextSlotIndex: Int? = null,
+    dockSlotCount: Int = BOTTOM_DOCK_SLOT_COUNT
 ): List<AppQuickActionItem> {
+    val safeSlotCount = dockSlotCount.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
+    val activeDockSlots = dockSlots.take(safeSlotCount)
     val actions = mutableListOf<AppQuickActionItem>()
     actions += AppQuickActionItem(
         id = "launch_top",
@@ -178,7 +184,7 @@ fun buildAppQuickActions(
         id = "toggle_favorite",
         label = if (app.isFavorite) "Remove from Favorites" else "Add to Favorites"
     )
-    if (contextSlotIndex != null && contextSlotIndex in 0 until BOTTOM_DOCK_SLOT_COUNT) {
+    if (contextSlotIndex != null && contextSlotIndex in 0 until safeSlotCount) {
         actions += AppQuickActionItem(
             id = "replace_dock_slot",
             label = "Replace Dock Slot ${contextSlotIndex + 1}",
@@ -190,7 +196,7 @@ fun buildAppQuickActions(
             slotIndex = contextSlotIndex
         )
     } else {
-        val existingSlot = dockSlots.indexOf(app.packageName)
+        val existingSlot = activeDockSlots.indexOf(app.packageName)
         if (existingSlot >= 0) {
             actions += AppQuickActionItem(
                 id = "clear_dock_slot",
@@ -198,7 +204,7 @@ fun buildAppQuickActions(
                 slotIndex = existingSlot
             )
         } else {
-            val targetSlot = dockSlots.indexOfFirst { it.isBlank() }.let { if (it >= 0) it else 0 }
+            val targetSlot = activeDockSlots.indexOfFirst { it.isBlank() }.let { if (it >= 0) it else 0 }
             actions += AppQuickActionItem(
                 id = "pin_next_dock_slot",
                 label = "Pin to Bottom Dock (Slot ${targetSlot + 1})",
@@ -962,10 +968,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             return true
         }
         return when (action) {
-            GamepadAction.DETAILS -> {
-                toggleCompanionBlackout()
-                true
-            }
             GamepadAction.FAVORITE -> {
                 toggleActiveSessionPaused()
                 true
@@ -982,6 +984,88 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun openSearchFromController(): Boolean {
+        val state = uiState.value
+        val coord = state.coordinator
+
+        if (coord.activeTextEditId != null) return true
+
+        if (coord.emulatorPickerTarget != null) {
+            coordinator.beginTextEdit("emulator_picker_search")
+            return true
+        }
+
+        if (coord.activeOverlayModalKey != null) {
+            return false
+        }
+
+        if (coord.isAppDrawerOpen) {
+            coordinator.setPageSearchBarFocused(true)
+            coordinator.beginTextEdit("app_drawer_search")
+            return true
+        }
+
+        return when (coord.activeSection) {
+            FrontendSection.LOCAL_LIBRARY -> {
+                val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+                    parseCustomFolderId(coord.openedConsoleId) != null
+                when {
+                    isAndroidOrCustomFolderOpen -> {
+                        coordinator.setPageSearchBarFocused(true)
+                        coordinator.beginTextEdit("android_apps_search")
+                        true
+                    }
+                    coord.openedConsoleId != null -> {
+                        coordinator.setPageSearchBarFocused(true)
+                        coordinator.beginTextEdit("library_search")
+                        true
+                    }
+                    else -> {
+                        val console = state.highlightedConsole ?: state.consoleTiles.firstOrNull()
+                        if (console != null) {
+                            openConsole(console.id)
+                            coordinator.setPageSearchBarFocused(true)
+                            coordinator.beginTextEdit("library_search")
+                            true
+                        } else false
+                    }
+                }
+            }
+            FrontendSection.ROMM_SERVER -> {
+                if (state.rommState.isConnected) {
+                    coordinator.setPageSearchBarFocused(true)
+                    coordinator.beginTextEdit("romm_search")
+                    true
+                } else false
+            }
+            FrontendSection.RETRO_ACHIEVEMENTS -> {
+                if (state.raState.isLoggedIn) {
+                    coordinator.setPageSearchBarFocused(true)
+                    coordinator.beginTextEdit("ra_search")
+                    true
+                } else false
+            }
+            FrontendSection.SETTINGS -> {
+                when (coord.selectedSettingsSubcategory) {
+                    SettingsSubcategory.MANAGE_ALL_EMULATORS -> {
+                        coordinator.beginTextEdit("settings_manage_emulators_search")
+                        true
+                    }
+                    SettingsSubcategory.PLATFORM_FOLDERS -> {
+                        coordinator.beginTextEdit("settings_platform_folder_search")
+                        true
+                    }
+                    SettingsSubcategory.DIAGNOSTICS_LOGS -> {
+                        coordinator.beginTextEdit("settings_diagnostics_search")
+                        true
+                    }
+                    else -> false
+                }
+            }
+            FrontendSection.DOWNLOADS -> false
+        }
+    }
+
     fun handleGamepadAction(action: GamepadAction, gridColumns: Int = 4): Boolean {
         val state = uiState.value
 
@@ -993,7 +1077,19 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             return true
         }
 
-        // 2. Active in-window overlay dialog (CustomEmulator, CollectionEditor, FolderEditor, FolderAppPicker)
+        // Exit Bottom Dock wiggle edit mode on [B] press
+        if (state.coordinator.isBottomDockEditMode && action == GamepadAction.BACK) {
+            coordinator.setBottomDockEditMode(false)
+            return true
+        }
+
+        // 2. Exclusive SEARCH action (bound solely to tapping Y across all screens)
+        if (action == GamepadAction.SEARCH) {
+            val searchHandled = openSearchFromController()
+            if (searchHandled) return true
+        }
+
+        // 3. Active in-window overlay dialog (CustomEmulator, CollectionEditor, FolderEditor, FolderAppPicker)
         if (state.coordinator.activeOverlayModalKey != null) {
             val cmd = when (action) {
                 GamepadAction.UP -> ModalGamepadCommand.UP
@@ -1003,7 +1099,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 GamepadAction.CONFIRM -> ModalGamepadCommand.CONFIRM
                 GamepadAction.BACK -> ModalGamepadCommand.BACK
                 GamepadAction.FAVORITE -> ModalGamepadCommand.SECONDARY
-                GamepadAction.DETAILS -> ModalGamepadCommand.OPTIONS
                 GamepadAction.PREV_PLATFORM -> ModalGamepadCommand.PREV_TAB
                 GamepadAction.NEXT_PLATFORM -> ModalGamepadCommand.NEXT_TAB
                 else -> null
@@ -1014,7 +1109,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             return true
         }
 
-        // 3. Emulator Launch Fallback overlay
+        // 4. Emulator Launch Fallback overlay
         val activeFallback = state.coordinator.launchFallback
         if (activeFallback != null) {
             val actions = buildFallbackActionItems(activeFallback)
@@ -1041,7 +1136,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-        // 4. Page Options Menu overlay (Y button)
+        // 5. Page Options Menu overlay
         state.coordinator.activePageOptionsMenu?.let { menuKind ->
             val options = buildPageOptions(state, menuKind)
             val safeCount = options.size.coerceAtLeast(1)
@@ -1059,7 +1154,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     options.getOrNull(idx)?.let { executePageOption(menuKind, it.id) }
                     true
                 }
-                GamepadAction.BACK, GamepadAction.DETAILS -> {
+                GamepadAction.BACK -> {
                     coordinator.closePageOptionsMenu()
                     true
                 }
@@ -1067,7 +1162,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-        // 5. Game Detail modal
+        // 6. Game Detail modal
         val detailGame = state.detailGame
         if (detailGame != null) {
             // Fixed focus slots: 0 = Launch Game, 1 = Emulator Override (opens grouped picker),
@@ -1097,10 +1192,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     toggleFavorite(detailGame.id)
                     true
                 }
-                GamepadAction.DETAILS -> {
-                    scrapeSingleGame(detailGame.id)
-                    true
-                }
                 GamepadAction.PREV_PLATFORM -> {
                     toggleHidden(detailGame.id)
                     true
@@ -1113,19 +1204,21 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-        // 6. App Drawer toggle & controller navigation (strictly disabled on touch-only Bottom Companion in dual-screen mode)
+        // 6. App Drawer toggle & controller navigation
         if (action == GamepadAction.TOGGLE_APP_DRAWER) {
-            if (!state.isDualSimulatedOrActive) {
+            if (!state.isDualSimulatedOrActive || (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerOnPrimaryTop)) {
                 coordinator.toggleAppDrawerFromController()
                 return true
             }
             return false
         }
 
-        if (!state.isDualSimulatedOrActive &&
-            state.coordinator.isAppDrawerOpen &&
-            state.coordinator.appDrawerControllerFocused
+        if (state.coordinator.isAppDrawerOpen &&
+            (state.coordinator.appDrawerOnPrimaryTop || (!state.isDualSimulatedOrActive && state.coordinator.appDrawerControllerFocused))
         ) {
+            if (state.coordinator.appDrawerOnPrimaryTop && !state.coordinator.appDrawerControllerFocused) {
+                coordinator.setAppDrawerControllerFocused(true)
+            }
             return handleAppDrawerGamepad(state, action)
         }
 
@@ -1180,7 +1273,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 app = actionApp,
                 isDualScreen = state.isDualScreenActive,
                 dockSlots = state.settings.bottomDockPackages,
-                contextSlotIndex = coord.appDrawerActionMenuSlotIndex
+                contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
+                dockSlotCount = state.settings.bottomDockSlotCount
             )
             val idx = coord.appDrawerActionMenuFocusIndex.coerceIn(0, actions.lastIndex)
             return when (action) {
@@ -1196,7 +1290,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     actions.getOrNull(idx)?.let { executeAppQuickAction(actionApp, it) }
                     true
                 }
-                GamepadAction.BACK, GamepadAction.DETAILS -> {
+                GamepadAction.BACK -> {
                     coordinator.closeAppDrawerActionMenu()
                     true
                 }
@@ -1229,7 +1323,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val apps = visibleAppDrawerApps(state.androidApps, coord.appDrawerSearchQuery)
         val selectedApp = apps.firstOrNull { it.packageName == coord.selectedAppDrawerPackage }
             ?: apps.firstOrNull()
-        val drawerCols = if (state.isDualSimulatedOrActive) 4 else 5
+        val drawerCols = if (coord.appDrawerOnPrimaryTop || !state.isDualSimulatedOrActive) 5 else 4
 
         return when (action) {
             GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.UP, GamepadAction.DOWN -> {
@@ -1269,10 +1363,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 selectedApp?.let { toggleAppFavorite(it.packageName) }
                 true
             }
-            GamepadAction.DETAILS -> {
-                selectedApp?.let { coordinator.openAppDrawerActionMenu(it.packageName, coord.appDrawerAssigningDockSlot) }
-                true
-            }
             GamepadAction.BACK -> {
                 if (coord.appDrawerSearchQuery.isNotBlank()) {
                     coordinator.setAppDrawerSearchQuery("")
@@ -1302,10 +1392,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     }
                     GamepadAction.DOWN -> {
                         coordinator.setPageSearchBarFocused(false)
-                        true
-                    }
-                    GamepadAction.DETAILS -> {
-                        openPageOptionsMenu(PageOptionsMenuKind.ANDROID_FOLDER)
                         true
                     }
                     GamepadAction.BACK -> {
@@ -1375,10 +1461,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 GamepadAction.FAVORITE -> {
                     selectedApp?.let { toggleAppFavorite(it.packageName); true } ?: false
                 }
-                GamepadAction.DETAILS -> {
-                    openPageOptionsMenu(PageOptionsMenuKind.ANDROID_FOLDER)
-                    true
-                }
                 GamepadAction.BACK -> {
                     if (coord.androidAppSearchQuery.isNotEmpty()) {
                         coordinator.setAndroidAppSearchQuery("")
@@ -1399,7 +1481,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 GamepadAction.RIGHT -> { moveConsoleSelection(1, 0, 1); true }
                 GamepadAction.UP, GamepadAction.DOWN -> false
                 GamepadAction.CONFIRM -> state.highlightedConsole?.let { openConsole(it.id); true } ?: false
-                GamepadAction.DETAILS -> { openPageOptionsMenu(PageOptionsMenuKind.LOCAL_LIBRARY); true }
                 GamepadAction.PREV_PLATFORM -> { jumpLocalLibraryCarouselGroup(-1); true }
                 GamepadAction.NEXT_PLATFORM -> { jumpLocalLibraryCarouselGroup(1); true }
                 GamepadAction.BACK -> when {
@@ -1419,10 +1500,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 GamepadAction.DOWN -> {
                     coordinator.setPageSearchBarFocused(false)
-                    true
-                }
-                GamepadAction.DETAILS -> {
-                    openPageOptionsMenu(PageOptionsMenuKind.LOCAL_LIBRARY)
                     true
                 }
                 GamepadAction.BACK -> {
@@ -1453,8 +1530,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             GamepadAction.DOWN -> { moveGameSelection(0, 1, 1); true }
             GamepadAction.CONFIRM -> state.selectedGame?.let { launchGame(it); true } ?: false
             GamepadAction.FAVORITE -> state.selectedGame?.let { toggleFavorite(it.id); true } ?: false
-            GamepadAction.DETAILS -> state.selectedGame?.let { openDetails(it.id); true }
-                ?: run { openPageOptionsMenu(PageOptionsMenuKind.LOCAL_LIBRARY); true }
             GamepadAction.PREV_PLATFORM -> {
                 cycleOpenedLibraryFolder(-1)
                 true
@@ -1515,10 +1590,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     coordinator.setPageSearchBarFocused(false)
                     true
                 }
-                GamepadAction.DETAILS -> {
-                    openPageOptionsMenu(PageOptionsMenuKind.ROMM)
-                    true
-                }
                 GamepadAction.BACK -> {
                     if (romm.searchQuery.isNotBlank()) {
                         searchRommRoms("")
@@ -1575,7 +1646,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
                 GamepadAction.CONFIRM -> romm.highlightedPlatform?.let { openRommPlatform(it.id); true } ?: false
-                GamepadAction.DETAILS -> { openPageOptionsMenu(PageOptionsMenuKind.ROMM); true }
                 GamepadAction.BACK -> true
                 else -> false
             }
@@ -1630,10 +1700,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             GamepadAction.FAVORITE -> currentRom?.let { downloadRommRom(it); true } ?: false
-            GamepadAction.DETAILS -> {
-                openPageOptionsMenu(PageOptionsMenuKind.ROMM)
-                true
-            }
             GamepadAction.BACK -> {
                 if (romm.searchQuery.isNotBlank()) searchRommRoms("")
                 else closeOpenedRommPlatform()
@@ -1712,11 +1778,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                         false
                     }
                 }
-                GamepadAction.DETAILS -> {
-                    val sorts = RaAchievementSort.entries
-                    setRaAchievementSort(sorts[(sorts.indexOf(ra.achievementSort) + 1) % sorts.size])
-                    true
-                }
                 GamepadAction.BACK -> {
                     closeSelectedRaGame()
                     coordinator.selectRaAchievement(null)
@@ -1736,10 +1797,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     coordinator.setPageSearchBarFocused(false)
                     true
                 }
-                GamepadAction.DETAILS -> {
-                    openPageOptionsMenu(PageOptionsMenuKind.RETRO_ACHIEVEMENTS)
-                    true
-                }
                 GamepadAction.BACK -> {
                     if (ra.searchQuery.isNotBlank()) {
                         setRaSearchQuery("")
@@ -1757,10 +1814,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 val tabs = RaSubTab.entries
                 val delta = if (action == GamepadAction.PREV_PLATFORM) -1 else 1
                 selectRaSubTab(tabs[(tabs.indexOf(ra.activeSubTab) + delta).mod(tabs.size)])
-                true
-            }
-            GamepadAction.DETAILS -> {
-                openPageOptionsMenu(PageOptionsMenuKind.RETRO_ACHIEVEMENTS)
                 true
             }
             GamepadAction.BACK -> {
@@ -1820,10 +1873,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                             removePlannedAchievement(it.achievementId)
                             true
                         } ?: false
-                        GamepadAction.DETAILS -> {
-                            openPageOptionsMenu(PageOptionsMenuKind.RETRO_ACHIEVEMENTS)
-                            true
-                        }
                         else -> false
                     }
                 }
@@ -1896,10 +1945,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 }
                 true
             } ?: false
-            GamepadAction.DETAILS -> {
-                openPageOptionsMenu(PageOptionsMenuKind.DOWNLOADS)
-                true
-            }
             GamepadAction.BACK -> true
             else -> false
         }
@@ -2275,9 +2320,17 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun openAppDrawer(controllerFocused: Boolean = false, assignDockSlot: Int? = null) {
-        val allowControllerFocus = controllerFocused && !uiState.value.isDualSimulatedOrActive
-        coordinator.openAppDrawer(controllerFocused = allowControllerFocus, assignDockSlot = assignDockSlot)
+    fun openAppDrawer(
+        controllerFocused: Boolean = false,
+        assignDockSlot: Int? = null,
+        showOnPrimaryTop: Boolean = false
+    ) {
+        val allowControllerFocus = controllerFocused && (showOnPrimaryTop || !uiState.value.isDualSimulatedOrActive)
+        coordinator.openAppDrawer(
+            controllerFocused = allowControllerFocus,
+            assignDockSlot = assignDockSlot,
+            showOnPrimaryTop = showOnPrimaryTop
+        )
     }
 
     fun closeAppDrawer() {
@@ -2310,8 +2363,34 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         coordinator.closeAppDrawerActionMenu()
     }
 
+    fun setAutoHideBottomDock(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setAutoHideBottomDock(enabled) }
+    }
+
+    fun setBottomDockSlotCount(count: Int) {
+        val safe = normalizeBottomDockSlotCount(count)
+        viewModelScope.launch {
+            settingsRepo.setBottomDockSlotCount(safe)
+        }
+    }
+
+    fun swapBottomDockSlots(fromIndex: Int, toIndex: Int) {
+        val maxSlots = uiState.value.settings.bottomDockSlotCount.coerceIn(
+            MIN_BOTTOM_DOCK_SLOT_COUNT,
+            MAX_BOTTOM_DOCK_SLOT_COUNT
+        )
+        if (fromIndex == toIndex || fromIndex !in 0 until maxSlots || toIndex !in 0 until maxSlots) return
+        viewModelScope.launch {
+            settingsRepo.swapBottomDockSlots(fromIndex, toIndex)
+        }
+    }
+
+    fun setBottomDockEditMode(enabled: Boolean) {
+        coordinator.setBottomDockEditMode(enabled)
+    }
+
     fun setBottomDockSlot(slotIndex: Int, packageName: String?) {
-        if (slotIndex !in 0 until BOTTOM_DOCK_SLOT_COUNT) return
+        if (slotIndex !in 0 until MAX_BOTTOM_DOCK_SLOT_COUNT) return
         val wasAssigning = coordinator.state.value.appDrawerAssigningDockSlot != null
         viewModelScope.launch {
             settingsRepo.setBottomDockSlot(slotIndex, packageName)
@@ -2329,7 +2408,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearAllBottomDockSlots() {
         viewModelScope.launch {
-            settingsRepo.setBottomDockPackages(List(BOTTOM_DOCK_SLOT_COUNT) { "" })
+            settingsRepo.setBottomDockPackages(List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" })
             coordinator.postStatus("Cleared all Bottom Dock shortcuts")
         }
     }
@@ -2396,7 +2475,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 val slot = action.slotIndex ?: 0
                 coordinator.openAppDrawer(
                     controllerFocused = coordinator.state.value.inputMode == InputMode.CONTROLLER,
-                    assignDockSlot = slot
+                    assignDockSlot = slot,
+                    showOnPrimaryTop = coordinator.state.value.appDrawerOnPrimaryTop
                 )
             }
             "clear_dock_slot" -> {
@@ -2872,6 +2952,11 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun setScreenMode(mode: ScreenMode) {
+        if (mode == ScreenMode.FORCE_SINGLE) {
+            coordinator.endTextEdit()
+            coordinator.closeAppDrawer()
+            coordinator.setInputMode(InputMode.CONTROLLER)
+        }
         viewModelScope.launch { settingsRepo.setScreenMode(mode) }
     }
 

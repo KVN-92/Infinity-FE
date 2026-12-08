@@ -201,9 +201,23 @@ class AppContainer(val appContext: Context) {
             var appliedCount = 0
             for (platform in platforms) {
                 val detected = scanResult.recommendedByPlatform[platform.id]
+                val currentId = platform.defaultEmulatorId
+                val currentIsInstalled = if (currentId != null) {
+                    val opts = com.infinityfe.app.emulator.buildGroupedEmulatorOptions(
+                        platformId = platform.id,
+                        customEmulators = customEmulators,
+                        installedPackages = installed,
+                        platformDefaultId = null,
+                        scanResult = scanResult
+                    )
+                    opts.findItem(currentId)?.isInstalled == true
+                } else {
+                    false
+                }
                 val shouldWrite = when {
-                    overwriteExisting -> platform.defaultEmulatorId != detected?.emulatorId
-                    else -> platform.defaultEmulatorId == null && detected != null
+                    overwriteExisting -> currentId != detected?.emulatorId
+                    !currentIsInstalled -> currentId != detected?.emulatorId
+                    else -> false
                 }
                 if (shouldWrite) {
                     libraryRepository.setPlatformDefaultEmulator(platform.id, detected?.emulatorId)

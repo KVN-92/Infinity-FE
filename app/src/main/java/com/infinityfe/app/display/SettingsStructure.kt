@@ -134,8 +134,8 @@ enum class SettingsSubcategory(
 
     // Display & Theme
     SECONDARY_BOTTOM_DOCK(
-        label = "Secondary Bottom Dock",
-        description = "Pin up to 5 Android app shortcuts beside the Apps drawer on the bottom screen"
+        label = "Secondary Bottom Deck",
+        description = "Configure auto-hide, 2–8 app shortcut slots, and top-screen slot picker"
     ),
     DISPLAY_DIAGNOSTICS(
         label = "Connected Displays & Diagnostics",

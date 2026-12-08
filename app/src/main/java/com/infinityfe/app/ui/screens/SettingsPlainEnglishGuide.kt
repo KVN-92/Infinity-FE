@@ -81,9 +81,9 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
     SettingsSubcategory.PLATFORM_FOLDERS ->
         "Normally Infinity-FE looks for each console inside its standard folder name (like snes, gba, or psx). Use this list if any console's games are stored in a different folder."
     SettingsSubcategory.MANAGE_ALL_EMULATORS ->
-        "Browse every supported console alphabetically across the full screen. Each console shows its assigned RetroArch core or standalone emulator—press confirm or tap Change to pick a new one, or press X to reset back to Auto."
+        "Browse consoles in a compact 2-column list with top Owned Games Only toggle, Search, and Quick Filters. Each console shows its active RetroArch core or standalone emulator badge on the right—press confirm to open the Console Selection Modal or press X to reset back to Auto."
     SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
-        "Pin up to 5 favorite Android apps (like a browser, music player, or Discord) to the quick-launch bar along the bottom of the companion screen."
+        "Configure Auto-Hide Dock, set between 2 and 8 quick-launch shortcut slots, and tap any slot to open the Top-screen App Picker. Long-press any bottom dock icon for 2 seconds to wiggle-reorder or remove shortcuts."
     SettingsSubcategory.DISPLAY_DIAGNOSTICS ->
         "Shows live technical details about the screens currently connected to your handheld, such as resolution, refresh rate, and which display is the companion screen."
     SettingsSubcategory.ROMM_ACCOUNT ->
@@ -121,9 +121,9 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "emu_auto_detect" ->
         "Scans your handheld for installed RetroArch cores first and assigns them automatically. If no RetroArch core is found for a console, it scans standalone emulator apps like Azahar or Eden Duo and assigns them instead."
     key == "emu_manage_all" ->
-        "Opens a dedicated full-width page listing every console in alphabetical order so you have plenty of room to inspect and change each console's core or emulator."
+        "Opens a compact 2-column console list with Owned Games Only filter, Search, and Quick Filters so you can inspect and pick compatible RetroArch cores or capable installed apps for each console."
     key.startsWith("emu_console_") ->
-        "Shows the core or emulator currently assigned beside this console's name. Press confirm or tap Change to open the full-screen Core & Emulator window, or press X to reset back to Auto."
+        "Shows the active RetroArch core or emulator badge right-aligned on this row. Press confirm to open the Console Selection Modal (compatible cores + capable installed apps), or press X to reset back to Auto."
     key == "disp_screen_mode" ->
         "Choose Dual Screen to use both displays together on dual-screen handhelds, or Single Screen to run everything on one display."
     key == "disp_swap_screens" ->
@@ -141,7 +141,7 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key.startsWith("disp_theme_swatch") || key == "disp_accent_picker" ->
         "Pick a fixed neon highlight color to use everywhere when dynamic artwork colors are turned off."
     key == "disp_sub_bottom_dock" ->
-        "Choose which 5 Android apps stay pinned to the quick-launch bar along the bottom of the companion screen."
+        "Customize Auto-Hide Dock and choose between 2 and 8 Android apps pinned to the quick-launch bar along the bottom of the companion screen."
     key == "disp_sub_diagnostics" ->
         "Inspect connected screens, resolutions, refresh rates, and which display is detected as your secondary screen."
     key == "ctrl_glyphs" ->
@@ -174,8 +174,12 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Pick a custom folder for this console, or press X to reset it back to the standard folder inside your ROMs directory."
     key.startsWith("pe_console_") ->
         "Press confirm to choose which emulator launches games for this console, or press X to reset it back to Auto."
+    key == "dock_auto_hide" ->
+        "When enabled, the bottom quick-launch dock fades out automatically after a few seconds of inactivity to keep the 3.92\" screen uncluttered. Swipe up or tap the bottom pill handle to bring it back."
+    key == "dock_slot_count" ->
+        "Adjust how many app shortcut circles appear beside the Apps drawer button (2 to 8 slots, default 5)."
     key.startsWith("dock_slot_") ->
-        "Assign an installed Android app to this quick-launch slot on the bottom companion dock, or clear it to leave the slot empty."
+        "Opens the App Picker on the Top screen to pin an installed Android app to this dock slot, or press X to clear it."
     else -> null
 }
 

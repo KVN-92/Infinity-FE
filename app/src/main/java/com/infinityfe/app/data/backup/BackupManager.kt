@@ -17,6 +17,7 @@ import com.infinityfe.app.data.db.PlannedAchievementEntity
 import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
@@ -60,6 +61,8 @@ data class BackupSettingsSnapshot(
     val rommUsername: String = "",
     val rommAutoScrapeAfterDownload: Boolean = true,
     val raUsername: String = "",
+    val autoHideBottomDock: Boolean = false,
+    val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
     val bottomDockPackages: List<String> = emptyList()
 )
 
@@ -90,6 +93,8 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     rommUsername = rommUsername,
     rommAutoScrapeAfterDownload = rommAutoScrapeAfterDownload,
     raUsername = raUsername,
+    autoHideBottomDock = autoHideBottomDock,
+    bottomDockSlotCount = bottomDockSlotCount,
     bottomDockPackages = bottomDockPackages
 )
 

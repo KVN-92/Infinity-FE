@@ -203,6 +203,8 @@ data class DualScreenUiState(
     val reopenSecondaryNonce: Int = 0,
     val isAppDrawerOpen: Boolean = false,
     val appDrawerControllerFocused: Boolean = false,
+    val appDrawerOnPrimaryTop: Boolean = false,
+    val isBottomDockEditMode: Boolean = false,
     val appDrawerSearchQuery: String = "",
     val selectedAppDrawerPackage: String? = null,
     val appDrawerActionMenuPackage: String? = null,
@@ -237,6 +239,7 @@ class DualScreenCoordinator(
             current.copy(
                 activeSection = section,
                 emulatorPickerTarget = null,
+                isBottomDockEditMode = false,
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
                 pageSearchBarFocused = false,
@@ -253,6 +256,7 @@ class DualScreenCoordinator(
             current.copy(
                 activeSection = sections[nextIdx],
                 emulatorPickerTarget = null,
+                isBottomDockEditMode = false,
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
                 pageSearchBarFocused = false,
@@ -875,7 +879,7 @@ class DualScreenCoordinator(
         _state.update { it.copy(settingsGridPositions = positions) }
     }
 
-    fun moveSettingsGridFocus(deltaRow: Int, deltaCol: Int, columns: Int = 4) {
+    fun moveSettingsGridFocus(deltaRow: Int, deltaCol: Int, columns: Int = 3) {
         _state.update { current ->
             val count = current.settingsDetailItemCount
             if (count <= 0) return@update current
@@ -1220,16 +1224,33 @@ class DualScreenCoordinator(
         _state.update { it.copy(secondaryHiddenForBackground = hidden) }
     }
 
+    fun setBottomDockEditMode(enabled: Boolean) {
+        _state.update { current ->
+            if (current.isBottomDockEditMode == enabled) current
+            else current.copy(isBottomDockEditMode = enabled)
+        }
+    }
+
+    fun setAppDrawerControllerFocused(focused: Boolean) {
+        _state.update { current ->
+            if (current.appDrawerControllerFocused == focused) current
+            else current.copy(appDrawerControllerFocused = focused)
+        }
+    }
+
     fun openAppDrawer(
         controllerFocused: Boolean,
-        assignDockSlot: Int? = null
+        assignDockSlot: Int? = null,
+        showOnPrimaryTop: Boolean = false
     ) {
         _state.update { current ->
-            val needsReopen = current.userDismissedSecondary
+            val needsReopen = current.userDismissedSecondary && !showOnPrimaryTop
             current.copy(
                 isAppDrawerOpen = true,
                 appDrawerControllerFocused = controllerFocused,
+                appDrawerOnPrimaryTop = showOnPrimaryTop,
                 appDrawerAssigningDockSlot = assignDockSlot,
+                isBottomDockEditMode = false,
                 appDrawerActionMenuPackage = null,
                 appDrawerActionMenuSlotIndex = null,
                 appDrawerActionMenuFocusIndex = 0,
@@ -1237,7 +1258,7 @@ class DualScreenCoordinator(
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
                 pageSearchBarFocused = false,
                 activePageOptionsMenu = null,
-                userDismissedSecondary = false,
+                userDismissedSecondary = if (showOnPrimaryTop) current.userDismissedSecondary else false,
                 reopenSecondaryNonce = if (needsReopen) current.reopenSecondaryNonce + 1 else current.reopenSecondaryNonce
             )
         }
@@ -1248,6 +1269,7 @@ class DualScreenCoordinator(
             it.copy(
                 isAppDrawerOpen = false,
                 appDrawerControllerFocused = false,
+                appDrawerOnPrimaryTop = false,
                 appDrawerSearchQuery = "",
                 appDrawerActionMenuPackage = null,
                 appDrawerActionMenuSlotIndex = null,
@@ -1318,6 +1340,7 @@ class DualScreenCoordinator(
                 textEditCloseNonce = if (it.activeTextEditId != null) it.textEditCloseNonce + 1 else it.textEditCloseNonce,
                 pageSearchBarFocused = false,
                 appDrawerControllerFocused = false,
+                isBottomDockEditMode = false,
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
                 secondaryExternalActivityOpen = false,

@@ -3,6 +3,7 @@ package com.infinityfe.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -25,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
@@ -90,6 +93,7 @@ import com.infinityfe.app.display.classifyThorDisplay
 import com.infinityfe.app.emulator.DetectionSource
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.emulator.formatReadableStoragePath
+import com.infinityfe.app.ui.components.AnimatedNeonToggle
 import com.infinityfe.app.ui.components.ButtonPrompt
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleActionBadge
@@ -97,6 +101,7 @@ import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleModalBackdrop
 import com.infinityfe.app.ui.components.ConsoleOptionItem
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
@@ -227,15 +232,84 @@ internal fun SettingsStandardDetailSubcategory(
         ) {
         when (subcategory) {
             SettingsSubcategory.SECONDARY_BOTTOM_DOCK -> {
+                val slotCount = uiState.settings.bottomDockSlotCount
+                val autoHide = uiState.settings.autoHideBottomDock
                 ConsoleSettingsSectionHeader(
-                    title = "Secondary Bottom Dock (5 Shortcuts)",
-                    subtitle = "Pin up to 5 Android apps beside the Apps drawer button"
+                    title = "Secondary Bottom Deck ($slotCount Shortcuts)",
+                    subtitle = "Configure auto-hide, 2–8 dock slots, and tap a slot to open the Top-screen app picker"
                 )
+
+                val fAutoHide = focusScope.item(
+                    "dock_auto_hide", 5,
+                    meta = FocusedSettingsItemMeta(
+                        key = "dock_auto_hide",
+                        title = "Auto-Hide Dock",
+                        description = "Automatically hides the bottom shortcut dock after brief inactivity; swipe up or tap the bottom pill to reveal.",
+                        currentValue = if (autoHide) "Enabled" else "Always Visible",
+                        kind = SettingsControlKind.TOGGLE,
+                        confirmLabel = "Toggle"
+                    ),
+                    onStep = { _ -> actions.onSetAutoHideBottomDock(!autoHide) }
+                ) { actions.onSetAutoHideBottomDock(!autoHide) }
+                ConsoleToggleRow(
+                    title = "Auto-Hide Dock",
+                    subtitle = "Fades out the bottom dock when idle; tap or swipe up the edge pill to reveal",
+                    checked = autoHide,
+                    onCheckedChange = { enabled ->
+                        actions.onTouchInput()
+                        actions.onSetAutoHideBottomDock(enabled)
+                    },
+                    isFocused = fAutoHide,
+                    confirmGlyph = glyphs.confirm,
+                    modifier = Modifier.testTag("settings_dock_auto_hide_toggle")
+                )
+
+                val fSlotCount = focusScope.item(
+                    "dock_slot_count", 7,
+                    meta = FocusedSettingsItemMeta(
+                        key = "dock_slot_count",
+                        title = "Dock Slot Count",
+                        description = "Choose between 2 and 8 customizable app shortcut slots (default 5).",
+                        currentValue = "$slotCount slots",
+                        kind = SettingsControlKind.STEPPER,
+                        confirmLabel = "+1 Slot"
+                    ),
+                    onStep = { delta ->
+                        val next = (slotCount + delta).coerceIn(
+                            com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT,
+                            com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
+                        )
+                        actions.onSetBottomDockSlotCount(next)
+                    }
+                ) {
+                    val next = if (slotCount >= com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT) {
+                        com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
+                    } else {
+                        slotCount + 1
+                    }
+                    actions.onSetBottomDockSlotCount(next)
+                }
+                ConsoleStepperRow(
+                    title = "Dock Slot Count",
+                    currentValue = "$slotCount slots",
+                    subtitle = "Active circular shortcut slots shown beside Apps (2–8, default 5)",
+                    isFocused = fSlotCount,
+                    onStep = { delta ->
+                        actions.onTouchInput()
+                        val next = (slotCount + delta).coerceIn(
+                            com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT,
+                            com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
+                        )
+                        actions.onSetBottomDockSlotCount(next)
+                    },
+                    modifier = Modifier.testTag("settings_dock_slot_count_stepper")
+                )
+
                 val appsByPkg = remember(uiState.androidApps) {
                     uiState.androidApps.associateBy { it.packageName }
                 }
-                val dockSlots = uiState.settings.bottomDockPackages
-                for (slot in 0 until BOTTOM_DOCK_SLOT_COUNT) {
+                val dockSlots = uiState.settings.bottomDockPackages.take(slotCount)
+                for (slot in 0 until slotCount) {
                     val pkg = dockSlots.getOrNull(slot).orEmpty()
                     val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
                     val appLabel = assignedApp?.label ?: pkg.ifBlank { "Empty" }
@@ -244,7 +318,7 @@ internal fun SettingsStandardDetailSubcategory(
                         meta = FocusedSettingsItemMeta(
                             key = "dock_slot_$slot",
                             title = "Bottom Dock Slot ${slot + 1}",
-                            description = "Press ${glyphs.confirm} to pick or replace the app pinned to Dock Slot ${slot + 1}.",
+                            description = "Press ${glyphs.confirm} to open the Top-screen App Picker and pin an app to Slot ${slot + 1}.",
                             currentValue = appLabel,
                             kind = SettingsControlKind.ACTION,
                             confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
@@ -255,7 +329,7 @@ internal fun SettingsStandardDetailSubcategory(
 
                     ConsoleActionRow(
                         title = "Slot ${slot + 1}: $appLabel",
-                        subtitle = pkg.ifBlank { "No shortcut assigned" },
+                        subtitle = pkg.ifBlank { "No shortcut assigned • Opens picker on Top screen" },
                         valueBadge = if (pkg.isNotBlank()) "Pinned" else "Empty",
                         icon = Icons.Rounded.Apps,
                         isFocused = fSlot,
@@ -264,7 +338,8 @@ internal fun SettingsStandardDetailSubcategory(
                         onClick = {
                             actions.onTouchInput()
                             actions.onOpenDockSlotPicker(slot)
-                        }
+                        },
+                        modifier = Modifier.testTag("settings_dock_slot_$slot")
                     )
                 }
 
@@ -274,7 +349,7 @@ internal fun SettingsStandardDetailSubcategory(
                         meta = FocusedSettingsItemMeta(
                             key = "dock_clear_all",
                             title = "Clear All Dock Shortcuts",
-                            description = "Empties all 5 customizable shortcut slots on the Secondary Bottom Dock.",
+                            description = "Empties every customizable shortcut slot on the Secondary Bottom Deck.",
                             currentValue = "${dockSlots.count { it.isNotBlank() }} pinned",
                             kind = SettingsControlKind.ACTION,
                             confirmLabel = "Clear All"
@@ -282,7 +357,7 @@ internal fun SettingsStandardDetailSubcategory(
                     ) { actions.onClearAllBottomDockSlots() }
                     ConsoleActionRow(
                         title = "Clear All Dock Shortcuts",
-                        subtitle = "Remove every shortcut from Slots 1–5",
+                        subtitle = "Remove every pinned shortcut from the bottom deck",
                         icon = Icons.Rounded.Delete,
                         isFocused = fClearAll,
                         isDestructive = true,
@@ -1242,12 +1317,11 @@ internal fun SettingsLazyDetailSubcategory(
                                     meta = FocusedSettingsItemMeta(
                                         key = "android_folder_${f.id}",
                                         title = f.name,
-                                        description = "${glyphs.confirm}: Pick Apps • ${glyphs.favorite}: Rename/Color • ${glyphs.details}: Manage / Delete",
+                                        description = "${glyphs.confirm}: Pick Apps • ${glyphs.favorite}: Rename/Color",
                                         currentValue = "${folderInfo.visibleAppCount} apps",
                                         kind = SettingsControlKind.ACTION,
                                         confirmLabel = "Pick Apps",
-                                        secondaryLabel = "Rename",
-                                        optionsLabel = "Delete / Edit"
+                                        secondaryLabel = "Rename"
                                     ),
                                     onActivate = { onPickFolderApps(f.id) },
                                     onSecondary = { onEditFolder(folderInfo) },
@@ -1972,13 +2046,26 @@ internal fun FolderAppPickerDialog(
     }
 }
 
+private enum class ManageEmulatorQuickFilter(val label: String) {
+    ALL("All"),
+    READY("Configured"),
+    NEEDS_SETUP("No Emulator"),
+    MANUAL("Manual"),
+    HANDHELD("Handheld"),
+    HOME("Home"),
+    ARCADE("Arcade"),
+    COMPUTERS("Computers & Hybrid")
+}
+
 private data class ManageConsoleEmulatorModel(
     val pwc: PlatformWithCount,
     val assignedLabel: String,
+    val badgeText: String,
     val subtitleText: String,
     val isInstalled: Boolean,
     val usesCore: Boolean,
-    val hasExplicitOverride: Boolean
+    val hasExplicitOverride: Boolean,
+    val category: ConsoleCategory
 )
 
 @Composable
@@ -1994,35 +2081,28 @@ internal fun ManageAllEmulatorsSubpage(
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val scan = uiState.emulatorScanResult
+    val quickFilters = ManageEmulatorQuickFilter.entries
 
-    var showAllConsoles by rememberSaveable { mutableStateOf(false) }
-    val hasAnyGames = remember(uiState.platforms) { uiState.platforms.any { it.gameCount > 0 } }
+    var ownedGamesOnly by rememberSaveable { mutableStateOf(true) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var quickFilter by rememberSaveable { mutableStateOf(ManageEmulatorQuickFilter.ALL) }
 
     var handledJumpNonce by remember { mutableIntStateOf(coord.settingsJumpNonce) }
     LaunchedEffect(coord.settingsJumpNonce) {
         if (coord.settingsJumpNonce > handledJumpNonce) {
             handledJumpNonce = coord.settingsJumpNonce
-            if (hasAnyGames) {
-                showAllConsoles = !showAllConsoles
-            }
+            val curIdx = quickFilters.indexOf(quickFilter).coerceAtLeast(0)
+            quickFilter = quickFilters[(curIdx + coord.settingsJumpDelta).mod(quickFilters.size)]
         }
     }
 
-    val rowModels = remember(
+    val allBaseModels = remember(
         uiState.platforms,
         uiState.customEmulators,
         uiState.installedPackages,
-        scan,
-        showAllConsoles,
-        hasAnyGames
+        scan
     ) {
-        val platformsToDisplay = if (!showAllConsoles && hasAnyGames) {
-            uiState.platforms.filter { it.gameCount > 0 }
-        } else {
-            uiState.platforms
-        }
-
-        platformsToDisplay
+        uiState.platforms
             .sortedBy { it.platform.displayName.lowercase() }
             .map { pwc ->
                 val p = pwc.platform
@@ -2036,47 +2116,99 @@ internal fun ManageAllEmulatorsSubpage(
                 )
                 val overrideItem = options.findItem(p.defaultEmulatorId)
                 val resolvedAuto = options.resolvedAutoItem
-                val activeItem = overrideItem ?: resolvedAuto
+                // Respect manual RetroArch core selections whenever RetroArch itself is installed
+                val overrideReady = overrideItem != null && (
+                    overrideItem.isInstalled ||
+                        (overrideItem.isRetroArch && (overrideItem.matchedPackage != null || scan.hasRetroArchInstalled))
+                    )
+                val hasExplicitOverride = overrideItem != null
+                val activeItem = if (hasExplicitOverride) overrideItem else resolvedAuto
                 val usesCore = activeItem?.isRetroArch == true
+                val isInstalled = activeItem != null && (overrideReady || (!hasExplicitOverride && activeItem.isInstalled))
+                val cleanCoreOrAppName = activeItem?.profile?.name
+                    ?.removePrefix("RetroArch (")
+                    ?.removeSuffix(")")
+                    ?.trim()
                 val assignedLabel = when {
-                    overrideItem != null && overrideItem.isInstalled -> {
-                        val clean = overrideItem.profile.name
-                            .removePrefix("RetroArch (")
-                            .removeSuffix(")")
-                        if (overrideItem.isRetroArch) "Core: $clean" else clean
-                    }
-                    overrideItem != null -> "${overrideItem.profile.name} (Missing)"
-                    resolvedAuto != null && resolvedAuto.isCoreDetectedOnDisk -> {
-                        val clean = resolvedAuto.profile.name
-                            .removePrefix("RetroArch (")
-                            .removeSuffix(")")
-                        "Auto • $clean"
-                    }
-                    resolvedAuto != null && resolvedAuto.isInstalled ->
-                        "Auto • ${resolvedAuto.profile.name}"
-                    else -> "Unassigned"
+                    hasExplicitOverride && cleanCoreOrAppName != null ->
+                        if (usesCore) "Core: $cleanCoreOrAppName" else cleanCoreOrAppName
+                    resolvedAuto != null && resolvedAuto.isCoreDetectedOnDisk && cleanCoreOrAppName != null ->
+                        "Auto • $cleanCoreOrAppName"
+                    resolvedAuto != null && resolvedAuto.isInstalled && cleanCoreOrAppName != null ->
+                        "Auto • $cleanCoreOrAppName"
+                    else -> "None"
                 }
-                val isInstalled = overrideItem?.isInstalled ?: (resolvedAuto?.isInstalled == true)
+                val badgeText = when {
+                    hasExplicitOverride && cleanCoreOrAppName != null -> cleanCoreOrAppName
+                    isInstalled && cleanCoreOrAppName != null -> cleanCoreOrAppName
+                    else -> "None"
+                }
                 val modeTag = when {
-                    overrideItem != null -> "Manual Pick"
-                    resolvedAuto?.detectionSource == DetectionSource.RETROARCH_CORE -> "Detected Core"
-                    resolvedAuto?.detectionSource == DetectionSource.STANDALONE_APP -> "Standalone App"
+                    hasExplicitOverride && usesCore -> if (overrideReady) "Manual Core" else "Core (Install RA)"
+                    hasExplicitOverride -> if (overrideReady) "Manual App" else "App Missing"
+                    resolvedAuto?.detectionSource == DetectionSource.RETROARCH_CORE -> "Auto Core"
+                    resolvedAuto?.detectionSource == DetectionSource.STANDALONE_APP -> "Standalone"
                     resolvedAuto?.isInstalled == true -> "Ready"
                     else -> "None Installed"
                 }
-                val subtitleText = "${pwc.gameCount} ${if (pwc.gameCount == 1) "game" else "games"} • $modeTag"
+                val romWord = if (pwc.gameCount == 1) "ROM" else "ROMs"
+                val subtitleText = "${pwc.gameCount} $romWord • $modeTag"
                 ManageConsoleEmulatorModel(
                     pwc = pwc,
                     assignedLabel = assignedLabel,
+                    badgeText = badgeText,
                     subtitleText = subtitleText,
                     isInstalled = isInstalled,
                     usesCore = usesCore,
-                    hasExplicitOverride = overrideItem != null
+                    hasExplicitOverride = hasExplicitOverride,
+                    category = ConsoleCategory.categoryForPlatform(p.id)
                 )
             }
     }
 
-    val totalFocusCount = rowModels.size
+    val ownedCount = remember(allBaseModels) { allBaseModels.count { it.pwc.gameCount > 0 } }
+
+    val baseAfterOwnedAndSearch = remember(allBaseModels, ownedGamesOnly, searchQuery) {
+        val q = searchQuery.trim()
+        allBaseModels.filter { model ->
+            val matchesOwned = !ownedGamesOnly || model.pwc.gameCount > 0
+            val matchesSearch = q.isEmpty() ||
+                model.pwc.platform.displayName.contains(q, ignoreCase = true) ||
+                model.pwc.platform.id.contains(q, ignoreCase = true) ||
+                model.assignedLabel.contains(q, ignoreCase = true) ||
+                model.badgeText.contains(q, ignoreCase = true)
+            matchesOwned && matchesSearch
+        }
+    }
+
+    fun matchesQuickFilter(model: ManageConsoleEmulatorModel, filter: ManageEmulatorQuickFilter): Boolean {
+        return when (filter) {
+            ManageEmulatorQuickFilter.ALL -> true
+            ManageEmulatorQuickFilter.READY -> model.isInstalled
+            ManageEmulatorQuickFilter.NEEDS_SETUP -> !model.isInstalled
+            ManageEmulatorQuickFilter.MANUAL -> model.hasExplicitOverride
+            ManageEmulatorQuickFilter.HANDHELD -> model.category == ConsoleCategory.HANDHELD
+            ManageEmulatorQuickFilter.HOME -> model.category == ConsoleCategory.HOME_CONSOLE
+            ManageEmulatorQuickFilter.ARCADE -> model.category == ConsoleCategory.ARCADE
+            ManageEmulatorQuickFilter.COMPUTERS ->
+                model.category == ConsoleCategory.COMPUTERS_PORTS || model.category == ConsoleCategory.HYBRID
+        }
+    }
+
+    val quickFilterCounts = remember(baseAfterOwnedAndSearch) {
+        quickFilters.associateWith { f ->
+            baseAfterOwnedAndSearch.count { matchesQuickFilter(it, f) }
+        }
+    }
+
+    val rowModels = remember(baseAfterOwnedAndSearch, quickFilter) {
+        baseAfterOwnedAndSearch.filter { matchesQuickFilter(it, quickFilter) }
+    }
+
+    val searchFieldId = "settings_manage_emulators_search"
+    val quickFilterStartIdx = 2
+    val consolesStartIdx = quickFilterStartIdx + quickFilters.size
+    val totalFocusCount = consolesStartIdx + rowModels.size
     val effectiveModalActive = modalOverlayActive || coord.emulatorPickerTarget != null
     val safeFocusIdx = coord.focusedSettingsItemIndex.coerceIn(0, (totalFocusCount - 1).coerceAtLeast(0))
 
@@ -2092,21 +2224,57 @@ internal fun ManageAllEmulatorsSubpage(
         safeFocusIdx,
         rowModels,
         glyphs,
-        effectiveModalActive
+        effectiveModalActive,
+        ownedGamesOnly,
+        searchQuery,
+        quickFilter,
+        ownedCount,
+        uiState.platforms.size
     ) {
         if (!isActivePane || !coord.settingsDetailFocused || effectiveModalActive) {
             null
-        } else {
-            rowModels.getOrNull(safeFocusIdx)?.let { row ->
+        } else when {
+            safeFocusIdx == 0 -> FocusedSettingsItemMeta(
+                key = "manage_emulators_toggle_all",
+                title = "Owned Games Only",
+                description = "Switch between consoles with scanned ROMs on your device ($ownedCount) or all ${uiState.platforms.size} supported platforms.",
+                currentValue = if (ownedGamesOnly) "Owned Games Only ($ownedCount)" else "Show All (${uiState.platforms.size})",
+                kind = SettingsControlKind.TOGGLE,
+                confirmLabel = "Toggle"
+            )
+            safeFocusIdx == 1 -> FocusedSettingsItemMeta(
+                key = "manage_emulators_search",
+                title = "Search Consoles & Emulators",
+                description = "Filter consoles by name, platform ID, or assigned RetroArch core / standalone emulator.",
+                currentValue = searchQuery.ifBlank { "All" },
+                kind = SettingsControlKind.TEXT_FIELD,
+                confirmLabel = "Keyboard",
+                secondaryLabel = if (searchQuery.isNotBlank()) "Clear Search" else null,
+                fieldId = searchFieldId
+            )
+            safeFocusIdx in quickFilterStartIdx until consolesStartIdx -> {
+                val filter = quickFilters[safeFocusIdx - quickFilterStartIdx]
                 FocusedSettingsItemMeta(
-                    key = "emu_console_${row.pwc.platform.id}",
-                    title = row.pwc.platform.displayName,
-                    description = "Assigned core or emulator appears beside the console name. Press ${glyphs.confirm} or tap Change to open the full-screen Core & Emulator window.",
-                    currentValue = row.assignedLabel,
+                    key = "manage_emulators_filter_${filter.name.lowercase()}",
+                    title = "Quick Filter: ${filter.label}",
+                    description = "Press ${glyphs.confirm} to apply the ${filter.label} quick filter, or use L1/R1 anytime.",
+                    currentValue = "${quickFilterCounts[filter] ?: 0} consoles",
                     kind = SettingsControlKind.ACTION,
-                    confirmLabel = "Change",
-                    secondaryLabel = if (row.hasExplicitOverride) "Reset Auto" else null
+                    confirmLabel = if (filter == quickFilter) "Active" else "Apply Filter"
                 )
+            }
+            else -> {
+                rowModels.getOrNull(safeFocusIdx - consolesStartIdx)?.let { row ->
+                    FocusedSettingsItemMeta(
+                        key = "emu_console_${row.pwc.platform.id}",
+                        title = row.pwc.platform.displayName,
+                        description = "Active core or emulator appears right-aligned on this row. Press ${glyphs.confirm} to pick a RetroArch core or compatible installed app.",
+                        currentValue = row.assignedLabel,
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Select Core / App",
+                        secondaryLabel = if (row.hasExplicitOverride) "Reset Auto" else null
+                    )
+                }
             }
         }
     }
@@ -2117,14 +2285,16 @@ internal fun ManageAllEmulatorsSubpage(
         }
     }
 
-    val gridItems = remember(rowModels) {
-        val grouped = rowModels.groupBy { row ->
+    val groupedConsoles = remember(rowModels) {
+        rowModels.groupBy { row ->
             val ch = row.pwc.platform.displayName.trim().firstOrNull()?.uppercaseChar() ?: '#'
             if (ch in 'A'..'Z') ch else '#'
         }.toSortedMap(compareBy { if (it == '#') '{' else it })
+    }
 
+    val gridItems = remember(groupedConsoles) {
         buildList<ManageEmulatorGridItem> {
-            grouped.forEach { (letter, rowsForLetter) ->
+            groupedConsoles.forEach { (letter, rowsForLetter) ->
                 add(ManageEmulatorGridItem.Header(letter, rowsForLetter.size))
                 rowsForLetter.forEach { row ->
                     add(ManageEmulatorGridItem.Console(row))
@@ -2133,27 +2303,31 @@ internal fun ManageAllEmulatorsSubpage(
         }
     }
 
-    val gridPositions = remember(rowModels) {
-        val grouped = rowModels.groupBy { row ->
-            val ch = row.pwc.platform.displayName.trim().firstOrNull()?.uppercaseChar() ?: '#'
-            if (ch in 'A'..'Z') ch else '#'
-        }.toSortedMap(compareBy { if (it == '#') '{' else it })
-
+    val gridPositions = remember(groupedConsoles, rowModels, quickFilters) {
+        val modelIndexMap = rowModels.mapIndexed { idx, row -> row.pwc.platform.id to idx }.toMap()
         val positions = mutableMapOf<Int, Pair<Int, Int>>()
-        var currentRow = 0
-        grouped.forEach { (_, rowsForLetter) ->
-            currentRow++ // header occupies row
+        // Row 0: Owned Games Only Toggle (0, 0) | Search Bar (0, 1)
+        positions[0] = Pair(0, 0)
+        positions[1] = Pair(0, 1)
+        // Row 1: Quick Filter pills (1, 0..N-1)
+        quickFilters.forEachIndexed { i, _ ->
+            positions[quickFilterStartIdx + i] = Pair(1, i)
+        }
+        // Row 2+: 2-Column Console Grid
+        var currentRow = 1
+        groupedConsoles.forEach { (_, rowsForLetter) ->
+            currentRow++ // letter section row boundary
             rowsForLetter.forEachIndexed { i, row ->
-                val col = i % 4
-                val rowWithinGroup = i / 4
+                val col = i % 2
+                val rowWithinGroup = i / 2
                 val absRow = currentRow + rowWithinGroup
-                val modelIdx = rowModels.indexOf(row)
-                if (modelIdx >= 0) {
-                    positions[modelIdx] = Pair(absRow, col)
+                val modelIdx = modelIndexMap[row.pwc.platform.id]
+                if (modelIdx != null) {
+                    positions[consolesStartIdx + modelIdx] = Pair(absRow, col)
                 }
             }
-            val fullRowsUsed = (rowsForLetter.size + 3) / 4
-            currentRow += fullRowsUsed
+            val rowsUsed = (rowsForLetter.size + 1) / 2
+            currentRow += rowsUsed
         }
         positions
     }
@@ -2168,13 +2342,31 @@ internal fun ManageAllEmulatorsSubpage(
     }
 
     val gridState = rememberLazyGridState()
+    val quickFilterListState = rememberLazyListState()
 
-    LaunchedEffect(isActivePane, coord.settingsDetailFocused, safeFocusIdx, gridItems.size, effectiveModalActive) {
-        if (isActivePane && coord.settingsDetailFocused && !effectiveModalActive && rowModels.isNotEmpty()) {
-            val focusedRow = rowModels.getOrNull(safeFocusIdx)
-            val targetGridIdx = gridItems.indexOfFirst { it is ManageEmulatorGridItem.Console && it.row == focusedRow }
-            if (targetGridIdx >= 0) {
-                gridState.smartCenterScrollToItem(targetGridIdx)
+    LaunchedEffect(
+        isActivePane,
+        coord.settingsDetailFocused,
+        safeFocusIdx,
+        gridItems.size,
+        effectiveModalActive
+    ) {
+        if (!isActivePane || !coord.settingsDetailFocused || effectiveModalActive) return@LaunchedEffect
+        when {
+            safeFocusIdx < quickFilterStartIdx -> {
+                if (gridItems.isNotEmpty()) {
+                    gridState.animateScrollToItem(0)
+                }
+            }
+            safeFocusIdx in quickFilterStartIdx until consolesStartIdx -> {
+                quickFilterListState.smartCenterScrollToItem(safeFocusIdx - quickFilterStartIdx)
+            }
+            rowModels.isNotEmpty() -> {
+                val focusedRow = rowModels.getOrNull(safeFocusIdx - consolesStartIdx)
+                val targetGridIdx = gridItems.indexOfFirst { it is ManageEmulatorGridItem.Console && it.row == focusedRow }
+                if (targetGridIdx >= 0) {
+                    gridState.smartCenterScrollToItem(targetGridIdx)
+                }
             }
         }
     }
@@ -2189,8 +2381,17 @@ internal fun ManageAllEmulatorsSubpage(
         if (coord.settingsActivateNonce > handledActivateNonce) {
             handledActivateNonce = coord.settingsActivateNonce
             if (currentIsActive && !currentEffectiveModal) {
-                currentRows.getOrNull(currentSafeFocus)?.let { row ->
-                    actions.onOpenPlatformEmulatorPicker(row.pwc.platform.id)
+                when {
+                    currentSafeFocus == 0 -> ownedGamesOnly = !ownedGamesOnly
+                    currentSafeFocus == 1 -> actions.onBeginTextEdit(searchFieldId)
+                    currentSafeFocus in quickFilterStartIdx until consolesStartIdx -> {
+                        quickFilter = quickFilters[currentSafeFocus - quickFilterStartIdx]
+                    }
+                    else -> {
+                        currentRows.getOrNull(currentSafeFocus - consolesStartIdx)?.let { row ->
+                            actions.onOpenPlatformEmulatorPicker(row.pwc.platform.id)
+                        }
+                    }
                 }
             }
         }
@@ -2201,9 +2402,13 @@ internal fun ManageAllEmulatorsSubpage(
         if (coord.settingsSecondaryNonce > handledSecondaryNonce) {
             handledSecondaryNonce = coord.settingsSecondaryNonce
             if (currentIsActive && !currentEffectiveModal) {
-                currentRows.getOrNull(currentSafeFocus)?.let { row ->
-                    if (row.hasExplicitOverride) {
-                        actions.onSetPlatformDefaultEmulator(row.pwc.platform.id, null)
+                if (currentSafeFocus == 1 && searchQuery.isNotBlank()) {
+                    searchQuery = ""
+                } else if (currentSafeFocus >= consolesStartIdx) {
+                    currentRows.getOrNull(currentSafeFocus - consolesStartIdx)?.let { row ->
+                        if (row.hasExplicitOverride) {
+                            actions.onSetPlatformDefaultEmulator(row.pwc.platform.id, null)
+                        }
                     }
                 }
             }
@@ -2211,7 +2416,6 @@ internal fun ManageAllEmulatorsSubpage(
     }
 
     val detailFocusActive = isActivePane && isControllerMode && coord.settingsDetailFocused && !effectiveModalActive
-    val overrideCount = remember(rowModels) { rowModels.count { it.hasExplicitOverride } }
 
     Column(
         modifier = modifier
@@ -2219,66 +2423,203 @@ internal fun ManageAllEmulatorsSubpage(
             .neonAmbientBackdrop(accent)
             .testTag("settings_manage_all_emulators_page")
     ) {
-        Row(
+        // Top Controls Section: Back (touch), Owned Games Only Toggle, Search Bar & Quick Filters
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            // Row 0: Touch Back + Controller-Focusable Owned Games Only Toggle + Search Bar
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = if (showAllConsoles || !hasAnyGames) "All Consoles (${rowModels.size})" else "Consoles with Games (${rowModels.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                ConsoleOsActionButton(
+                    label = "Back",
+                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    accent = accent,
+                    primary = false,
+                    compact = true,
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSelectSubcategory(null)
+                    },
+                    modifier = Modifier
+                        .focusProperties { canFocus = false }
+                        .testTag("settings_inline_back_button")
                 )
-                if (hasAnyGames) {
-                    Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = if (showAllConsoles) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
-                        border = BorderStroke(1.dp, if (showAllConsoles) accent.copy(alpha = 0.65f) else InfinityColors.BorderSubtle),
+
+                // Owned Games Only vs Show All controller-focusable toggle card (Slot 0)
+                val toggleFocused = detailFocusActive && safeFocusIdx == 0
+                val toggleShape = RoundedCornerShape(10.dp)
+                Surface(
+                    shape = toggleShape,
+                    color = when {
+                        toggleFocused -> accent.copy(alpha = 0.22f)
+                        ownedGamesOnly -> accent.copy(alpha = 0.10f)
+                        else -> InfinityColors.SurfaceElevated
+                    },
+                    border = BorderStroke(
+                        width = if (toggleFocused) 2.dp else 1.dp,
+                        color = when {
+                            toggleFocused -> accent
+                            ownedGamesOnly -> accent.copy(alpha = 0.50f)
+                            else -> InfinityColors.BorderSubtle
+                        }
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 42.dp)
+                        .clip(toggleShape)
+                        .focusProperties { canFocus = false }
+                        .semantics {
+                            role = Role.Switch
+                            selected = toggleFocused
+                        }
+                        .clickable {
+                            actions.onTouchInput()
+                            ownedGamesOnly = !ownedGamesOnly
+                        }
+                        .testTag("manage_emulators_owned_toggle")
+                ) {
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = if (ownedGamesOnly) "Owned Games Only" else "Showing All Consoles",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (toggleFocused) FontWeight.Bold else FontWeight.SemiBold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (ownedGamesOnly) {
+                                    "$ownedCount consoles with scanned ROMs"
+                                } else {
+                                    "All ${uiState.platforms.size} supported platforms"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        AnimatedNeonToggle(
+                            checked = ownedGamesOnly,
+                            enabled = true,
+                            accent = accent,
+                            onCheckedChange = {
+                                actions.onTouchInput()
+                                ownedGamesOnly = it
+                            }
+                        )
+                    }
+                }
+
+                // Controller-focusable Search Bar (Slot 1)
+                ControllerSearchBar(
+                    fieldId = searchFieldId,
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = "Search consoles or cores...",
+                    activeTextEditId = coord.activeTextEditId,
+                    onBeginEdit = actions.onBeginTextEdit,
+                    onEndEdit = actions.onEndTextEdit,
+                    isFocused = detailFocusActive && safeFocusIdx == 1,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    onTouchInput = actions.onTouchInput,
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .testTag("manage_emulators_search")
+                )
+            }
+
+            // Row 1: Controller-focusable Quick Filters strip
+            LazyRow(
+                state = quickFilterListState,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("manage_emulators_quick_filters")
+            ) {
+                itemsIndexed(quickFilters, key = { _, f -> f.name }) { idx, filter ->
+                    val slotIdx = quickFilterStartIdx + idx
+                    val isChipFocused = detailFocusActive && safeFocusIdx == slotIdx
+                    val isSelectedFilter = filter == quickFilter
+                    val count = quickFilterCounts[filter] ?: 0
+                    val chipShape = RoundedCornerShape(999.dp)
+                    Surface(
+                        shape = chipShape,
+                        color = when {
+                            isChipFocused -> accent
+                            isSelectedFilter -> accent.copy(alpha = 0.20f)
+                            else -> InfinityColors.SurfaceElevated
+                        },
+                        border = BorderStroke(
+                            width = if (isChipFocused) 2.dp else 1.dp,
+                            color = when {
+                                isChipFocused -> InfinityColors.TextPrimary
+                                isSelectedFilter -> accent.copy(alpha = 0.72f)
+                                else -> InfinityColors.BorderSubtle
+                            }
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .clip(chipShape)
+                            .focusProperties { canFocus = false }
+                            .semantics {
+                                role = Role.Tab
+                                selected = isSelectedFilter || isChipFocused
+                            }
                             .clickable {
                                 actions.onTouchInput()
-                                showAllConsoles = !showAllConsoles
+                                quickFilter = filter
                             }
+                            .testTag("manage_emulators_filter_${filter.name.lowercase()}")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(
-                                imageVector = if (showAllConsoles) Icons.Rounded.Visibility else Icons.Rounded.FilterList,
-                                contentDescription = null,
-                                tint = if (showAllConsoles) accent else InfinityColors.TextSecondary,
-                                modifier = Modifier.size(13.dp)
+                            Text(
+                                text = filter.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isChipFocused || isSelectedFilter) FontWeight.Bold else FontWeight.Medium,
+                                color = when {
+                                    isChipFocused -> highContrastOnAccent(accent)
+                                    isSelectedFilter -> accent
+                                    else -> InfinityColors.TextSecondary
+                                },
+                                maxLines = 1
                             )
                             Text(
-                                text = if (showAllConsoles) "Show All: ON" else "Show All: OFF",
+                                text = count.toString(),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (showAllConsoles) accent else InfinityColors.TextSecondary
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    isChipFocused -> highContrastOnAccent(accent).copy(alpha = 0.85f)
+                                    isSelectedFilter -> accent
+                                    else -> InfinityColors.TextMuted
+                                }
                             )
                         }
                     }
                 }
             }
-            ConsoleActionBadge(
-                text = if (overrideCount > 0) "$overrideCount Manual • ${scan.detectedCoreCount} Cores" else "${scan.detectedCoreCount} Cores • ${scan.detectedStandaloneCount} Apps",
-                accent = accent,
-                solid = false
-            )
         }
-        HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
 
         ConsoleScrollIndicatorsBox(
             gridState = gridState,
@@ -2286,59 +2627,98 @@ internal fun ManageAllEmulatorsSubpage(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                state = gridState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(
-                    count = gridItems.size,
-                    span = { idx ->
-                        when (gridItems[idx]) {
-                            is ManageEmulatorGridItem.Header -> GridItemSpan(4)
-                            is ManageEmulatorGridItem.Console -> GridItemSpan(1)
-                        }
-                    },
-                    key = { idx ->
-                        when (val item = gridItems[idx]) {
-                            is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"
-                            is ManageEmulatorGridItem.Console -> "console_${item.row.pwc.platform.id}"
+            if (rowModels.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = InfinityColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    searchQuery.isNotBlank() -> "No consoles match \"$searchQuery\""
+                                    quickFilter != ManageEmulatorQuickFilter.ALL -> "No consoles match \"${quickFilter.label}\""
+                                    else -> "No consoles with scanned ROMs found"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary
+                            )
+                            Text(
+                                text = "Adjust the search bar, switch quick filters with L1/R1, or turn off 'Owned Games Only' above.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = InfinityColors.TextSecondary
+                            )
                         }
                     }
-                ) { idx ->
-                    when (val item = gridItems[idx]) {
-                        is ManageEmulatorGridItem.Header -> {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = accent.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp, bottom = 2.dp)
-                            ) {
-                                Text(
-                                    text = "${item.letter} (${item.count})",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accent,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("manage_emulators_2col_grid")
+                ) {
+                    items(
+                        count = gridItems.size,
+                        span = { idx ->
+                            when (gridItems[idx]) {
+                                is ManageEmulatorGridItem.Header -> GridItemSpan(2)
+                                is ManageEmulatorGridItem.Console -> GridItemSpan(1)
+                            }
+                        },
+                        key = { idx ->
+                            when (val item = gridItems[idx]) {
+                                is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"
+                                is ManageEmulatorGridItem.Console -> "console_${item.row.pwc.platform.id}"
                             }
                         }
-                        is ManageEmulatorGridItem.Console -> {
-                            val rowIdx = rowModels.indexOf(item.row)
-                            ManageConsoleEmulatorCard(
-                                row = item.row,
-                                isFocused = detailFocusActive && safeFocusIdx == rowIdx,
-                                accent = accent,
-                                onOpenPicker = {
-                                    actions.onTouchInput()
-                                    actions.onOpenPlatformEmulatorPicker(item.row.pwc.platform.id)
+                    ) { idx ->
+                        when (val item = gridItems[idx]) {
+                            is ManageEmulatorGridItem.Header -> {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = accent.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp, bottom = 1.dp)
+                                ) {
+                                    Text(
+                                        text = "${item.letter} (${item.count})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
                                 }
-                            )
+                            }
+                            is ManageEmulatorGridItem.Console -> {
+                                val rowIdx = rowModels.indexOf(item.row)
+                                ManageConsoleEmulatorCard(
+                                    row = item.row,
+                                    isFocused = detailFocusActive && safeFocusIdx == (consolesStartIdx + rowIdx),
+                                    accent = accent,
+                                    onOpenPicker = {
+                                        actions.onTouchInput()
+                                        actions.onOpenPlatformEmulatorPicker(item.row.pwc.platform.id)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -2367,6 +2747,7 @@ private fun ManageConsoleEmulatorCard(
     }
     val badgeTint = when {
         !row.isInstalled -> InfinityColors.TextMuted
+        row.hasExplicitOverride -> accent
         row.usesCore -> InfinityColors.Success
         else -> InfinityColors.NeonCyan
     }
@@ -2377,76 +2758,90 @@ private fun ManageConsoleEmulatorCard(
         bringIntoViewOnFocus = false,
         onClick = onOpenPicker,
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .semantics {
                 role = Role.Button
                 selected = isFocused
             }
             .testTag("emu_console_card_${p.id}")
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = if (isFocused) accent else accent.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
             ) {
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = if (isFocused) accent else accent.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                        modifier = Modifier
-                            .padding(5.dp)
-                            .size(16.dp)
-                    )
-                }
-                Text(
-                    text = p.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (isFocused) highContrastOnAccent(accent) else accent,
+                    modifier = Modifier
+                        .padding(4.dp)
+                        .size(14.dp)
                 )
             }
 
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
+                    text = p.displayName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
                     text = row.subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = badgeTint.copy(alpha = if (isFocused) 0.22f else 0.12f),
-                    border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.45f))
+            }
+
+            // Right-aligned active emulator or RetroArch core badge
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = badgeTint.copy(alpha = if (isFocused) 0.24f else 0.13f),
+                border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.48f)),
+                modifier = Modifier
+                    .widthIn(max = 132.dp)
+                    .testTag("emu_console_badge_${p.id}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (row.isInstalled) {
+                        Icon(
+                            imageVector = if (row.usesCore) Icons.Rounded.Memory else Icons.Rounded.SportsEsports,
+                            contentDescription = null,
+                            tint = badgeTint,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
                     Text(
-                        text = row.assignedLabel,
+                        text = row.badgeText,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (row.isInstalled) badgeTint else InfinityColors.TextSecondary,
+                        fontWeight = FontWeight.Bold,
+                        color = if (row.isInstalled) badgeTint else InfinityColors.TextMuted,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
     }
 }
+
 

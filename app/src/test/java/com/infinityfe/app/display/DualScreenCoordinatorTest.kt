@@ -6,8 +6,10 @@ import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.assignBottomDockSlot
 import com.infinityfe.app.data.prefs.encodeBottomDockSlots
+import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlots
 import com.infinityfe.app.data.prefs.parseBottomDockSlots
+import com.infinityfe.app.data.prefs.swapBottomDockSlots
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
@@ -1176,5 +1178,137 @@ class DualScreenCoordinatorTest {
         // Move down from col 3 to row 2 (which only has cols 0..2): clamps to closest col (col 2 -> item 6)
         coordinator.moveSettingsGridFocus(deltaRow = 1, deltaCol = 0, columns = 4)
         assertEquals(6, coordinator.state.value.focusedSettingsItemIndex)
+    }
+
+    @Test
+    fun settingsGridFocusMovementWithSlot0ToggleAnd3Columns() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.setSettingsDetailItemCount(7) // Slot 0 (Toggle) + 6 consoles
+
+        // Slot 0 (Toggle Card): Row 0, Col 0
+        // Row 1 (Consoles 1..3): Cols 0, 1, 2
+        // Row 2 (Consoles 4..6): Cols 0, 1, 2
+        val positions = mapOf(
+            0 to Pair(0, 0),
+            1 to Pair(1, 0),
+            2 to Pair(1, 1),
+            3 to Pair(1, 2),
+            4 to Pair(2, 0),
+            5 to Pair(2, 1),
+            6 to Pair(2, 2)
+        )
+        coordinator.setSettingsGridPositions(positions)
+
+        // Starts at Slot 0 (Toggle Row)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // D-pad DOWN from Slot 0 moves to Row 1, Col 0 -> item 1
+        coordinator.moveSettingsGridFocus(deltaRow = 1, deltaCol = 0, columns = 3)
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
+        // D-pad RIGHT moves across the 3 columns: 1 -> 2 -> 3
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = 3)
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = 3)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+
+        // D-pad RIGHT at edge of 3-column row stops (no wrap)
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = 3)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+
+        // D-pad UP from item 3 (Row 1, Col 2) moves up to Row 0 -> Slot 0 (the toggle card)
+        coordinator.moveSettingsGridFocus(deltaRow = -1, deltaCol = 0, columns = 3)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+
+        // D-pad LEFT at Slot 0 stops (only col 0 exists)
+        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = -1, columns = 3)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+    }
+
+    @Test
+    fun bottomDockSlotCountSwapTopPickerFlagAndEditModeLifecycleWorkCleanly() {
+        assertEquals(2, normalizeBottomDockSlotCount(0))
+        assertEquals(2, normalizeBottomDockSlotCount(2))
+        assertEquals(5, normalizeBottomDockSlotCount(5))
+        assertEquals(8, normalizeBottomDockSlotCount(8))
+        assertEquals(8, normalizeBottomDockSlotCount(15))
+
+        val eightSlots = normalizeBottomDockSlots(
+            listOf("pkg.a", "pkg.b", "", "pkg.d", "pkg.e", "pkg.f", "pkg.g", "pkg.h"),
+            slotCount = 8
+        )
+        assertEquals(8, eightSlots.size)
+
+        val swapped = swapBottomDockSlots(eightSlots, fromIndex = 0, toIndex = 2, slotCount = 8)
+        assertEquals("", swapped[0])
+        assertEquals("pkg.b", swapped[1])
+        assertEquals("pkg.a", swapped[2])
+        assertEquals("pkg.h", swapped[7])
+
+        // Out-of-bounds or same-index swap is a safe no-op
+        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = 1, toIndex = 1, slotCount = 8))
+        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = -1, toIndex = 2, slotCount = 8))
+        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = 0, toIndex = 9, slotCount = 8))
+
+        // Top-screen picker flag sets and clears cleanly; edit mode resets on section change
+        val coordinator = DualScreenCoordinator()
+        coordinator.setBottomDockEditMode(true)
+        assertTrue(coordinator.state.value.isBottomDockEditMode)
+
+        coordinator.openAppDrawer(controllerFocused = true, assignDockSlot = 3, showOnPrimaryTop = true)
+        assertTrue(coordinator.state.value.isAppDrawerOpen)
+        assertTrue(coordinator.state.value.appDrawerOnPrimaryTop)
+        assertEquals(3, coordinator.state.value.appDrawerAssigningDockSlot)
+        assertFalse(coordinator.state.value.isBottomDockEditMode)
+
+        coordinator.closeAppDrawer()
+        assertFalse(coordinator.state.value.isAppDrawerOpen)
+        assertFalse(coordinator.state.value.appDrawerOnPrimaryTop)
+
+        coordinator.setBottomDockEditMode(true)
+        coordinator.selectSection(FrontendSection.ROMM_SERVER)
+        assertFalse(coordinator.state.value.isBottomDockEditMode)
+    }
+
+    @Test
+    fun testLocalLibraryHeaderAndSearchLifecycle() {
+        val coordinator = DualScreenCoordinator()
+
+        // Default state: Consoles view mode, root carousel (no opened folder), search idle
+        assertEquals(FrontendSection.LOCAL_LIBRARY, coordinator.state.value.activeSection)
+        assertEquals(LocalLibraryViewMode.CONSOLES, coordinator.state.value.localLibraryViewMode)
+        assertNull(coordinator.state.value.openedConsoleId)
+        assertFalse(coordinator.state.value.pageSearchBarFocused)
+        assertEquals("", coordinator.state.value.searchQuery)
+
+        // Opening Favorites sets mode and folder ID
+        coordinator.openConsole(FAVORITES_FOLDER_ID)
+        assertEquals(FAVORITES_FOLDER_ID, coordinator.state.value.openedConsoleId)
+        assertEquals(LocalLibraryViewMode.FAVORITES, coordinator.state.value.localLibraryViewMode)
+
+        // Triggering Search (via Y or top-right search trigger)
+        coordinator.setPageSearchBarFocused(true)
+        coordinator.beginTextEdit("library_search")
+        assertTrue(coordinator.state.value.pageSearchBarFocused)
+        assertEquals("library_search", coordinator.state.value.activeTextEditId)
+
+        // Typing query updates search query
+        coordinator.setSearchQuery("Zelda")
+        assertEquals("Zelda", coordinator.state.value.searchQuery)
+
+        // Dismissing search resets query and focus
+        coordinator.endTextEdit("library_search")
+        coordinator.setSearchQuery("")
+        coordinator.setPageSearchBarFocused(false)
+        assertNull(coordinator.state.value.activeTextEditId)
+        assertFalse(coordinator.state.value.pageSearchBarFocused)
+        assertEquals("", coordinator.state.value.searchQuery)
+
+        // Navigating back closes opened folder
+        coordinator.closeOpenedConsole()
+        assertNull(coordinator.state.value.openedConsoleId)
+        assertEquals(LocalLibraryViewMode.CONSOLES, coordinator.state.value.localLibraryViewMode)
     }
 }

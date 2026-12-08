@@ -207,80 +207,21 @@ fun ConsoleCornerHud(
             .background(InfinityColors.ObsidianBase.copy(alpha = 0.88f))
             .testTag("console_corner_hud")
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
                     horizontal = if (ultraCompact) 6.dp else if (compact) 10.dp else 14.dp,
                     vertical = if (compact) 5.dp else 7.dp
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 5.dp else 8.dp)
+            contentAlignment = Alignment.Center
         ) {
-            // Left: Compact Infinity emblem (+ inline Hold Y swap badge while holding)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
-                    modifier = Modifier.size(if (ultraCompact) 26.dp else if (compact) 28.dp else 32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.AllInclusive,
-                            contentDescription = "Infinity FE",
-                            tint = accent,
-                            modifier = Modifier.size(if (ultraCompact) 14.dp else if (compact) 16.dp else 18.dp)
-                        )
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = yHoldProgress > 0.01f,
-                    enter = expandHorizontally(animationSpec = ConsoleMotion.IntSizeSpring) +
-                        fadeIn(tween(90)) +
-                        scaleIn(initialScale = 0.90f, animationSpec = ConsoleMotion.FocusSpring),
-                    exit = shrinkHorizontally(animationSpec = tween(90)) +
-                        fadeOut(tween(90)) +
-                        scaleOut(targetScale = 0.92f, animationSpec = tween(90))
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = accent.copy(alpha = 0.22f),
-                        border = BorderStroke(1.5.dp, accent)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.SwapVert,
-                                contentDescription = "Swapping screens",
-                                tint = accent,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "${(yHoldProgress * 100f).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Center: LT + animated icon-only / active icon+title tabs + RT
+            // Center: LT + animated icon-only / active icon+title tabs + RT (Horizontally centered relative to full display width)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
                 modifier = Modifier
-                    .weight(1f)
+                    .align(Alignment.Center)
                     .testTag("bottom_deck_tab_rail")
             ) {
                 HudTriggerBadge(label = "LT", accent = accent, compact = ultraCompact)
@@ -288,7 +229,6 @@ fun ConsoleCornerHud(
                 LazyRow(
                     state = sectionListState,
                     modifier = Modifier
-                        .weight(1f, fill = false)
                         .focusProperties { canFocus = false },
                     horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
@@ -424,11 +364,71 @@ fun ConsoleCornerHud(
                 HudTriggerBadge(label = "RT", accent = accent, compact = ultraCompact)
             }
 
+            // Left: Compact Infinity emblem (+ inline Hold Y swap badge while holding)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.align(Alignment.CenterStart)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
+                    modifier = Modifier.size(if (ultraCompact) 26.dp else if (compact) 28.dp else 32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Rounded.AllInclusive,
+                            contentDescription = "Infinity FE",
+                            tint = accent,
+                            modifier = Modifier.size(if (ultraCompact) 14.dp else if (compact) 16.dp else 18.dp)
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = yHoldProgress > 0.01f,
+                    enter = expandHorizontally(animationSpec = ConsoleMotion.IntSizeSpring) +
+                        fadeIn(tween(90)) +
+                        scaleIn(initialScale = 0.90f, animationSpec = ConsoleMotion.FocusSpring),
+                    exit = shrinkHorizontally(animationSpec = tween(90)) +
+                        fadeOut(tween(90)) +
+                        scaleOut(targetScale = 0.92f, animationSpec = tween(90))
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = accent.copy(alpha = 0.22f),
+                        border = BorderStroke(1.5.dp, accent)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapVert,
+                                contentDescription = "Swapping screens",
+                                tint = accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "${(yHoldProgress * 100f).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.Bold,
+                                color = accent
+                            )
+                        }
+                    }
+                }
+            }
+
             // Right: Translucent Telemetry Capsule (Apps, Wi-Fi, Battery, Clock)
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = InfinityColors.ObsidianContainer.copy(alpha = 0.84f),
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -509,55 +509,6 @@ fun ConsoleCornerHud(
                     .height(1.dp)
                     .background(InfinityColors.HairlineBorder)
             )
-        }
-
-        var lastStatusText by remember { mutableStateOf("") }
-        if (!statusMessage.isNullOrBlank()) {
-            lastStatusText = statusMessage
-        }
-        AnimatedVisibility(
-            visible = !statusMessage.isNullOrBlank(),
-            enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(tween(110)),
-            exit = shrinkVertically(animationSpec = tween(100)) + fadeOut(tween(90))
-        ) {
-            Surface(
-                color = InfinityColors.ObsidianElevated.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = statusMessage ?: lastStatusText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (onDismissStatus != null) {
-                        IconButton(
-                            onClick = onDismissStatus,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .focusProperties { canFocus = false }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Dismiss",
-                                tint = InfinityColors.TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -1041,7 +992,6 @@ fun contextButtonPromptsFor(
         return listOf(
             ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true),
             ButtonPrompt(glyphs.favorite, "Favorite"),
-            ButtonPrompt(glyphs.details, "Scrape"),
             ButtonPrompt("L1", "Hide"),
             ButtonPrompt(glyphs.back, "Close")
         )
@@ -1071,7 +1021,7 @@ fun contextButtonPromptsFor(
                 highlighted = true
             ),
             ButtonPrompt(glyphs.favorite, "Favorite"),
-            ButtonPrompt(glyphs.details, "Options"),
+            ButtonPrompt(glyphs.search, "Search"),
             ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
             ButtonPrompt("SEL", "Close")
         )
@@ -1086,7 +1036,6 @@ fun contextButtonPromptsFor(
                     listOf(
                         ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
                         ButtonPrompt("D-Pad ↓", "Back to Apps"),
-                        ButtonPrompt(glyphs.details, "Options"),
                         ButtonPrompt(glyphs.back, if (coord.androidAppSearchQuery.isNotBlank()) "Clear" else "Back"),
                         ButtonPrompt("LT/RT", "Pages"),
                         ButtonPrompt("SEL", "Apps")
@@ -1095,7 +1044,7 @@ fun contextButtonPromptsFor(
                     listOf(
                         ButtonPrompt(glyphs.confirm, "Open", highlighted = true),
                         ButtonPrompt(glyphs.favorite, "Favorite"),
-                        ButtonPrompt(glyphs.details, "Options"),
+                        ButtonPrompt(glyphs.search, "Search"),
                         ButtonPrompt(glyphs.back, "Back"),
                         ButtonPrompt("L1/R1", "Folder"),
                         ButtonPrompt("LT/RT", "Pages"),
@@ -1104,7 +1053,7 @@ fun contextButtonPromptsFor(
                 }
                 coord.openedConsoleId == null -> buildList {
                     add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
-                    add(ButtonPrompt(glyphs.details, "Options"))
+                    add(ButtonPrompt(glyphs.search, "Search"))
                     add(ButtonPrompt("L1/R1", "Group"))
                     add(ButtonPrompt("LT/RT", "Pages"))
                     add(ButtonPrompt("SEL", "Apps"))
@@ -1112,7 +1061,6 @@ fun contextButtonPromptsFor(
                 coord.pageSearchBarFocused -> listOf(
                     ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
                     ButtonPrompt("D-Pad ↓", "Games"),
-                    ButtonPrompt(glyphs.details, "Options"),
                     ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Back"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
@@ -1120,7 +1068,7 @@ fun contextButtonPromptsFor(
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
                     ButtonPrompt(glyphs.favorite, "Favorite"),
-                    ButtonPrompt(glyphs.details, "Details"),
+                    ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt("L1/R1", if (coord.openedConsoleId != null) "Folder" else "Group"),
                     ButtonPrompt("LT/RT", "Pages"),
@@ -1155,14 +1103,13 @@ fun contextButtonPromptsFor(
                 coord.pageSearchBarFocused -> listOf(
                     ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
                     ButtonPrompt("D-Pad ↓", "Browse"),
-                    ButtonPrompt(glyphs.details, "Options"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Consoles"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true),
-                    ButtonPrompt(glyphs.details, "Options"),
+                    ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt("L1/R1", "Console"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
@@ -1170,7 +1117,7 @@ fun contextButtonPromptsFor(
                 else -> listOf(
                     ButtonPrompt(glyphs.confirm, "Play / Get", highlighted = true),
                     ButtonPrompt(glyphs.favorite, "Download"),
-                    ButtonPrompt(glyphs.details, "Options"),
+                    ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear Search" else "Consoles"),
                     ButtonPrompt("L1/R1", "Console"),
                     ButtonPrompt("LT/RT", "Pages"),
@@ -1194,7 +1141,6 @@ fun contextButtonPromptsFor(
                 )
                 ra.selectedGameId != null -> listOf(
                     ButtonPrompt(glyphs.confirm, "Plan Next", highlighted = true),
-                    ButtonPrompt(glyphs.details, "Sort"),
                     ButtonPrompt(glyphs.back, "Games"),
                     ButtonPrompt("L1/R1", "Filter"),
                     ButtonPrompt("LT/RT", "Pages"),
@@ -1203,7 +1149,6 @@ fun contextButtonPromptsFor(
                 coord.pageSearchBarFocused -> listOf(
                     ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
                     ButtonPrompt("D-Pad ↓", "Games"),
-                    ButtonPrompt(glyphs.details, "Options"),
                     ButtonPrompt(glyphs.back, "Clear"),
                     ButtonPrompt("LT/RT", "Pages"),
                     ButtonPrompt("SEL", "Apps")
@@ -1215,7 +1160,7 @@ fun contextButtonPromptsFor(
                     } else if (ra.activeSubTab == RaSubTab.MY_GAMES) {
                         add(ButtonPrompt(glyphs.favorite, "Filter"))
                     }
-                    add(ButtonPrompt(glyphs.details, "Options"))
+                    add(ButtonPrompt(glyphs.search, "Search"))
                     if (ra.searchQuery.isNotBlank()) {
                         add(ButtonPrompt(glyphs.back, "Clear Search"))
                     }
@@ -1229,7 +1174,6 @@ fun contextButtonPromptsFor(
         FrontendSection.DOWNLOADS -> listOf(
             ButtonPrompt(glyphs.confirm, "Launch / Retry", highlighted = true),
             ButtonPrompt(glyphs.favorite, "Cancel / Clear"),
-            ButtonPrompt(glyphs.details, "Options"),
             ButtonPrompt("L1/R1", "Tab"),
             ButtonPrompt("LT/RT", "Pages"),
             ButtonPrompt("SEL", "Apps")
@@ -1262,7 +1206,6 @@ fun contextButtonPromptsFor(
                     add(ButtonPrompt("◀", "Sidebar"))
                 }
                 meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
-                meta?.optionsLabel?.let { add(ButtonPrompt(glyphs.details, it)) }
                 add(ButtonPrompt("L1/R1", "Section"))
                 add(ButtonPrompt(glyphs.back, "Sidebar"))
             } else {
@@ -1270,7 +1213,12 @@ fun contextButtonPromptsFor(
                     add(ButtonPrompt("◀/▶", "Adjust"))
                 }
                 meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
-                meta?.optionsLabel?.let { add(ButtonPrompt(glyphs.details, it)) }
+                if (coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS ||
+                    coord.selectedSettingsSubcategory == SettingsSubcategory.PLATFORM_FOLDERS ||
+                    coord.selectedSettingsSubcategory == SettingsSubcategory.DIAGNOSTICS_LOGS
+                ) {
+                    add(ButtonPrompt(glyphs.search, "Search"))
+                }
                 if (coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
                     add(ButtonPrompt("L1/R1", "Filter"))
                 }
@@ -1282,7 +1230,7 @@ fun contextButtonPromptsFor(
     }
 
     return if (uiState.isDualSimulatedOrActive) {
-        basePrompts + ButtonPrompt("Hold ${glyphs.details}", "Swap Screens")
+        basePrompts + ButtonPrompt("Hold ${glyphs.search}", "Swap Screens")
     } else {
         basePrompts
     }
@@ -1341,7 +1289,7 @@ fun ButtonPromptBar(
         prompts = listOf(
             ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
             ButtonPrompt(glyphs.favorite, "Favorite"),
-            ButtonPrompt(glyphs.details, "Details"),
+            ButtonPrompt(glyphs.search, "Search"),
             ButtonPrompt(glyphs.back, "Back"),
             ButtonPrompt("L1/R1", "System"),
             ButtonPrompt("LT/RT", "Pages"),

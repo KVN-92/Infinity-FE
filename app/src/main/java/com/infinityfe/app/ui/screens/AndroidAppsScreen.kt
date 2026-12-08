@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -122,41 +123,11 @@ fun AndroidAppsScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ControllerSearchBar(
-                fieldId = "android_apps_search",
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                placeholder = "Search $folderName...",
-                activeTextEditId = activeTextEditId,
-                onBeginEdit = onBeginTextEdit,
-                onEndEdit = onEndTextEdit,
-                isFocused = isControllerMode && isSearchBarFocused,
-                buttonGlyphStyle = buttonGlyphStyle,
-                onTouchInput = onTouchInput,
-                modifier = Modifier.weight(1f)
-            )
-            if (!isControllerMode) {
-                IconButton(
-                    onClick = {
-                        onTouchInput()
-                        onRefresh()
-                    },
-                    modifier = Modifier.focusProperties { canFocus = false }
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh apps", tint = accent)
-                }
-            }
-        }
-
-        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusProperties { canFocus = false },
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             ConsoleOsPill(
                 label = "All (${apps.size})",
@@ -176,6 +147,18 @@ fun AndroidAppsScreen(
                     onSelectTab(AndroidAppFilterTab.FAVORITES)
                 }
             )
+            Spacer(Modifier.weight(1f))
+            if (!isControllerMode) {
+                IconButton(
+                    onClick = {
+                        onTouchInput()
+                        onRefresh()
+                    },
+                    modifier = Modifier.size(32.dp).focusProperties { canFocus = false }
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh apps", tint = accent, modifier = Modifier.size(18.dp))
+                }
+            }
         }
 
         AnimatedContent(
