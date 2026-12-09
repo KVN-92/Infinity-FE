@@ -607,4 +607,25 @@ class SettingsRepository(
             prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(snapshot.bottomDockPackages, MAX_BOTTOM_DOCK_SLOT_COUNT)
         }
     }
+
+    /**
+     * Resets display, layout, and visual preferences back to safe defaults without removing
+     * ROM folder selections, credentials, or any Room library records.
+     */
+    suspend fun resetUiAndDisplayPreferences() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SCREEN_MODE] = ScreenMode.AUTO_DUAL.name
+            prefs[Keys.DUAL_SCREEN_PRESET] = DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM.name
+            prefs[Keys.IS_SCREEN_SWAPPED] = false
+            prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)
+            prefs[Keys.COMPANION_ENABLED] = true
+            prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = true
+            prefs[Keys.DYNAMIC_ACCENT_ENABLED] = true
+            prefs[Keys.FIXED_ACCENT_HEX] = "#38BDF8"
+            prefs[Keys.DECK_COMPACT_LIST_MODE] = false
+            prefs[Keys.COMPANION_DIM_OLED] = false
+            prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
+            prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
+        }
+    }
 }

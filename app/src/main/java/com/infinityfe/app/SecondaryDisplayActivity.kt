@@ -204,6 +204,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
         )
         super.onCreate(savedInstanceState)
+        if ((application as InfinityApplication).redirectToCrashRecoveryIfNeeded(this)) {
+            return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveLandscapeSystemBars(window)
 

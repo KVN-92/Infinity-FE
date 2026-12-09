@@ -269,7 +269,7 @@ internal fun showAndroidSoftKeyboard(view: View, forceExplicit: Boolean = true) 
     val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
     val targetView = view.findFocus() ?: view
     if (!targetView.hasFocus()) {
-        targetView.requestFocus()
+        runCatching { targetView.requestFocus() }
     }
     val flags = if (forceExplicit) InputMethodManager.SHOW_IMPLICIT else 0
     imm.showSoftInput(targetView, flags)
@@ -350,7 +350,7 @@ internal fun ControllerTextFieldEditEffect(
         for (attempt in 0 until 6) {
             if (!currentIsEditing) break
             if (!view.hasFocus()) {
-                view.requestFocus()
+                runCatching { view.requestFocus() }
             }
             val focusedOk = runCatching {
                 focusRequester.requestFocus()
@@ -389,7 +389,7 @@ fun Modifier.controllerTextFieldActivation(
             KeyEvent.KEYCODE_DPAD_CENTER -> {
                 onActivate?.invoke()
                 if (!view.hasFocus()) {
-                    view.requestFocus()
+                    runCatching { view.requestFocus() }
                 }
                 runCatching { focusRequester.requestFocus() }
                 keyboardController?.show()

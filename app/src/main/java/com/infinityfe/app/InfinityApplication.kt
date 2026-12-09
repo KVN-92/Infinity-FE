@@ -1,19 +1,61 @@
 package com.infinityfe.app
 
+import android.app.Activity
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.infinityfe.app.diagnostics.CrashRecoveryCoordinator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 
 class InfinityApplication : Application(), ImageLoaderFactory {
-    lateinit var container: AppContainer
+
+    @Volatile
+    private var _container: AppContainer? = null
+
+    val container: AppContainer
+        get() = _container ?: throw IllegalStateException(
+            "AppContainer unavailable",
+            startupFailure
+        )
+
+    @Volatile
+    var startupFailure: Throwable? = null
         private set
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
-        container.diagnosticsLogStore.installCrashHandler()
+        if (CrashRecoveryCoordinator.isCrashRecoveryProcess(this)) {
+            return
+        }
+
+        CrashRecoveryCoordinator.installEarlyHandler(this)
+
+        try {
+            val created = AppContainer(this)
+            CrashRecoveryCoordinator.attachDiagnosticsStore(created.diagnosticsLogStore)
+            if (CrashRecoveryCoordinator.consumePendingUiReset(this)) {
+                runBlocking(Dispatchers.IO) {
+                    runCatching { created.settingsRepository.resetUiAndDisplayPreferences() }
+                }
+            }
+            _container = created
+        } catch (t: Throwable) {
+            startupFailure = t
+            CrashRecoveryCoordinator.captureSnapshot(
+                context = this,
+                threadName = Thread.currentThread().name,
+                throwable = t
+            )
+        }
+    }
+
+    fun redirectToCrashRecoveryIfNeeded(activity: Activity): Boolean {
+        if (_container != null) return false
+        val err = startupFailure ?: IllegalStateException("Application container failed to initialize")
+        return CrashRecoveryCoordinator.recordStartupFailureAndRedirect(activity, err)
     }
 
     override fun newImageLoader(): ImageLoader {

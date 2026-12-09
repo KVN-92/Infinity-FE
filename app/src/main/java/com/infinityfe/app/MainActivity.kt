@@ -221,6 +221,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.BLACK)
         )
         super.onCreate(savedInstanceState)
+        if ((application as InfinityApplication).redirectToCrashRecoveryIfNeeded(this)) {
+            return
+        }
         applyImmersiveLandscapeSystemBars(window)
         if (isHomeIntent(intent)) {
             appContainer.displayTopologyManager.refresh()

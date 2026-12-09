@@ -109,6 +109,19 @@
             android:taskAffinity="${applicationId}.secondary"
             android:theme="@style/Theme.InfinityFE" />
 
+        <activity
+            android:name=".CrashRecoveryActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/crash_recovery_title"
+            android:launchMode="singleTask"
+            android:process=":crash"
+            android:resizeableActivity="true"
+            android:screenOrientation="fullSensor"
+            android:taskAffinity="${applicationId}.crash"
+            android:theme="@style/Theme.InfinityFE" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

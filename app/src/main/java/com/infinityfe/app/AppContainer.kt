@@ -22,6 +22,7 @@ import com.infinityfe.app.romm.RommRepository
 import com.infinityfe.app.scanner.RomScanner
 import com.infinityfe.app.scraper.MetadataScraperManager
 import com.infinityfe.app.session.PlaytimeSessionTracker
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,9 +36,18 @@ import kotlinx.coroutines.launch
 
 class AppContainer(val appContext: Context) {
 
-    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
     val diagnosticsLogStore = DiagnosticsLogStore(appContext)
+    private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        runCatching {
+            diagnosticsLogStore.error(
+                category = LogCategory.CRASH,
+                tag = "AppScope",
+                message = "Background coroutine failure: ${throwable.message ?: throwable::class.java.simpleName}",
+                details = throwable.stackTraceToString()
+            )
+        }
+    }
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + appExceptionHandler)
     val database = InfinityDatabase.build(appContext)
     val settingsRepository = SettingsRepository(appContext)
     val libraryRepository = LibraryRepository(
@@ -120,10 +130,17 @@ class AppContainer(val appContext: Context) {
 
     init {
         appScope.launch {
-            libraryRepository.ensureSeeded()
+            runCatching { libraryRepository.ensureSeeded() }.onFailure { err ->
+                diagnosticsLogStore.error(
+                    category = LogCategory.SYSTEM,
+                    tag = "DbSeed",
+                    message = "Startup platform seed failed: ${err.message ?: err::class.java.simpleName}",
+                    details = err.stackTraceToString()
+                )
+            }
             val recovered = runCatching { playtimeSessionTracker.recoverOrphanedSession() }.getOrNull()
             if (recovered != null) {
-                libraryRepository.addPlaytime(recovered.gameId, recovered.elapsedSeconds)
+                runCatching { libraryRepository.addPlaytime(recovered.gameId, recovered.elapsedSeconds) }
                 diagnosticsLogStore.info(
                     category = LogCategory.SYSTEM,
                     tag = "PlaytimeRecovery",
@@ -131,7 +148,7 @@ class AppContainer(val appContext: Context) {
                         if (recovered.wasClamped) " (clamped at 4h max)" else ""
                 )
             }
-            refreshInstalledPackagesAndApps()
+            runCatching { refreshInstalledPackagesAndApps() }
         }
         appScope.launch {
             val migrated = runCatching {
@@ -144,17 +161,21 @@ class AppContainer(val appContext: Context) {
                     message = "Migrated $migrated legacy secret field(s) to Keystore-encrypted vault"
                 )
             }
-            val initialSettings = settingsRepository.settingsFlow.first()
-            launch { rommRepository.restoreSessionIfConfigured(initialSettings) }
-            launch { raRepository.restoreSessionIfConfigured(initialSettings) }
+            val initialSettings = runCatching { settingsRepository.settingsFlow.first() }.getOrNull()
+            if (initialSettings != null) {
+                launch { runCatching { rommRepository.restoreSessionIfConfigured(initialSettings) } }
+                launch { runCatching { raRepository.restoreSessionIfConfigured(initialSettings) } }
+            }
         }
         appScope.launch {
-            settingsRepository.settingsFlow
-                .map { it.preferredSecondaryDisplayId }
-                .distinctUntilChanged()
-                .collect { preferredId ->
-                    displayTopologyManager.setPreferredSecondaryDisplayId(preferredId)
-                }
+            runCatching {
+                settingsRepository.settingsFlow
+                    .map { it.preferredSecondaryDisplayId }
+                    .distinctUntilChanged()
+                    .collect { preferredId ->
+                        displayTopologyManager.setPreferredSecondaryDisplayId(preferredId)
+                    }
+            }
         }
     }
 

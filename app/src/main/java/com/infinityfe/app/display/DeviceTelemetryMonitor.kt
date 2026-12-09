@@ -28,7 +28,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
 
     fun observeTelemetry(intervalMs: Long = 2000L): Flow<DeviceTelemetry> = flow {
         val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         while (true) {
             emit(readOnce(activityManager, timeFormat))
             delay(intervalMs)
@@ -36,7 +36,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
     }
 
     private fun readOnce(
-        activityManager: ActivityManager,
+        activityManager: ActivityManager?,
         timeFormat: SimpleDateFormat
     ): DeviceTelemetry {
         val batteryIntent = runCatching {
@@ -54,11 +54,17 @@ class DeviceTelemetryMonitor(private val context: Context) {
         val rawTemp = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
         val tempC = rawTemp / 10f
 
-        val memInfo = ActivityManager.MemoryInfo()
-        activityManager.getMemoryInfo(memInfo)
-        val totalMb = memInfo.totalMem / (1024L * 1024L)
-        val availMb = memInfo.availMem / (1024L * 1024L)
-        val usedMb = (totalMb - availMb).coerceAtLeast(0L)
+        var totalMb = 0L
+        var usedMb = 0L
+        if (activityManager != null) {
+            runCatching {
+                val memInfo = ActivityManager.MemoryInfo()
+                activityManager.getMemoryInfo(memInfo)
+                totalMb = memInfo.totalMem / (1024L * 1024L)
+                val availMb = memInfo.availMem / (1024L * 1024L)
+                usedMb = (totalMb - availMb).coerceAtLeast(0L)
+            }
+        }
 
         val wifiConnected = runCatching {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager

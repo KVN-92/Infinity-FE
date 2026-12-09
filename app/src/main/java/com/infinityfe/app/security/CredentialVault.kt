@@ -85,9 +85,10 @@ class AndroidKeystoreSecretCipher(
     private val delegate = AesGcmSecretCipher(::getOrCreateKey)
 
     override fun encrypt(plaintext: String): String {
+        if (plaintext.isEmpty()) return ""
         return runCatching { delegate.encrypt(plaintext) }.getOrElse {
             runCatching { deleteKey() }
-            delegate.encrypt(plaintext)
+            runCatching { delegate.encrypt(plaintext) }.getOrDefault("")
         }
     }
 

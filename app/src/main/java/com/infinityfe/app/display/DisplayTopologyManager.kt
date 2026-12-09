@@ -79,7 +79,7 @@ fun resolveTargetSecondaryDisplay(
 
 class DisplayTopologyManager(private val context: Context) {
 
-    private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    private val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private var preferredSecondaryId: Int? = null
 
@@ -93,7 +93,7 @@ class DisplayTopologyManager(private val context: Context) {
     }
 
     init {
-        displayManager.registerDisplayListener(listener, mainHandler)
+        runCatching { displayManager?.registerDisplayListener(listener, mainHandler) }
         refresh()
     }
 
@@ -107,38 +107,40 @@ class DisplayTopologyManager(private val context: Context) {
     }
 
     fun isDisplayActive(displayId: Int): Boolean {
-        return displayManager.getDisplay(displayId)?.state != Display.STATE_OFF &&
-            displayManager.getDisplay(displayId) != null
+        val display = runCatching { displayManager?.getDisplay(displayId) }.getOrNull() ?: return false
+        return display.state != Display.STATE_OFF
     }
 
     private fun buildTopology(): DisplayTopology {
-        val rawDisplays = displayManager.displays.orEmpty()
-        val descriptors = rawDisplays.map { display ->
-            val mode = display.mode
-            val metrics = DisplayMetrics()
-            @Suppress("DEPRECATION")
-            display.getRealMetrics(metrics)
-            val rawW = mode?.physicalWidth?.takeIf { it > 0 } ?: metrics.widthPixels
-            val rawH = mode?.physicalHeight?.takeIf { it > 0 } ?: metrics.heightPixels
-            val width = maxOf(rawW, rawH)
-            val height = minOf(rawW, rawH)
-            val refresh = mode?.refreshRate ?: display.refreshRate
-            val dpi = metrics.densityDpi.takeIf { it > 0 }
-                ?: runCatching {
-                    context.createDisplayContext(display).resources.displayMetrics.densityDpi
-                }.getOrDefault(DisplayMetrics.DENSITY_DEFAULT)
+        val rawDisplays = runCatching { displayManager?.displays }.getOrNull().orEmpty()
+        val descriptors = rawDisplays.mapNotNull { display ->
+            runCatching {
+                val mode = display.mode
+                val metrics = DisplayMetrics()
+                @Suppress("DEPRECATION")
+                display.getRealMetrics(metrics)
+                val rawW = mode?.physicalWidth?.takeIf { it > 0 } ?: metrics.widthPixels
+                val rawH = mode?.physicalHeight?.takeIf { it > 0 } ?: metrics.heightPixels
+                val width = maxOf(rawW, rawH)
+                val height = minOf(rawW, rawH)
+                val refresh = mode?.refreshRate ?: display.refreshRate
+                val dpi = metrics.densityDpi.takeIf { it > 0 }
+                    ?: runCatching {
+                        context.createDisplayContext(display).resources.displayMetrics.densityDpi
+                    }.getOrDefault(DisplayMetrics.DENSITY_DEFAULT)
 
-            DisplayDescriptor(
-                id = display.displayId,
-                name = display.name ?: "Display ${display.displayId}",
-                widthPx = width,
-                heightPx = height,
-                refreshRateHz = refresh,
-                densityDpi = dpi,
-                isDefault = display.displayId == Display.DEFAULT_DISPLAY,
-                isPresentation = (display.flags and Display.FLAG_PRESENTATION) != 0,
-                isOn = display.state != Display.STATE_OFF
-            )
+                DisplayDescriptor(
+                    id = display.displayId,
+                    name = display.name ?: "Display ${display.displayId}",
+                    widthPx = width,
+                    heightPx = height,
+                    refreshRateHz = refresh,
+                    densityDpi = dpi,
+                    isDefault = display.displayId == Display.DEFAULT_DISPLAY,
+                    isPresentation = (display.flags and Display.FLAG_PRESENTATION) != 0,
+                    isOn = display.state != Display.STATE_OFF
+                )
+            }.getOrNull()
         }
 
         val primary = descriptors.firstOrNull { it.isDefault } ?: descriptors.firstOrNull()
@@ -151,6 +153,6 @@ class DisplayTopologyManager(private val context: Context) {
     }
 
     fun release() {
-        runCatching { displayManager.unregisterDisplayListener(listener) }
+        runCatching { displayManager?.unregisterDisplayListener(listener) }
     }
 }

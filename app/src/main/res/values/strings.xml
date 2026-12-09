@@ -2,4 +2,28 @@
 <resources>
     <string name="app_name">Infinity-FE</string>
     <string name="secondary_display_title">Infinity-FE Companion</string>
+    <string name="crash_recovery_title">Infinity-FE Crash Recovery</string>
+    <string name="crash_recovery_badge">CRASH RECOVERY</string>
+    <string name="crash_recovery_heading">Infinity-FE hit an unexpected error</string>
+    <string name="crash_recovery_subheading">Your library database, favorites, collections, and playtime remain safe. Review diagnostics below, clear temporary cache, or relaunch.</string>
+    <string name="crash_recovery_show_trace">Show Redacted Stack Trace</string>
+    <string name="crash_recovery_hide_trace">Hide Stack Trace</string>
+    <string name="crash_recovery_relaunch">Relaunch App</string>
+    <string name="crash_recovery_copy">Copy</string>
+    <string name="crash_recovery_share">Share</string>
+    <string name="crash_recovery_export">Save .txt</string>
+    <string name="crash_recovery_tools_title">Safe Recovery Tools</string>
+    <string name="crash_recovery_tools_subtitle">Troubleshooting actions leave your saved ROM library, collections, favorites, and playtime untouched.</string>
+    <string name="crash_recovery_clear_cache">Clear Temp Cache</string>
+    <string name="crash_recovery_reset_ui">Reset Display &amp; UI</string>
+    <string name="crash_recovery_reset_confirm_title">Reset Display &amp; UI Settings?</string>
+    <string name="crash_recovery_reset_confirm_body">Resets screen mode, dual-screen swap, dock layout, and accent theme back to defaults before relaunching. Your ROM folders, library metadata, collections, favorites, and credentials remain untouched.</string>
+    <string name="crash_recovery_cancel">Cancel</string>
+    <string name="crash_recovery_confirm_reset">Reset &amp; Relaunch</string>
+    <string name="crash_recovery_copied">Redacted crash report copied to clipboard.</string>
+    <string name="crash_recovery_copy_failed">Clipboard service unavailable on this device.</string>
+    <string name="crash_recovery_share_unavailable">No compatible share target found on this device.</string>
+    <string name="crash_recovery_saved_ok">Crash report exported successfully.</string>
+    <string name="crash_recovery_save_failed">Could not export crash report to selected location.</string>
+    <string name="crash_recovery_cache_cleared">Cleared %1$s of artwork and temporary cache.</string>
 </resources>
