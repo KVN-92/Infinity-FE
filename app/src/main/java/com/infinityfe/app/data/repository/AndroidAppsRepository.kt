@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 data class AndroidAppInfo(
@@ -77,7 +78,7 @@ class AndroidAppsRepository(
                 folderIds = folderIdsByPackage[raw.packageName].orEmpty()
             )
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     suspend fun refreshInstalledApps() = withContext(Dispatchers.IO) {
         val pm = context.packageManager

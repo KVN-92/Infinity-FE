@@ -149,6 +149,9 @@ data class DualScreenUiState(
     val sortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
     val filterRegion: String? = null,
     val filterOnlyFavorites: Boolean = false,
+    val rommSortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
+    val rommFilterRegion: String? = null,
+    val rommFilterOnlyLocal: Boolean = false,
     val detailModalGameId: Long? = null,
     val detailModalFocusIndex: Int = 0,
     val androidAppTab: AndroidAppFilterTab = AndroidAppFilterTab.ALL,
@@ -402,6 +405,41 @@ class DualScreenCoordinator(
 
     fun toggleFilterFavorites() {
         _state.update { it.copy(filterOnlyFavorites = !it.filterOnlyFavorites) }
+    }
+
+    fun setRommSortOrder(order: GameSortOrder) {
+        _state.update { it.copy(rommSortOrder = order) }
+    }
+
+    fun cycleRommSortOrder() {
+        val allowed = listOf(
+            GameSortOrder.TITLE_ASC,
+            GameSortOrder.TITLE_DESC,
+            GameSortOrder.RELEASE_DATE
+        )
+        _state.update { current ->
+            val idx = allowed.indexOf(current.rommSortOrder)
+            val next = if (idx < 0) allowed.first() else allowed[(idx + 1) % allowed.size]
+            current.copy(rommSortOrder = next)
+        }
+    }
+
+    fun setRommFilterRegion(region: String?) {
+        _state.update { it.copy(rommFilterRegion = region) }
+    }
+
+    fun toggleRommFilterLocal() {
+        _state.update { it.copy(rommFilterOnlyLocal = !it.rommFilterOnlyLocal) }
+    }
+
+    fun clearRommFilters() {
+        _state.update {
+            it.copy(
+                rommSortOrder = GameSortOrder.TITLE_ASC,
+                rommFilterRegion = null,
+                rommFilterOnlyLocal = false
+            )
+        }
     }
 
     fun openDetailModal(gameId: Long) {

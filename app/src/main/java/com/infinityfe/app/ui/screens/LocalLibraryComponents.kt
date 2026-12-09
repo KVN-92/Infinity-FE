@@ -238,7 +238,7 @@ fun LocalLibraryHeaderBar(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(end = horizontalPadding, top = 4.dp)
+                .padding(end = horizontalPadding, top = if (compact) 2.dp else 4.dp)
                 .testTag("local_library_header_bar"),
             contentAlignment = Alignment.TopEnd
         ) {
@@ -871,6 +871,10 @@ fun GameListView(
         listState = listState,
         modifier = modifier.fillMaxSize()
     ) {
+        val currentOnSelectGame by rememberUpdatedState(onSelectGame)
+        val currentOnLaunchGame by rememberUpdatedState(onLaunchGame)
+        val currentOnOpenDetails by rememberUpdatedState(onOpenDetails)
+
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
@@ -888,6 +892,11 @@ fun GameListView(
             ) { game ->
                 val plat = platformsById[game.platformId]
                 val selected = game.id == selectedGameId
+                val onFocus = remember(game.id) { { currentOnSelectGame(game.id) } }
+                val onRowClick = remember(game, selected) {
+                    { if (selected) currentOnLaunchGame(game) else currentOnSelectGame(game.id) }
+                }
+                val onRowDetails = remember(game.id) { { currentOnOpenDetails(game.id) } }
                 GameListRow(
                     game = game,
                     platformShortName = plat?.shortName ?: game.platformId.uppercase(),
@@ -895,12 +904,10 @@ fun GameListView(
                     isSelected = selected,
                     isControllerMode = isControllerMode,
                     compact = compact,
-                    onSelectFocus = { onSelectGame(game.id) },
-                    onClick = {
-                        if (selected) onLaunchGame(game) else onSelectGame(game.id)
-                    },
-                    onLongClick = { onOpenDetails(game.id) },
-                    onOpenDetails = { onOpenDetails(game.id) }
+                    onSelectFocus = onFocus,
+                    onClick = onRowClick,
+                    onLongClick = onRowDetails,
+                    onOpenDetails = onRowDetails
                 )
             }
         }
@@ -923,8 +930,11 @@ fun GameListRow(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val platColor = DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
-    val coverModel = artworkModel(game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath)
+    val platColor = remember(platformAccentHex, accent) {
+        DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
+    }
+    val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
+    val coverModel = remember(artPath) { artworkModel(artPath) }
     val thumbWidth = if (compact) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
     val thumbHeight = if (compact) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
 

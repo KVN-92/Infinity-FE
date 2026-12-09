@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -38,13 +39,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
@@ -60,8 +64,11 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
+import com.infinityfe.app.romm.ROMM_COLLECTIONS_ID
+import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.CollectionsHeaderStrip
 import com.infinityfe.app.ui.components.ConsoleCornerHud
@@ -70,6 +77,7 @@ import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -112,6 +120,9 @@ fun SingleScreenHomeScreen(
     onOpenRommServer: () -> Unit,
     onCloseRommPlatform: () -> Unit = {},
     onSearchRommRoms: (String) -> Unit = {},
+    onSelectRommCollection: (Int) -> Unit = {},
+    onDownloadRommRom: (RommRom) -> Unit = {},
+    onLaunchLocalGameById: (Long) -> Unit = {},
     onDismissStatus: () -> Unit,
     androidAppsContent: @Composable () -> Unit,
     rommContent: @Composable () -> Unit,
@@ -134,7 +145,9 @@ fun SingleScreenHomeScreen(
     val metrics = LocalThorDisplayMetrics.current
     val useTwoPane = metrics.useTwoPaneLandscape
     val showInlineSidePreview = useTwoPane && !isDualScreenPrimary
-    val platformsById = uiState.platforms.associate { it.platform.id to it.platform }
+    val platformsById = remember(uiState.platforms) {
+        uiState.platforms.associate { it.platform.id to it.platform }
+    }
     val selectedGame = uiState.selectedGame
     val selectedPlatform = selectedGame?.let { platformsById[it.platformId] } ?: uiState.selectedPlatform
     val coord = uiState.coordinator
@@ -168,16 +181,25 @@ fun SingleScreenHomeScreen(
         FrontendSection.ROMM_SERVER -> {
             val romm = uiState.rommState
             if (!romm.isConnected) {
-                Triple(null, null, null)
+                Triple("RomM Library", "Sign In", accent)
             } else {
                 val openedPlat = romm.openedPlatform
+                val hasClientFilter = coord.rommFilterOnlyLocal || coord.rommFilterRegion != null
                 when {
                     openedPlat != null -> {
-                        val count = romm.totalRoms.takeIf { it > 0 } ?: openedPlat.romCount
+                        val count = if (hasClientFilter) {
+                            uiState.displayedRommRoms.size
+                        } else {
+                            romm.totalRoms.takeIf { it > 0 } ?: openedPlat.romCount
+                        }
                         Triple(openedPlat.name, "$count ${if (count == 1) "game" else "games"}", accent)
                     }
                     romm.searchQuery.isNotBlank() -> {
-                        val count = romm.totalRoms.takeIf { it > 0 } ?: romm.roms.size
+                        val count = if (hasClientFilter) {
+                            uiState.displayedRommRoms.size
+                        } else {
+                            romm.totalRoms.takeIf { it > 0 } ?: uiState.displayedRommRoms.size
+                        }
                         Triple("RomM Search", "$count ${if (count == 1) "game" else "games"}", accent)
                     }
                     else -> {
@@ -224,120 +246,323 @@ fun SingleScreenHomeScreen(
             },
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .clipToBounds(),
             label = "singleScreenSectionTransition"
         ) { targetSection ->
             when (targetSection) {
                 FrontendSection.ROMM_SERVER -> {
                     val romm = uiState.rommState
-                    val isRommSearchOpen = (coord.activeSection == FrontendSection.ROMM_SERVER && coord.pageSearchBarFocused) ||
-                        coord.activeTextEditId == "romm_search" ||
-                        (coord.activeSection == FrontendSection.ROMM_SERVER && romm.searchQuery.isNotBlank())
-                    val isRommAtConsoleLevel1 = romm.openedPlatformId == null && romm.searchQuery.isBlank()
-
-                    if (romm.isConnected && isRommAtConsoleLevel1) {
+                    if (!romm.isConnected) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                if (isDualScreenPrimary) {
-                                    Box(modifier = Modifier.fillMaxSize()) { rommContent() }
-                                } else if (showInlineSidePreview && rommDetailContent != null) {
-                                    Row(modifier = Modifier.fillMaxSize()) {
-                                        Box(modifier = Modifier.weight(0.36f).fillMaxHeight()) { rommDetailContent() }
-                                        VerticalDivider(
-                                            thickness = 1.dp,
-                                            color = InfinityColors.HairlineBorder,
-                                            modifier = Modifier.fillMaxHeight().width(1.dp)
-                                        )
-                                        Box(modifier = Modifier.weight(0.64f).fillMaxHeight()) { rommContent() }
-                                    }
-                                } else {
-                                    Box(modifier = Modifier.fillMaxSize()) { rommContent() }
-                                }
-                            }
-
-                            LocalLibraryHeaderBar(
-                                title = hudHeaderMeta.first.orEmpty(),
-                                subtitle = hudHeaderMeta.second,
-                                isAtRoot = true,
-                                isControllerMode = isControllerMode,
-                                onBack = onCloseRommPlatform,
-                                backLabel = "Consoles",
-                                searchQuery = romm.searchQuery,
-                                onSearchQueryChange = onSearchRommRoms,
-                                isSearchOpen = isRommSearchOpen,
-                                onOpenSearch = {
-                                    onTouchInput()
-                                    onBeginTextEdit("romm_search")
-                                },
-                                onCloseSearch = {
-                                    onTouchInput()
-                                    onSearchRommRoms("")
-                                    onEndTextEdit(null)
-                                },
-                                activeTextEditId = coord.activeTextEditId,
-                                onBeginTextEdit = onBeginTextEdit,
-                                onEndTextEdit = onEndTextEdit,
-                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                onTouchInput = onTouchInput,
-                                searchFieldId = "romm_search",
-                                searchPlaceholder = "Search all RomM games...",
-                                accentColor = accent,
-                                overlayFloatingSearch = true,
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .zIndex(4f)
-                            )
+                            rommContent()
                         }
                     } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            if (romm.isConnected) {
-                                LocalLibraryHeaderBar(
-                                    title = hudHeaderMeta.first.orEmpty(),
-                                    subtitle = hudHeaderMeta.second,
-                                    isAtRoot = romm.openedPlatformId == null,
-                                    isControllerMode = isControllerMode,
-                                    onBack = onCloseRommPlatform,
-                                    backLabel = "Consoles",
-                                    searchQuery = romm.searchQuery,
-                                    onSearchQueryChange = onSearchRommRoms,
-                                    isSearchOpen = isRommSearchOpen,
-                                    onOpenSearch = {
-                                        onTouchInput()
-                                        onBeginTextEdit("romm_search")
-                                    },
-                                    onCloseSearch = {
-                                        onTouchInput()
-                                        onSearchRommRoms("")
-                                        onEndTextEdit(null)
-                                    },
-                                    activeTextEditId = coord.activeTextEditId,
-                                    onBeginTextEdit = onBeginTextEdit,
-                                    onEndTextEdit = onEndTextEdit,
-                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                    onTouchInput = onTouchInput,
-                                    searchFieldId = "romm_search",
-                                    searchPlaceholder = romm.openedPlatform?.let {
-                                        "Search ${it.name}..."
-                                    } ?: "Search all RomM games...",
-                                    accentColor = accent
-                                )
-                            }
+                        val isRommSearchOpen = (coord.activeSection == FrontendSection.ROMM_SERVER && coord.pageSearchBarFocused) ||
+                            coord.activeTextEditId == "romm_search" ||
+                            (coord.activeSection == FrontendSection.ROMM_SERVER && romm.searchQuery.isNotBlank())
+                        val isRommAtConsoleLevel1 = romm.openedPlatformId == null && romm.searchQuery.isBlank()
 
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                if (isDualScreenPrimary) {
-                                    Box(modifier = Modifier.fillMaxSize()) { rommContent() }
-                                } else if (showInlineSidePreview && romm.isConnected && rommDetailContent != null) {
-                                    Row(modifier = Modifier.fillMaxSize()) {
-                                        Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { rommContent() }
-                                        VerticalDivider(
-                                            thickness = 1.dp,
-                                            color = InfinityColors.HairlineBorder,
-                                            modifier = Modifier.fillMaxHeight().width(1.dp)
-                                        )
-                                        Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { rommDetailContent() }
+                        AnimatedContent(
+                            targetState = !isRommAtConsoleLevel1,
+                            transitionSpec = { ConsoleMotion.drillTransition(forward = targetState) },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds(),
+                            label = "rommSectionDrillTransition"
+                        ) { inRomsList ->
+                            if (!inRomsList) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (showInlineSidePreview && rommDetailContent != null) {
+                                        Row(modifier = Modifier.fillMaxSize()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(0.36f)
+                                                    .fillMaxHeight()
+                                                    .padding(10.dp)
+                                            ) {
+                                                rommDetailContent()
+                                            }
+                                            VerticalDivider(
+                                                thickness = 1.dp,
+                                                color = InfinityColors.BorderSubtle,
+                                                modifier = Modifier.fillMaxHeight().width(1.dp)
+                                            )
+                                            Box(modifier = Modifier.weight(0.64f).fillMaxHeight()) {
+                                                rommContent()
+                                            }
+                                        }
+                                    } else {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            rommContent()
+                                        }
                                     }
-                                } else {
-                                    Box(modifier = Modifier.fillMaxSize()) { rommContent() }
+
+                                    LocalLibraryHeaderBar(
+                                        title = hudHeaderMeta.first.orEmpty(),
+                                        subtitle = hudHeaderMeta.second,
+                                        isAtRoot = true,
+                                        isControllerMode = isControllerMode,
+                                        onBack = onCloseRommPlatform,
+                                        backLabel = "Library",
+                                        searchQuery = romm.searchQuery,
+                                        onSearchQueryChange = onSearchRommRoms,
+                                        isSearchOpen = isRommSearchOpen,
+                                        onOpenSearch = {
+                                            onTouchInput()
+                                            onBeginTextEdit("romm_search")
+                                        },
+                                        onCloseSearch = {
+                                            onTouchInput()
+                                            onSearchRommRoms("")
+                                            onEndTextEdit(null)
+                                        },
+                                        activeTextEditId = coord.activeTextEditId,
+                                        onBeginTextEdit = onBeginTextEdit,
+                                        onEndTextEdit = onEndTextEdit,
+                                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                        onTouchInput = onTouchInput,
+                                        searchFieldId = "romm_search",
+                                        searchPlaceholder = "Search all RomM games...",
+                                        accentColor = accent,
+                                        overlayFloatingSearch = true,
+                                        modifier = Modifier
+                                            .align(Alignment.TopCenter)
+                                            .zIndex(4f)
+                                    )
+                                }
+                            } else {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    LocalLibraryHeaderBar(
+                                        title = hudHeaderMeta.first.orEmpty(),
+                                        subtitle = hudHeaderMeta.second,
+                                        isAtRoot = romm.openedPlatformId == null,
+                                        isControllerMode = isControllerMode,
+                                        onBack = onCloseRommPlatform,
+                                        backLabel = "Library",
+                                        searchQuery = romm.searchQuery,
+                                        onSearchQueryChange = onSearchRommRoms,
+                                        isSearchOpen = isRommSearchOpen,
+                                        onOpenSearch = {
+                                            onTouchInput()
+                                            onBeginTextEdit("romm_search")
+                                        },
+                                        onCloseSearch = {
+                                            onTouchInput()
+                                            onSearchRommRoms("")
+                                            onEndTextEdit(null)
+                                        },
+                                        activeTextEditId = coord.activeTextEditId,
+                                        onBeginTextEdit = onBeginTextEdit,
+                                        onEndTextEdit = onEndTextEdit,
+                                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                        onTouchInput = onTouchInput,
+                                        searchFieldId = "romm_search",
+                                        searchPlaceholder = romm.openedPlatform?.let {
+                                            "Search ${it.name}..."
+                                        } ?: "Search all RomM games...",
+                                        accentColor = accent
+                                    )
+
+                                    if (romm.openedPlatformId == ROMM_COLLECTIONS_ID && romm.collections.isNotEmpty()) {
+                                        RommCollectionsHeaderStrip(
+                                            collections = romm.collections,
+                                            selectedCollectionId = romm.selectedCollectionId,
+                                            accent = accent,
+                                            onSelectCollection = onSelectRommCollection
+                                        )
+                                    }
+
+                                    when {
+                                        isDualScreenPrimary -> {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                            ) {
+                                                rommContent()
+                                            }
+                                        }
+
+                                        showInlineSidePreview && rommDetailContent != null -> {
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(0.56f)
+                                                        .fillMaxHeight()
+                                                ) {
+                                                    rommContent()
+                                                }
+
+                                                VerticalDivider(
+                                                    thickness = 1.dp,
+                                                    color = InfinityColors.BorderSubtle,
+                                                    modifier = Modifier
+                                                        .fillMaxHeight()
+                                                        .width(1.dp)
+                                                )
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(0.44f)
+                                                        .fillMaxHeight()
+                                                        .padding(10.dp)
+                                                ) {
+                                                    rommDetailContent()
+                                                }
+                                            }
+                                        }
+
+                                        else -> {
+                                            // Compact single-column fallback mirroring Local Library 104dp banner
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                            ) {
+                                                val selectedRom = uiState.displayedRommRoms.firstOrNull { it.id == romm.selectedRomId }
+                                                    ?: uiState.displayedRommRoms.firstOrNull()
+                                                if (selectedRom != null) {
+                                                    val context = LocalContext.current
+                                                    val localMatch = uiState.matchedLocalGameByRomId[selectedRom.id]
+                                                    val activeDl = uiState.downloads.firstOrNull {
+                                                        it.entity.rommRomId == selectedRom.id
+                                                    }
+                                                    val isDownloading = activeDl != null &&
+                                                        (activeDl.statusEnum == DownloadStatus.QUEUED ||
+                                                            activeDl.statusEnum == DownloadStatus.DOWNLOADING)
+
+                                                    Surface(
+                                                        shape = RoundedCornerShape(14.dp),
+                                                        color = InfinityColors.SurfaceObsidian,
+                                                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                                            .height(104.dp)
+                                                    ) {
+                                                        Box(modifier = Modifier.fillMaxSize()) {
+                                                            val bgReq = remember(selectedRom.coverUrl, romm.authHeader) {
+                                                                rommImageRequest(context, selectedRom.coverUrl, romm.authHeader)
+                                                            }
+                                                            if (bgReq != null) {
+                                                                AsyncImage(
+                                                                    model = bgReq,
+                                                                    contentDescription = null,
+                                                                    contentScale = ContentScale.Crop,
+                                                                    modifier = Modifier
+                                                                        .fillMaxSize()
+                                                                        .alpha(0.28f)
+                                                                )
+                                                            }
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .background(
+                                                                        Brush.horizontalGradient(
+                                                                            listOf(
+                                                                                InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
+                                                                                InfinityColors.SurfaceObsidian.copy(alpha = 0.72f)
+                                                                            )
+                                                                        )
+                                                                    )
+                                                            )
+                                                            Row(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .padding(10.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            ) {
+                                                                if (bgReq != null) {
+                                                                    AsyncImage(
+                                                                        model = bgReq,
+                                                                        contentDescription = selectedRom.name,
+                                                                        contentScale = ContentScale.Crop,
+                                                                        modifier = Modifier
+                                                                            .fillMaxHeight()
+                                                                            .aspectRatio(0.70f)
+                                                                            .clip(RoundedCornerShape(8.dp))
+                                                                    )
+                                                                }
+                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                    Text(
+                                                                        text = selectedRom.platformName.ifBlank {
+                                                                            selectedRom.platformSlug.uppercase()
+                                                                        },
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = accent,
+                                                                        fontWeight = FontWeight.Bold
+                                                                    )
+                                                                    Text(
+                                                                        text = selectedRom.name,
+                                                                        style = MaterialTheme.typography.titleMedium,
+                                                                        color = InfinityColors.TextPrimary,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    Text(
+                                                                        text = listOfNotNull(
+                                                                            selectedRom.regions.firstOrNull()?.takeIf { it.isNotBlank() },
+                                                                            selectedRom.releaseYear?.toString(),
+                                                                            if (selectedRom.sizeBytes > 0L) formatBytes(selectedRom.sizeBytes) else null,
+                                                                            if (localMatch != null) "Installed" else null
+                                                                        ).joinToString(" • "),
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = InfinityColors.TextSecondary,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                }
+                                                                if (!isControllerMode) {
+                                                                    Row(
+                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically
+                                                                    ) {
+                                                                        if (localMatch != null) {
+                                                                            ConsoleOsActionButton(
+                                                                                label = "Play",
+                                                                                leadingIcon = Icons.Rounded.PlayArrow,
+                                                                                accent = accent,
+                                                                                primary = true,
+                                                                                compact = true,
+                                                                                onClick = { onLaunchLocalGameById(localMatch.id) }
+                                                                            )
+                                                                        }
+                                                                        ConsoleOsActionButton(
+                                                                            label = when {
+                                                                                isDownloading && activeDl != null -> "${(activeDl.fraction * 100).toInt()}%"
+                                                                                localMatch != null -> ""
+                                                                                else -> "Get"
+                                                                            },
+                                                                            leadingIcon = Icons.Rounded.Download,
+                                                                            accent = accent,
+                                                                            primary = localMatch == null,
+                                                                            compact = true,
+                                                                            enabled = !isDownloading,
+                                                                            onClick = { onDownloadRommRom(selectedRom) }
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxWidth()
+                                                ) {
+                                                    rommContent()
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -400,7 +625,9 @@ fun SingleScreenHomeScreen(
                             )
                         },
                         contentKey = { "${it.depth}_${it.openedConsoleId.orEmpty()}_${it.categoryId.orEmpty()}" },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds(),
                         label = "localLibraryDrillTransition"
                     ) { tier ->
                         val isAtConsoleLevel1 = tier.openedConsoleId == null
@@ -549,381 +776,300 @@ fun SingleScreenHomeScreen(
                                     androidAppsContent()
                                 }
                             } else {
-                    val openedTile = uiState.openedFolderTile
-                        ?: uiState.consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
-                    if (openedTile != null) {
-                        ConsoleDetailHeaderBar(
-                            console = openedTile,
-                            isControllerMode = isControllerMode,
-                            onBackToConsoles = onCloseOpenedConsole,
-                            backLabel = "Library",
-                            searchQuery = coord.searchQuery,
-                            onSearchQueryChange = onSearchQueryChange,
-                            isSearchOpen = isSearchOpen,
-                            onOpenSearch = {
-                                onTouchInput()
-                                onBeginTextEdit("library_search")
-                            },
-                            onCloseSearch = {
-                                onTouchInput()
-                                onSearchQueryChange("")
-                                onEndTextEdit(null)
-                            },
-                            activeTextEditId = coord.activeTextEditId,
-                            onBeginTextEdit = onBeginTextEdit,
-                            onEndTextEdit = onEndTextEdit,
-                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                            onTouchInput = onTouchInput,
-                            searchFieldId = "library_search",
-                            searchPlaceholder = "Search ROMs..."
-                        )
-                    }
-                    if (coord.openedConsoleId == COLLECTIONS_FOLDER_ID ||
-                        coord.localLibraryViewMode == LocalLibraryViewMode.COLLECTIONS
-                    ) {
-                        CollectionsHeaderStrip(
-                            collections = uiState.collections,
-                            selectedCollectionId = coord.selectedCollectionId,
-                            onSelectCollection = onSelectCollection,
-                            onCreateCollection = onCreateCollection,
-                            onRenameCollection = onRenameCollection,
-                            onDeleteCollection = onDeleteCollection,
-                            isControllerMode = isControllerMode,
-                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                            activeTextEditId = coord.activeTextEditId,
-                            modalActionNonce = coord.overlayModalActionNonce,
-                            modalLastAction = coord.overlayModalLastAction,
-                            onSetActiveOverlayModal = onSetActiveOverlayModal,
-                            onBeginTextEdit = onBeginTextEdit,
-                            onEndTextEdit = onEndTextEdit,
-                            onTouchInput = onTouchInput
-                        )
-                    }
-
-                    if (isDualScreenPrimary) {
-                        // Full-width Primary navigator in Dual-Screen mode (Secondary renders artwork & metadata)
-                        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 3.dp)
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SingleFilterPill(
-                                    label = coord.sortOrder.label,
-                                    selected = false,
-                                    accent = accent,
-                                    onClick = onCycleSortOrder
-                                )
-                                SingleFilterPill(
-                                    label = "Favorites",
-                                    selected = coord.filterOnlyFavorites,
-                                    accent = accent,
-                                    onClick = onToggleFilterFavorites
-                                )
-                                if (uiState.availableRegions.isNotEmpty()) {
-                                    uiState.availableRegions.take(4).forEach { region ->
-                                        SingleFilterPill(
-                                            label = region,
-                                            selected = coord.filterRegion == region,
-                                            accent = accent,
-                                            onClick = {
-                                                onSelectRegionFilter(if (coord.filterRegion == region) null else region)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                if (uiState.displayedGames.isEmpty()) {
-                                    SingleScreenEmptyGamesState(
-                                        allGamesCount = uiState.allGamesCount,
+                                val openedTile = uiState.openedFolderTile?.takeIf { it.id == tier.openedConsoleId }
+                                    ?: uiState.consoleTiles.firstOrNull { it.id == tier.openedConsoleId }
+                                if (openedTile != null) {
+                                    ConsoleDetailHeaderBar(
+                                        console = openedTile,
                                         isControllerMode = isControllerMode,
-                                        accent = accent,
-                                        onOpenSettings = onOpenSettings
-                                    )
-                                } else {
-                                    GameListView(
-                                        games = uiState.displayedGames,
-                                        platformsById = platformsById,
-                                        selectedGameId = uiState.selectedGame?.id,
-                                        isControllerMode = isControllerMode,
-                                        compact = false,
-                                        onSelectGame = onSelectGame,
-                                        onLaunchGame = onLaunchGame,
-                                        onOpenDetails = onOpenDetails
+                                        onBackToConsoles = onCloseOpenedConsole,
+                                        backLabel = "Library",
+                                        searchQuery = coord.searchQuery,
+                                        onSearchQueryChange = onSearchQueryChange,
+                                        isSearchOpen = isSearchOpen,
+                                        onOpenSearch = {
+                                            onTouchInput()
+                                            onBeginTextEdit("library_search")
+                                        },
+                                        onCloseSearch = {
+                                            onTouchInput()
+                                            onSearchQueryChange("")
+                                            onEndTextEdit(null)
+                                        },
+                                        activeTextEditId = coord.activeTextEditId,
+                                        onBeginTextEdit = onBeginTextEdit,
+                                        onEndTextEdit = onEndTextEdit,
+                                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                        onTouchInput = onTouchInput,
+                                        searchFieldId = "library_search",
+                                        searchPlaceholder = "Search ROMs..."
                                     )
                                 }
-                            }
-                        }
-                    } else if (useTwoPane) {
-                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            // Left pane: Search + Filter pills + GameListView
-                            Column(
-                                modifier = Modifier
-                                    .weight(0.56f)
-                                    .fillMaxHeight()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 2.dp)
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                if (tier.openedConsoleId == COLLECTIONS_FOLDER_ID ||
+                                    coord.localLibraryViewMode == LocalLibraryViewMode.COLLECTIONS
                                 ) {
-                                    SingleFilterPill(
-                                        label = coord.sortOrder.label,
-                                        selected = false,
-                                        accent = accent,
-                                        onClick = onCycleSortOrder
+                                    CollectionsHeaderStrip(
+                                        collections = uiState.collections,
+                                        selectedCollectionId = coord.selectedCollectionId,
+                                        onSelectCollection = onSelectCollection,
+                                        onCreateCollection = onCreateCollection,
+                                        onRenameCollection = onRenameCollection,
+                                        onDeleteCollection = onDeleteCollection,
+                                        isControllerMode = isControllerMode,
+                                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                        activeTextEditId = coord.activeTextEditId,
+                                        modalActionNonce = coord.overlayModalActionNonce,
+                                        modalLastAction = coord.overlayModalLastAction,
+                                        onSetActiveOverlayModal = onSetActiveOverlayModal,
+                                        onBeginTextEdit = onBeginTextEdit,
+                                        onEndTextEdit = onEndTextEdit,
+                                        onTouchInput = onTouchInput
                                     )
-                                    SingleFilterPill(
-                                        label = "Favorites",
-                                        selected = coord.filterOnlyFavorites,
-                                        accent = accent,
-                                        onClick = onToggleFilterFavorites
-                                    )
-                                    if (uiState.availableRegions.isNotEmpty()) {
-                                        uiState.availableRegions.take(4).forEach { region ->
-                                            SingleFilterPill(
-                                                label = region,
-                                                selected = coord.filterRegion == region,
-                                                accent = accent,
-                                                onClick = {
-                                                    onSelectRegionFilter(if (coord.filterRegion == region) null else region)
-                                                }
-                                            )
-                                        }
-                                    }
                                 }
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    if (uiState.displayedGames.isEmpty()) {
-                                        SingleScreenEmptyGamesState(
-                                            allGamesCount = uiState.allGamesCount,
-                                            isControllerMode = isControllerMode,
-                                            accent = accent,
-                                            onOpenSettings = onOpenSettings
-                                        )
-                                    } else {
-                                        GameListView(
+
+                                // Strictly ONE authoritative GameListView mounted per layout mode
+                                when {
+                                    isDualScreenPrimary -> {
+                                        // Full-width Primary navigator in Dual-Screen mode (Secondary renders artwork & metadata)
+                                        LocalLibraryGameListPane(
                                             games = uiState.displayedGames,
+                                            allGamesCount = uiState.allGamesCount,
                                             platformsById = platformsById,
                                             selectedGameId = uiState.selectedGame?.id,
+                                            sortOrderLabel = coord.sortOrder.label,
+                                            filterOnlyFavorites = coord.filterOnlyFavorites,
+                                            filterRegion = coord.filterRegion,
+                                            availableRegions = uiState.availableRegions,
                                             isControllerMode = isControllerMode,
-                                            compact = false,
+                                            accent = accent,
+                                            showSortIcon = false,
+                                            filterHorizontalPadding = 14.dp,
+                                            onCycleSortOrder = onCycleSortOrder,
+                                            onToggleFilterFavorites = onToggleFilterFavorites,
+                                            onSelectRegionFilter = onSelectRegionFilter,
                                             onSelectGame = onSelectGame,
                                             onLaunchGame = onLaunchGame,
-                                            onOpenDetails = onOpenDetails
+                                            onOpenDetails = onOpenDetails,
+                                            onOpenSettings = onOpenSettings,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
                                         )
                                     }
-                                }
-                            }
 
-                            VerticalDivider(
-                                thickness = 1.dp,
-                                color = InfinityColors.BorderSubtle,
-                                modifier = Modifier.fillMaxHeight().width(1.dp)
-                            )
-
-                            // Right pane: Selected Game Showcase Card
-                            Box(
-                                modifier = Modifier
-                                    .weight(0.44f)
-                                    .fillMaxHeight()
-                                    .padding(10.dp)
-                            ) {
-                                SingleScreenLandscapeShowcasePane(
-                                    selectedGame = selectedGame,
-                                    selectedPlatform = selectedPlatform,
-                                    resolvedEmulator = resolvedEmulator,
-                                    isControllerMode = isControllerMode,
-                                    accent = accent,
-                                    onLaunchGame = onLaunchGame,
-                                    onToggleFavorite = onToggleFavorite,
-                                    onOpenDetails = onOpenDetails
-                                )
-                            }
-                        }
-                    } else {
-                        // Compact single-column fallback (e.g. 3.92" bottom screen in single-screen mode)
-                        if (selectedGame != null) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = InfinityColors.SurfaceObsidian,
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                                    .height(104.dp)
-                            ) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    val bgModel = artworkModel(selectedGame.heroArtPath ?: selectedGame.screenshotPath ?: selectedGame.coverArtPath)
-                                    if (bgModel != null) {
-                                        AsyncImage(
-                                            model = bgModel,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize().alpha(0.28f)
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(
-                                                Brush.horizontalGradient(
-                                                    listOf(
-                                                        InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
-                                                        InfinityColors.SurfaceObsidian.copy(alpha = 0.72f)
-                                                    )
-                                                )
+                                    useTwoPane -> {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        ) {
+                                            // Left pane: Filter pills + single GameListView
+                                            LocalLibraryGameListPane(
+                                                games = uiState.displayedGames,
+                                                allGamesCount = uiState.allGamesCount,
+                                                platformsById = platformsById,
+                                                selectedGameId = uiState.selectedGame?.id,
+                                                sortOrderLabel = coord.sortOrder.label,
+                                                filterOnlyFavorites = coord.filterOnlyFavorites,
+                                                filterRegion = coord.filterRegion,
+                                                availableRegions = uiState.availableRegions,
+                                                isControllerMode = isControllerMode,
+                                                accent = accent,
+                                                showSortIcon = false,
+                                                filterHorizontalPadding = 10.dp,
+                                                onCycleSortOrder = onCycleSortOrder,
+                                                onToggleFilterFavorites = onToggleFilterFavorites,
+                                                onSelectRegionFilter = onSelectRegionFilter,
+                                                onSelectGame = onSelectGame,
+                                                onLaunchGame = onLaunchGame,
+                                                onOpenDetails = onOpenDetails,
+                                                onOpenSettings = onOpenSettings,
+                                                modifier = Modifier
+                                                    .weight(0.56f)
+                                                    .fillMaxHeight()
                                             )
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        val coverModel = artworkModel(selectedGame.coverArtPath ?: selectedGame.screenshotPath)
-                                        if (coverModel != null) {
-                                            AsyncImage(
-                                                model = coverModel,
-                                                contentDescription = selectedGame.title,
-                                                contentScale = ContentScale.Crop,
+
+                                            VerticalDivider(
+                                                thickness = 1.dp,
+                                                color = InfinityColors.BorderSubtle,
                                                 modifier = Modifier
                                                     .fillMaxHeight()
-                                                    .aspectRatio(0.70f)
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .width(1.dp)
                                             )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = selectedPlatform?.displayName ?: selectedGame.platformId.uppercase(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = accent,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = selectedGame.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = InfinityColors.TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = listOfNotNull(
-                                                    selectedGame.region,
-                                                    formatPlaytime(selectedGame.playtimeSeconds),
-                                                    resolvedEmulator?.profile?.name
-                                                ).joinToString(" • "),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = InfinityColors.TextSecondary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        if (!isControllerMode) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalAlignment = Alignment.CenterVertically
+
+                                            // Right pane: Selected Game Showcase Card
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(0.44f)
+                                                    .fillMaxHeight()
+                                                    .padding(10.dp)
                                             ) {
-                                                ConsoleOsActionButton(
-                                                    label = "",
-                                                    leadingIcon = if (selectedGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                    accent = Color(0xFFF43F5E),
-                                                    primary = false,
-                                                    compact = true,
-                                                    onClick = { onToggleFavorite(selectedGame.id) }
-                                                )
-                                                ConsoleOsActionButton(
-                                                    label = "",
-                                                    leadingIcon = Icons.Rounded.Info,
+                                                SingleScreenLandscapeShowcasePane(
+                                                    selectedGame = selectedGame,
+                                                    selectedPlatform = selectedPlatform,
+                                                    resolvedEmulator = resolvedEmulator,
+                                                    isControllerMode = isControllerMode,
                                                     accent = accent,
-                                                    primary = false,
-                                                    compact = true,
-                                                    onClick = { onOpenDetails(selectedGame.id) }
-                                                )
-                                                ConsoleOsActionButton(
-                                                    label = "Play",
-                                                    leadingIcon = Icons.Rounded.PlayArrow,
-                                                    accent = accent,
-                                                    primary = true,
-                                                    compact = true,
-                                                    onClick = { onLaunchGame(selectedGame) }
+                                                    onLaunchGame = onLaunchGame,
+                                                    onToggleFavorite = onToggleFavorite,
+                                                    onOpenDetails = onOpenDetails
                                                 )
                                             }
                                         }
                                     }
-                                }
-                            }
-                        }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 3.dp)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                                ConsoleOsPill(
-                                    label = coord.sortOrder.label,
-                                    selected = false,
-                                    accent = accent,
-                                    leadingIcon = Icons.AutoMirrored.Rounded.Sort,
-                                    onClick = onCycleSortOrder
-                                )
-                                ConsoleOsPill(
-                                    label = "Favorites",
-                                    selected = coord.filterOnlyFavorites,
-                                    accent = accent,
-                                    onClick = onToggleFilterFavorites
-                                )
-                                if (uiState.availableRegions.isNotEmpty()) {
-                                    uiState.availableRegions.take(4).forEach { region ->
-                                        ConsoleOsPill(
-                                            label = region,
-                                            selected = coord.filterRegion == region,
-                                            accent = accent,
-                                            onClick = {
-                                                onSelectRegionFilter(if (coord.filterRegion == region) null else region)
+                                    else -> {
+                                        // Compact single-column fallback (e.g. 3.92" bottom screen in single-screen mode)
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                        ) {
+                                            if (selectedGame != null) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = InfinityColors.SurfaceObsidian,
+                                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                                        .height(104.dp)
+                                                ) {
+                                                    Box(modifier = Modifier.fillMaxSize()) {
+                                                        val bgModel = artworkModel(selectedGame.heroArtPath ?: selectedGame.screenshotPath ?: selectedGame.coverArtPath)
+                                                        if (bgModel != null) {
+                                                            AsyncImage(
+                                                                model = bgModel,
+                                                                contentDescription = null,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier.fillMaxSize().alpha(0.28f)
+                                                            )
+                                                        }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .background(
+                                                                    Brush.horizontalGradient(
+                                                                        listOf(
+                                                                            InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
+                                                                            InfinityColors.SurfaceObsidian.copy(alpha = 0.72f)
+                                                                        )
+                                                                    )
+                                                                )
+                                                        )
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .padding(10.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        ) {
+                                                            val coverModel = artworkModel(selectedGame.coverArtPath ?: selectedGame.screenshotPath)
+                                                            if (coverModel != null) {
+                                                                AsyncImage(
+                                                                    model = coverModel,
+                                                                    contentDescription = selectedGame.title,
+                                                                    contentScale = ContentScale.Crop,
+                                                                    modifier = Modifier
+                                                                        .fillMaxHeight()
+                                                                        .aspectRatio(0.70f)
+                                                                        .clip(RoundedCornerShape(8.dp))
+                                                                )
+                                                            }
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(
+                                                                    text = selectedPlatform?.displayName ?: selectedGame.platformId.uppercase(),
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = accent,
+                                                                    fontWeight = FontWeight.Bold
+                                                                )
+                                                                Text(
+                                                                    text = selectedGame.title,
+                                                                    style = MaterialTheme.typography.titleMedium,
+                                                                    color = InfinityColors.TextPrimary,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                                Text(
+                                                                    text = listOfNotNull(
+                                                                        selectedGame.region,
+                                                                        formatPlaytime(selectedGame.playtimeSeconds),
+                                                                        resolvedEmulator?.profile?.name
+                                                                    ).joinToString(" • "),
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = InfinityColors.TextSecondary,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                            if (!isControllerMode) {
+                                                                Row(
+                                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    ConsoleOsActionButton(
+                                                                        label = "",
+                                                                        leadingIcon = if (selectedGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                                        accent = Color(0xFFF43F5E),
+                                                                        primary = false,
+                                                                        compact = true,
+                                                                        onClick = { onToggleFavorite(selectedGame.id) }
+                                                                    )
+                                                                    ConsoleOsActionButton(
+                                                                        label = "",
+                                                                        leadingIcon = Icons.Rounded.Info,
+                                                                        accent = accent,
+                                                                        primary = false,
+                                                                        compact = true,
+                                                                        onClick = { onOpenDetails(selectedGame.id) }
+                                                                    )
+                                                                    ConsoleOsActionButton(
+                                                                        label = "Play",
+                                                                        leadingIcon = Icons.Rounded.PlayArrow,
+                                                                        accent = accent,
+                                                                        primary = true,
+                                                                        compact = true,
+                                                                        onClick = { onLaunchGame(selectedGame) }
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
                                             }
-                                        )
+
+                                            LocalLibraryGameListPane(
+                                                games = uiState.displayedGames,
+                                                allGamesCount = uiState.allGamesCount,
+                                                platformsById = platformsById,
+                                                selectedGameId = uiState.selectedGame?.id,
+                                                sortOrderLabel = coord.sortOrder.label,
+                                                filterOnlyFavorites = coord.filterOnlyFavorites,
+                                                filterRegion = coord.filterRegion,
+                                                availableRegions = uiState.availableRegions,
+                                                isControllerMode = isControllerMode,
+                                                accent = accent,
+                                                showSortIcon = true,
+                                                filterHorizontalPadding = 14.dp,
+                                                onCycleSortOrder = onCycleSortOrder,
+                                                onToggleFilterFavorites = onToggleFilterFavorites,
+                                                onSelectRegionFilter = onSelectRegionFilter,
+                                                onSelectGame = onSelectGame,
+                                                onLaunchGame = onLaunchGame,
+                                                onOpenDetails = onOpenDetails,
+                                                onOpenSettings = onOpenSettings,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                        }
-
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            if (uiState.displayedGames.isEmpty()) {
-                                SingleScreenEmptyGamesState(
-                                    allGamesCount = uiState.allGamesCount,
-                                    isControllerMode = isControllerMode,
-                                    accent = accent,
-                                    onOpenSettings = onOpenSettings
-                                )
-                            } else {
-                                GameListView(
-                                    games = uiState.displayedGames,
-                                    platformsById = platformsById,
-                                    selectedGameId = uiState.selectedGame?.id,
-                                    isControllerMode = isControllerMode,
-                                    compact = false,
-                                    onSelectGame = onSelectGame,
-                                    onLaunchGame = onLaunchGame,
-                                    onOpenDetails = onOpenDetails
-                                )
                             }
                         }
                     }
                 }
             }
-        }
-        }
         }
 
         ButtonPromptBar(
@@ -1313,6 +1459,93 @@ private fun SingleScreenConsoleOverviewPane(
 }
 
 @Composable
+private fun LocalLibraryGameListPane(
+    games: List<GameEntity>,
+    allGamesCount: Int,
+    platformsById: Map<String, PlatformEntity>,
+    selectedGameId: Long?,
+    sortOrderLabel: String,
+    filterOnlyFavorites: Boolean,
+    filterRegion: String?,
+    availableRegions: List<String>,
+    isControllerMode: Boolean,
+    accent: Color,
+    showSortIcon: Boolean,
+    filterHorizontalPadding: Dp,
+    onCycleSortOrder: () -> Unit,
+    onToggleFilterFavorites: () -> Unit,
+    onSelectRegionFilter: (String?) -> Unit,
+    onSelectGame: (Long) -> Unit,
+    onLaunchGame: (GameEntity) -> Unit,
+    onOpenDetails: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = filterHorizontalPadding, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ConsoleOsPill(
+                label = sortOrderLabel,
+                selected = true,
+                onClick = onCycleSortOrder,
+                accent = accent,
+                leadingIcon = if (showSortIcon) Icons.AutoMirrored.Rounded.Sort else null,
+                modifier = Modifier.testTag("local_library_sort_pill")
+            )
+            ConsoleOsPill(
+                label = "Favorites",
+                selected = filterOnlyFavorites,
+                onClick = onToggleFilterFavorites,
+                accent = accent,
+                modifier = Modifier.testTag("local_library_favorites_filter_pill")
+            )
+            availableRegions.take(4).forEach { region ->
+                ConsoleOsPill(
+                    label = region,
+                    selected = filterRegion == region,
+                    onClick = { onSelectRegionFilter(if (filterRegion == region) null else region) },
+                    accent = accent,
+                    modifier = Modifier.testTag("local_library_region_pill_$region")
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (games.isEmpty()) {
+                SingleScreenEmptyGamesState(
+                    allGamesCount = allGamesCount,
+                    isControllerMode = isControllerMode,
+                    accent = accent,
+                    onOpenSettings = onOpenSettings
+                )
+            } else {
+                GameListView(
+                    games = games,
+                    platformsById = platformsById,
+                    selectedGameId = selectedGameId,
+                    isControllerMode = isControllerMode,
+                    compact = true,
+                    onSelectGame = onSelectGame,
+                    onLaunchGame = onLaunchGame,
+                    onOpenDetails = onOpenDetails,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SingleScreenEmptyGamesState(
     allGamesCount: Int,
     isControllerMode: Boolean,
@@ -1341,19 +1574,4 @@ private fun SingleScreenEmptyGamesState(
             )
         }
     }
-}
-
-@Composable
-private fun SingleFilterPill(
-    label: String,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit
-) {
-    ConsoleOsPill(
-        label = label,
-        selected = selected,
-        onClick = onClick,
-        accent = accent
-    )
 }

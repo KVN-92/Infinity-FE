@@ -1,6 +1,7 @@
 package com.infinityfe.app.ui.theme
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
@@ -8,8 +9,9 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -49,6 +51,10 @@ object InfinityColors {
     val Warning = Color(0xFFF59E0B)
     val Danger = Color(0xFFEF4444)
     val DefaultAccent = NeonCyan
+    const val RommAccentArgb: Long = 0xFFF59E0BL
+    val RommAccent = Color(RommAccentArgb)
+    val RommAccentSecondary = Color(0xFFFB923C)
+    val RommAccentLight = Color(0xFFFBBF24)
 }
 
 val InfinityDisplayFont = FontFamily(
@@ -71,7 +77,7 @@ val InfinityMonoFont = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
-val LocalAccentColor = staticCompositionLocalOf { InfinityColors.DefaultAccent }
+val LocalAccentColor = compositionLocalOf { InfinityColors.DefaultAccent }
 
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(
@@ -184,29 +190,32 @@ fun InfinityTheme(
     accentColorArgb: Long = 0xFF38BDF8L,
     content: @Composable () -> Unit
 ) {
+    val targetAccent = remember(accentColorArgb) { Color(accentColorArgb) }
     val animatedAccent by animateColorAsState(
-        targetValue = Color(accentColorArgb),
-        animationSpec = tween(durationMillis = 280),
+        targetValue = targetAccent,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "accentColor"
     )
 
-    val scheme = darkColorScheme(
-        primary = animatedAccent,
-        onPrimary = InfinityColors.ObsidianBase,
-        primaryContainer = animatedAccent.copy(alpha = 0.18f),
-        onPrimaryContainer = InfinityColors.TextPrimary,
-        secondary = animatedAccent.copy(alpha = 0.82f),
-        onSecondary = InfinityColors.ObsidianBase,
-        background = InfinityColors.ObsidianBase,
-        onBackground = InfinityColors.TextPrimary,
-        surface = InfinityColors.ObsidianContainer,
-        onSurface = InfinityColors.TextPrimary,
-        surfaceVariant = InfinityColors.ObsidianElevated,
-        onSurfaceVariant = InfinityColors.TextSecondary,
-        outline = InfinityColors.HairlineBorder,
-        error = InfinityColors.Danger,
-        onError = InfinityColors.TextPrimary
-    )
+    val scheme = remember(targetAccent) {
+        darkColorScheme(
+            primary = targetAccent,
+            onPrimary = InfinityColors.ObsidianBase,
+            primaryContainer = targetAccent.copy(alpha = 0.18f),
+            onPrimaryContainer = InfinityColors.TextPrimary,
+            secondary = targetAccent.copy(alpha = 0.82f),
+            onSecondary = InfinityColors.ObsidianBase,
+            background = InfinityColors.ObsidianBase,
+            onBackground = InfinityColors.TextPrimary,
+            surface = InfinityColors.ObsidianContainer,
+            onSurface = InfinityColors.TextPrimary,
+            surfaceVariant = InfinityColors.ObsidianElevated,
+            onSurfaceVariant = InfinityColors.TextSecondary,
+            outline = InfinityColors.HairlineBorder,
+            error = InfinityColors.Danger,
+            onError = InfinityColors.TextPrimary
+        )
+    }
 
     CompositionLocalProvider(LocalAccentColor provides animatedAccent) {
         MaterialTheme(

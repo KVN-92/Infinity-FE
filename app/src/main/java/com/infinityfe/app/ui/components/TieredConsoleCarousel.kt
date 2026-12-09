@@ -1,9 +1,7 @@
 package com.infinityfe.app.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -45,6 +43,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -119,6 +121,8 @@ fun TieredConsolesCarouselView(
     onOpenTile: (String) -> Unit,
     testTagPrefix: String = "consoles",
     headerEndInset: Dp = 68.dp,
+    accentOverride: Color? = null,
+    secondaryAccentOverride: Color = InfinityColors.NeonViolet,
     modifier: Modifier = Modifier
 ) {
     if (tiers.isEmpty()) return
@@ -146,8 +150,11 @@ fun TieredConsolesCarouselView(
 
     LaunchedEffect(verticalPagerState.interactionSource) {
         verticalPagerState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) {
-                verticalUserDragged = true
+            when (interaction) {
+                is DragInteraction.Start -> verticalUserDragged = true
+                is DragInteraction.Cancel -> if (!verticalPagerState.isScrollInProgress) {
+                    verticalUserDragged = false
+                }
             }
         }
     }
@@ -156,7 +163,9 @@ fun TieredConsolesCarouselView(
     LaunchedEffect(activeTierIndex, tiers.size) {
         if (tiers.isEmpty()) return@LaunchedEffect
         val clamped = activeTierIndex.coerceIn(0, tiers.lastIndex)
-        if (clamped != verticalPagerState.currentPage && !verticalUserDragged) {
+        val isActiveTouchDrag = verticalUserDragged && verticalPagerState.isScrollInProgress
+        if (clamped != verticalPagerState.targetPage && !isActiveTouchDrag) {
+            verticalUserDragged = false
             verticalPagerState.animateScrollToPage(
                 page = clamped,
                 animationSpec = ConsoleMotion.CarouselSnapSpring
@@ -185,9 +194,9 @@ fun TieredConsolesCarouselView(
     }
 
     // Shared slow, organic 2D wiggle for the single highlighted center console card:
-    // non-identical sinusoidal periods produce a gentle hovering levitation + rotational tilt.
+    // keep State<Float> handles without delegating so hover reads strictly inside graphicsLayer.
     val hoverTransition = rememberInfiniteTransition(label = "${testTagPrefix}CarouselHover")
-    val floatBobDp by hoverTransition.animateFloat(
+    val floatBobDpState = hoverTransition.animateFloat(
         initialValue = -UiTokens.CarouselFloatAmplitudeDp,
         targetValue = UiTokens.CarouselFloatAmplitudeDp,
         animationSpec = infiniteRepeatable(
@@ -199,7 +208,7 @@ fun TieredConsolesCarouselView(
         ),
         label = "${testTagPrefix}CarouselFloatY"
     )
-    val floatTiltDeg by hoverTransition.animateFloat(
+    val floatTiltDegState = hoverTransition.animateFloat(
         initialValue = -UiTokens.CarouselTiltAmplitudeDeg,
         targetValue = UiTokens.CarouselTiltAmplitudeDeg,
         animationSpec = infiniteRepeatable(
@@ -214,7 +223,8 @@ fun TieredConsolesCarouselView(
 
     val verticalFlingBehavior = PagerDefaults.flingBehavior(
         state = verticalPagerState,
-        pagerSnapDistance = PagerSnapDistance.atMost(1)
+        pagerSnapDistance = PagerSnapDistance.atMost(1),
+        snapPositionalThreshold = 0.22f
     )
 
     BoxWithConstraints(
@@ -224,21 +234,19 @@ fun TieredConsolesCarouselView(
             .testTag("${testTagPrefix}_tiered_carousel")
     ) {
         val compactHeight = maxHeight < 250.dp
-        val visualEnvelopeFactor = UiTokens.CarouselFocusedScale * 1.06f
+        val visualEnvelopeFactor = UiTokens.CarouselFocusedScale * 1.07f
 
-        // Size 5 square (1:1) cards with prominent highlighted hero center (~1.18f) and crisp spacing:
-        // 2 previous (left) + 1 large centered active + 2 next (right).
-        val cardSizeByWidth = (maxWidth - 28.dp) / 4.92f
-        val pagerVerticalPad = if (compactHeight) 12.dp else 18.dp
-        val headerAndDotsReserve = if (compactHeight) 46.dp else 56.dp
-        val availablePagerHeight = (maxHeight - headerAndDotsReserve).coerceAtLeast(116.dp)
-        val cardSizeByHeight = ((availablePagerHeight - pagerVerticalPad * 2) / visualEnvelopeFactor)
-            .coerceAtLeast(82.dp)
-        val cardSize = minOf(cardSizeByWidth, cardSizeByHeight).coerceIn(82.dp, 192.dp)
-        val pageSpacing = (cardSize * 0.145f).coerceIn(10.dp, 24.dp)
+        // Size 5 square (1:1) cards with prominent highlighted hero center (1.20f) and crisp uniform spacing:
+        // 2 previous (left) + 1 large centered active + 2 next (right), zero top/bottom glow clipping.
+        val cardSizeByWidth = (maxWidth - 24.dp) / 4.78f
+        val floatAndGlowPad = if (compactHeight) 14.dp else 22.dp
+        val headerAndDotsReserve = if (compactHeight) 40.dp else 48.dp
+        val availablePagerHeight = (maxHeight - headerAndDotsReserve).coerceAtLeast(120.dp)
+        val cardSizeByHeight = ((availablePagerHeight - floatAndGlowPad * 2) / visualEnvelopeFactor)
+            .coerceAtLeast(86.dp)
+        val cardSize = minOf(cardSizeByWidth, cardSizeByHeight).coerceIn(86.dp, 200.dp)
+        val pageSpacing = (cardSize * 0.148f).coerceIn(11.dp, 26.dp)
         val sidePadding = ((maxWidth - cardSize) / 2f).coerceAtLeast(8.dp)
-        val pagerHeight = (cardSize * visualEnvelopeFactor + pagerVerticalPad * 2)
-            .coerceAtMost(availablePagerHeight)
 
         VerticalPager(
             state = verticalPagerState,
@@ -256,21 +264,29 @@ fun TieredConsolesCarouselView(
         ) { tierIdx ->
             val group = tiers[tierIdx]
             val isTierActive = tierIdx == activeTierIndex
-            val verticalOffset = ((verticalPagerState.currentPage - tierIdx) +
-                verticalPagerState.currentPageOffsetFraction).absoluteValue
-            val pageVisibilityAlpha = lerp(1f, 0f, (verticalOffset * 1.25f).coerceIn(0f, 1f))
-            val pageVerticalScale = lerp(1f, 0.96f, verticalOffset.coerceIn(0f, 1f))
+            val isDisplayedTier by remember(tierIdx, verticalPagerState) {
+                derivedStateOf {
+                    val verticalOffset = ((verticalPagerState.currentPage - tierIdx) +
+                        verticalPagerState.currentPageOffsetFraction).absoluteValue
+                    tierIdx == verticalPagerState.currentPage && verticalOffset < 0.35f
+                }
+            }
 
             val rememberedId = rememberedTileIdByTier[group.tier.id]
             val preferredId = if (isTierActive) highlightedTileId else rememberedId
-            val activeIndexInTier = group.tiles.indexOfFirst { it.id == preferredId }
-                .coerceAtLeast(0)
+            val activeIndexInTier = remember(group.tiles, preferredId) {
+                group.tiles.indexOfFirst { it.id == preferredId }.coerceAtLeast(0)
+            }
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds()
                     .graphicsLayer {
+                        val verticalOffset = ((verticalPagerState.currentPage - tierIdx) +
+                            verticalPagerState.currentPageOffsetFraction).absoluteValue
+                        val pageVisibilityAlpha = lerp(1f, 0f, (verticalOffset * 1.45f).coerceIn(0f, 1f))
+                        val pageVerticalScale = lerp(1f, 0.95f, verticalOffset.coerceIn(0f, 1f))
                         alpha = pageVisibilityAlpha
                         scaleX = pageVerticalScale
                         scaleY = pageVerticalScale
@@ -278,33 +294,37 @@ fun TieredConsolesCarouselView(
             ) {
                 TierCarouselSection(
                     group = group,
-                    isTierActive = isTierActive && !verticalPagerState.isScrollInProgress,
+                    isTierActive = isDisplayedTier,
                     tierCount = tiers.size,
                     activeIndexInTier = activeIndexInTier,
                     highlightedTileId = highlightedTileId,
                     cardSize = cardSize,
                     pageSpacing = pageSpacing,
                     sidePadding = sidePadding,
-                    pagerHeight = pagerHeight,
-                    pagerVerticalPad = pagerVerticalPad,
                     compactHeight = compactHeight,
-                    floatBobDp = floatBobDp,
-                    floatTiltDeg = floatTiltDeg,
+                    floatBobDpState = floatBobDpState,
+                    floatTiltDegState = floatTiltDegState,
                     headerEndInset = headerEndInset,
                     isControllerMode = isControllerMode,
                     buttonGlyphStyle = buttonGlyphStyle,
                     onHighlightTile = onHighlightTile,
                     onOpenTile = onOpenTile,
-                    testTagPrefix = testTagPrefix
+                    testTagPrefix = testTagPrefix,
+                    accentOverride = accentOverride,
+                    secondaryAccentOverride = secondaryAccentOverride
                 )
             }
         }
 
         // Subtle vertical tier progress rail on the far-right edge (strictly non-intrusive)
         if (tiers.size > 1) {
+            val currentVerticalPage by remember(verticalPagerState, tiers.size) {
+                derivedStateOf { verticalPagerState.currentPage.coerceIn(0, tiers.lastIndex) }
+            }
             VerticalTierRailIndicator(
                 tiers = tiers,
-                activeTierIndex = verticalPagerState.currentPage.coerceIn(0, tiers.lastIndex),
+                activeTierIndex = currentVerticalPage,
+                accentOverride = accentOverride,
                 onSelectTier = { targetTierIdx ->
                     val targetTier = tiers.getOrNull(targetTierIdx) ?: return@VerticalTierRailIndicator
                     val rememberedId = rememberedTileIdByTier[targetTier.tier.id]
@@ -333,6 +353,7 @@ fun TieredConsolesCarouselView(
 private fun VerticalTierRailIndicator(
     tiers: List<ConsoleTierGroup>,
     activeTierIndex: Int,
+    accentOverride: Color? = null,
     onSelectTier: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -348,25 +369,28 @@ private fun VerticalTierRailIndicator(
     ) {
         tiers.forEachIndexed { idx, group ->
             val isActive = idx == activeTierIndex
-            val tierAccent = remember(group.tier.accentHex, accent) {
-                DynamicPaletteExtractor.parseColorSafe(group.tier.accentHex, accent)
+            val tierAccent = remember(group.tier.accentHex, accent, accentOverride) {
+                accentOverride ?: DynamicPaletteExtractor.parseColorSafe(group.tier.accentHex, accent)
             }
-            val pipHeight by animateDpAsState(
-                targetValue = if (isActive) 14.dp else 5.dp,
-                animationSpec = ConsoleMotion.DpContainerSpring,
-                label = "tierRailH"
-            )
-            val pipColor by animateColorAsState(
-                targetValue = if (isActive) tierAccent else InfinityColors.BorderSubtle.copy(alpha = 0.85f),
-                animationSpec = ConsoleMotion.MicroColorSpec,
-                label = "tierRailC"
+            val progressState = animateFloatAsState(
+                targetValue = if (isActive) 1f else 0f,
+                animationSpec = ConsoleMotion.ContainerSpring,
+                label = "tierRailProgress"
             )
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(pipHeight)
+                    .height(if (isActive) 14.dp else 5.dp)
+                    .graphicsLayer {
+                        val s = lerp(0.92f, 1.08f, progressState.value)
+                        scaleX = s
+                        scaleY = s
+                    }
                     .clip(CircleShape)
-                    .background(pipColor)
+                    .drawBehind {
+                        val p = progressState.value.coerceIn(0f, 1f)
+                        drawRect(color = lerpColor(InfinityColors.BorderSubtle.copy(alpha = 0.85f), tierAccent, p))
+                    }
                     .semantics { contentDescription = group.tier.title }
                     .clickable { onSelectTier(idx) }
             )
@@ -384,23 +408,23 @@ private fun TierCarouselSection(
     cardSize: Dp,
     pageSpacing: Dp,
     sidePadding: Dp,
-    pagerHeight: Dp,
-    pagerVerticalPad: Dp,
     compactHeight: Boolean,
-    floatBobDp: Float,
-    floatTiltDeg: Float,
+    floatBobDpState: State<Float>,
+    floatTiltDegState: State<Float>,
     headerEndInset: Dp,
     isControllerMode: Boolean,
     buttonGlyphStyle: ButtonGlyphStyle,
     onHighlightTile: (String) -> Unit,
     onOpenTile: (String) -> Unit,
-    testTagPrefix: String
+    testTagPrefix: String,
+    accentOverride: Color? = null,
+    secondaryAccentOverride: Color = InfinityColors.NeonViolet
 ) {
     val accent = LocalAccentColor.current
-    val tierAccent = remember(group.tier.accentHex, accent) {
-        DynamicPaletteExtractor.parseColorSafe(group.tier.accentHex, accent)
+    val tierAccent = remember(group.tier.accentHex, accent, accentOverride) {
+        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(group.tier.accentHex, accent)
     }
-    val tierFocusFactor by animateFloatAsState(
+    val tierFocusFactorState = animateFloatAsState(
         targetValue = if (isTierActive) 1f else 0f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "tierFocus_${group.tier.id}"
@@ -445,15 +469,20 @@ private fun TierCarouselSection(
 
             LaunchedEffect(pagerState.interactionSource) {
                 pagerState.interactionSource.interactions.collect { interaction ->
-                    if (interaction is DragInteraction.Start) {
-                        userDragged = true
+                    when (interaction) {
+                        is DragInteraction.Start -> userDragged = true
+                        is DragInteraction.Cancel -> if (!pagerState.isScrollInProgress) {
+                            userDragged = false
+                        }
                     }
                 }
             }
 
             LaunchedEffect(activeIndexInTier, isTierActive, tiles) {
                 val clamped = activeIndexInTier.coerceIn(0, (tiles.size - 1).coerceAtLeast(0))
-                if (clamped != pagerState.currentPage) {
+                val isActiveTouchDrag = userDragged && pagerState.isScrollInProgress
+                if (clamped != pagerState.targetPage && !isActiveTouchDrag) {
+                    userDragged = false
                     pagerState.animateScrollToPage(
                         page = clamped,
                         animationSpec = ConsoleMotion.CarouselSnapSpring
@@ -474,10 +503,15 @@ private fun TierCarouselSection(
                     }
             }
 
+            val horizontalFlingBehavior = PagerDefaults.flingBehavior(
+                state = pagerState,
+                pagerSnapDistance = PagerSnapDistance.atMost(2),
+                snapPositionalThreshold = 0.25f
+            )
+
             val density = LocalDensity.current
             val cardSizePx = with(density) { cardSize.toPx() }
-            val floatBobPx = with(density) { floatBobDp.dp.toPx() }
-            val activeLiftPx = with(density) { (if (compactHeight) -2.dp else -4.dp).toPx() }
+            val activeLiftPx = with(density) { (if (compactHeight) -2.dp else -3.dp).toPx() }
 
             Box(
                 modifier = Modifier
@@ -489,61 +523,28 @@ private fun TierCarouselSection(
                     state = pagerState,
                     pageSize = PageSize.Fixed(cardSize),
                     pageSpacing = pageSpacing,
-                    contentPadding = PaddingValues(
-                        horizontal = sidePadding,
-                        vertical = pagerVerticalPad
-                    ),
+                    contentPadding = PaddingValues(horizontal = sidePadding),
                     beyondViewportPageCount = 3,
+                    flingBehavior = horizontalFlingBehavior,
                     verticalAlignment = Alignment.CenterVertically,
+                    key = { pageIdx -> "${group.tier.id}_${tiles[pageIdx].id}" },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(pagerHeight)
+                        .fillMaxSize()
                         .testTag("${testTagPrefix}_tier_pager_${group.tier.id}")
                 ) { page ->
                     val console = tiles[page]
-                    val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
-                    val absOffset = signedOffset.absoluteValue
-                    val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
-
-                    // Prominent hero center scale (~1.18f) vs clearly smaller adjacent cards (0.84f / 0.72f)
-                    val activeScale = when {
-                        absOffset <= 1f -> lerp(UiTokens.CarouselFocusedScale, 0.84f, absOffset)
-                        absOffset <= 2f -> lerp(0.84f, 0.72f, absOffset - 1f)
-                        else -> lerp(0.72f, 0.64f, (absOffset - 2f).coerceAtMost(1f))
+                    val isCentered by remember(page, pagerState) {
+                        derivedStateOf {
+                            page == pagerState.currentPage &&
+                                pagerState.currentPageOffsetFraction.absoluteValue < 0.25f
+                        }
                     }
-                    val inactiveScale = when {
-                        absOffset <= 1f -> lerp(0.94f, 0.80f, absOffset)
-                        absOffset <= 2f -> lerp(0.80f, 0.70f, absOffset - 1f)
-                        else -> lerp(0.70f, 0.62f, (absOffset - 2f).coerceAtMost(1f))
+                    val zOrderIndex by remember(page, pagerState) {
+                        derivedStateOf {
+                            val absOffset = ((page - pagerState.currentPage) - pagerState.currentPageOffsetFraction).absoluteValue
+                            (3f - absOffset.coerceAtMost(3f)) * 10f
+                        }
                     }
-                    val scale = lerp(inactiveScale, activeScale, tierFocusFactor)
-
-                    val activeAlpha = when {
-                        absOffset <= 1f -> lerp(1f, 0.82f, absOffset)
-                        absOffset <= 2f -> lerp(0.82f, 0.58f, absOffset - 1f)
-                        else -> lerp(0.58f, 0.30f, (absOffset - 2f).coerceAtMost(1f))
-                    }
-                    val inactiveAlpha = when {
-                        absOffset <= 1f -> lerp(0.76f, 0.56f, absOffset)
-                        absOffset <= 2f -> lerp(0.56f, 0.40f, absOffset - 1f)
-                        else -> lerp(0.40f, 0.22f, (absOffset - 2f).coerceAtMost(1f))
-                    }
-                    val cardAlpha = lerp(inactiveAlpha, activeAlpha, tierFocusFactor)
-
-                    // Gentle inward perspective pull on ±2 outer cards keeps visual gaps crisp & uniform across all 5 cards
-                    val inwardPullPx = when {
-                        absOffset <= 1f -> 0f
-                        absOffset <= 2f -> -signedOffset.sign * cardSizePx * 0.22f * (absOffset - 1f)
-                        else -> -signedOffset.sign * cardSizePx * (0.22f + (absOffset - 2f).coerceAtMost(1f) * 0.24f)
-                    }
-
-                    // Slow 2D wiggle (vertical levitation float + gentle left-right rotational tilt)
-                    val floatWeight = focusFraction * focusFraction * tierFocusFactor
-                    val hoverTranslationY = (activeLiftPx + floatBobPx) * floatWeight
-                    val hoverRotationZ = floatTiltDeg * floatWeight
-
-                    val isCentered = page == pagerState.currentPage &&
-                        pagerState.currentPageOffsetFraction.absoluteValue < 0.25f
                     val isFocusedCard = isTierActive && isCentered
                     val cardFocusRequester = remember(console.id) { FocusRequester() }
 
@@ -556,8 +557,48 @@ private fun TierCarouselSection(
                     Box(
                         modifier = Modifier
                             .size(cardSize)
-                            .zIndex((3f - absOffset.coerceAtMost(3f)) * 10f)
+                            .zIndex(zOrderIndex)
                             .graphicsLayer {
+                                val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                val absOffset = signedOffset.absoluteValue
+                                val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
+                                val tierFocusFactor = tierFocusFactorState.value
+
+                                val activeScale = when {
+                                    absOffset <= 1f -> lerp(UiTokens.CarouselFocusedScale, 0.82f, absOffset)
+                                    absOffset <= 2f -> lerp(0.82f, 0.70f, absOffset - 1f)
+                                    else -> lerp(0.70f, 0.62f, (absOffset - 2f).coerceAtMost(1f))
+                                }
+                                val inactiveScale = when {
+                                    absOffset <= 1f -> lerp(0.94f, 0.80f, absOffset)
+                                    absOffset <= 2f -> lerp(0.80f, 0.68f, absOffset - 1f)
+                                    else -> lerp(0.68f, 0.60f, (absOffset - 2f).coerceAtMost(1f))
+                                }
+                                val scale = lerp(inactiveScale, activeScale, tierFocusFactor)
+
+                                val activeAlpha = when {
+                                    absOffset <= 1f -> lerp(1f, 0.80f, absOffset)
+                                    absOffset <= 2f -> lerp(0.80f, 0.56f, absOffset - 1f)
+                                    else -> lerp(0.56f, 0.28f, (absOffset - 2f).coerceAtMost(1f))
+                                }
+                                val inactiveAlpha = when {
+                                    absOffset <= 1f -> lerp(0.76f, 0.54f, absOffset)
+                                    absOffset <= 2f -> lerp(0.54f, 0.38f, absOffset - 1f)
+                                    else -> lerp(0.38f, 0.20f, (absOffset - 2f).coerceAtMost(1f))
+                                }
+                                val cardAlpha = lerp(inactiveAlpha, activeAlpha, tierFocusFactor)
+
+                                val inwardPullPx = when {
+                                    absOffset <= 1f -> 0f
+                                    absOffset <= 2f -> -signedOffset.sign * cardSizePx * 0.24f * (absOffset - 1f)
+                                    else -> -signedOffset.sign * cardSizePx * (0.24f + (absOffset - 2f).coerceAtMost(1f) * 0.24f)
+                                }
+
+                                val floatWeight = focusFraction * focusFraction * tierFocusFactor
+                                val floatBobPx = floatBobDpState.value * density.density
+                                val hoverTranslationY = (activeLiftPx + floatBobPx) * floatWeight
+                                val hoverRotationZ = floatTiltDegState.value * floatWeight
+
                                 scaleX = scale
                                 scaleY = scale
                                 translationX = inwardPullPx
@@ -595,6 +636,8 @@ private fun TierCarouselSection(
                             compact = compactHeight || cardSize < 120.dp,
                             isControllerMode = isControllerMode,
                             buttonGlyphStyle = buttonGlyphStyle,
+                            accentOverride = accentOverride,
+                            cornerSecondaryColor = secondaryAccentOverride,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .aspectRatio(1f)
@@ -606,6 +649,9 @@ private fun TierCarouselSection(
 
             // Compact position indicator dots for the active tier
             if (tiles.size > 1) {
+                val settledOrCurrentPage by remember(pagerState, tiles.size) {
+                    derivedStateOf { pagerState.currentPage.coerceIn(0, (tiles.size - 1).coerceAtLeast(0)) }
+                }
                 Row(
                     modifier = Modifier
                         .padding(top = 0.dp, bottom = if (compactHeight) 3.dp else 6.dp)
@@ -613,35 +659,39 @@ private fun TierCarouselSection(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val activeTile = tiles.getOrNull(pagerState.currentPage)
-                    val dotAccent = activeTile?.let {
-                        DynamicPaletteExtractor.parseColorSafe(it.accentHex, tierAccent)
-                    } ?: tierAccent
+                    val activeTile = tiles.getOrNull(settledOrCurrentPage)
+                    val dotAccent = remember(activeTile?.accentHex, tierAccent, accentOverride) {
+                        accentOverride ?: activeTile?.let {
+                            DynamicPaletteExtractor.parseColorSafe(it.accentHex, tierAccent)
+                        } ?: tierAccent
+                    }
 
                     if (tiles.size <= 14) {
                         tiles.forEachIndexed { idx, _ ->
-                            val active = idx == pagerState.currentPage
-                            val dotWidth by animateDpAsState(
-                                targetValue = if (active) 18.dp else 5.dp,
-                                animationSpec = ConsoleMotion.DpContainerSpring,
-                                label = "tierDotW"
-                            )
-                            val dotColor by animateColorAsState(
-                                targetValue = if (active) dotAccent else InfinityColors.BorderSubtle,
-                                animationSpec = ConsoleMotion.MicroColorSpec,
-                                label = "tierDotC"
+                            val active = idx == settledOrCurrentPage
+                            val dotProgressState = animateFloatAsState(
+                                targetValue = if (active) 1f else 0f,
+                                animationSpec = ConsoleMotion.ContainerSpring,
+                                label = "tierDotP"
                             )
                             Box(
                                 modifier = Modifier
                                     .height(5.dp)
-                                    .width(dotWidth)
+                                    .width(if (active) 18.dp else 5.dp)
+                                    .graphicsLayer {
+                                        val s = lerp(0.95f, 1.05f, dotProgressState.value)
+                                        scaleX = s
+                                    }
                                     .clip(CircleShape)
-                                    .background(dotColor)
+                                    .drawBehind {
+                                        val p = dotProgressState.value.coerceIn(0f, 1f)
+                                        drawRect(color = lerpColor(InfinityColors.BorderSubtle, dotAccent, p))
+                                    }
                             )
                         }
                     } else {
                         Text(
-                            text = "${pagerState.currentPage + 1} / ${tiles.size}",
+                            text = "${settledOrCurrentPage + 1} / ${tiles.size}",
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.Bold,
@@ -681,8 +731,8 @@ private fun TierSectionHeader(
             .padding(
                 start = horizontalStartPad,
                 end = horizontalStartPad + endInset,
-                top = if (compact) 3.dp else 5.dp,
-                bottom = 1.dp
+                top = if (compact) 2.dp else 4.dp,
+                bottom = 0.dp
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)

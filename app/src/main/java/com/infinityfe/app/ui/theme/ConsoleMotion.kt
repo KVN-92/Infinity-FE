@@ -34,65 +34,68 @@ import kotlin.math.abs
  */
 object ConsoleMotion {
     val FocusSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.70f,
-        stiffness = 680f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
     )
 
     val DpFocusSpring: SpringSpec<Dp> = spring(
-        dampingRatio = 0.70f,
-        stiffness = 680f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
     )
 
     val ContainerSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.76f,
-        stiffness = 520f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
     )
 
     val DpContainerSpring: SpringSpec<Dp> = spring(
-        dampingRatio = 0.76f,
-        stiffness = 520f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
     )
 
     val IntOffsetSpring: SpringSpec<IntOffset> = spring(
-        dampingRatio = 0.78f,
-        stiffness = 540f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
     )
 
     val IntSizeSpring: SpringSpec<IntSize> = spring(
-        dampingRatio = 0.80f,
-        stiffness = 520f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
     )
 
     val CarouselSnapSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.74f,
-        stiffness = 560f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
     )
 
     val ScrollSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.88f,
-        stiffness = 720f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
     )
 
-    val MicroColorSpec: TweenSpec<Color> = tween(durationMillis = 95, easing = FastOutSlowInEasing)
-    val MicroFloatSpec: TweenSpec<Float> = tween(durationMillis = 100, easing = FastOutSlowInEasing)
-    val MicroDpSpec: TweenSpec<Dp> = tween(durationMillis = 95, easing = FastOutSlowInEasing)
-    val FastFadeSpec: TweenSpec<Float> = tween(durationMillis = 110, easing = FastOutSlowInEasing)
+    val MicroColorSpec: TweenSpec<Color> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+    val MicroFloatSpec: TweenSpec<Float> = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+    val MicroDpSpec: TweenSpec<Dp> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+    val FastFadeSpec: TweenSpec<Float> = tween(durationMillis = 220, easing = FastOutSlowInEasing)
 
     fun directionalPageTransition(forward: Boolean): ContentTransform {
         val enterShift: (Int) -> Int = { width ->
-            val offset = (width * 0.14f).toInt().coerceAtLeast(24)
+            val offset = (width * 0.08f).toInt().coerceAtLeast(20)
             if (forward) offset else -offset
         }
         val exitShift: (Int) -> Int = { width ->
-            val offset = (width * 0.10f).toInt().coerceAtLeast(18)
+            val offset = (width * 0.06f).toInt().coerceAtLeast(16)
             if (forward) -offset else offset
         }
         return ContentTransform(
-            targetContentEnter = slideInHorizontally(animationSpec = IntOffsetSpring, initialOffsetX = enterShift) +
-                fadeIn(animationSpec = tween(145, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.985f, animationSpec = ContainerSpring),
-            initialContentExit = slideOutHorizontally(animationSpec = tween(110, easing = FastOutSlowInEasing), targetOffsetX = exitShift) +
-                fadeOut(animationSpec = tween(100, easing = FastOutSlowInEasing)),
+            targetContentEnter = slideInHorizontally(
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                initialOffsetX = enterShift
+            ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+            initialContentExit = slideOutHorizontally(
+                animationSpec = tween(200, easing = FastOutSlowInEasing),
+                targetOffsetX = exitShift
+            ) + fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
             sizeTransform = SizeTransform(clip = false)
         )
     }
@@ -100,20 +103,28 @@ object ConsoleMotion {
     fun drillTransition(forward: Boolean): ContentTransform {
         return if (forward) {
             ContentTransform(
-                targetContentEnter = slideInHorizontally(animationSpec = IntOffsetSpring) { (it * 0.10f).toInt().coerceAtLeast(18) } +
-                    scaleIn(initialScale = 0.96f, animationSpec = ContainerSpring) +
-                    fadeIn(animationSpec = tween(140, easing = FastOutSlowInEasing)),
-                initialContentExit = scaleOut(targetScale = 1.03f, animationSpec = tween(110)) +
-                    fadeOut(animationSpec = tween(100, easing = FastOutSlowInEasing)),
+                targetContentEnter = slideInHorizontally(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ) { (it * 0.08f).toInt().coerceAtLeast(16) } +
+                    scaleIn(initialScale = 0.975f, animationSpec = ContainerSpring) +
+                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                initialContentExit = scaleOut(
+                    targetScale = 1.02f,
+                    animationSpec = tween(200, easing = FastOutSlowInEasing)
+                ) + fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
                 sizeTransform = SizeTransform(clip = false)
             )
         } else {
             ContentTransform(
-                targetContentEnter = slideInHorizontally(animationSpec = IntOffsetSpring) { -(it * 0.08f).toInt().coerceAtLeast(14) } +
-                    scaleIn(initialScale = 1.03f, animationSpec = ContainerSpring) +
-                    fadeIn(animationSpec = tween(140, easing = FastOutSlowInEasing)),
-                initialContentExit = slideOutHorizontally(animationSpec = tween(110)) { (it * 0.10f).toInt().coerceAtLeast(18) } +
-                    fadeOut(animationSpec = tween(100, easing = FastOutSlowInEasing)),
+                targetContentEnter = slideInHorizontally(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ) { -(it * 0.07f).toInt().coerceAtLeast(14) } +
+                    scaleIn(initialScale = 1.02f, animationSpec = ContainerSpring) +
+                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                initialContentExit = slideOutHorizontally(
+                    animationSpec = tween(200, easing = FastOutSlowInEasing)
+                ) { (it * 0.08f).toInt().coerceAtLeast(16) } +
+                    fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
                 sizeTransform = SizeTransform(clip = false)
             )
         }
@@ -121,40 +132,40 @@ object ConsoleMotion {
 
     fun crossfadeTransition(): ContentTransform {
         return ContentTransform(
-            targetContentEnter = fadeIn(animationSpec = tween(135, easing = FastOutSlowInEasing)) +
+            targetContentEnter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
                 scaleIn(initialScale = 0.985f, animationSpec = ContainerSpring),
-            initialContentExit = fadeOut(animationSpec = tween(95, easing = FastOutSlowInEasing)),
+            initialContentExit = fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
             sizeTransform = SizeTransform(clip = false)
         )
     }
 
     fun modalEnterTransition(): EnterTransition {
-        return fadeIn(animationSpec = tween(130, easing = FastOutSlowInEasing)) +
+        return fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
             scaleIn(
-                initialScale = 0.94f,
-                animationSpec = spring(dampingRatio = 0.74f, stiffness = 560f)
+                initialScale = 0.95f,
+                animationSpec = ContainerSpring
             )
     }
 
     fun modalExitTransition(): ExitTransition {
-        return fadeOut(animationSpec = tween(95, easing = FastOutSlowInEasing)) +
-            scaleOut(targetScale = 0.96f, animationSpec = tween(95, easing = FastOutSlowInEasing))
+        return fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 0.97f, animationSpec = tween(180, easing = FastOutSlowInEasing))
     }
 
     fun backdropEnterTransition(): EnterTransition =
-        fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing))
+        fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
 
     fun backdropExitTransition(): ExitTransition =
-        fadeOut(animationSpec = tween(95, easing = FastOutSlowInEasing))
+        fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
 
     fun sheetSlideEnterTransition(): EnterTransition {
-        return slideInVertically(animationSpec = IntOffsetSpring) { (it * 0.35f).toInt() } +
-            fadeIn(animationSpec = tween(130, easing = FastOutSlowInEasing))
+        return slideInVertically(animationSpec = IntOffsetSpring) { (it * 0.28f).toInt() } +
+            fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
     }
 
     fun sheetSlideExitTransition(): ExitTransition {
-        return slideOutVertically(animationSpec = tween(105, easing = FastOutSlowInEasing)) { (it * 0.28f).toInt() } +
-            fadeOut(animationSpec = tween(95, easing = FastOutSlowInEasing))
+        return slideOutVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) { (it * 0.24f).toInt() } +
+            fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
     }
 }
 

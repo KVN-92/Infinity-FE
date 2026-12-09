@@ -159,9 +159,11 @@ class AppContainer(val appContext: Context) {
     }
 
     suspend fun refreshInstalledPackagesAndApps() {
-        _installedPackages.value = runCatching {
-            emulatorLauncher.queryInstalledPackages(appContext)
-        }.getOrDefault(emptySet())
+        _installedPackages.value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            runCatching {
+                emulatorLauncher.queryInstalledPackages(appContext)
+            }.getOrDefault(emptySet())
+        }
         androidAppsRepository.refreshInstalledApps()
         scanAndAutoAssignEmulators(overwriteExisting = false)
     }
@@ -180,9 +182,11 @@ class AppContainer(val appContext: Context) {
     ): Pair<com.infinityfe.app.emulator.SystemEmulatorScanResult, Int> {
         _isScanningEmulators.value = true
         return try {
-            val installed = runCatching {
-                emulatorLauncher.queryInstalledPackages(appContext)
-            }.getOrDefault(_installedPackages.value)
+            val installed = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching {
+                    emulatorLauncher.queryInstalledPackages(appContext)
+                }.getOrDefault(_installedPackages.value)
+            }
             _installedPackages.value = installed
 
             val apps = androidAppsRepository.appsFlow.first()

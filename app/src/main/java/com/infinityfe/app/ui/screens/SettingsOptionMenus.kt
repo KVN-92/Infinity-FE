@@ -3,7 +3,7 @@ package com.infinityfe.app.ui.screens
 import android.os.Build
 import android.os.Environment
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -1555,12 +1556,14 @@ private fun AppearanceAndThemeMenu(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 swatches.forEach { (hex, name) ->
-                    val swatchColor = DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                    val swatchColor = remember(hex, accent) {
+                        DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                    }
                     val isSelected = uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
-                    val swatchSize by animateDpAsState(
-                        targetValue = if (isSelected) 34.dp else 26.dp,
-                        animationSpec = ConsoleMotion.DpFocusSpring,
-                        label = "accentSwatchSize"
+                    val swatchScaleState = animateFloatAsState(
+                        targetValue = if (isSelected) 1.26f else 1f,
+                        animationSpec = ConsoleMotion.FocusSpring,
+                        label = "accentSwatchScale"
                     )
                     val ringColor by animateColorAsState(
                         targetValue = if (isSelected) InfinityColors.TextPrimary else swatchColor.copy(alpha = 0.45f),
@@ -1583,7 +1586,13 @@ private fun AppearanceAndThemeMenu(
                             shape = CircleShape,
                             color = swatchColor,
                             border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, ringColor),
-                            modifier = Modifier.size(swatchSize)
+                            modifier = Modifier
+                                .size(28.dp)
+                                .graphicsLayer {
+                                    val s = swatchScaleState.value
+                                    scaleX = s
+                                    scaleY = s
+                                }
                         ) {}
                         Text(
                             text = name.substringAfter(' '),

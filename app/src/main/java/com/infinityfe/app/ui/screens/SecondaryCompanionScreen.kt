@@ -4,7 +4,7 @@ import android.os.Environment
 import android.os.StatFs
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -65,6 +65,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -78,6 +79,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.data.repository.AndroidAppInfo
@@ -102,6 +105,7 @@ import com.infinityfe.app.retroachievements.raBadgeUrl
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
 import com.infinityfe.app.ui.components.MultiStorageVolumesCard
+import com.infinityfe.app.ui.components.StorageVolumeInfo
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
@@ -118,6 +122,8 @@ import com.infinityfe.app.ui.viewmodel.AppQuickActionItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.appDisplayModeLabel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -577,15 +583,25 @@ private fun CompanionLocalGameShowcase(
         }
     }
 
+    val context = LocalContext.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .focusProperties { canFocus = false }
     ) {
-        val bgModel = artworkModel(game.heroArtPath ?: game.screenshotPath ?: game.coverArtPath)
-        if (bgModel != null) {
+        val bgPath = game.heroArtPath ?: game.screenshotPath ?: game.coverArtPath
+        val bgRequest = remember(context, bgPath) {
+            artworkModel(bgPath)?.let { model ->
+                ImageRequest.Builder(context)
+                    .data(model)
+                    .size(256, 256)
+                    .crossfade(160)
+                    .build()
+            }
+        }
+        if (bgRequest != null) {
             AsyncImage(
-                model = bgModel,
+                model = bgRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -940,15 +956,25 @@ private fun CompanionConsoleOverview(
         EmulatorCatalog.findById(platWithCount?.platform?.defaultEmulatorId, uiState.customEmulators)
     }
 
+    val context = LocalContext.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .focusProperties { canFocus = false }
     ) {
-        val bgModel = artworkModel(console?.previewCovers?.firstOrNull())
-        if (bgModel != null) {
+        val bgPath = console?.previewCovers?.firstOrNull()
+        val bgRequest = remember(context, bgPath) {
+            artworkModel(bgPath)?.let { model ->
+                ImageRequest.Builder(context)
+                    .data(model)
+                    .size(256, 256)
+                    .crossfade(160)
+                    .build()
+            }
+        }
+        if (bgRequest != null) {
             AsyncImage(
-                model = bgModel,
+                model = bgRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -1293,17 +1319,14 @@ private fun CompanionRommOverview(
             return
         }
 
-        val showRomDetail = (romm.openedPlatformId != null || romm.searchQuery.isNotBlank()) && romm.selectedRom != null
-        if (showRomDetail && romm.selectedRom != null) {
-            val rom = romm.selectedRom!!
+        val displayedRom = uiState.displayedRommRoms.firstOrNull { it.id == romm.selectedRomId }
+            ?: uiState.displayedRommRoms.firstOrNull()
+        val showRomDetail = (romm.openedPlatformId != null || romm.searchQuery.isNotBlank()) && displayedRom != null
+        if (showRomDetail && displayedRom != null) {
+            val rom = displayedRom
             val coverReq = rommImageRequest(context, rom.coverUrl, romm.authHeader)
             val activeDl = uiState.downloads.firstOrNull { it.entity.rommRomId == rom.id }
-            val localInstalled = remember(rom, uiState.allGames) {
-                uiState.allGames.any {
-                    it.fileName.equals(rom.fileName.trim(), ignoreCase = true) ||
-                        (it.title.equals(rom.name.trim(), ignoreCase = true) && it.platformId.equals(rom.platformSlug, ignoreCase = true))
-                }
-            }
+            val localInstalled = uiState.matchedLocalGameByRomId.containsKey(rom.id)
 
             Row(
                 modifier = Modifier
@@ -1668,16 +1691,21 @@ private fun CompanionDownloadsOverview(
         ?: activeList.firstOrNull()
         ?: downloads.firstOrNull()
 
-    val storageVolumes = remember(
-        uiState.settings.romRootPath,
-        uiState.settings.romRootTreeUri,
-        completedCount
+    val romRootPath = uiState.settings.romRootPath
+    val romRootTreeUri = uiState.settings.romRootTreeUri
+    val storageVolumes by produceState<List<StorageVolumeInfo>>(
+        initialValue = emptyList(),
+        key1 = romRootPath,
+        key2 = romRootTreeUri,
+        key3 = completedCount
     ) {
-        readAllStorageVolumes(
-            context = context,
-            romRootPath = uiState.settings.romRootPath,
-            romRootTreeUri = uiState.settings.romRootTreeUri
-        )
+        value = withContext(Dispatchers.IO) {
+            readAllStorageVolumes(
+                context = context,
+                romRootPath = romRootPath,
+                romRootTreeUri = romRootTreeUri
+            )
+        }
     }
 
     Column(
@@ -1765,8 +1793,11 @@ fun SettingsTopShowcasePane(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val telemetry = uiState.telemetry
-    val freeBytes = remember(uiState.settings.romRootPath) {
-        readStorageHeadroom(uiState.settings.romRootPath)?.first
+    val romRootPath = uiState.settings.romRootPath
+    val freeBytes by produceState<Long?>(initialValue = null, key1 = romRootPath) {
+        value = withContext(Dispatchers.IO) {
+            readStorageHeadroom(romRootPath)?.first
+        }
     }
     val focusedCategory = coord.selectedSettingsCategory ?: coord.focusedSettingsCategory
     val activeSubpage = coord.selectedSettingsSubcategory
@@ -1812,9 +1843,9 @@ fun SettingsTopShowcasePane(
                     fontFamily = InfinityMonoFont,
                     color = accent
                 )
-                if (freeBytes != null) {
+                freeBytes?.let { free ->
                     Text(
-                        text = "${formatBytes(freeBytes)} free",
+                        text = "${formatBytes(free)} free",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = InfinityMonoFont,
                         color = InfinityColors.TextSecondary
@@ -2225,13 +2256,15 @@ fun SettingsTopShowcasePane(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     NEON_THEME_SWATCHES.forEach { (hex, _) ->
-                                        val swatchColor = DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                                        val swatchColor = remember(hex, accent) {
+                                            DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                                        }
                                         val selected = !uiState.settings.dynamicAccentEnabled &&
                                             activeHex.equals(hex, ignoreCase = true)
-                                        val swatchSize by animateDpAsState(
-                                            targetValue = if (selected) 24.dp else 18.dp,
-                                            animationSpec = ConsoleMotion.DpFocusSpring,
-                                            label = "companionSwatchSize"
+                                        val swatchScaleState = animateFloatAsState(
+                                            targetValue = if (selected) 1f else 0.75f,
+                                            animationSpec = ConsoleMotion.FocusSpring,
+                                            label = "companionSwatchScale"
                                         )
                                         Surface(
                                             shape = CircleShape,
@@ -2240,7 +2273,13 @@ fun SettingsTopShowcasePane(
                                                 width = if (selected) 2.dp else 1.dp,
                                                 color = if (selected) InfinityColors.TextPrimary else InfinityColors.BorderSubtle
                                             ),
-                                            modifier = Modifier.size(swatchSize)
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .graphicsLayer {
+                                                    val s = swatchScaleState.value
+                                                    scaleX = s
+                                                    scaleY = s
+                                                }
                                         ) {}
                                     }
                                 }

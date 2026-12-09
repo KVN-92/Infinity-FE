@@ -104,11 +104,23 @@ fun TopRoleContent(
     modifier: Modifier = Modifier
 ) {
     val selectedGame = uiState.selectedGame
-    val selectedPlatform = uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
-        ?: uiState.selectedPlatform
-    val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
-        viewModel.resolveEmulator(selectedGame, selectedPlatform)
-    } else null
+    val selectedPlatform = remember(uiState.platforms, selectedGame?.platformId, uiState.selectedPlatform) {
+        uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
+            ?: uiState.selectedPlatform
+    }
+    val resolvedEmu: ResolvedEmulator? = remember(
+        selectedGame?.id,
+        selectedGame?.emulatorOverrideId,
+        selectedPlatform?.id,
+        selectedPlatform?.defaultEmulatorId,
+        uiState.customEmulators,
+        uiState.installedPackages,
+        uiState.emulatorScanResult
+    ) {
+        if (selectedGame != null && selectedPlatform != null) {
+            viewModel.resolveEmulator(selectedGame, selectedPlatform)
+        } else null
+    }
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
     val metrics = LocalThorDisplayMetrics.current
     val topRootFocusRequester = remember { FocusRequester() }
@@ -157,10 +169,19 @@ fun TopRoleContent(
                     onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
                     onCloseRommPlatform = viewModel::closeOpenedRommPlatform,
                     onSearchRommRoms = viewModel::searchRommRoms,
+                    onSelectRommCollection = viewModel::selectRommCollection,
+                    onDownloadRommRom = viewModel::downloadRommRom,
+                    onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
                     rommContent = {
-                        SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
+                        SharedRommNavigatorContent(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            singleClickOpensPlatform = true,
+                            filterHorizontalPadding = 14.dp,
+                            showSortIcon = false
+                        )
                     },
                     raContent = {
                         SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
@@ -201,11 +222,23 @@ fun BottomRoleContent(
     modifier: Modifier = Modifier
 ) {
     val selectedGame = uiState.selectedGame
-    val selectedPlatform = uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
-        ?: uiState.selectedPlatform
-    val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
-        viewModel.resolveEmulator(selectedGame, selectedPlatform)
-    } else null
+    val selectedPlatform = remember(uiState.platforms, selectedGame?.platformId, uiState.selectedPlatform) {
+        uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
+            ?: uiState.selectedPlatform
+    }
+    val resolvedEmu: ResolvedEmulator? = remember(
+        selectedGame?.id,
+        selectedGame?.emulatorOverrideId,
+        selectedPlatform?.id,
+        selectedPlatform?.defaultEmulatorId,
+        uiState.customEmulators,
+        uiState.installedPackages,
+        uiState.emulatorScanResult
+    ) {
+        if (selectedGame != null && selectedPlatform != null) {
+            viewModel.resolveEmulator(selectedGame, selectedPlatform)
+        } else null
+    }
 
     SecondaryCompanionHost(
         uiState = uiState,
@@ -254,11 +287,23 @@ fun SingleScreenRootHost(
     modifier: Modifier = Modifier
 ) {
     val selectedGame = uiState.selectedGame
-    val selectedPlatform = uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
-        ?: uiState.selectedPlatform
-    val resolvedEmu: ResolvedEmulator? = if (selectedGame != null && selectedPlatform != null) {
-        viewModel.resolveEmulator(selectedGame, selectedPlatform)
-    } else null
+    val selectedPlatform = remember(uiState.platforms, selectedGame?.platformId, uiState.selectedPlatform) {
+        uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
+            ?: uiState.selectedPlatform
+    }
+    val resolvedEmu: ResolvedEmulator? = remember(
+        selectedGame?.id,
+        selectedGame?.emulatorOverrideId,
+        selectedPlatform?.id,
+        selectedPlatform?.defaultEmulatorId,
+        uiState.customEmulators,
+        uiState.installedPackages,
+        uiState.emulatorScanResult
+    ) {
+        if (selectedGame != null && selectedPlatform != null) {
+            viewModel.resolveEmulator(selectedGame, selectedPlatform)
+        } else null
+    }
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
@@ -309,10 +354,19 @@ fun SingleScreenRootHost(
                     onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
                     onCloseRommPlatform = viewModel::closeOpenedRommPlatform,
                     onSearchRommRoms = viewModel::searchRommRoms,
+                    onSelectRommCollection = viewModel::selectRommCollection,
+                    onDownloadRommRom = viewModel::downloadRommRom,
+                    onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
                     rommContent = {
-                        SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = !metrics.useTwoPaneLandscape)
+                        SharedRommNavigatorContent(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            singleClickOpensPlatform = !metrics.useTwoPaneLandscape,
+                            filterHorizontalPadding = if (metrics.useTwoPaneLandscape) 10.dp else 14.dp,
+                            showSortIcon = !metrics.useTwoPaneLandscape
+                        )
                     },
                     raContent = {
                         SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = !metrics.useTwoPaneLandscape)
@@ -610,11 +664,17 @@ fun SharedAndroidAppsContent(
 fun SharedRommNavigatorContent(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
-    singleClickOpensPlatform: Boolean
+    singleClickOpensPlatform: Boolean,
+    filterHorizontalPadding: androidx.compose.ui.unit.Dp = 10.dp,
+    showSortIcon: Boolean = false,
+    showCollectionsStrip: Boolean = false
 ) {
     RommNavigatorPane(
         uiState = uiState,
         singleClickOpensPlatform = singleClickOpensPlatform,
+        filterHorizontalPadding = filterHorizontalPadding,
+        showSortIcon = showSortIcon,
+        showCollectionsStrip = showCollectionsStrip,
         onConnect = viewModel::connectRomm,
         onDisconnect = viewModel::disconnectRomm,
         onRefreshPlatforms = viewModel::refreshRommPlatforms,
@@ -622,6 +682,10 @@ fun SharedRommNavigatorContent(
         onOpenPlatform = viewModel::openRommPlatform,
         onClosePlatform = viewModel::closeOpenedRommPlatform,
         onSearchRoms = viewModel::searchRommRoms,
+        onCycleSortOrder = viewModel::cycleRommSortOrder,
+        onToggleFilterLocal = viewModel::toggleRommFilterLocal,
+        onSelectRegionFilter = viewModel::setRommFilterRegion,
+        onClearFilters = viewModel::clearRommFilters,
         onLoadMoreRoms = viewModel::loadMoreRommRoms,
         onSelectRom = viewModel::selectRommRom,
         onSelectCollection = viewModel::selectRommCollection,

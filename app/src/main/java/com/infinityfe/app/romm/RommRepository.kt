@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 fun formatNetworkErrorMessage(throwable: Throwable): String {
     val cause = throwable.cause ?: throwable
@@ -51,6 +52,7 @@ class RommRepository(
     val state: StateFlow<RommUiState> = _state.asStateFlow()
 
     private var activeConfig: RommConnectionConfig? = null
+    private val romsRequestSeq = AtomicLong(0L)
 
     fun currentConnectionConfig(): RommConnectionConfig? = activeConfig
 
@@ -262,6 +264,7 @@ class RommRepository(
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {
         runCatching {
+            romsRequestSeq.incrementAndGet()
             activeConfig = null
             settingsRepository.clearRommCredentials()
             _state.value = RommUiState(serverUrl = _state.value.serverUrl)
@@ -446,6 +449,7 @@ class RommRepository(
     }
 
     fun closeOpenedPlatform() {
+        romsRequestSeq.incrementAndGet()
         _state.update {
             it.copy(
                 openedPlatformId = null,
@@ -471,7 +475,8 @@ class RommRepository(
                 append = false
             )
         } else {
-            _state.update { it.copy(roms = emptyList(), totalRoms = 0, selectedRomId = null) }
+            romsRequestSeq.incrementAndGet()
+            _state.update { it.copy(roms = emptyList(), totalRoms = 0, selectedRomId = null, isLoadingRoms = false, isLoadingMore = false) }
         }
     }
 
@@ -519,6 +524,7 @@ class RommRepository(
         offset: Int,
         append: Boolean
     ) = withContext(Dispatchers.IO) {
+        val requestId = romsRequestSeq.incrementAndGet()
         runCatching {
             val st = _state.value
             val authHeader = st.authHeader ?: return@runCatching
@@ -541,9 +547,11 @@ class RommRepository(
                 offset = offset
             )
 
+            if (romsRequestSeq.get() != requestId) return@runCatching
+
             res.fold(
                 onSuccess = { page ->
-                    applyRomsPage(page, append)
+                    applyRomsPage(page, append, requestId)
                 },
                 onFailure = { err ->
                     val retried = tryRefreshAndRetry { newHeader ->
@@ -558,9 +566,10 @@ class RommRepository(
                             offset = offset
                         )
                     }
+                    if (romsRequestSeq.get() != requestId) return@runCatching
                     if (retried != null) {
                         retried.fold(
-                            onSuccess = { page -> applyRomsPage(page, append) },
+                            onSuccess = { page -> applyRomsPage(page, append, requestId) },
                             onFailure = { retryErr ->
                                 _state.update {
                                     it.copy(
@@ -583,6 +592,7 @@ class RommRepository(
                 }
             )
         }.onFailure { err ->
+            if (romsRequestSeq.get() != requestId) return@onFailure
             _state.update {
                 it.copy(
                     isLoadingRoms = false,
@@ -593,8 +603,10 @@ class RommRepository(
         }
     }
 
-    private fun applyRomsPage(page: RommRomsPage, append: Boolean) {
+    private fun applyRomsPage(page: RommRomsPage, append: Boolean, requestId: Long) {
+        if (romsRequestSeq.get() != requestId) return
         _state.update { st ->
+            if (romsRequestSeq.get() != requestId) return@update st
             val merged = if (append) {
                 (st.roms + page.items).distinctBy { it.id }
             } else {

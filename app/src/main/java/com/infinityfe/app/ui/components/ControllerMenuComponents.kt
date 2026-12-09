@@ -89,19 +89,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
@@ -510,58 +517,61 @@ fun ConsoleFocusRowShell(
         }
     }
 
-    val rowScale by animateFloatAsState(
+    val rowScaleState = animateFloatAsState(
         targetValue = if (isFocused) 1.015f else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "rowScale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceObsidian.copy(alpha = 0.90f),
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "rowBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isFocused) accent else InfinityColors.BorderSubtle,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "rowBorder"
-    )
-    val borderWidth by animateDpAsState(
-        targetValue = if (isFocused) 1.8.dp else 1.dp,
-        animationSpec = ConsoleMotion.MicroDpSpec,
-        label = "rowBorderWidth"
-    )
-    val railWidth by animateDpAsState(
-        targetValue = if (isFocused) 4.dp else 0.dp,
-        animationSpec = ConsoleMotion.DpFocusSpring,
-        label = "rowRailWidth"
-    )
-    val railHeight by animateDpAsState(
-        targetValue = if (isFocused) 26.dp else 10.dp,
-        animationSpec = ConsoleMotion.DpFocusSpring,
-        label = "rowRailHeight"
-    )
-    val railAlpha by animateFloatAsState(
+    val focusProgressState = animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
-        label = "rowRailAlpha"
+        label = "rowFocusProgress"
     )
 
     val shape = RoundedCornerShape(10.dp)
-    Surface(
-        shape = shape,
-        color = bgColor,
-        border = BorderStroke(
-            width = borderWidth,
-            color = borderColor
-        ),
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = rowScale
-                scaleY = rowScale
+                val s = rowScaleState.value
+                scaleX = s
+                scaleY = s
             }
             .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
             .clip(shape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val bg = lerp(
+                    InfinityColors.SurfaceObsidian.copy(alpha = 0.90f),
+                    accent.copy(alpha = 0.22f),
+                    p
+                )
+                drawRect(color = bg)
+                if (p > 0.01f) {
+                    val railW = 4.dp.toPx() * p
+                    val railH = lerpFloat(10.dp.toPx(), 26.dp.toPx(), p).coerceAtMost(size.height)
+                    val topY = (size.height - railH) / 2f
+                    val corner = 3.dp.toPx()
+                    drawRoundRect(
+                        color = accent.copy(alpha = p),
+                        topLeft = Offset(0f, topY),
+                        size = Size(railW, railH),
+                        cornerRadius = CornerRadius(corner, corner)
+                    )
+                }
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val borderW = lerpFloat(1.dp.toPx(), 1.8.dp.toPx(), p)
+                val borderColor = lerp(InfinityColors.BorderSubtle, accent, p)
+                drawOutline(
+                    outline = outline,
+                    color = borderColor,
+                    style = Stroke(width = borderW)
+                )
+            }
             .focusProperties { canFocus = false }
             .then(
                 if (onClick != null) {
@@ -571,23 +581,8 @@ fun ConsoleFocusRowShell(
                 }
             )
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (railWidth > 0.1.dp) {
-                Box(
-                    modifier = Modifier
-                        .width(railWidth)
-                        .height(railHeight)
-                        .alpha(railAlpha)
-                        .clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
-                        .background(accent)
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                content()
-            }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            content()
         }
     }
 }
@@ -747,44 +742,52 @@ fun AnimatedNeonToggle(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val trackColor by animateColorAsState(
-        targetValue = if (checked && enabled) accent.copy(alpha = 0.34f) else InfinityColors.SurfaceElevated.copy(alpha = if (enabled) 0.95f else 0.45f),
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "toggleTrack"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (checked && enabled) accent else if (enabled) InfinityColors.BorderSubtle else InfinityColors.BorderSubtle.copy(alpha = 0.4f),
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "toggleBorder"
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 3.dp,
-        animationSpec = ConsoleMotion.DpFocusSpring,
-        label = "toggleThumbOffset"
-    )
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked && enabled) accent else if (enabled) InfinityColors.TextSecondary else InfinityColors.TextMuted,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "toggleThumbColor"
+    val checkedProgressState = animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "toggleProgress"
     )
 
     Box(
         modifier = modifier
             .size(width = 42.dp, height = 24.dp)
             .clip(CircleShape)
-            .background(trackColor)
-            .border(width = if (checked && enabled) 1.5.dp else 1.dp, color = borderColor, shape = CircleShape)
+            .drawBehind {
+                val p = checkedProgressState.value.coerceIn(0f, 1f)
+                val offTrack = InfinityColors.SurfaceElevated.copy(alpha = if (enabled) 0.95f else 0.45f)
+                val onTrack = if (enabled) accent.copy(alpha = 0.34f) else offTrack
+                val trackColor = lerp(offTrack, onTrack, p)
+
+                val offBorder = if (enabled) InfinityColors.BorderSubtle else InfinityColors.BorderSubtle.copy(alpha = 0.4f)
+                val onBorder = if (enabled) accent else offBorder
+                val borderColor = lerp(offBorder, onBorder, p)
+                val borderW = if (enabled) lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p) else 1.dp.toPx()
+
+                val cornerR = size.height / 2f
+                drawRoundRect(
+                    color = trackColor,
+                    cornerRadius = CornerRadius(cornerR, cornerR)
+                )
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = CornerRadius(cornerR, cornerR),
+                    style = Stroke(width = borderW)
+                )
+
+                val thumbDiameter = 16.dp.toPx()
+                val thumbX = lerpFloat(3.dp.toPx(), 22.dp.toPx(), p) + thumbDiameter / 2f
+                val thumbY = size.height / 2f
+                val offThumb = if (enabled) InfinityColors.TextSecondary else InfinityColors.TextMuted
+                val onThumb = if (enabled) accent else InfinityColors.TextMuted
+                drawCircle(
+                    color = lerp(offThumb, onThumb, p),
+                    radius = thumbDiameter / 2f,
+                    center = Offset(thumbX, thumbY)
+                )
+            }
             .focusProperties { canFocus = false }
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset, y = 3.dp)
-                .size(16.dp)
-                .clip(CircleShape)
-                .background(thumbColor)
-        )
-    }
+    )
 }
 
 @Composable
@@ -952,8 +955,12 @@ fun ConsoleStepperRow(
                         targetState = currentValue,
                         transitionSpec = {
                             val dir = if (lastDirection >= 0) 1 else -1
-                            (slideInHorizontally(ConsoleMotion.IntOffsetSpring) { dir * it / 3 } + fadeIn(tween(100)))
-                                .togetherWith(slideOutHorizontally(tween(80)) { -dir * it / 3 } + fadeOut(tween(75)))
+                            (slideInHorizontally(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dir * it / 3 } +
+                                fadeIn(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)))
+                                .togetherWith(
+                                    slideOutHorizontally(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -dir * it / 3 } +
+                                        fadeOut(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                )
                                 .using(SizeTransform(clip = false))
                         },
                         label = "stepperValueSlide"
@@ -1005,9 +1012,9 @@ fun ConsoleSubpageCardRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val chevronOffset by animateDpAsState(
-        targetValue = if (isFocused) 4.dp else 0.dp,
-        animationSpec = ConsoleMotion.DpFocusSpring,
+    val chevronOffsetDpState = animateFloatAsState(
+        targetValue = if (isFocused) 4f else 0f,
+        animationSpec = ConsoleMotion.FocusSpring,
         label = "subpageChevronOffset"
     )
     ConsoleFocusRowShell(
@@ -1075,7 +1082,9 @@ fun ConsoleSubpageCardRow(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = null,
                 tint = if (isFocused) accent else InfinityColors.TextMuted,
-                modifier = Modifier.offset(x = chevronOffset).size(18.dp)
+                modifier = Modifier
+                    .graphicsLayer { translationX = chevronOffsetDpState.value * density }
+                    .size(18.dp)
             )
         }
     }

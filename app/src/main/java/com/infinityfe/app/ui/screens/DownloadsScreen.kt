@@ -1,7 +1,6 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -48,8 +47,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -496,38 +501,48 @@ private fun DownloadRowCard(
     val e = entry.entity
     val st = entry.statusEnum
     val context = LocalContext.current
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isSelected) 1.015f else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "dlRowScale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "dlRowBg"
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "dlRowFocus"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "dlRowBorder"
-    )
+    val rowShape = RoundedCornerShape(12.dp)
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(rowShape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = rowShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = lerp(InfinityColors.BorderSubtle, accent, p),
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
+                )
+            }
             .clickable(onClick = onSelect)
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val coverReq = rommImageRequest(context, e.coverUrl, authHeader)
+                val coverReq = remember(e.coverUrl, authHeader) {
+                    rommImageRequest(context, e.coverUrl, authHeader)
+                }
                 Box(
                     modifier = Modifier
                         .size(40.dp)

@@ -1,7 +1,6 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -57,11 +56,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1046,45 +1048,53 @@ private fun RaGameRow(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isSelected) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "raGameScale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raGameBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raGameBorder"
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "raGameFocus"
     )
     val rowShape = RoundedCornerShape(10.dp)
-    Surface(
-        shape = rowShape,
-        color = bgColor,
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+    Box(
         modifier = Modifier
             .zIndex(if (isSelected) 1f else 0f)
             .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
             .drawBehind {
-                if (isSelected) {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                if (p > 0.01f) {
                     val outline = rowShape.createOutline(size, layoutDirection, this)
                     drawOutline(
                         outline = outline,
-                        color = accent.copy(alpha = 0.24f),
+                        color = accent.copy(alpha = 0.24f * p),
                         style = Stroke(width = 5.dp.toPx())
                     )
                 }
             }
             .clip(rowShape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = rowShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = lerp(InfinityColors.BorderSubtle, accent, p),
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
+                )
+            }
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1147,45 +1157,53 @@ private fun RaWantToPlayRow(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isSelected) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "raWtpScale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raWtpBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raWtpBorder"
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "raWtpFocus"
     )
     val rowShape = RoundedCornerShape(10.dp)
-    Surface(
-        shape = rowShape,
-        color = bgColor,
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+    Box(
         modifier = Modifier
             .zIndex(if (isSelected) 1f else 0f)
             .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
             .drawBehind {
-                if (isSelected) {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                if (p > 0.01f) {
                     val outline = rowShape.createOutline(size, layoutDirection, this)
                     drawOutline(
                         outline = outline,
-                        color = accent.copy(alpha = 0.24f),
+                        color = accent.copy(alpha = 0.24f * p),
                         style = Stroke(width = 5.dp.toPx())
                     )
                 }
             }
             .clip(rowShape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = rowShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = lerp(InfinityColors.BorderSubtle, accent, p),
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
+                )
+            }
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1234,41 +1252,46 @@ private fun RaAchievementRow(
     onTogglePlan: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isSelected) 1.015f else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "raAchScale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> accent.copy(alpha = 0.16f)
-            achievement.isEarned -> InfinityColors.SurfaceObsidian
-            else -> InfinityColors.SurfaceCard.copy(alpha = 0.7f)
-        },
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raAchBg"
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "raAchFocus"
     )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> accent
-            isPlanned -> accent.copy(alpha = 0.75f)
-            achievement.isEarned -> InfinityColors.Success.copy(alpha = 0.45f)
-            else -> InfinityColors.BorderSubtle
-        },
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raAchBorder"
-    )
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+    val baseBg = if (achievement.isEarned) InfinityColors.SurfaceObsidian else InfinityColors.SurfaceCard.copy(alpha = 0.7f)
+    val baseBorder = when {
+        isPlanned -> accent.copy(alpha = 0.75f)
+        achievement.isEarned -> InfinityColors.Success.copy(alpha = 0.45f)
+        else -> InfinityColors.BorderSubtle
+    }
+    val rowShape = RoundedCornerShape(12.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(rowShape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                drawRect(color = lerp(baseBg, accent.copy(alpha = 0.16f), p))
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = rowShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = lerp(baseBorder, accent, p),
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
+                )
+            }
             .clickable(enabled = !achievement.isEarned, onClick = onTogglePlan)
     ) {
         Row(
@@ -1369,37 +1392,42 @@ private fun PlannedAchievementCard(
 ) {
     val accent = LocalAccentColor.current
     var noteDraft by remember(item.achievementId, item.note) { mutableStateOf(item.note) }
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isSelected) 1.015f else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "raPlanScale"
     )
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceObsidian,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raPlanBg"
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "raPlanFocus"
     )
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> accent
-            item.isCompleted -> InfinityColors.Success.copy(alpha = 0.5f)
-            else -> accent.copy(alpha = 0.45f)
-        },
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "raPlanBorder"
-    )
+    val baseBorder = if (item.isCompleted) InfinityColors.Success.copy(alpha = 0.5f) else accent.copy(alpha = 0.45f)
+    val rowShape = RoundedCornerShape(12.dp)
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
-            .clip(RoundedCornerShape(12.dp))
+            .clip(rowShape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = rowShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = lerp(baseBorder, accent, p),
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
+                )
+            }
             .clickable(onClick = onOpenGame)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

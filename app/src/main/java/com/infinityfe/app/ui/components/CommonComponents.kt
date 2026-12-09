@@ -90,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -98,6 +99,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -106,7 +108,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -292,12 +296,12 @@ fun ConsoleCornerHud(
                             animationSpec = ConsoleMotion.MicroColorSpec,
                             label = "topTabContent"
                         )
-                        val tabScale by animateFloatAsState(
+                        val tabScaleState = animateFloatAsState(
                             targetValue = if (isTabSelected) 1.03f else 1f,
                             animationSpec = ConsoleMotion.FocusSpring,
                             label = "topTabScale"
                         )
-                        val iconPop by animateFloatAsState(
+                        val iconPopState = animateFloatAsState(
                             targetValue = if (isTabSelected) 1.08f else 0.96f,
                             animationSpec = ConsoleMotion.FocusSpring,
                             label = "topTabIconPop"
@@ -318,8 +322,9 @@ fun ConsoleCornerHud(
                             modifier = Modifier
                                 .testTag("hud_section_${section.name.lowercase()}")
                                 .graphicsLayer {
-                                    scaleX = tabScale
-                                    scaleY = tabScale
+                                    val s = tabScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
                                 .clip(RoundedCornerShape(999.dp))
                                 .animateContentSize(animationSpec = ConsoleMotion.IntSizeSpring)
@@ -353,8 +358,9 @@ fun ConsoleCornerHud(
                                     modifier = Modifier
                                         .size(if (ultraCompact) 14.dp else 15.dp)
                                         .graphicsLayer {
-                                            scaleX = iconPop
-                                            scaleY = iconPop
+                                            val p = iconPopState.value
+                                            scaleX = p
+                                            scaleY = p
                                         }
                                 )
 
@@ -363,11 +369,11 @@ fun ConsoleCornerHud(
                                     enter = expandHorizontally(
                                         animationSpec = ConsoleMotion.IntSizeSpring,
                                         expandFrom = Alignment.Start
-                                    ) + fadeIn(animationSpec = tween(130)),
+                                    ) + fadeIn(animationSpec = ConsoleMotion.FastFadeSpec),
                                     exit = shrinkHorizontally(
-                                        animationSpec = tween(105),
+                                        animationSpec = ConsoleMotion.IntSizeSpring,
                                         shrinkTowards = Alignment.Start
-                                    ) + fadeOut(animationSpec = tween(80))
+                                    ) + fadeOut(animationSpec = tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Spacer(Modifier.width(5.dp))
@@ -629,31 +635,39 @@ fun ConsoleOsPill(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "pillBg"
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "pillProgress"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) accent else InfinityColors.HairlineBorder,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "pillBorder"
-    )
-    val pillScale by animateFloatAsState(
+    val pillScaleState = animateFloatAsState(
         targetValue = if (selected) 1.03f else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "pillScale"
     )
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = bgColor,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+    val pillShape = RoundedCornerShape(999.dp)
+    Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = pillScale
-                scaleY = pillScale
+                val s = pillScaleState.value
+                scaleX = s
+                scaleY = s
             }
-            .clip(RoundedCornerShape(999.dp))
+            .clip(pillShape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                drawRect(color = lerp(InfinityColors.ObsidianContainer, accent.copy(alpha = 0.22f), p))
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = pillShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = lerp(InfinityColors.HairlineBorder, accent, p),
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
+                )
+            }
             .focusProperties { canFocus = false }
             .clickable(enabled = enabled, onClick = onClick)
     ) {
@@ -706,21 +720,12 @@ fun ConsoleOsActionButton(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(10.dp)
-    val targetBgColor = when {
-        !enabled -> InfinityColors.ObsidianContainer
-        primary -> accent
-        isFocused -> accent.copy(alpha = 0.18f)
-        else -> InfinityColors.ObsidianElevated
-    }
-    val targetBorderColor = when {
-        !enabled -> InfinityColors.HairlineBorder
-        primary -> Color.White.copy(alpha = 0.25f)
-        isFocused -> accent
-        else -> InfinityColors.HairlineBorder
-    }
-    val bgColor by animateColorAsState(targetBgColor, ConsoleMotion.MicroColorSpec, label = "actionBtnBg")
-    val borderColor by animateColorAsState(targetBorderColor, ConsoleMotion.MicroColorSpec, label = "actionBtnBorder")
-    val btnScale by animateFloatAsState(
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isFocused && enabled) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "actionBtnProgress"
+    )
+    val btnScaleState = animateFloatAsState(
         targetValue = if (isFocused && enabled) 1.035f else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "actionBtnScale"
@@ -732,17 +737,40 @@ fun ConsoleOsActionButton(
         else -> InfinityColors.TextPrimary
     }
 
-    Surface(
-        shape = shape,
-        color = bgColor,
-        border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .graphicsLayer {
-                scaleX = btnScale
-                scaleY = btnScale
+                val s = btnScaleState.value
+                scaleX = s
+                scaleY = s
             }
             .heightIn(min = if (compact) 36.dp else 48.dp)
             .clip(shape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val bg = when {
+                    !enabled -> InfinityColors.ObsidianContainer
+                    primary -> accent
+                    else -> lerp(InfinityColors.ObsidianElevated, accent.copy(alpha = 0.18f), p)
+                }
+                drawRect(color = bg)
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val borderC = when {
+                    !enabled -> InfinityColors.HairlineBorder
+                    primary -> Color.White.copy(alpha = 0.25f)
+                    else -> lerp(InfinityColors.HairlineBorder, accent, p)
+                }
+                drawOutline(
+                    outline = outline,
+                    color = borderC,
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
+                )
+            }
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Row(
@@ -914,26 +942,36 @@ fun GameCoverCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val platAccent = DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.5.dp else 1.dp,
-        animationSpec = tween(140),
-        label = "cardBorderW"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) accent else InfinityColors.BorderSubtle,
-        animationSpec = tween(160),
-        label = "cardBorderC"
+    val platAccent = remember(platformAccentHex, accent) {
+        DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
+    }
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "cardFocusProgress"
     )
 
     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
-    val model = artworkModel(artPath)
+    val model = remember(artPath) { artworkModel(artPath) }
+    val cardShape = RoundedCornerShape(12.dp)
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) InfinityColors.SurfaceCard else InfinityColors.SurfaceObsidian)
-            .border(borderWidth, borderColor, RoundedCornerShape(12.dp))
+            .clip(cardShape)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                drawRect(color = lerp(InfinityColors.SurfaceObsidian, InfinityColors.SurfaceCard, p))
+            }
+            .drawWithContent {
+                drawContent()
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                val outline = cardShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = lerp(InfinityColors.BorderSubtle, accent, p),
+                    style = Stroke(width = lerpFloat(1.dp.toPx(), 2.5.dp.toPx(), p))
+                )
+            }
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -1551,22 +1589,16 @@ fun ConsoleCard(
     maxPreviewCoverHeight: Dp = 96.dp,
     isControllerMode: Boolean = false,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    accentOverride: Color? = null,
+    cornerSecondaryColor: Color = InfinityColors.NeonViolet,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
     val glyphs = buttonGlyphsFor(buttonGlyphStyle)
-    val platColor = DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 2.dp else 1.dp,
-        animationSpec = ConsoleMotion.MicroDpSpec,
-        label = "consoleBorderW"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) platColor else InfinityColors.HairlineBorder,
-        animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "consoleBorderC"
-    )
-    val glowAlpha by animateFloatAsState(
+    val platColor = remember(console.accentHex, accent, accentOverride) {
+        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
+    }
+    val glowAlphaState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
         label = "consoleGlowAlpha"
@@ -1579,6 +1611,7 @@ fun ConsoleCard(
         modifier = modifier
             .aspectRatio(1f)
             .drawBehind {
+                val glowAlpha = glowAlphaState.value.coerceIn(0f, 1f)
                 if (glowAlpha > 0.01f) {
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
                     // Subtle outer luminous halo + tighter inner rim glow (pure OLED luminescence)
@@ -1595,19 +1628,35 @@ fun ConsoleCard(
                 }
             }
     ) {
-        Surface(
-            shape = cardShape,
-            color = if (isSelected) InfinityColors.ObsidianElevated else InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
-            border = BorderStroke(borderWidth, borderColor),
-            shadowElevation = 0.dp,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(cardShape)
+                .drawBehind {
+                    val p = glowAlphaState.value.coerceIn(0f, 1f)
+                    drawRect(
+                        color = lerp(
+                            InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
+                            InfinityColors.ObsidianElevated,
+                            p
+                        )
+                    )
+                }
+                .drawWithContent {
+                    drawContent()
+                    val p = glowAlphaState.value.coerceIn(0f, 1f)
+                    val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
+                    drawRoundRect(
+                        color = lerp(InfinityColors.HairlineBorder, platColor, p),
+                        cornerRadius = cr,
+                        style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
+                    )
+                }
                 .then(
                     if (isSelected) {
                         Modifier.neonCornerBrackets(
                             color = platColor,
-                            secondaryColor = InfinityColors.NeonViolet,
+                            secondaryColor = cornerSecondaryColor,
                             strokeDp = 2.dp,
                             bracketLengthDp = 12.dp
                         )

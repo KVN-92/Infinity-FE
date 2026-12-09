@@ -93,6 +93,7 @@ import com.infinityfe.app.ui.components.buildFallbackActionItems
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.handleSettingsGamepadAction
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
+import com.infinityfe.app.ui.theme.InfinityColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -100,10 +101,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -264,6 +267,9 @@ data class InfinityUiState(
     val telemetry: DeviceTelemetry = DeviceTelemetry(),
     val availableRegions: List<String> = emptyList(),
     val rommState: RommUiState = RommUiState(),
+    val displayedRommRoms: List<RommRom> = emptyList(),
+    val availableRommRegions: List<String> = emptyList(),
+    val matchedLocalGameByRomId: Map<Int, GameEntity> = emptyMap(),
     val raState: RaUiState = RaUiState(),
     val downloads: List<DownloadUiEntry> = emptyList(),
     val activeActivityCount: Int = 0,
@@ -401,63 +407,30 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
-    private val _detailRomVerification = MutableStateFlow<RomVerificationReport?>(null)
-    private val _isVerifyingDetailRom = MutableStateFlow(false)
-    private val _systemPermissions = MutableStateFlow(container.systemPermissionsManager.snapshot())
-    private val _downloadSpeedHistory = MutableStateFlow<List<Long>>(List(36) { 0L })
-    private var verifyRomJob: Job? = null
+    private data class DerivedLibraryIndex(
+        val gamesByPlatform: Map<String, List<GameEntity>> = emptyMap(),
+        val populatedPlatformTiles: List<ConsoleTileInfo> = emptyList(),
+        val populatedPlatformIds: Set<String> = emptySet(),
+        val platformsById: Map<String, PlatformEntity> = emptyMap(),
+        val androidGamesApps: List<AndroidAppInfo> = emptyList(),
+        val appFolderInfos: List<AppFolderInfo> = emptyList(),
+        val favoriteGames: List<GameEntity> = emptyList(),
+        val recentGames: List<GameEntity> = emptyList(),
+        val consoleTiers: List<ConsoleTierGroup> = emptyList(),
+        val consoleTiles: List<ConsoleTileInfo> = emptyList(),
+        val consoleTilesById: Map<String, ConsoleTileInfo> = emptyMap()
+    )
 
-    private val emulatorScanPairFlow = combine(
-        container.emulatorScanResult,
-        container.isScanningEmulators
-    ) { scanResult, scanning -> scanResult to scanning }
-
-    private val auxStateFlow = combine(
-        _detailRomVerification,
-        _isVerifyingDetailRom,
-        _systemPermissions,
-        _downloadSpeedHistory,
-        emulatorScanPairFlow
-    ) { report, verifying, permissions, speedHistory, scanPair ->
-        AuxUiBundle(
-            detailRomVerification = report,
-            isVerifyingDetailRom = verifying,
-            systemPermissions = permissions,
-            downloadSpeedHistory = speedHistory,
-            emulatorScanResult = scanPair.first,
-            isScanningEmulators = scanPair.second
-        )
-    }
-
-    private val opsDataFlow = combine(
-        container.romScanner.progress,
-        container.metadataScraperManager.progress,
-        container.deviceTelemetryMonitor.observeTelemetry(),
-        collectionGamesFlow,
-        container.diagnosticsLogStore.entries
-    ) { scan, scrape, telemetry, colGames, diagLogs ->
-        OpsBundle(scan, scrape, telemetry, colGames, diagLogs)
-    }
-
-    private val remoteServicesFlow = combine(
-        rommRepo.state,
-        raRepo.state,
-        downloadManager.downloads,
-        downloadManager.isBackgroundWorkerActive
-    ) { romm, ra, downloads, workerActive ->
-        RemoteServicesBundle(romm, ra, downloads, workerActive)
-    }
-
-    val uiState: StateFlow<InfinityUiState> = combine(
-        baseDataFlow,
-        secondaryDataFlow,
-        opsDataFlow,
-        remoteServicesFlow,
-        auxStateFlow
-    ) { base, sec, ops, remote, aux ->
-        val coord = base.coordinator
-        val platformsList = base.platforms
-        val gamesByPlatform = base.allGames.groupBy { it.platformId }
+    private val derivedLibraryIndexFlow: StateFlow<DerivedLibraryIndex> = combine(
+        libraryRepo.platformsWithCount,
+        allGamesFlow,
+        appsAndFoldersFlow,
+        libraryRepo.collectionsWithCount,
+        collectionGamesFlow
+    ) { platformsList, allGames, appsPair, collections, collectionGames ->
+        val (androidApps, appFolders) = appsPair
+        val gamesByPlatform = allGames.groupBy { it.platformId }
+        val platformsById = platformsList.associate { it.platform.id to it.platform }
 
         val populatedPlatformTiles = platformsList
             .filter { pwc -> pwc.gameCount > 0 }
@@ -482,7 +455,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }
 
-        val androidGamesApps = sec.androidApps.filter { app ->
+        val androidGamesApps = androidApps.filter { app ->
             !app.isHidden && (app.isAutoDetectedGame || app.isPinnedGame)
         }
         val androidGamesTile = if (androidGamesApps.isNotEmpty()) {
@@ -504,8 +477,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             null
         }
 
-        val appFolderInfos = sec.appFolders.map { folder ->
-            val appsInFolder = sec.androidApps.filter { folder.id in it.folderIds }
+        val appFolderInfos = appFolders.map { folder ->
+            val appsInFolder = androidApps.filter { folder.id in it.folderIds }
             val visibleCount = appsInFolder.count { !it.isHidden }
             AppFolderInfo(
                 entity = folder,
@@ -533,12 +506,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }
 
-        val favoriteGames = deduplicateGameList(base.allGames.filter { it.isFavorite })
-        val recentGames = deduplicateGameList(
-            base.allGames
-                .filter { it.lastPlayedAt > 0L }
-                .sortedByDescending { it.lastPlayedAt }
-        )
+        val favoriteGames = allGames.filter { it.isFavorite }
+        val recentGames = allGames
+            .filter { it.lastPlayedAt > 0L }
+            .sortedByDescending { it.lastPlayedAt }
 
         val allGamesTile = ConsoleTileInfo(
             id = ALL_GAMES_FOLDER_ID,
@@ -547,14 +518,14 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             manufacturer = "Complete Library",
             releaseYear = 2026,
             accentHex = "#38BDF8",
-            gameCount = base.allGames.size,
-            totalPlaytimeSeconds = base.allGames.sumOf { it.playtimeSeconds },
+            gameCount = allGames.size,
+            totalPlaytimeSeconds = allGames.sumOf { it.playtimeSeconds },
             usesDualScreen = false,
-            previewCovers = base.allGames.mapNotNull {
+            previewCovers = allGames.mapNotNull {
                 it.coverArtPath ?: it.screenshotPath ?: it.heroArtPath
             }.take(3),
             kind = ConsoleTileKind.ALL_GAMES_FOLDER,
-            subtitle = "${base.allGames.size} ${if (base.allGames.size == 1) "game" else "games"}"
+            subtitle = "${allGames.size} ${if (allGames.size == 1) "game" else "games"}"
         )
 
         val favoritesTile = ConsoleTileInfo(
@@ -602,18 +573,15 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             manufacturer = "Custom Sets",
             releaseYear = 2026,
             accentHex = "#A855F7",
-            gameCount = sec.collections.size,
-            totalPlaytimeSeconds = ops.collectionGames.sumOf { it.playtimeSeconds },
+            gameCount = collections.size,
+            totalPlaytimeSeconds = collectionGames.sumOf { it.playtimeSeconds },
             usesDualScreen = false,
-            previewCovers = ops.collectionGames.mapNotNull {
+            previewCovers = collectionGames.mapNotNull {
                 it.coverArtPath ?: it.screenshotPath ?: it.heroArtPath
             }.take(3),
             kind = ConsoleTileKind.COLLECTIONS_FOLDER,
-            subtitle = "${sec.collections.size} ${if (sec.collections.size == 1) "list" else "lists"}"
+            subtitle = "${collections.size} ${if (collections.size == 1) "list" else "lists"}"
         )
-
-        val effectiveInConsolesFolder = false
-        val effectiveCategory: ConsoleCategory? = null
 
         val rawConsoleTiles = (listOfNotNull(
             allGamesTile,
@@ -625,22 +593,125 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val consoleTiers = groupConsolesIntoBrandTiers(rawConsoleTiles)
         val consoleTiles = consoleTiers.flatMap { it.tiles }
 
-        val rommConsoleTiers = groupConsolesIntoBrandTiers(
+        DerivedLibraryIndex(
+            gamesByPlatform = gamesByPlatform,
+            populatedPlatformTiles = populatedPlatformTiles,
+            populatedPlatformIds = populatedPlatformTiles.mapTo(HashSet(populatedPlatformTiles.size)) { it.id },
+            platformsById = platformsById,
+            androidGamesApps = androidGamesApps,
+            appFolderInfos = appFolderInfos,
+            favoriteGames = favoriteGames,
+            recentGames = recentGames,
+            consoleTiers = consoleTiers,
+            consoleTiles = consoleTiles,
+            consoleTilesById = consoleTiles.associateBy { it.id }
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = DerivedLibraryIndex()
+        )
+
+    private val rommConsoleTiersFlow: StateFlow<List<ConsoleTierGroup>> = combine(
+        rommRepo.state.map { it.platforms to it.isConnected }.distinctUntilChanged(),
+        libraryRepo.platformsWithCount
+    ) { _, platformsList ->
+        groupConsolesIntoBrandTiers(
             buildRommConsoleTiles(
-                rommState = remote.rommState,
+                rommState = rommRepo.state.value,
                 localPlatforms = platformsList.map { it.platform }
             )
         )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = emptyList()
+        )
 
-        val highlightedConsole = consoleTiles.firstOrNull { it.id == coord.highlightedConsoleId }
-            ?: consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
+    private val _detailRomVerification = MutableStateFlow<RomVerificationReport?>(null)
+    private val _isVerifyingDetailRom = MutableStateFlow(false)
+    private val _systemPermissions = MutableStateFlow(SystemPermissionsStatus())
+    private val _downloadSpeedHistory = MutableStateFlow<List<Long>>(List(36) { 0L })
+    private var verifyRomJob: Job? = null
+
+    private val emulatorScanPairFlow = combine(
+        container.emulatorScanResult,
+        container.isScanningEmulators
+    ) { scanResult, scanning -> scanResult to scanning }
+
+    private val auxStateFlow = combine(
+        _detailRomVerification,
+        _isVerifyingDetailRom,
+        _systemPermissions,
+        _downloadSpeedHistory,
+        emulatorScanPairFlow
+    ) { report, verifying, permissions, speedHistory, scanPair ->
+        AuxUiBundle(
+            detailRomVerification = report,
+            isVerifyingDetailRom = verifying,
+            systemPermissions = permissions,
+            downloadSpeedHistory = speedHistory,
+            emulatorScanResult = scanPair.first,
+            isScanningEmulators = scanPair.second
+        )
+    }
+
+    private val opsDataFlow = combine(
+        container.romScanner.progress,
+        container.metadataScraperManager.progress,
+        container.deviceTelemetryMonitor.observeTelemetry(),
+        collectionGamesFlow,
+        container.diagnosticsLogStore.entries
+    ) { scan, scrape, telemetry, colGames, diagLogs ->
+        OpsBundle(scan, scrape, telemetry, colGames, diagLogs)
+    }
+
+    private val remoteServicesFlow = combine(
+        rommRepo.state,
+        raRepo.state,
+        downloadManager.downloads,
+        downloadManager.isBackgroundWorkerActive
+    ) { romm, ra, downloads, workerActive ->
+        RemoteServicesBundle(romm, ra, downloads, workerActive)
+    }
+
+    private val opsAndRemoteFlow = combine(
+        opsDataFlow,
+        remoteServicesFlow,
+        rommConsoleTiersFlow
+    ) { ops, remote, rommTiers ->
+        Triple(ops, remote, rommTiers)
+    }
+
+    val uiState: StateFlow<InfinityUiState> = combine(
+        baseDataFlow,
+        secondaryDataFlow,
+        derivedLibraryIndexFlow,
+        opsAndRemoteFlow,
+        auxStateFlow
+    ) { base, sec, index, opsRemote, aux ->
+        val (ops, remote, rommConsoleTiers) = opsRemote
+        val coord = base.coordinator
+        val platformsList = base.platforms
+
+        val effectiveInConsolesFolder = false
+        val effectiveCategory: ConsoleCategory? = null
+
+        val consoleTiers = index.consoleTiers
+        val consoleTiles = index.consoleTiles
+
+        val highlightedConsole = coord.highlightedConsoleId?.let { index.consoleTilesById[it] }
+            ?: coord.openedConsoleId?.let { index.consoleTilesById[it] }
             ?: consoleTiles.firstOrNull()
 
-        val allLookupTiles = consoleTiles
         val openedFolderTile = coord.openedConsoleId?.let { openId ->
-            allLookupTiles.firstOrNull { it.id == openId }
+            index.consoleTilesById[openId]
                 ?: parseCustomFolderId(openId)?.let { fid ->
-                    appFolderInfos.firstOrNull { it.entity.id == fid }?.let { info ->
+                    index.appFolderInfos.firstOrNull { it.entity.id == fid }?.let { info ->
                         ConsoleTileInfo(
                             id = openId,
                             displayName = info.entity.name,
@@ -660,10 +731,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         }
 
         val currentAndroidFolderApps = when {
-            coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID -> androidGamesApps
+            coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID -> index.androidGamesApps
             parseCustomFolderId(coord.openedConsoleId) != null -> {
                 val fid = parseCustomFolderId(coord.openedConsoleId)
-                appFolderInfos.firstOrNull { it.entity.id == fid }
+                index.appFolderInfos.firstOrNull { it.entity.id == fid }
                     ?.apps
                     ?.filter { !it.isHidden }
                     .orEmpty()
@@ -671,48 +742,44 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             else -> emptyList()
         }
 
-        val openedRomId = coord.openedConsoleId?.takeIf { id ->
-            populatedPlatformTiles.any { it.id == id }
-        }
+        val openedRomId = coord.openedConsoleId?.takeIf { it in index.populatedPlatformIds }
         val highlightedRomId = highlightedConsole?.takeIf { it.kind == ConsoleTileKind.ROM_PLATFORM }?.id
 
         val effectivePlatformId = when {
             openedRomId != null -> openedRomId
             highlightedRomId != null -> highlightedRomId
-            else -> coord.selectedPlatformId?.takeIf { id ->
-                populatedPlatformTiles.any { it.id == id }
-            } ?: populatedPlatformTiles.firstOrNull()?.id
+            else -> coord.selectedPlatformId?.takeIf { it in index.populatedPlatformIds }
+                ?: index.populatedPlatformTiles.firstOrNull()?.id
         }
 
-        val selectedPlatform = platformsList.firstOrNull { it.platform.id == effectivePlatformId }?.platform
+        val selectedPlatform = effectivePlatformId?.let { index.platformsById[it] }
 
-        val rawSectionGames = when (coord.activeSection) {
+        val sectionGames = when (coord.activeSection) {
             FrontendSection.LOCAL_LIBRARY -> when (coord.openedConsoleId) {
                 ALL_GAMES_FOLDER_ID -> base.allGames
-                FAVORITES_FOLDER_ID -> favoriteGames
-                RECENT_FOLDER_ID -> recentGames
+                FAVORITES_FOLDER_ID -> index.favoriteGames
+                RECENT_FOLDER_ID -> index.recentGames
                 COLLECTIONS_FOLDER_ID -> ops.collectionGames
                 null -> when (coord.localLibraryViewMode) {
-                    LocalLibraryViewMode.FAVORITES -> favoriteGames
-                    LocalLibraryViewMode.RECENT -> recentGames
+                    LocalLibraryViewMode.FAVORITES -> index.favoriteGames
+                    LocalLibraryViewMode.RECENT -> index.recentGames
                     LocalLibraryViewMode.COLLECTIONS -> ops.collectionGames
                     LocalLibraryViewMode.CONSOLES -> {
                         if (highlightedRomId == null) emptyList()
-                        else base.allGames.filter { it.platformId == highlightedRomId }
+                        else index.gamesByPlatform[highlightedRomId].orEmpty()
                     }
                 }
                 else -> {
                     val targetRomId = openedRomId ?: highlightedRomId
                     if (targetRomId == null) emptyList()
-                    else base.allGames.filter { it.platformId == targetRomId }
+                    else index.gamesByPlatform[targetRomId].orEmpty()
                 }
             }
             else -> {
                 if (effectivePlatformId == null) base.allGames
-                else base.allGames.filter { it.platformId == effectivePlatformId }
+                else index.gamesByPlatform[effectivePlatformId].orEmpty()
             }
         }
-        val sectionGames = deduplicateGameList(rawSectionGames)
 
         val availableRegions = sectionGames
             .mapNotNull { it.region?.trim()?.takeIf { r -> r.isNotEmpty() } }
@@ -720,18 +787,22 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             .sorted()
 
         val query = coord.searchQuery.trim()
-        val filtered = deduplicateGameList(sectionGames.filter { game ->
-            val matchesQuery = query.isEmpty() ||
-                game.title.contains(query, ignoreCase = true) ||
-                (game.genre?.contains(query, ignoreCase = true) == true) ||
-                (game.developer?.contains(query, ignoreCase = true) == true)
-            val matchesFav = !coord.filterOnlyFavorites || game.isFavorite
-            val matchesRegion = coord.filterRegion == null ||
-                game.region.equals(coord.filterRegion, ignoreCase = true)
-            matchesQuery && matchesFav && matchesRegion
-        })
+        val filtered = if (query.isEmpty() && !coord.filterOnlyFavorites && coord.filterRegion == null) {
+            sectionGames
+        } else {
+            sectionGames.filter { game ->
+                val matchesQuery = query.isEmpty() ||
+                    game.title.contains(query, ignoreCase = true) ||
+                    (game.genre?.contains(query, ignoreCase = true) == true) ||
+                    (game.developer?.contains(query, ignoreCase = true) == true)
+                val matchesFav = !coord.filterOnlyFavorites || game.isFavorite
+                val matchesRegion = coord.filterRegion == null ||
+                    game.region.equals(coord.filterRegion, ignoreCase = true)
+                matchesQuery && matchesFav && matchesRegion
+            }
+        }
 
-        val sorted = deduplicateGameList(when (coord.sortOrder) {
+        val sorted = when (coord.sortOrder) {
             GameSortOrder.TITLE_ASC -> filtered.sortedBy { it.sortTitle.lowercase() }
             GameSortOrder.TITLE_DESC -> filtered.sortedByDescending { it.sortTitle.lowercase() }
             GameSortOrder.RECENTLY_PLAYED -> filtered.sortedWith(
@@ -746,7 +817,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 compareBy<GameEntity> { it.releaseDate ?: "9999" }
                     .thenBy { it.sortTitle.lowercase() }
             )
-        })
+        }
 
         val selectedGame = sorted.firstOrNull { it.id == coord.selectedGameId }
             ?: sorted.firstOrNull()
@@ -759,6 +830,83 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
         }
         val activeScrapeCount = if (ops.scrapeProgress.isScraping) 1 else 0
+
+        val rawRommRoms = remote.rommState.roms
+        val dedupedRommRoms = if (rawRommRoms.size <= 1) {
+            rawRommRoms
+        } else {
+            val seenIds = HashSet<Int>(rawRommRoms.size)
+            val seenKeys = HashSet<String>(rawRommRoms.size)
+            val acc = ArrayList<RommRom>(rawRommRoms.size)
+            for (rom in rawRommRoms) {
+                if (rom.id > 0 && !seenIds.add(rom.id)) continue
+                val fallbackKey = "${rom.platformId}:${rom.fileName.trim().lowercase()}"
+                if (rom.fileName.isNotBlank() && !seenKeys.add(fallbackKey)) continue
+                acc.add(rom)
+            }
+            acc
+        }
+        val matchedLocalByRomId: Map<Int, GameEntity> = if (dedupedRommRoms.isEmpty() || base.allGames.isEmpty()) {
+            emptyMap()
+        } else {
+            val byFile = HashMap<String, GameEntity>(base.allGames.size)
+            val byTitle = HashMap<String, MutableList<GameEntity>>(base.allGames.size)
+            for (g in base.allGames) {
+                val fn = g.fileName.trim().lowercase()
+                if (fn.isNotEmpty() && !byFile.containsKey(fn)) {
+                    byFile[fn] = g
+                }
+                val title = g.title.trim().lowercase()
+                if (title.isNotEmpty()) {
+                    byTitle.getOrPut(title) { ArrayList(1) }.add(g)
+                }
+            }
+            val map = HashMap<Int, GameEntity>(dedupedRommRoms.size)
+            for (rom in dedupedRommRoms) {
+                val fn = rom.fileName.trim().lowercase()
+                val match = (if (fn.isNotEmpty()) byFile[fn] else null) ?: run {
+                    val t = rom.name.trim().lowercase()
+                    val cands = if (t.isNotEmpty()) byTitle[t] else null
+                    if (cands == null) null
+                    else if (rom.platformSlug.isBlank()) cands.firstOrNull()
+                    else cands.firstOrNull { it.platformId.equals(rom.platformSlug, ignoreCase = true) }
+                }
+                if (match != null) {
+                    map[rom.id] = match
+                }
+            }
+            map
+        }
+        val availableRommRegions = dedupedRommRoms
+            .flatMap { it.regions }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+        val filteredRommRoms = if (!coord.rommFilterOnlyLocal && coord.rommFilterRegion == null) {
+            dedupedRommRoms
+        } else {
+            dedupedRommRoms.filter { rom ->
+                val matchesLocal = !coord.rommFilterOnlyLocal || matchedLocalByRomId.containsKey(rom.id)
+                val matchesRegion = coord.rommFilterRegion == null ||
+                    rom.regions.any { it.equals(coord.rommFilterRegion, ignoreCase = true) }
+                matchesLocal && matchesRegion
+            }
+        }
+        val sortedRommRoms = when (coord.rommSortOrder) {
+            GameSortOrder.TITLE_DESC -> filteredRommRoms.sortedByDescending { it.name.lowercase() }
+            GameSortOrder.RELEASE_DATE -> filteredRommRoms.sortedWith(
+                compareBy<RommRom> { it.releaseYear ?: 9999 }.thenBy { it.name.lowercase() }
+            )
+            else -> filteredRommRoms.sortedBy { it.name.lowercase() }
+        }
+        val effectiveRommSelected = sortedRommRoms.firstOrNull { it.id == remote.rommState.selectedRomId }
+            ?: sortedRommRoms.firstOrNull()
+        val effectiveRommState = if (effectiveRommSelected?.id == remote.rommState.selectedRomId) {
+            remote.rommState
+        } else {
+            remote.rommState.copy(selectedRomId = effectiveRommSelected?.id)
+        }
 
         InfinityUiState(
             settings = base.settings,
@@ -787,7 +935,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             customEmulators = sec.customEmulators,
             installedPackages = sec.installedPackages,
             androidApps = sec.androidApps,
-            appFolders = appFolderInfos,
+            appFolders = index.appFolderInfos,
             currentAndroidFolderApps = currentAndroidFolderApps,
             consolesFolderOpen = effectiveInConsolesFolder,
             openedConsoleCategory = effectiveCategory,
@@ -795,7 +943,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             scrapeProgress = ops.scrapeProgress,
             telemetry = ops.telemetry,
             availableRegions = availableRegions,
-            rommState = remote.rommState,
+            rommState = effectiveRommState,
+            displayedRommRoms = sortedRommRoms,
+            availableRommRegions = availableRommRegions,
+            matchedLocalGameByRomId = matchedLocalByRomId,
             raState = remote.raState,
             downloads = remote.downloads,
             activeActivityCount = activeDownloadsCount + activeScrapeCount,
@@ -810,22 +961,25 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             isScanningEmulators = aux.isScanningEmulators,
             isHydrated = true
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = InfinityUiState(
-            topology = container.displayTopologyManager.topology.value,
-            coordinator = container.dualScreenCoordinator.state.value,
-            isDefaultHomeLauncher = _systemPermissions.value.defaultHomeLauncher,
-            systemPermissions = _systemPermissions.value,
-            downloadSpeedHistory = _downloadSpeedHistory.value,
-            emulatorScanResult = container.emulatorScanResult.value,
-            isScanningEmulators = container.isScanningEmulators.value
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = InfinityUiState(
+                topology = container.displayTopologyManager.topology.value,
+                coordinator = container.dualScreenCoordinator.state.value,
+                isDefaultHomeLauncher = _systemPermissions.value.defaultHomeLauncher,
+                systemPermissions = _systemPermissions.value,
+                downloadSpeedHistory = _downloadSpeedHistory.value,
+                emulatorScanResult = container.emulatorScanResult.value,
+                isScanningEmulators = container.isScanningEmulators.value
+            )
         )
-    )
 
-    // Side effects: dynamic accent color & rolling live download throughput history
+    // Side effects: permissions snapshot, dynamic accent color & rolling live download throughput history
     init {
+        refreshSystemPermissions()
         viewModelScope.launch {
             while (true) {
                 val activeSpeed = uiState.value.downloads
@@ -841,26 +995,34 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             uiState
                 .map { state ->
+                    val isRommSection = state.coordinator.activeSection == FrontendSection.ROMM_SERVER
                     val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
                         state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
                         state.coordinator.openedConsoleId == null
-                    val artPath = if (onConsoleLevel1) {
-                        state.highlightedConsole?.previewCovers?.firstOrNull()
-                    } else {
-                        state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
+                    val artPath = when {
+                        isRommSection -> null
+                        onConsoleLevel1 -> state.highlightedConsole?.previewCovers?.firstOrNull()
+                        else -> state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
                     }
-                    val consoleAccent = if (onConsoleLevel1) {
-                        state.highlightedConsole?.accentHex
-                    } else {
-                        state.selectedPlatform?.accentHex
+                    val consoleAccent = when {
+                        isRommSection -> "#F59E0B"
+                        onConsoleLevel1 -> state.highlightedConsole?.accentHex
+                        else -> state.selectedPlatform?.accentHex
                     }
-                    Triple(state.selectedGame?.id, artPath, consoleAccent) to
+                    Triple(isRommSection, artPath, consoleAccent) to
                         Pair(state.settings.dynamicAccentEnabled, state.settings.fixedAccentHex)
                 }
                 .distinctUntilChanged()
-                .collect { (tuple, accentSettings) ->
-                    val (_, artPath, platformAccent) = tuple
+                .collectLatest { (tuple, accentSettings) ->
+                    val (isRommSection, artPath, platformAccent) = tuple
+                    if (isRommSection) {
+                        coordinator.setDynamicAccentColor(InfinityColors.RommAccentArgb)
+                        return@collectLatest
+                    }
                     val (dynamicEnabled, fixedHex) = accentSettings
+                    if (dynamicEnabled && !artPath.isNullOrBlank()) {
+                        kotlinx.coroutines.delay(75L)
+                    }
                     val fallback = if (dynamicEnabled) (platformAccent ?: fixedHex) else fixedHex
                     val argb = DynamicPaletteExtractor.extractAccentArgb(
                         context = container.appContext,
@@ -1737,7 +1899,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             }
         }
 
-        val roms = romm.roms
+        val roms = state.displayedRommRoms
         val currentRom = romm.selectedRom
         val romIdx = roms.indexOfFirst { it.id == currentRom?.id }.coerceAtLeast(0)
         return when (action) {
@@ -1780,7 +1942,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             GamepadAction.CONFIRM -> {
                 if (currentRom == null) false
                 else {
-                    val localMatch = findMatchingLocalGame(currentRom, state.allGames)
+                    val localMatch = state.matchedLocalGameByRomId[currentRom.id]
+                        ?: findMatchingLocalGame(currentRom, state.allGames)
                     if (localMatch != null) launchGame(localMatch) else downloadRommRom(currentRom)
                     true
                 }
@@ -2713,6 +2876,11 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         rommRepo.selectRom(romId)
     }
 
+    fun cycleRommSortOrder() = coordinator.cycleRommSortOrder()
+    fun setRommFilterRegion(region: String?) = coordinator.setRommFilterRegion(region)
+    fun toggleRommFilterLocal() = coordinator.toggleRommFilterLocal()
+    fun clearRommFilters() = coordinator.clearRommFilters()
+
     fun downloadRommRom(rom: RommRom) {
         val state = uiState.value
         val baseUrl = state.rommState.serverUrl
@@ -2935,6 +3103,19 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 "refresh_apps" -> refreshAndroidApps()
             }
             PageOptionsMenuKind.ROMM -> when (optionId) {
+                "cycle_sort" -> cycleRommSortOrder()
+                "toggle_local" -> toggleRommFilterLocal()
+                "cycle_region" -> {
+                    val regions: List<String?> = listOf(null) + state.availableRommRegions
+                    if (regions.size > 1) {
+                        val idx = regions.indexOf(state.coordinator.rommFilterRegion).let { if (it >= 0) it else 0 }
+                        setRommFilterRegion(regions[(idx + 1) % regions.size])
+                    }
+                }
+                "clear_filters" -> {
+                    if (state.rommState.searchQuery.isNotBlank()) searchRommRoms("")
+                    clearRommFilters()
+                }
                 "search" -> {
                     coordinator.setPageSearchBarFocused(true)
                     coordinator.beginTextEdit("romm_search")
@@ -3309,7 +3490,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun refreshSystemPermissions() {
-        _systemPermissions.value = container.systemPermissionsManager.snapshot()
+        viewModelScope.launch(Dispatchers.IO) {
+            _systemPermissions.value = container.systemPermissionsManager.snapshot()
+        }
     }
 
     fun refreshDefaultHomeStatus() {
@@ -3484,13 +3667,59 @@ fun buildPageOptions(
     )
 
     PageOptionsMenuKind.ROMM -> buildList {
-        add(
-            ConsoleOptionItem(
-                id = "search",
-                label = "Search RomM Server",
-                subtitle = "Open keyboard to search remote ROMs"
+        val showRommList = state.rommState.openedPlatformId != null || state.rommState.searchQuery.isNotBlank()
+        if (showRommList) {
+            add(
+                ConsoleOptionItem(
+                    id = "cycle_sort",
+                    label = "Sort: ${state.coordinator.rommSortOrder.label}",
+                    subtitle = "Cycle ROM list sort order"
+                )
             )
-        )
+            add(
+                ConsoleOptionItem(
+                    id = "toggle_local",
+                    label = if (state.coordinator.rommFilterOnlyLocal) "Show All Server ROMs" else "On Device Only",
+                    subtitle = "Toggle locally installed filter"
+                )
+            )
+            if (state.availableRommRegions.isNotEmpty()) {
+                add(
+                    ConsoleOptionItem(
+                        id = "cycle_region",
+                        label = "Region: ${state.coordinator.rommFilterRegion ?: "All"}",
+                        subtitle = "Cycle region filter"
+                    )
+                )
+            }
+            if (state.rommState.searchQuery.isNotBlank() ||
+                state.coordinator.rommFilterOnlyLocal ||
+                state.coordinator.rommFilterRegion != null
+            ) {
+                add(
+                    ConsoleOptionItem(
+                        id = "clear_filters",
+                        label = "Reset Search & Filters",
+                        subtitle = "Clear active search, on-device, and region filters"
+                    )
+                )
+            }
+            add(
+                ConsoleOptionItem(
+                    id = "search",
+                    label = "Search RomM Server",
+                    subtitle = "Open keyboard to search remote ROMs"
+                )
+            )
+        } else {
+            add(
+                ConsoleOptionItem(
+                    id = "search",
+                    label = "Search RomM Server",
+                    subtitle = "Open keyboard to search remote ROMs"
+                )
+            )
+        }
         add(
             ConsoleOptionItem(
                 id = "refresh",

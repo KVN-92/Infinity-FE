@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
@@ -68,6 +67,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,18 +79,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
-import com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
-import com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
-import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
@@ -106,7 +106,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.zIndex
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlots
 import com.infinityfe.app.data.prefs.swapBottomDockSlots
@@ -288,16 +294,20 @@ fun SecondaryBottomDock(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "dockEditWiggle")
-    val baseWiggleDeg by infiniteTransition.animateFloat(
-        initialValue = -3.6f,
-        targetValue = 3.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 120, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dockWiggleAngle"
-    )
+    val baseWiggleDegState: State<Float> = if (isEditMode) {
+        val infiniteTransition = rememberInfiniteTransition(label = "dockEditWiggle")
+        infiniteTransition.animateFloat(
+            initialValue = -3.6f,
+            targetValue = 3.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 120, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dockWiggleAngle"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
 
     val slotBoundsPx = remember(activeSlotCount) { mutableStateMapOf<Int, Rect>() }
     var workingSlots by remember(activeSlotCount) { mutableStateOf(normalizedSlots) }
@@ -623,32 +633,6 @@ fun SecondaryBottomDock(
                                 if (onBottom) accent else InfinityColors.Success
                             } else null
                             val isDraggingThis = isEditMode && draggingSlotIdx == slotIdx
-                            val wiggleAngle = when {
-                                !isEditMode -> 0f
-                                isDraggingThis -> 0f
-                                slotIdx % 2 == 0 -> baseWiggleDeg
-                                else -> -baseWiggleDeg
-                            }
-                            val slotCenterX = slotBoundsPx[slotIdx]?.center?.x
-                            val visualTranslationX = if (isDraggingThis && slotCenterX != null) {
-                                val rawDesiredCenter = dragPointerX - dragFingerOffsetX
-                                val clampedCenter = if (minSlotCenterX != null && maxSlotCenterX != null) {
-                                    rawDesiredCenter.coerceIn(
-                                        minSlotCenterX - iconSizePx * 0.25f,
-                                        maxSlotCenterX + iconSizePx * 0.25f
-                                    )
-                                } else {
-                                    rawDesiredCenter
-                                }
-                                clampedCenter - slotCenterX
-                            } else {
-                                0f
-                            }
-                            val visualTranslationY = if (isDraggingThis) {
-                                ((dragPointerY - dragStartY) * 0.2f).coerceIn(-6f, 6f) - 2f
-                            } else {
-                                0f
-                            }
                             val isHoldingThis = !isEditMode && holdingSlotIdx == slotIdx && holdProgress > 0.02f
 
                             // Stationary anchor Box: records true resting bounds in the Row without drag offset.
@@ -696,8 +680,34 @@ fun SecondaryBottomDock(
                                     modifier = Modifier
                                         .size(iconSize)
                                         .graphicsLayer {
-                                            translationX = visualTranslationX
-                                            translationY = visualTranslationY
+                                            val slotCenterX = slotBoundsPx[slotIdx]?.center?.x
+                                            val visualTx = if (isDraggingThis && slotCenterX != null) {
+                                                val rawDesiredCenter = dragPointerX - dragFingerOffsetX
+                                                val clampedCenter = if (minSlotCenterX != null && maxSlotCenterX != null) {
+                                                    rawDesiredCenter.coerceIn(
+                                                        minSlotCenterX - iconSizePx * 0.25f,
+                                                        maxSlotCenterX + iconSizePx * 0.25f
+                                                    )
+                                                } else {
+                                                    rawDesiredCenter
+                                                }
+                                                clampedCenter - slotCenterX
+                                            } else {
+                                                0f
+                                            }
+                                            val visualTy = if (isDraggingThis) {
+                                                ((dragPointerY - dragStartY) * 0.2f).coerceIn(-6f, 6f) - 2f
+                                            } else {
+                                                0f
+                                            }
+                                            val baseWiggle = baseWiggleDegState.value
+                                            val wiggleAngle = when {
+                                                !isEditMode || isDraggingThis -> 0f
+                                                slotIdx % 2 == 0 -> baseWiggle
+                                                else -> -baseWiggle
+                                            }
+                                            translationX = visualTx
+                                            translationY = visualTy
                                             rotationZ = wiggleAngle
                                             val dragScale = if (isDraggingThis) 1.08f else 1f
                                             scaleX = dragScale
@@ -1371,35 +1381,40 @@ fun AppQuickActionOverlay(
                             "close" -> Icons.Rounded.Close
                             else -> Icons.Rounded.Apps
                         }
-                        val rowScale by animateFloatAsState(
+                        val rowScaleState = animateFloatAsState(
                             targetValue = if (isFocused) 1.015f else 1f,
                             animationSpec = ConsoleMotion.FocusSpring,
                             label = "quickActionRowScale"
                         )
-                        val rowBg by animateColorAsState(
-                            targetValue = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
-                            animationSpec = ConsoleMotion.MicroColorSpec,
-                            label = "quickActionRowBg"
+                        val rowFocusState = animateFloatAsState(
+                            targetValue = if (isFocused) 1f else 0f,
+                            animationSpec = ConsoleMotion.MicroFloatSpec,
+                            label = "quickActionRowFocus"
                         )
-                        val rowBorder by animateColorAsState(
-                            targetValue = if (isFocused) accent else InfinityColors.BorderSubtle,
-                            animationSpec = ConsoleMotion.MicroColorSpec,
-                            label = "quickActionRowBorder"
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = rowBg,
-                            border = BorderStroke(
-                                width = if (isFocused) 1.5.dp else 1.dp,
-                                color = rowBorder
-                            ),
+                        val actionShape = RoundedCornerShape(10.dp)
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .graphicsLayer {
-                                    scaleX = rowScale
-                                    scaleY = rowScale
+                                    val s = rowScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(actionShape)
+                                .drawBehind {
+                                    val p = rowFocusState.value.coerceIn(0f, 1f)
+                                    drawRect(color = lerp(InfinityColors.SurfaceElevated, accent.copy(alpha = 0.22f), p))
+                                }
+                                .drawWithContent {
+                                    drawContent()
+                                    val p = rowFocusState.value.coerceIn(0f, 1f)
+                                    val outline = actionShape.createOutline(size, layoutDirection, this)
+                                    drawOutline(
+                                        outline = outline,
+                                        color = lerp(InfinityColors.BorderSubtle, accent, p),
+                                        style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
+                                    )
+                                }
                                 .focusProperties { canFocus = false }
                                 .clickable { onExecuteAction(app, action) }
                         ) {

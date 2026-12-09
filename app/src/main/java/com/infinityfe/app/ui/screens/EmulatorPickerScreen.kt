@@ -1364,7 +1364,7 @@ private fun CompactFullSpanAutoCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(9.dp)
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isFocused) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "pickerAutoScale"
@@ -1388,8 +1388,9 @@ private fun CompactFullSpanAutoCard(
             .fillMaxWidth()
             .zIndex(if (isFocused) 1f else 0f)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
             .drawBehind {
                 if (isFocused) {
@@ -1474,7 +1475,7 @@ private fun EmulatorPickerGridCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(9.dp)
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isFocused) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "pickerGridCardScale"
@@ -1498,8 +1499,9 @@ private fun EmulatorPickerGridCard(
             .fillMaxWidth()
             .zIndex(if (isFocused) 1f else 0f)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
             .drawBehind {
                 if (isFocused) {

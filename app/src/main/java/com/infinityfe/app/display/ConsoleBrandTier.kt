@@ -16,43 +16,36 @@ import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 enum class ConsoleBrandTier(
     val id: String,
     val title: String,
-    val badgeLabel: String,
     val accentHex: String
 ) {
     QUICK_VIEWS(
         id = "tier_quick_views",
         title = "Quick Views",
-        badgeLabel = "QUICK",
         accentHex = "#38BDF8"
     ),
     NINTENDO(
         id = "tier_nintendo",
         title = "Nintendo",
-        badgeLabel = "NINTENDO",
         accentHex = "#EF4444"
     ),
     PLAYSTATION(
         id = "tier_playstation",
         title = "PlayStation",
-        badgeLabel = "SONY",
         accentHex = "#3B82F6"
     ),
     SEGA(
         id = "tier_sega",
         title = "Sega",
-        badgeLabel = "SEGA",
         accentHex = "#14B8A6"
     ),
     XBOX_MICROSOFT(
         id = "tier_xbox_microsoft",
         title = "Xbox & Microsoft",
-        badgeLabel = "XBOX",
         accentHex = "#22C55E"
     ),
     ATARI_ARCADE_OTHER(
         id = "tier_atari_arcade_other",
         title = "Atari, Arcade & Other",
-        badgeLabel = "OTHER",
         accentHex = "#F59E0B"
     )
 }
@@ -248,7 +241,7 @@ fun buildRommConsoleTiles(
         shortName = "ALL",
         manufacturer = "RomM Server",
         releaseYear = 0,
-        accentHex = "#38BDF8",
+        accentHex = "#F59E0B",
         gameCount = totalRoms,
         totalPlaytimeSeconds = 0L,
         usesDualScreen = false,
@@ -263,7 +256,7 @@ fun buildRommConsoleTiles(
         shortName = "FAV",
         manufacturer = "RomM Server",
         releaseYear = 0,
-        accentHex = "#E879F9",
+        accentHex = "#FB923C",
         gameCount = if (rommState.openedPlatformId == ROMM_FAVORITES_ID) rommState.totalRoms else 0,
         totalPlaytimeSeconds = 0L,
         usesDualScreen = false,
@@ -279,7 +272,7 @@ fun buildRommConsoleTiles(
         shortName = "LISTS",
         manufacturer = "RomM Server",
         releaseYear = 0,
-        accentHex = "#A855F7",
+        accentHex = "#FBBF24",
         gameCount = colCount,
         totalPlaytimeSeconds = 0L,
         usesDualScreen = false,
