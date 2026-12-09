@@ -174,55 +174,54 @@ fun RommNavigatorPane(
             val context = LocalContext.current
             var searchDraft by remember(romm.searchQuery) { mutableStateOf(romm.searchQuery) }
 
+            val showRomsList = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
+
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(if (showRomsList) 4.dp else 0.dp)
             ) {
-        // Connection header
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            Row(
+        // Connection header shown in Level 2 ROM list (Level 1 keeps full vertical space for brand-tiered carousel)
+        if (showRomsList) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = InfinityColors.SurfaceObsidian,
+                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
             ) {
-                Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = InfinityColors.Success, modifier = Modifier.size(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = InfinityColors.Success, modifier = Modifier.size(15.dp))
                     Text(
-                        text = romm.user?.username ?: "RomM Connected",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = romm.serverUrl,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = listOfNotNull(
+                            romm.user?.username?.takeIf { it.isNotBlank() } ?: "RomM Connected",
+                            romm.serverUrl.takeIf { it.isNotBlank() }
+                        ).joinToString("  •  "),
+                        style = MaterialTheme.typography.labelMedium,
                         color = InfinityColors.TextSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-                if (!isControllerMode) {
-                    IconButton(
-                        onClick = onRefreshPlatforms,
-                        modifier = Modifier.size(32.dp).focusProperties { canFocus = false }
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(
-                        onClick = onDisconnect,
-                        modifier = Modifier.size(32.dp).focusProperties { canFocus = false }
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Disconnect", tint = InfinityColors.TextSecondary, modifier = Modifier.size(18.dp))
+                    if (!isControllerMode) {
+                        IconButton(
+                            onClick = onRefreshPlatforms,
+                            modifier = Modifier.size(28.dp).focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(
+                            onClick = onDisconnect,
+                            modifier = Modifier.size(28.dp).focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Disconnect", tint = InfinityColors.TextSecondary, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }
@@ -273,18 +272,16 @@ fun RommNavigatorPane(
                 border = BorderStroke(1.dp, InfinityColors.Danger.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = romm.errorMessage,
                     style = MaterialTheme.typography.bodyMedium,
                     color = InfinityColors.Danger,
-                    modifier = Modifier.padding(10.dp)
+                    modifier = Modifier.padding(8.dp)
                 )
             }
         }
-
-        val showRomsList = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
 
         AnimatedContent(
             targetState = showRomsList,
@@ -293,45 +290,85 @@ fun RommNavigatorPane(
             label = "rommDrillLevel"
         ) { inRomsList ->
             if (!inRomsList) {
-                // Level 1: Vertical brand-tiered 5-card square RomM consoles carousel
-                if (romm.isLoadingPlatforms && romm.platforms.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = accent)
-                    }
-                } else if (uiState.rommConsoleTiers.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "No platforms found on this RomM server",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextMuted
+                // Level 1: Single-row locked brand-tiered RomM consoles carousel
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (romm.isLoadingPlatforms && romm.platforms.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = accent)
+                        }
+                    } else if (uiState.rommConsoleTiers.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "No platforms found on this RomM server",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = InfinityColors.TextMuted
+                            )
+                        }
+                    } else {
+                        val rememberedTileByTier = remember(romm.rememberedPlatformIdByTier) {
+                            romm.rememberedPlatformIdByTier.mapValues { (_, pid) -> rommPlatformTileId(pid) }
+                        }
+                        val highlightedTileId = romm.highlightedPlatform?.id?.let(::rommPlatformTileId)
+                        TieredConsolesCarouselView(
+                            tiers = uiState.rommConsoleTiers,
+                            highlightedTileId = highlightedTileId,
+                            rememberedTileIdByTier = rememberedTileByTier,
+                            isControllerMode = isControllerMode,
+                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                            onHighlightTile = { tileId ->
+                                parseRommPlatformTileId(tileId)?.let(onHighlightPlatform)
+                            },
+                            onOpenTile = { tileId ->
+                                parseRommPlatformTileId(tileId)?.let { pid ->
+                                    if (singleClickOpensPlatform || pid == romm.highlightedPlatform?.id) {
+                                        onOpenPlatform(pid)
+                                    } else {
+                                        onHighlightPlatform(pid)
+                                    }
+                                }
+                            },
+                            testTagPrefix = "romm",
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
-                } else {
-                    val rememberedTileByTier = remember(romm.rememberedPlatformIdByTier) {
-                        romm.rememberedPlatformIdByTier.mapValues { (_, pid) -> rommPlatformTileId(pid) }
-                    }
-                    val highlightedTileId = romm.highlightedPlatform?.id?.let(::rommPlatformTileId)
-                    TieredConsolesCarouselView(
-                        tiers = uiState.rommConsoleTiers,
-                        highlightedTileId = highlightedTileId,
-                        rememberedTileIdByTier = rememberedTileByTier,
-                        isControllerMode = isControllerMode,
-                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                        onHighlightTile = { tileId ->
-                            parseRommPlatformTileId(tileId)?.let(onHighlightPlatform)
-                        },
-                        onOpenTile = { tileId ->
-                            parseRommPlatformTileId(tileId)?.let { pid ->
-                                if (singleClickOpensPlatform || pid == romm.highlightedPlatform?.id) {
-                                    onOpenPlatform(pid)
-                                } else {
-                                    onHighlightPlatform(pid)
+
+                    // Compact floating touch-only server refresh/disconnect capsule tucked in bottom-right corner
+                    if (!isControllerMode) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
+                            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .zIndex(3f)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = "RomM Connected",
+                                    tint = InfinityColors.Success,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                IconButton(
+                                    onClick = onRefreshPlatforms,
+                                    modifier = Modifier.size(26.dp).focusProperties { canFocus = false }
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(15.dp))
+                                }
+                                IconButton(
+                                    onClick = onDisconnect,
+                                    modifier = Modifier.size(26.dp).focusProperties { canFocus = false }
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Disconnect", tint = InfinityColors.TextSecondary, modifier = Modifier.size(15.dp))
                                 }
                             }
-                        },
-                        testTagPrefix = "romm",
-                        modifier = Modifier.fillMaxSize()
-                    )
+                        }
+                    }
                 }
             } else {
                 // Level 2: RomM ROMs

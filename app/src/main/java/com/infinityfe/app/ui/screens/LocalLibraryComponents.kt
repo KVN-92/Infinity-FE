@@ -214,6 +214,7 @@ fun LocalLibraryHeaderBar(
     searchFieldId: String = "library_search",
     searchPlaceholder: String = "Search ROMs...",
     accentColor: Color = LocalAccentColor.current,
+    overlayFloatingSearch: Boolean = false,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
@@ -227,10 +228,81 @@ fun LocalLibraryHeaderBar(
         else -> UiTokens.TopHeaderHorizontalPadding
     }
     val isQueryActive = searchQuery.isNotBlank()
+    val useFloatingPillOnly = overlayFloatingSearch &&
+        !isSearchOpen &&
+        isAtRoot &&
+        !showInlineTitle &&
+        filterContent == null
+
+    if (useFloatingPillOnly) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(end = horizontalPadding, top = 4.dp)
+                .testTag("local_library_header_bar"),
+            contentAlignment = Alignment.TopEnd
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, if (isQueryActive) accentColor else InfinityColors.HairlineBorder),
+                modifier = Modifier
+                    .testTag("library_search_trigger")
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                        onTouchInput()
+                        onOpenSearch()
+                    }
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search",
+                        tint = if (isQueryActive) accentColor else InfinityColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (isQueryActive) accentColor else InfinityColors.SurfaceCard,
+                        border = BorderStroke(1.dp, (if (isQueryActive) accentColor else InfinityColors.TextSecondary).copy(alpha = 0.55f))
+                    ) {
+                        Text(
+                            text = glyphs.search,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isQueryActive) highContrastOnAccent(accentColor) else InfinityColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                    if (isQueryActive) {
+                        Text(
+                            text = searchQuery,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (overlayFloatingSearch && isSearchOpen) {
+                    Modifier.background(InfinityColors.ObsidianBase.copy(alpha = 0.96f))
+                } else {
+                    Modifier
+                }
+            )
             .testTag("local_library_header_bar")
     ) {
         Row(
@@ -537,42 +609,6 @@ fun ConsolesCarouselView(
                 }
             }
             return@Column
-        }
-
-        if (allGamesCount == 0 && !inConsolesFolder) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = InfinityColors.ObsidianContainer,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = EMPTY_GAMES_MESSAGE,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextSecondary,
-                        modifier = Modifier.weight(1f).testTag("empty_games_banner_message")
-                    )
-                    if (!isControllerMode) {
-                        ConsoleOsActionButton(
-                            label = "Settings",
-                            onClick = onOpenSettings,
-                            accent = accent,
-                            primary = true,
-                            leadingIcon = Icons.Rounded.FolderOpen,
-                            compact = true
-                        )
-                    }
-                }
-            }
         }
 
         TieredConsolesCarouselView(

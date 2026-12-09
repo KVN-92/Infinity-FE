@@ -41,10 +41,12 @@ object UiTokens {
     val TopHeaderSlotSpacing: Dp = 8.dp
     val LibrarySubHeaderVerticalPadding: Dp = 4.dp
 
-    /** Local Library square console carousel motion & layout tokens */
-    const val CarouselFocusedScale: Float = 1.08f
-    const val CarouselFloatAmplitudeDp: Float = 4f
-    const val CarouselFloatDurationMs: Int = 1850
+    /** Console carousel motion & layout tokens (Local Library & RomM Server) */
+    const val CarouselFocusedScale: Float = 1.18f
+    const val CarouselFloatAmplitudeDp: Float = 5.5f
+    const val CarouselFloatDurationMs: Int = 2600
+    const val CarouselTiltAmplitudeDeg: Float = 3.0f
+    const val CarouselTiltDurationMs: Int = 3400
 
     /** Secondary bottom dock layout & slot bounds (fixed bar width across 2–6 slots) */
     const val MIN_DOCK_SLOTS: Int = 2
