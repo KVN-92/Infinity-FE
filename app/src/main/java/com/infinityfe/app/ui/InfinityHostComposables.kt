@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -52,13 +53,13 @@ import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
-import com.infinityfe.app.ui.components.EmulatorPickerOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.VirtualThorControllerDeck
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.screens.AndroidAppsScreen
 import com.infinityfe.app.ui.screens.AppDrawerSheetContent
 import com.infinityfe.app.ui.screens.AppQuickActionOverlay
+import com.infinityfe.app.ui.screens.EmulatorPickerScreen
 import com.infinityfe.app.ui.screens.DownloadsNavigatorPane
 import com.infinityfe.app.ui.screens.DownloadsTopShowcasePane
 import com.infinityfe.app.ui.screens.RaNavigatorPane
@@ -106,6 +107,7 @@ fun TopRoleContent(
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
     val metrics = LocalThorDisplayMetrics.current
     val topRootFocusRequester = remember { FocusRequester() }
+    val saveableStateHolder = rememberSaveableStateHolder()
 
     LaunchedEffect(uiState.isDualScreenActive, uiState.settings.screenMode) {
         withFrameNanos { }
@@ -118,65 +120,71 @@ fun TopRoleContent(
             .focusRequester(topRootFocusRequester)
             .focusable()
     ) {
-        SingleScreenHomeScreen(
-            uiState = uiState,
-            resolvedEmulator = resolvedEmu,
-            onSelectSection = viewModel::selectSection,
-            onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
-            onHighlightConsole = viewModel::highlightConsole,
-            onOpenConsole = viewModel::openConsole,
-            onCloseOpenedConsole = viewModel::closeOpenedConsole,
-            onSelectGame = viewModel::selectGame,
-            onLaunchGame = viewModel::launchGame,
-            onToggleFavorite = viewModel::toggleFavorite,
-            onOpenDetails = viewModel::openDetails,
-            onSearchQueryChange = viewModel::setSearchQuery,
-            onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
-            onCycleSortOrder = viewModel::cycleSortOrder,
-            onToggleFilterFavorites = viewModel::toggleFilterFavorites,
-            onSelectRegionFilter = viewModel::setFilterRegion,
-            onSelectCollection = viewModel::selectCollection,
-            onCreateCollection = viewModel::createCollection,
-            onRenameCollection = viewModel::renameCollection,
-            onDeleteCollection = viewModel::deleteCollection,
-            onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
-            onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
-            onDismissStatus = viewModel::dismissStatus,
-            androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
-            rommContent = {
-                SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
-            },
-            raContent = {
-                SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
-            },
-            downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
-            settingsContent = {
-                SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
-            },
-            rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
-            raDetailContent = { SharedRaTopContent(uiState, viewModel) },
-            downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
-            settingsDetailContent = { SettingsTopShowcasePane(uiState) },
-            isDualScreenPrimary = true,
-            onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
-            onBeginTextEdit = viewModel::beginTextEdit,
-            onEndTextEdit = viewModel::endTextEdit,
-            onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
-            onTouchInput = viewModel::onTouchInput,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (uiState.coordinator.emulatorPickerTarget != null) {
+            FullScreenEmulatorPickerHost(
+                uiState = uiState,
+                viewModel = viewModel
+            )
+        } else {
+            saveableStateHolder.SaveableStateProvider("top_home_shell") {
+                SingleScreenHomeScreen(
+                    uiState = uiState,
+                    resolvedEmulator = resolvedEmu,
+                    onSelectSection = viewModel::selectSection,
+                    onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
+                    onHighlightConsole = viewModel::highlightConsole,
+                    onOpenConsole = viewModel::openConsole,
+                    onCloseOpenedConsole = viewModel::closeOpenedConsole,
+                    onSelectGame = viewModel::selectGame,
+                    onLaunchGame = viewModel::launchGame,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onOpenDetails = viewModel::openDetails,
+                    onSearchQueryChange = viewModel::setSearchQuery,
+                    onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
+                    onCycleSortOrder = viewModel::cycleSortOrder,
+                    onToggleFilterFavorites = viewModel::toggleFilterFavorites,
+                    onSelectRegionFilter = viewModel::setFilterRegion,
+                    onSelectCollection = viewModel::selectCollection,
+                    onCreateCollection = viewModel::createCollection,
+                    onRenameCollection = viewModel::renameCollection,
+                    onDeleteCollection = viewModel::deleteCollection,
+                    onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
+                    onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
+                    onCloseRommPlatform = viewModel::closeOpenedRommPlatform,
+                    onSearchRommRoms = viewModel::searchRommRoms,
+                    onDismissStatus = viewModel::dismissStatus,
+                    androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
+                    rommContent = {
+                        SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = true)
+                    },
+                    raContent = {
+                        SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
+                    },
+                    downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
+                    settingsContent = {
+                        SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
+                    },
+                    rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
+                    raDetailContent = { SharedRaTopContent(uiState, viewModel) },
+                    downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
+                    settingsDetailContent = { SettingsTopShowcasePane(uiState) },
+                    isDualScreenPrimary = true,
+                    onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+                    onBeginTextEdit = viewModel::beginTextEdit,
+                    onEndTextEdit = viewModel::endTextEdit,
+                    onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+                    onTouchInput = viewModel::onTouchInput,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        AppDrawerHostOverlay(
-            uiState = uiState,
-            viewModel = viewModel,
-            visible = uiState.coordinator.isAppDrawerOpen && uiState.coordinator.appDrawerOnPrimaryTop,
-            gridColumns = 5
-        )
-
-        FullScreenEmulatorPickerHost(
-            uiState = uiState,
-            viewModel = viewModel
-        )
+                AppDrawerHostOverlay(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    visible = uiState.coordinator.isAppDrawerOpen && uiState.coordinator.appDrawerOnPrimaryTop,
+                    gridColumns = 5
+                )
+            }
+        }
     }
 }
 
@@ -250,6 +258,7 @@ fun SingleScreenRootHost(
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
     val singleRootFocusRequester = remember { FocusRequester() }
+    val saveableStateHolder = rememberSaveableStateHolder()
 
     LaunchedEffect(uiState.isDualScreenActive, uiState.settings.screenMode) {
         runCatching { singleRootFocusRequester.requestFocus() }
@@ -263,65 +272,71 @@ fun SingleScreenRootHost(
             .focusRequester(singleRootFocusRequester)
             .focusable()
     ) {
-        SingleScreenHomeScreen(
-            uiState = uiState,
-            resolvedEmulator = resolvedEmu,
-            onSelectSection = viewModel::selectSection,
-            onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
-            onHighlightConsole = viewModel::highlightConsole,
-            onOpenConsole = viewModel::openConsole,
-            onCloseOpenedConsole = viewModel::closeOpenedConsole,
-            onSelectGame = viewModel::selectGame,
-            onLaunchGame = viewModel::launchGame,
-            onToggleFavorite = viewModel::toggleFavorite,
-            onOpenDetails = viewModel::openDetails,
-            onSearchQueryChange = viewModel::setSearchQuery,
-            onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
-            onCycleSortOrder = viewModel::cycleSortOrder,
-            onToggleFilterFavorites = viewModel::toggleFilterFavorites,
-            onSelectRegionFilter = viewModel::setFilterRegion,
-            onSelectCollection = viewModel::selectCollection,
-            onCreateCollection = viewModel::createCollection,
-            onRenameCollection = viewModel::renameCollection,
-            onDeleteCollection = viewModel::deleteCollection,
-            onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
-            onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
-            onDismissStatus = viewModel::dismissStatus,
-            androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
-            rommContent = {
-                SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = !metrics.useTwoPaneLandscape)
-            },
-            raContent = {
-                SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = !metrics.useTwoPaneLandscape)
-            },
-            downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
-            settingsContent = {
-                SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
-            },
-            rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
-            raDetailContent = { SharedRaTopContent(uiState, viewModel) },
-            downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
-            settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
-            isDualScreenPrimary = false,
-            onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
-            onBeginTextEdit = viewModel::beginTextEdit,
-            onEndTextEdit = viewModel::endTextEdit,
-            onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
-            onTouchInput = viewModel::onTouchInput,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (coord.emulatorPickerTarget != null) {
+            FullScreenEmulatorPickerHost(
+                uiState = uiState,
+                viewModel = viewModel
+            )
+        } else {
+            saveableStateHolder.SaveableStateProvider("single_home_shell") {
+                SingleScreenHomeScreen(
+                    uiState = uiState,
+                    resolvedEmulator = resolvedEmu,
+                    onSelectSection = viewModel::selectSection,
+                    onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
+                    onHighlightConsole = viewModel::highlightConsole,
+                    onOpenConsole = viewModel::openConsole,
+                    onCloseOpenedConsole = viewModel::closeOpenedConsole,
+                    onSelectGame = viewModel::selectGame,
+                    onLaunchGame = viewModel::launchGame,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onOpenDetails = viewModel::openDetails,
+                    onSearchQueryChange = viewModel::setSearchQuery,
+                    onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
+                    onCycleSortOrder = viewModel::cycleSortOrder,
+                    onToggleFilterFavorites = viewModel::toggleFilterFavorites,
+                    onSelectRegionFilter = viewModel::setFilterRegion,
+                    onSelectCollection = viewModel::selectCollection,
+                    onCreateCollection = viewModel::createCollection,
+                    onRenameCollection = viewModel::renameCollection,
+                    onDeleteCollection = viewModel::deleteCollection,
+                    onOpenSettings = { viewModel.selectSection(FrontendSection.SETTINGS) },
+                    onOpenRommServer = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
+                    onCloseRommPlatform = viewModel::closeOpenedRommPlatform,
+                    onSearchRommRoms = viewModel::searchRommRoms,
+                    onDismissStatus = viewModel::dismissStatus,
+                    androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
+                    rommContent = {
+                        SharedRommNavigatorContent(uiState, viewModel, singleClickOpensPlatform = !metrics.useTwoPaneLandscape)
+                    },
+                    raContent = {
+                        SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = !metrics.useTwoPaneLandscape)
+                    },
+                    downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
+                    settingsContent = {
+                        SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
+                    },
+                    rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
+                    raDetailContent = { SharedRaTopContent(uiState, viewModel) },
+                    downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
+                    settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
+                    isDualScreenPrimary = false,
+                    onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+                    onBeginTextEdit = viewModel::beginTextEdit,
+                    onEndTextEdit = viewModel::endTextEdit,
+                    onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+                    onTouchInput = viewModel::onTouchInput,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        AppDrawerHostOverlay(
-            uiState = uiState,
-            viewModel = viewModel,
-            visible = coord.isAppDrawerOpen,
-            gridColumns = 5
-        )
-
-        FullScreenEmulatorPickerHost(
-            uiState = uiState,
-            viewModel = viewModel
-        )
+                AppDrawerHostOverlay(
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    visible = coord.isAppDrawerOpen,
+                    gridColumns = 5
+                )
+            }
+        }
     }
 }
 
@@ -892,7 +907,7 @@ private fun FullScreenEmulatorPickerHost(
                     scanResult = scanResult
                 )
             }
-            EmulatorPickerOverlay(
+            EmulatorPickerScreen(
                 title = platform.displayName,
                 subtitle = "Core Selector & App Picker",
                 options = options,
@@ -952,7 +967,7 @@ private fun FullScreenEmulatorPickerHost(
                     scanResult = scanResult
                 )
             }
-            EmulatorPickerOverlay(
+            EmulatorPickerScreen(
                 title = "Emulator for ${game.title}",
                 subtitle = platform?.displayName ?: game.platformId.uppercase(),
                 options = options,

@@ -24,15 +24,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 
@@ -97,9 +101,20 @@ fun ConsoleFocusItem(
 
     Box(
         modifier = modifier
+            .zIndex(if (activeFocus) 1f else 0f)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+            }
+            .drawBehind {
+                if (activeFocus) {
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        color = accent.copy(alpha = 0.26f),
+                        style = Stroke(width = 5.dp.toPx())
+                    )
+                }
             }
             .then(
                 if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(bringIntoViewRequester)
@@ -112,7 +127,7 @@ fun ConsoleFocusItem(
                     Modifier.background(
                         Brush.radialGradient(
                             colors = listOf(
-                                accent.copy(alpha = 0.22f),
+                                accent.copy(alpha = 0.24f),
                                 Color.Transparent
                             )
                         )

@@ -210,11 +210,18 @@ class RomScanner(
             ) {
                 val (_, existingByKey) = existingFor(platform.id)
                 val pendingUpserts = ArrayList<GameEntity>(100)
+                val seenKeysInBatch = HashSet<String>()
 
                 for (entry in playable) {
                     currentCoroutineContext().ensureActive()
+                    val canonicalPath = entry.fullPath?.let { path ->
+                        runCatching { File(path).canonicalPath }.getOrNull() ?: path
+                    } ?: entry.uriString ?: entry.name
+                    val uniqueKey = "${platform.id}:$canonicalPath"
+                    if (!seenKeysInBatch.add(uniqueKey)) {
+                        continue
+                    }
                     totalFiles++
-                    val uniqueKey = "${platform.id}:${entry.fullPath ?: entry.uriString ?: entry.name}"
                     recordKey(platform.id, uniqueKey)
 
                     val existing = existingByKey[uniqueKey]

@@ -1,51 +1,23 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,15 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +40,7 @@ import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.ConsoleActionBadge
@@ -85,6 +50,7 @@ import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -346,7 +312,14 @@ internal fun BindSettingsFocusEffects(
     } else {
         null
     }
-    LaunchedEffect(isActivePane, coord.settingsDetailFocused, coord.focusedSettingsItemIndex, registry.version, currentMeta, modalOverlayActive) {
+    LaunchedEffect(
+        isActivePane,
+        coord.settingsDetailFocused,
+        coord.focusedSettingsItemIndex,
+        registry.version,
+        currentMeta,
+        modalOverlayActive
+    ) {
         if (isActivePane) {
             actions.onUpdateFocusedSettingsMeta(currentMeta)
         }
@@ -393,6 +366,22 @@ internal fun BindSettingsFocusEffects(
     }
 }
 
+private sealed interface SettingsDrillTarget {
+    val depth: Int
+
+    data object Categories : SettingsDrillTarget {
+        override val depth: Int = 0
+    }
+
+    data class Subcategories(val category: SettingsCategory) : SettingsDrillTarget {
+        override val depth: Int = 1
+    }
+
+    data class Options(val subcategory: SettingsSubcategory) : SettingsDrillTarget {
+        override val depth: Int = 2
+    }
+}
+
 @Composable
 fun SettingsHostScreen(
     uiState: InfinityUiState,
@@ -405,7 +394,7 @@ fun SettingsHostScreen(
     val selectedSubcategory = coord.selectedSettingsSubcategory
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
-    // Single unified modal host across both inline categories and slide-in subpages
+    // Unified modal host across all 3 Settings levels
     var showCreateFolder by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
     var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
@@ -416,104 +405,83 @@ fun SettingsHostScreen(
         pickingAppsForFolderId != null ||
         rowOptions != null
 
+    val drillTarget: SettingsDrillTarget = when {
+        selectedSubcategory != null -> SettingsDrillTarget.Options(selectedSubcategory)
+        selectedCategory != null -> SettingsDrillTarget.Subcategories(selectedCategory)
+        else -> SettingsDrillTarget.Categories
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
     ) {
         AnimatedContent(
-            targetState = selectedSubcategory,
+            targetState = drillTarget,
             transitionSpec = {
                 when {
-                    initialState == null && targetState != null -> ConsoleMotion.drillTransition(forward = true)
-                    initialState != null && targetState == null -> ConsoleMotion.drillTransition(forward = false)
+                    targetState.depth > initialState.depth -> ConsoleMotion.drillTransition(forward = true)
+                    targetState.depth < initialState.depth -> ConsoleMotion.drillTransition(forward = false)
                     else -> ConsoleMotion.crossfadeTransition()
                 }
             },
-            label = "settingsSubpageSlideTransition"
-        ) { targetSubcategory ->
-            if (targetSubcategory != null) {
-                val parentCat = SettingsCategory.parentOf(targetSubcategory)
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (targetSubcategory != SettingsSubcategory.MANAGE_ALL_EMULATORS) {
-                        SettingsDetailTopHeader(
-                            parentCategory = parentCat,
-                            subcategory = targetSubcategory,
-                            isControllerMode = isControllerMode,
-                            isEditingText = coord.activeTextEditId != null,
-                            onBackToSubcategories = {
-                                actions.onTouchInput()
-                                actions.onSelectSubcategory(null)
-                            }
-                        )
-                    }
-                    SettingsSubcategoryContent(
-                        subcategory = targetSubcategory,
+            label = "settingsThreeLevelDrillTransition"
+        ) { target ->
+            when (target) {
+                SettingsDrillTarget.Categories -> {
+                    SettingsCategoriesView(
                         uiState = uiState,
                         actions = actions,
-                        isActivePane = (targetSubcategory == selectedSubcategory),
-                        modalOverlayActive = modalOverlayActive,
-                        onShowCreateFolder = { showCreateFolder = true },
-                        onEditFolder = { editingFolder = it },
-                        onPickFolderApps = { pickingAppsForFolderId = it },
-                        onShowRowOptions = { rowOptions = it },
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        isActivePane = (drillTarget == SettingsDrillTarget.Categories && !modalOverlayActive),
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val activeCategory = selectedCategory ?: coord.focusedSettingsCategory
-                    val isCompact = maxWidth < 560.dp
-                    val collapseSidebar = isCompact || (isControllerMode && coord.settingsDetailFocused)
 
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        SettingsAnimatedSidebar(
-                            uiState = uiState,
-                            activeCategory = activeCategory,
-                            collapsed = collapseSidebar,
-                            onSelectCategory = { cat ->
-                                actions.onTouchInput()
-                                actions.onSelectCategory(cat)
-                            }
-                        )
-                        VerticalDivider(
-                            thickness = 1.dp,
-                            color = InfinityColors.BorderSubtle,
-                            modifier = Modifier.fillMaxHeight().width(1.dp)
-                        )
-                        AnimatedContent(
-                            targetState = activeCategory,
-                            transitionSpec = {
-                                val dir = targetState.ordinal.compareTo(initialState.ordinal).let {
-                                    if (it == 0) 1 else it
+                is SettingsDrillTarget.Subcategories -> {
+                    SettingsSubcategoriesView(
+                        category = target.category,
+                        uiState = uiState,
+                        actions = actions,
+                        isActivePane = (drillTarget == target),
+                        modalOverlayActive = modalOverlayActive,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                is SettingsDrillTarget.Options -> {
+                    val parentCat = SettingsCategory.parentOf(target.subcategory)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (target.subcategory != SettingsSubcategory.MANAGE_ALL_EMULATORS) {
+                            SettingsDetailTopHeader(
+                                parentCategory = parentCat,
+                                subcategory = target.subcategory,
+                                isControllerMode = isControllerMode,
+                                isEditingText = coord.activeTextEditId != null,
+                                onBackToSubcategories = {
+                                    actions.onTouchInput()
+                                    actions.onNavigateBack()
                                 }
-                                (slideInVertically(animationSpec = ConsoleMotion.IntOffsetSpring) { dir * (it * 0.12f).toInt().coerceAtLeast(18) } +
-                                    fadeIn(animationSpec = tween(140)))
-                                    .togetherWith(
-                                        slideOutVertically(animationSpec = tween(105)) { -dir * (it * 0.08f).toInt().coerceAtLeast(12) } +
-                                            fadeOut(animationSpec = tween(95))
-                                    )
-                                    .using(SizeTransform(clip = false))
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            label = "settingsCategoryInlineContent"
-                        ) { targetCategory ->
-                            SettingsCategoryInlinePane(
-                                category = targetCategory,
-                                uiState = uiState,
-                                actions = actions,
-                                isActivePane = (targetCategory == activeCategory && selectedSubcategory == null),
-                                dimUnfocused = isControllerMode && !coord.settingsDetailFocused,
-                                modalOverlayActive = modalOverlayActive,
-                                modifier = Modifier.fillMaxSize()
                             )
                         }
+                        SettingsSubcategoryContent(
+                            subcategory = target.subcategory,
+                            uiState = uiState,
+                            actions = actions,
+                            isActivePane = (drillTarget == target),
+                            modalOverlayActive = modalOverlayActive,
+                            onShowCreateFolder = { showCreateFolder = true },
+                            onEditFolder = { editingFolder = it },
+                            onPickFolderApps = { pickingAppsForFolderId = it },
+                            onShowRowOptions = { rowOptions = it },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
                     }
                 }
             }
         }
 
-        // Unified Settings Modal Host
         SettingsModalsOverlay(
             uiState = uiState,
             actions = actions,
@@ -631,8 +599,23 @@ private fun SettingsSubcategoryContent(
             )
         }
 
-        else -> {
+        SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
+        SettingsSubcategory.DISPLAY_DIAGNOSTICS,
+        SettingsSubcategory.ROMM_ACCOUNT,
+        SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT,
+        SettingsSubcategory.ARTWORK_SCRAPERS -> {
             SettingsStandardDetailSubcategory(
+                subcategory = subcategory,
+                uiState = uiState,
+                actions = actions,
+                isActivePane = isActivePane,
+                modalOverlayActive = modalOverlayActive,
+                modifier = modifier
+            )
+        }
+
+        else -> {
+            SettingsOptionMenuPane(
                 subcategory = subcategory,
                 uiState = uiState,
                 actions = actions,
@@ -720,17 +703,17 @@ private fun SettingsModalsOverlay(
             if (coord.overlayModalActionNonce > handledOptNonce) {
                 handledOptNonce = coord.overlayModalActionNonce
                 when (coord.overlayModalLastAction) {
-                    com.infinityfe.app.display.ModalGamepadCommand.UP ->
+                    ModalGamepadCommand.UP ->
                         optFocus = (optFocus - 1).coerceAtLeast(0)
-                    com.infinityfe.app.display.ModalGamepadCommand.DOWN ->
+                    ModalGamepadCommand.DOWN ->
                         optFocus = (optFocus + 1).coerceAtMost((activeOptions.options.size - 1).coerceAtLeast(0))
-                    com.infinityfe.app.display.ModalGamepadCommand.CONFIRM -> {
+                    ModalGamepadCommand.CONFIRM -> {
                         activeOptions.options.getOrNull(optFocus)?.let { chosen ->
                             onDismissRowOptions()
                             activeOptions.onSelect(chosen)
                         }
                     }
-                    com.infinityfe.app.display.ModalGamepadCommand.BACK -> onDismissRowOptions()
+                    ModalGamepadCommand.BACK -> onDismissRowOptions()
                     else -> Unit
                 }
             }
@@ -769,7 +752,7 @@ private fun SettingsDetailTopHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -811,174 +794,6 @@ private fun SettingsDetailTopHeader(
                 }
             }
             HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
-        }
-    }
-}
-
-private fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
-    SettingsCategory.LIBRARY -> Icons.Rounded.FolderOpen
-    SettingsCategory.EMULATORS -> Icons.Rounded.SportsEsports
-    SettingsCategory.DISPLAY -> Icons.Rounded.Devices
-    SettingsCategory.CONTROLS -> Icons.Rounded.Gamepad
-    SettingsCategory.ACCOUNTS -> Icons.Rounded.AccountCircle
-    SettingsCategory.SYSTEM -> Icons.Rounded.Settings
-}
-
-@Composable
-private fun SettingsAnimatedSidebar(
-    uiState: InfinityUiState,
-    activeCategory: SettingsCategory,
-    collapsed: Boolean,
-    onSelectCategory: (SettingsCategory) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    val coord = uiState.coordinator
-    val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val sidebarHasFocus = isControllerMode && !coord.settingsDetailFocused
-
-    val sidebarWidth by animateDpAsState(
-        targetValue = if (collapsed) 60.dp else 216.dp,
-        animationSpec = ConsoleMotion.DpFocusSpring,
-        label = "settingsSidebarWidth"
-    )
-
-    // Memoize sidebar summary badges outside focus index changes for zero frame drops
-    val summaries = remember(
-        uiState.allGamesCount,
-        uiState.platforms,
-        uiState.emulatorScanResult,
-        uiState.settings.screenMode,
-        uiState.isVerticalTestActive,
-        uiState.settings.dynamicAccentEnabled,
-        uiState.settings.buttonGlyphStyle,
-        uiState.rommState.isConnected,
-        uiState.raState.isLoggedIn,
-        uiState.androidApps.size,
-        uiState.diagnosticLogs.size
-    ) {
-        val emuOverrides = uiState.platforms.count { it.platform.defaultEmulatorId != null }
-        val scan = uiState.emulatorScanResult
-        val connectedServices = (if (uiState.rommState.isConnected) 1 else 0) + (if (uiState.raState.isLoggedIn) 1 else 0)
-        mapOf(
-            SettingsCategory.LIBRARY to "${uiState.allGamesCount} ROMs indexed",
-            SettingsCategory.EMULATORS to when {
-                scan.detectedCoreCount > 0 -> "${scan.detectedCoreCount} cores • ${scan.detectedStandaloneCount} apps"
-                scan.detectedStandaloneCount > 0 -> "${scan.detectedStandaloneCount} apps • $emuOverrides set"
-                emuOverrides > 0 -> "$emuOverrides assigned"
-                else -> "Auto-Assign Ready"
-            },
-            SettingsCategory.DISPLAY to when {
-                uiState.isVerticalTestActive -> "Portrait Test"
-                uiState.settings.screenMode == ScreenMode.AUTO_DUAL -> "Dual Screen"
-                else -> "Single Screen"
-            },
-            SettingsCategory.CONTROLS to if (uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX) "Xbox Glyphs" else "Nintendo Glyphs",
-            SettingsCategory.ACCOUNTS to if (connectedServices > 0) "$connectedServices connected" else "Setup services",
-            SettingsCategory.SYSTEM to "${uiState.androidApps.size} apps • ${uiState.diagnosticLogs.size} logs"
-        )
-    }
-
-    Column(
-        modifier = modifier
-            .width(sidebarWidth)
-            .fillMaxHeight()
-            .background(InfinityColors.ObsidianBase.copy(alpha = 0.92f))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = if (collapsed) 8.dp else 10.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        SettingsCategory.entries.forEach { category ->
-            val isActive = category == activeCategory
-            val isFocused = sidebarHasFocus && isActive
-            val bgColor by animateColorAsState(
-                targetValue = when {
-                    isFocused -> accent.copy(alpha = 0.22f)
-                    isActive -> accent.copy(alpha = 0.13f)
-                    else -> Color.Transparent
-                },
-                animationSpec = ConsoleMotion.MicroColorSpec,
-                label = "sidebarItemBg"
-            )
-            val borderColor by animateColorAsState(
-                targetValue = when {
-                    isFocused -> accent
-                    isActive -> accent.copy(alpha = 0.50f)
-                    else -> Color.Transparent
-                },
-                animationSpec = ConsoleMotion.MicroColorSpec,
-                label = "sidebarItemBorder"
-            )
-            val shape = RoundedCornerShape(10.dp)
-
-            Surface(
-                shape = shape,
-                color = bgColor,
-                border = BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .testTag("settings_category_${category.name.lowercase()}")
-                    .semantics {
-                        role = Role.Tab
-                        selected = isActive
-                    }
-                    .focusProperties { canFocus = false }
-                    .clickable { onSelectCategory(category) }
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = if (collapsed) 0.dp else 10.dp,
-                            vertical = 10.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(10.dp)
-                ) {
-                    if (isActive && !collapsed) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(accent)
-                        )
-                    }
-                    Icon(
-                        imageVector = settingsCategoryIcon(category),
-                        contentDescription = category.label,
-                        tint = if (isActive) accent else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    AnimatedVisibility(
-                        visible = !collapsed,
-                        enter = fadeIn(tween(130)) + expandHorizontally(tween(150)),
-                        exit = fadeOut(tween(90)) + shrinkHorizontally(tween(120))
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = category.label,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isActive) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = summaries[category].orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isActive) accent.copy(alpha = 0.9f) else InfinityColors.TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }

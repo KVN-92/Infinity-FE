@@ -11,6 +11,7 @@ import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.PlatformWithCount
+import com.infinityfe.app.data.db.deduplicateGameList
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
@@ -331,6 +332,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             if (colId == null) flowOf(emptyList())
             else libraryRepo.observeGamesInCollection(colId)
         }
+        .map { deduplicateGameList(it) }
 
     private val detailCollectionIdsFlow = coordinator.state
         .map { it.detailModalGameId }
@@ -346,6 +348,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         .flatMapLatest { showHidden ->
             if (showHidden) libraryRepo.allGamesIncludingHidden else libraryRepo.allVisibleGames
         }
+        .map { deduplicateGameList(it) }
 
     private val baseDataFlow = combine(
         settingsRepo.settingsFlow,
@@ -513,10 +516,12 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }
 
-        val favoriteGames = base.allGames.filter { it.isFavorite }
-        val recentGames = base.allGames
-            .filter { it.lastPlayedAt > 0L }
-            .sortedByDescending { it.lastPlayedAt }
+        val favoriteGames = deduplicateGameList(base.allGames.filter { it.isFavorite })
+        val recentGames = deduplicateGameList(
+            base.allGames
+                .filter { it.lastPlayedAt > 0L }
+                .sortedByDescending { it.lastPlayedAt }
+        )
 
         val favoritesTile = ConsoleTileInfo(
             id = FAVORITES_FOLDER_ID,
@@ -576,11 +581,11 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val effectiveInConsolesFolder = false
         val effectiveCategory: ConsoleCategory? = null
 
-        val consoleTiles = listOfNotNull(
+        val consoleTiles = (listOfNotNull(
             favoritesTile,
             recentTile,
             collectionsTile
-        ) + listOfNotNull(androidGamesTile) + customFolderTiles + populatedPlatformTiles
+        ) + listOfNotNull(androidGamesTile) + customFolderTiles + populatedPlatformTiles).distinctBy { it.id }
 
         val highlightedConsole = consoleTiles.firstOrNull { it.id == coord.highlightedConsoleId }
             ?: consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
@@ -636,7 +641,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
         val selectedPlatform = platformsList.firstOrNull { it.platform.id == effectivePlatformId }?.platform
 
-        val sectionGames = when (coord.activeSection) {
+        val rawSectionGames = when (coord.activeSection) {
             FrontendSection.LOCAL_LIBRARY -> when (coord.openedConsoleId) {
                 FAVORITES_FOLDER_ID -> favoriteGames
                 RECENT_FOLDER_ID -> recentGames
@@ -661,6 +666,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 else base.allGames.filter { it.platformId == effectivePlatformId }
             }
         }
+        val sectionGames = deduplicateGameList(rawSectionGames)
 
         val availableRegions = sectionGames
             .mapNotNull { it.region?.trim()?.takeIf { r -> r.isNotEmpty() } }
@@ -668,7 +674,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             .sorted()
 
         val query = coord.searchQuery.trim()
-        val filtered = sectionGames.filter { game ->
+        val filtered = deduplicateGameList(sectionGames.filter { game ->
             val matchesQuery = query.isEmpty() ||
                 game.title.contains(query, ignoreCase = true) ||
                 (game.genre?.contains(query, ignoreCase = true) == true) ||
@@ -677,9 +683,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             val matchesRegion = coord.filterRegion == null ||
                 game.region.equals(coord.filterRegion, ignoreCase = true)
             matchesQuery && matchesFav && matchesRegion
-        }
+        })
 
-        val sorted = when (coord.sortOrder) {
+        val sorted = deduplicateGameList(when (coord.sortOrder) {
             GameSortOrder.TITLE_ASC -> filtered.sortedBy { it.sortTitle.lowercase() }
             GameSortOrder.TITLE_DESC -> filtered.sortedByDescending { it.sortTitle.lowercase() }
             GameSortOrder.RECENTLY_PLAYED -> filtered.sortedWith(
@@ -694,7 +700,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 compareBy<GameEntity> { it.releaseDate ?: "9999" }
                     .thenBy { it.sortTitle.lowercase() }
             )
-        }
+        })
 
         val selectedGame = sorted.firstOrNull { it.id == coord.selectedGameId }
             ?: sorted.firstOrNull()
@@ -2556,22 +2562,30 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         apiToken: String
     ) {
         viewModelScope.launch {
-            val ok = rommRepo.login(serverUrl, authMode, username, password, apiToken)
-            if (ok) {
-                coordinator.postStatus("Connected to RomM server")
+            runCatching {
+                val ok = rommRepo.login(serverUrl, authMode, username, password, apiToken)
+                if (ok) {
+                    coordinator.postStatus("Connected to RomM server")
+                }
+            }.onFailure { err ->
+                coordinator.postStatus("RomM connection failed: ${err.localizedMessage ?: "error"}")
             }
         }
     }
 
     fun disconnectRomm() {
         viewModelScope.launch {
-            rommRepo.disconnect()
-            coordinator.postStatus("Disconnected from RomM server")
+            runCatching {
+                rommRepo.disconnect()
+                coordinator.postStatus("Disconnected from RomM server")
+            }
         }
     }
 
     fun refreshRommPlatforms() {
-        viewModelScope.launch { rommRepo.refreshPlatforms() }
+        viewModelScope.launch {
+            runCatching { rommRepo.refreshPlatforms() }
+        }
     }
 
     fun highlightRommPlatform(platformId: Int?) {
@@ -2579,7 +2593,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun openRommPlatform(platformId: Int) {
-        viewModelScope.launch { rommRepo.openPlatform(platformId) }
+        viewModelScope.launch {
+            runCatching { rommRepo.openPlatform(platformId) }
+        }
     }
 
     fun closeOpenedRommPlatform() {
@@ -2587,11 +2603,15 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun searchRommRoms(query: String) {
-        viewModelScope.launch { rommRepo.searchRoms(query) }
+        viewModelScope.launch {
+            runCatching { rommRepo.searchRoms(query) }
+        }
     }
 
     fun loadMoreRommRoms() {
-        viewModelScope.launch { rommRepo.loadMoreRoms() }
+        viewModelScope.launch {
+            runCatching { rommRepo.loadMoreRoms() }
+        }
     }
 
     fun selectRommRom(romId: Int?) {

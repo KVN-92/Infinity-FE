@@ -64,24 +64,32 @@ fun plainEnglishGuideFor(
 
 fun friendlyExplanationForCategory(category: SettingsCategory): String = when (category) {
     SettingsCategory.LIBRARY ->
-        "Choose where your games and box art live on your device or SD card, scan for newly added games, and manage custom console folders."
-    SettingsCategory.EMULATORS ->
-        "Automatically detect RetroArch cores and standalone apps across your handheld, or pick a specific core or emulator for each console."
+        "Choose where your games and box art live on your device or SD card, scan for newly added games, batch scrape covers, and back up or restore your setup."
     SettingsCategory.DISPLAY ->
-        "Control how both screens work together, pick your accent color theme, customize the bottom quick-launch app dock, and adjust in-game screen dimming."
-    SettingsCategory.CONTROLS ->
-        "Choose Xbox or Nintendo button icons, swap Confirm and Back buttons, turn controller vibration on or off, and tune how far your thumbsticks move before menus respond."
+        "Control how both screens work together, configure the in-game companion panel, customize the bottom quick-launch app deck, and inspect connected displays."
     SettingsCategory.ACCOUNTS ->
         "Sign in to your RomM server to download games over Wi-Fi, connect RetroAchievements to track trophies, and configure online cover-art downloaders."
-    SettingsCategory.SYSTEM ->
-        "Organize installed Android apps and games, set Infinity-FE as your device's main Home screen, back up or restore your setup, and view troubleshooting logs."
+    SettingsCategory.EMULATORS ->
+        "Automatically detect RetroArch cores and standalone apps, configure per-console emulators, organize Android apps & folders, set Home launcher, and inspect diagnostic logs."
+    SettingsCategory.CONTROLS ->
+        "Choose Xbox or Nintendo button icons, swap Confirm and Back buttons, toggle controller vibration, tune thumbstick deadzone, and pick your OLED accent theme."
 }
 
 fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String? = when (subcategory) {
+    SettingsSubcategory.STORAGE_AND_FOLDERS ->
+        "Grant fast All Files Access and pick your main ROMs folder and scraped artwork folder using Android's folder picker."
     SettingsSubcategory.PLATFORM_FOLDERS ->
         "Normally Infinity-FE looks for each console inside its standard folder name (like snes, gba, or psx). Use this list if any console's games are stored in a different folder."
-    SettingsSubcategory.MANAGE_ALL_EMULATORS ->
-        "Browse consoles in a compact 2-column list with top Owned Games Only toggle, Search, and Quick Filters. Each console shows its active RetroArch core or standalone emulator badge on the right—press confirm to open the Console Selection Modal or press X to reset back to Auto."
+    SettingsSubcategory.LIBRARY_SCANNING ->
+        "Run fast incremental scans for newly added games, trigger a full rescan from scratch, or reveal games you previously hid."
+    SettingsSubcategory.ARTWORK_AND_SCRAPING ->
+        "Toggle automatic ES-DE/Daijisho media import and run background batch scrapes to fetch missing or refreshed box art."
+    SettingsSubcategory.BACKUP_AND_RESTORE ->
+        "Export or restore a portable JSON backup of your settings, console overrides, collections, and shortcuts (passwords and keys are never exported)."
+    SettingsSubcategory.DISPLAY_MODE ->
+        "Switch between Dual-Screen and Single-Screen layouts, or flip which display hosts the primary showcase and companion deck."
+    SettingsSubcategory.IN_GAME_COMPANION ->
+        "Control the bottom-screen gameplay companion, auto-yield for dual-screen emulators like DS/3DS, and OLED blackout power saving."
     SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
         "Configure Auto-Hide Dock, set between 2 and 8 quick-launch shortcut slots, and tap any slot to open the Top-screen App Picker. Long-press any bottom dock icon for 2 seconds to wiggle-reorder or remove shortcuts."
     SettingsSubcategory.DISPLAY_DIAGNOSTICS ->
@@ -92,10 +100,22 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
         "Sign in with your RetroAchievements username and Web API key to display your trophy progress, points, and achievement checklists."
     SettingsSubcategory.ARTWORK_SCRAPERS ->
         "Add optional free accounts for SteamGridDB or ScreenScraper if you want extra banners, logos, and detailed game descriptions in addition to built-in cover art."
+    SettingsSubcategory.EMULATOR_AUTO_SETUP ->
+        "Scans your handheld for installed RetroArch .so cores first and standalone emulator apps second, assigning defaults automatically."
+    SettingsSubcategory.MANAGE_ALL_EMULATORS ->
+        "Browse consoles in a compact 2-column list with top Owned Games Only toggle, Search, and Quick Filters. Each console shows its active RetroArch core or standalone emulator badge on the right—press confirm to open the Console Selection Modal or press X to reset back to Auto."
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS ->
         "Choose which installed Android apps show up in your Android Games library, hide utility apps you don't want to see, and group apps into custom folders."
+    SettingsSubcategory.SYSTEM_LAUNCHER ->
+        "Open Android's Home App chooser to make Infinity-FE your default Home launcher so pressing Home always returns cleanly to both displays."
     SettingsSubcategory.DIAGNOSTICS_LOGS ->
         "Keeps a private history of recent scans, downloads, and game launches so you can easily spot or export details if something goes wrong."
+    SettingsSubcategory.CONTROLLER_MAPPING ->
+        "Pick Xbox or Nintendo button prompt icons, swap physical Confirm and Back buttons, and toggle subtle controller haptic feedback."
+    SettingsSubcategory.ANALOG_SENSITIVITY ->
+        "Tune how far your analog thumbstick needs to tilt before menu cursor navigation activates, helping avoid accidental drift."
+    SettingsSubcategory.APPEARANCE_AND_THEME ->
+        "Enable dynamic box-art accent extraction on pure #000000 OLED surfaces, or pick a fixed high-contrast neon accent color."
     null -> null
 }
 
@@ -177,7 +197,7 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "dock_auto_hide" ->
         "When enabled, the bottom quick-launch dock fades out automatically after a few seconds of inactivity to keep the 3.92\" screen uncluttered. Swipe up or tap the bottom pill handle to bring it back."
     key == "dock_slot_count" ->
-        "Adjust how many app shortcut circles appear beside the Apps drawer button (2 to 8 slots, default 5)."
+        "Adjust how many app shortcut circles appear beside the Apps drawer button (${com.infinityfe.app.ui.theme.UiTokens.MIN_DOCK_SLOTS} to ${com.infinityfe.app.ui.theme.UiTokens.MAX_DOCK_SLOTS} slots, default ${com.infinityfe.app.ui.theme.UiTokens.DEFAULT_DOCK_SLOTS})."
     key.startsWith("dock_slot_") ->
         "Opens the App Picker on the Top screen to pin an installed Android app to this dock slot, or press X to clear it."
     else -> null

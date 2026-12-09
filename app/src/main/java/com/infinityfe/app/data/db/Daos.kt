@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 interface PlatformDao {
     @Query(
         """
-        SELECT p.*, COUNT(CASE WHEN g.isHidden = 0 THEN g.id ELSE NULL END) AS gameCount
+        SELECT p.*, COUNT(DISTINCT CASE WHEN g.isHidden = 0 THEN g.id ELSE NULL END) AS gameCount
         FROM platforms p
         LEFT JOIN games g ON p.id = g.platformId
         GROUP BY p.id
@@ -115,7 +115,7 @@ interface GameDao {
 
     @Query(
         """
-        SELECT g.* FROM games g
+        SELECT DISTINCT g.* FROM games g
         INNER JOIN game_collection_cross_ref ref ON g.id = ref.gameId
         WHERE ref.collectionId = :collectionId AND g.isHidden = 0
         ORDER BY g.sortTitle ASC
@@ -131,6 +131,9 @@ interface GameDao {
 
     @Query("SELECT * FROM games WHERE uniqueKey = :uniqueKey LIMIT 1")
     suspend fun getGameByUniqueKey(uniqueKey: String): GameEntity?
+
+    @Query("SELECT * FROM games WHERE romPath = :romPath LIMIT 1")
+    suspend fun getGameByRomPath(romPath: String): GameEntity?
 
     @Query("SELECT * FROM games WHERE platformId = :platformId")
     suspend fun getGamesByPlatform(platformId: String): List<GameEntity>
@@ -226,6 +229,7 @@ interface GameDao {
     @Transaction
     suspend fun upsertScannedGame(scanned: GameEntity): Long {
         val existing = getGameByUniqueKey(scanned.uniqueKey)
+            ?: scanned.romPath?.takeIf { it.isNotBlank() }?.let { getGameByRomPath(it) }
         return if (existing == null) {
             insertGame(scanned)
         } else {
@@ -267,7 +271,7 @@ interface GameDao {
 interface CollectionDao {
     @Query(
         """
-        SELECT c.*, COUNT(ref.gameId) AS gameCount
+        SELECT c.*, COUNT(DISTINCT ref.gameId) AS gameCount
         FROM collections c
         LEFT JOIN game_collection_cross_ref ref ON c.id = ref.collectionId
         GROUP BY c.id

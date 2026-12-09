@@ -33,16 +33,52 @@ class RommClient(
     fun normalizeBaseUrl(rawUrl: String): String {
         var trimmed = rawUrl.trim()
         if (trimmed.isEmpty()) return ""
+
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.dropLast(1).trim()
+        }
+        if (trimmed.isEmpty()) return ""
+
         if (!trimmed.startsWith("http://", ignoreCase = true) &&
             !trimmed.startsWith("https://", ignoreCase = true)
         ) {
             trimmed = "http://$trimmed"
         }
-        trimmed = trimmed.trimEnd('/')
-        if (trimmed.endsWith("/api", ignoreCase = true)) {
-            trimmed = trimmed.dropLast(4).trimEnd('/')
+
+        while (trimmed.endsWith("/")) {
+            trimmed = trimmed.dropLast(1).trim()
         }
-        return trimmed
+
+        if (trimmed.endsWith("/api", ignoreCase = true)) {
+            trimmed = trimmed.dropLast(4)
+            while (trimmed.endsWith("/")) {
+                trimmed = trimmed.dropLast(1).trim()
+            }
+        }
+
+        val parsed = trimmed.toHttpUrlOrNull() ?: return ""
+
+        val cleanBuilder = parsed.newBuilder()
+            .query(null)
+            .fragment(null)
+            .username("")
+            .password("")
+
+        val segments = parsed.pathSegments.toMutableList()
+        while (segments.isNotEmpty() && segments.last().isEmpty()) {
+            segments.removeAt(segments.lastIndex)
+        }
+        if (segments.isNotEmpty() && segments.last().equals("api", ignoreCase = true)) {
+            segments.removeAt(segments.lastIndex)
+        }
+
+        cleanBuilder.encodedPath("/")
+        for (seg in segments) {
+            if (seg.isNotEmpty()) {
+                cleanBuilder.addPathSegment(seg)
+            }
+        }
+        return cleanBuilder.build().toString().trimEnd('/')
     }
 
     fun resolveAssetUrl(baseUrl: String, rawPathOrUrl: String?): String? {
@@ -77,7 +113,9 @@ class RommClient(
     suspend fun authenticate(config: RommConnectionConfig): Result<RommAuthResult> = withContext(Dispatchers.IO) {
         runCatching {
             val baseUrl = normalizeBaseUrl(config.serverUrl)
-            require(baseUrl.isNotBlank()) { "Server URL is required" }
+            require(baseUrl.isNotBlank()) { "Server URL is required. Please enter a valid host or IP (e.g., 192.168.1.100:8080)" }
+            val baseParsed = baseUrl.toHttpUrlOrNull()
+            requireNotNull(baseParsed) { "Invalid server URL. Please check the address and port." }
 
             when (config.authMode) {
                 RommAuthMode.API_TOKEN -> {
@@ -157,18 +195,22 @@ class RommClient(
 
     suspend fun refreshAccessToken(baseUrl: String, refreshToken: String): Pair<String, String>? =
         withContext(Dispatchers.IO) {
-            val cleanBase = normalizeBaseUrl(baseUrl)
-            if (cleanBase.isBlank() || refreshToken.isBlank()) return@withContext null
-            val body = FormBody.Builder()
-                .add("grant_type", "refresh_token")
-                .add("refresh_token", refreshToken)
-                .build()
-            val request = Request.Builder()
-                .url("$cleanBase/api/token")
-                .post(body)
-                .header("Accept", "application/json")
-                .build()
             runCatching {
+                val cleanBase = normalizeBaseUrl(baseUrl)
+                if (cleanBase.isBlank() || refreshToken.isBlank()) return@runCatching null
+                val baseParsed = cleanBase.toHttpUrlOrNull() ?: return@runCatching null
+                val tokenUrl = baseParsed.newBuilder()
+                    .addPathSegments("api/token")
+                    .build()
+                val body = FormBody.Builder()
+                    .add("grant_type", "refresh_token")
+                    .add("refresh_token", refreshToken)
+                    .build()
+                val request = Request.Builder()
+                    .url(tokenUrl)
+                    .post(body)
+                    .header("Accept", "application/json")
+                    .build()
                 client.newCall(request).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val raw = resp.body?.string().orEmpty()
@@ -184,15 +226,29 @@ class RommClient(
         withContext(Dispatchers.IO) {
             runCatching {
                 val cleanBase = normalizeBaseUrl(baseUrl)
+                val baseParsed = cleanBase.toHttpUrlOrNull()
+                    ?: error("Invalid server URL: $baseUrl")
+                val platUrl = baseParsed.newBuilder()
+                    .addPathSegments("api/platforms")
+                    .build()
                 val req = Request.Builder()
-                    .url("$cleanBase/api/platforms")
+                    .url(platUrl)
                     .header("Authorization", authHeader)
                     .header("Accept", "application/json")
                     .get()
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        error("HTTP ${resp.code}: ${resp.message}")
+                        val errorDetail = runCatching {
+                            val body = resp.body?.string().orEmpty()
+                            if (body.startsWith("{")) {
+                                val jsonElem = json.parseToJsonElement(body).jsonObject
+                                jsonElem["message"]?.jsonPrimitive?.contentOrNull
+                                    ?: jsonElem["detail"]?.jsonPrimitive?.contentOrNull
+                            } else null
+                        }.getOrNull()
+                        val msg = errorDetail?.takeIf { it.isNotBlank() } ?: resp.message.ifBlank { "HTTP ${resp.code}" }
+                        error("HTTP ${resp.code}: $msg")
                     }
                     val raw = resp.body?.string().orEmpty()
                     parsePlatformsJson(raw, cleanBase)
@@ -252,9 +308,10 @@ class RommClient(
         limit: Int,
         offset: Int
     ): Pair<Int, String> {
-        val httpUrl = "$cleanBase/api/roms".toHttpUrlOrNull()
+        val baseParsed = cleanBase.toHttpUrlOrNull()
             ?: error("Invalid server URL: $cleanBase")
-        val builder = httpUrl.newBuilder()
+        val builder = baseParsed.newBuilder()
+            .addPathSegments("api/roms")
             .addQueryParameter("limit", limit.toString())
             .addQueryParameter("offset", offset.toString())
         if (platformId != null) {
@@ -285,18 +342,22 @@ class RommClient(
         username: String,
         password: String
     ): Pair<String, String>? {
-        val body = FormBody.Builder()
-            .add("grant_type", "password")
-            .add("username", username)
-            .add("password", password)
-            .add("scope", "me.read platforms.read roms.read")
-            .build()
-        val req = Request.Builder()
-            .url("$baseUrl/api/token")
-            .post(body)
-            .header("Accept", "application/json")
-            .build()
         return runCatching {
+            val baseParsed = baseUrl.toHttpUrlOrNull() ?: return@runCatching null
+            val tokenUrl = baseParsed.newBuilder()
+                .addPathSegments("api/token")
+                .build()
+            val body = FormBody.Builder()
+                .add("grant_type", "password")
+                .add("username", username)
+                .add("password", password)
+                .add("scope", "me.read platforms.read roms.read")
+                .build()
+            val req = Request.Builder()
+                .url(tokenUrl)
+                .post(body)
+                .header("Accept", "application/json")
+                .build()
             client.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
                 val raw = resp.body?.string().orEmpty()
@@ -313,8 +374,13 @@ class RommClient(
         authHeader: String,
         fallbackUsername: String
     ): RommUser {
+        val baseParsed = baseUrl.toHttpUrlOrNull()
+            ?: error("Invalid server URL: $baseUrl")
+        val meUrl = baseParsed.newBuilder()
+            .addPathSegments("api/users/me")
+            .build()
         val meReq = Request.Builder()
-            .url("$baseUrl/api/users/me")
+            .url(meUrl)
             .header("Authorization", authHeader)
             .header("Accept", "application/json")
             .get()
@@ -328,8 +394,11 @@ class RommClient(
                 }
                 resp.code == 403 -> {
                     // Token might lack me.read scope; check platforms.read directly
+                    val platUrl = baseParsed.newBuilder()
+                        .addPathSegments("api/platforms")
+                        .build()
                     val platReq = Request.Builder()
-                        .url("$baseUrl/api/platforms")
+                        .url(platUrl)
                         .header("Authorization", authHeader)
                         .header("Accept", "application/json")
                         .get()
@@ -338,31 +407,44 @@ class RommClient(
                         if (platResp.isSuccessful) {
                             return RommUser(id = 0, username = fallbackUsername, role = "USER")
                         }
-                        error("HTTP ${platResp.code}: Access denied")
+                        error("HTTP ${platResp.code}: Access denied (${platResp.message.ifBlank { "Forbidden" }})")
                     }
                 }
                 resp.code == 401 -> {
-                    error("Authentication failed (401 Unauthorized)")
+                    error("Authentication failed: invalid username, password, or token (401)")
                 }
                 else -> {
-                    error("HTTP ${resp.code}: ${resp.message}")
+                    val errorDetail = runCatching {
+                        val body = resp.body?.string().orEmpty()
+                        if (body.startsWith("{")) {
+                            val jsonElem = json.parseToJsonElement(body).jsonObject
+                            jsonElem["message"]?.jsonPrimitive?.contentOrNull
+                                ?: jsonElem["detail"]?.jsonPrimitive?.contentOrNull
+                        } else null
+                    }.getOrNull()
+                    val msg = errorDetail?.takeIf { it.isNotBlank() } ?: resp.message.ifBlank { "Server returned HTTP ${resp.code}" }
+                    error("HTTP ${resp.code}: $msg")
                 }
             }
         }
     }
 
     fun parseUserJson(rawJson: String, fallbackUsername: String = "User"): RommUser {
-        val obj = json.parseToJsonElement(rawJson).jsonObject
-        return RommUser(
-            id = obj["id"]?.asIntSafe() ?: 0,
-            username = obj["username"]?.asStringSafe()?.takeIf { it.isNotBlank() } ?: fallbackUsername,
-            role = obj["role"]?.asStringSafe().orEmpty(),
-            email = obj["email"]?.asStringSafe()
-        )
+        return runCatching {
+            val obj = json.parseToJsonElement(rawJson).jsonObject
+            RommUser(
+                id = obj["id"]?.asIntSafe() ?: 0,
+                username = obj["username"]?.asStringSafe()?.takeIf { it.isNotBlank() } ?: fallbackUsername,
+                role = obj["role"]?.asStringSafe().orEmpty(),
+                email = obj["email"]?.asStringSafe()
+            )
+        }.getOrElse {
+            RommUser(id = 0, username = fallbackUsername, role = "USER")
+        }
     }
 
     fun parsePlatformsJson(rawJson: String, baseUrl: String): List<RommPlatform> {
-        val root = json.parseToJsonElement(rawJson)
+        val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() ?: return emptyList()
         val array = when (root) {
             is JsonArray -> root
             is JsonObject -> root["items"]?.jsonArray ?: root["platforms"]?.jsonArray ?: JsonArray(emptyList())
@@ -397,7 +479,8 @@ class RommClient(
         defaultOffset: Int = 0,
         defaultLimit: Int = 60
     ): RommRomsPage {
-        val root = json.parseToJsonElement(rawJson)
+        val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull()
+            ?: return RommRomsPage(emptyList(), 0, defaultOffset, defaultLimit)
         val array: JsonArray
         val total: Int
         val offset: Int

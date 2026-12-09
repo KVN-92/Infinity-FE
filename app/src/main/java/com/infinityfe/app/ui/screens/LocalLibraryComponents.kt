@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,6 +77,7 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
+import com.infinityfe.app.data.db.deduplicateGameList
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
@@ -91,6 +93,8 @@ import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
@@ -166,10 +170,22 @@ fun ConsoleHierarchyBar(
     }
 }
 
+fun formatConsoleHeaderCount(console: ConsoleTileInfo): String = when (console.kind) {
+    ConsoleTileKind.FAVORITES_FOLDER,
+    ConsoleTileKind.RECENT_FOLDER,
+    ConsoleTileKind.COLLECTIONS_FOLDER,
+    ConsoleTileKind.CONSOLES_FOLDER,
+    ConsoleTileKind.CONSOLE_CATEGORY,
+    ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
+    ConsoleTileKind.ANDROID_GAMES,
+    ConsoleTileKind.ROM_PLATFORM -> "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
+}
+
 @Composable
 fun LocalLibraryHeaderBar(
-    title: String,
+    title: String = "",
     subtitle: String? = null,
+    showInlineTitle: Boolean = false,
     isAtRoot: Boolean = false,
     isControllerMode: Boolean = false,
     onBack: () -> Unit = {},
@@ -191,6 +207,14 @@ fun LocalLibraryHeaderBar(
     filterContent: (@Composable () -> Unit)? = null
 ) {
     val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val metrics = LocalThorDisplayMetrics.current
+    val compact = metrics.compactHud
+    val ultraCompact = metrics.widthDp < 460
+    val horizontalPadding = when {
+        ultraCompact -> UiTokens.TopHeaderHorizontalPaddingUltraCompact
+        compact -> UiTokens.TopHeaderHorizontalPaddingCompact
+        else -> UiTokens.TopHeaderHorizontalPadding
+    }
     val isQueryActive = searchQuery.isNotBlank()
 
     Column(
@@ -201,15 +225,18 @@ fun LocalLibraryHeaderBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 5.dp),
+                .padding(
+                    horizontal = horizontalPadding,
+                    vertical = UiTokens.LibrarySubHeaderVerticalPadding
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing)
         ) {
-            // Top-Left: Back button (if inside a folder & touch mode) + App Logo + clean Title
+            // Left / Middle slot occupies all remaining width so the search trigger stays flush to the far right edge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f, fill = false)
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing),
+                modifier = Modifier.weight(1f)
             ) {
                 if (!isAtRoot && !isControllerMode) {
                     ConsoleOsActionButton(
@@ -226,60 +253,57 @@ fun LocalLibraryHeaderBar(
                     )
                 }
 
-                // App Logo
-                Surface(
-                    shape = CircleShape,
-                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
-                    modifier = Modifier.size(26.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.AllInclusive,
-                            contentDescription = "Infinity FE",
-                            tint = accentColor,
-                            modifier = Modifier.size(15.dp)
+                if (showInlineTitle && title.isNotBlank()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.Rounded.AllInclusive,
+                                contentDescription = "Infinity FE",
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("library_header_title")
+                    )
+
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = InfinityColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                // Clean folder / section Title (stripped of redundant prefix badges)
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("library_header_title")
-                )
-
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (filterContent != null && !isSearchOpen) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 4.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        filterContent()
+                    }
                 }
             }
 
-            // Center / Intermediate: Filter pills when search bar is collapsed
-            if (filterContent != null && !isSearchOpen) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    filterContent()
-                }
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-
-            // Top-Right: Search Trigger (compact magnifying glass + Y button glyph directly beneath top-right clock)
+            // Far-Right: Search Trigger (magnifying glass + Y button glyph flush directly beneath top-right battery/clock pill)
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = if (isSearchOpen || isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
@@ -338,7 +362,7 @@ fun LocalLibraryHeaderBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -391,25 +415,18 @@ fun ConsoleDetailHeaderBar(
     onTouchInput: () -> Unit = {},
     searchFieldId: String = "library_search",
     searchPlaceholder: String = "Search ROMs...",
+    showInlineTitle: Boolean = false,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
     val platColor = DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
-    val countLabel = when (console.kind) {
-        ConsoleTileKind.FAVORITES_FOLDER,
-        ConsoleTileKind.RECENT_FOLDER,
-        ConsoleTileKind.COLLECTIONS_FOLDER,
-        ConsoleTileKind.CONSOLES_FOLDER,
-        ConsoleTileKind.CONSOLE_CATEGORY,
-        ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
-        ConsoleTileKind.ANDROID_GAMES,
-        ConsoleTileKind.ROM_PLATFORM -> "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
-    }
+    val countLabel = formatConsoleHeaderCount(console)
 
     LocalLibraryHeaderBar(
         title = console.displayName,
         subtitle = countLabel,
+        showInlineTitle = showInlineTitle,
         isAtRoot = false,
         isControllerMode = isControllerMode,
         onBack = onBackToConsoles,
@@ -952,9 +969,13 @@ fun GameListView(
     onOpenDetails: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val deduplicatedGames = remember(games) {
+        deduplicateGameList(games)
+    }
+
     val listState = rememberLazyListState()
-    LaunchedEffect(selectedGameId, games.size) {
-        val idx = games.indexOfFirst { it.id == selectedGameId }
+    LaunchedEffect(selectedGameId, deduplicatedGames.size) {
+        val idx = deduplicatedGames.indexOfFirst { it.id == selectedGameId }
         if (idx >= 0) {
             listState.smartCenterScrollToItem(idx)
         }
@@ -966,13 +987,19 @@ fun GameListView(
     ) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+            contentPadding = PaddingValues(
+                horizontal = UiTokens.GameListHorizontalInset,
+                vertical = UiTokens.GameListVerticalPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("games_vertical_list")
         ) {
-            items(games, key = { it.id }) { game ->
+            items(
+                items = deduplicatedGames,
+                key = { game -> "game_${game.id}_${game.platformId}_${game.uniqueKey.ifBlank { game.romPath ?: game.fileName }}" }
+            ) { game ->
                 val plat = platformsById[game.platformId]
                 val selected = game.id == selectedGameId
                 GameListRow(
@@ -1012,40 +1039,46 @@ fun GameListRow(
     val accent = LocalAccentColor.current
     val platColor = DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
     val coverModel = artworkModel(game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath)
-    val thumbWidth = if (compact) 42.dp else 54.dp
-    val thumbHeight = if (compact) 58.dp else 74.dp
+    val thumbWidth = if (compact) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
+    val thumbHeight = if (compact) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
 
     ConsoleFocusItem(
         focusKey = game.id,
         isSelected = isSelected,
         isControllerMode = isControllerMode,
         accent = accent,
-        focusedScale = 1.06f,
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = UiTokens.GameListFocusedScale,
         containerColor = InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
         focusedContainerColor = InfinityColors.ObsidianElevated,
         canAutoRequestFocus = false,
         bringIntoViewOnFocus = true,
         onFocused = onSelectFocus,
         modifier = modifier
+            .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
             .testTag("game_list_row_${game.id}")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = UiTokens.GameListRowMinHeight)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
-                .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp),
+                .padding(
+                    horizontal = UiTokens.GameListRowHorizontalPadding,
+                    vertical = if (compact) UiTokens.GameListRowCompactVerticalPadding else UiTokens.GameListRowVerticalPadding
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
                     .width(thumbWidth)
                     .height(thumbHeight)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .background(InfinityColors.ObsidianBase),
                 contentAlignment = Alignment.Center
             ) {
@@ -1087,7 +1120,7 @@ fun GameListRow(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1095,7 +1128,7 @@ fun GameListRow(
                 ) {
                     Text(
                         text = game.title,
-                        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
@@ -1107,7 +1140,7 @@ fun GameListRow(
                             imageVector = Icons.Rounded.Favorite,
                             contentDescription = "Favorite",
                             tint = Color(0xFFF43F5E),
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
@@ -1117,7 +1150,7 @@ fun GameListRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(5.dp),
                         color = platColor.copy(alpha = 0.20f),
                         border = BorderStroke(1.dp, platColor.copy(alpha = 0.45f))
                     ) {
@@ -1127,7 +1160,7 @@ fun GameListRow(
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.Bold,
                             color = platColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
 
@@ -1135,6 +1168,7 @@ fun GameListRow(
                         game.region?.takeIf { it.isNotBlank() },
                         game.releaseDate?.take(4)?.takeIf { it.isNotBlank() },
                         game.genre?.takeIf { it.isNotBlank() },
+                        if (!compact) game.developer?.takeIf { it.isNotBlank() } else null,
                         formatPlaytime(game.playtimeSeconds),
                         if (game.launchCount > 0) "${game.launchCount} plays" else null
                     ).joinToString(" • ")
@@ -1149,16 +1183,6 @@ fun GameListRow(
                         )
                     }
                 }
-
-                if (!compact && !game.developer.isNullOrBlank()) {
-                    Text(
-                        text = game.developer,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
 
             if (!isControllerMode) {
@@ -1167,7 +1191,7 @@ fun GameListRow(
                     color = InfinityColors.ObsidianBase,
                     border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .clickable { onOpenDetails() }
                         .testTag("game_row_details_${game.id}")
@@ -1177,7 +1201,7 @@ fun GameListRow(
                             imageVector = Icons.Rounded.Info,
                             contentDescription = "Details",
                             tint = InfinityColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }

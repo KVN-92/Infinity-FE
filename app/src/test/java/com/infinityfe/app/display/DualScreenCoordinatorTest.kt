@@ -221,11 +221,11 @@ class DualScreenCoordinatorTest {
 
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
         coordinator.moveFocusedSettingsCategory(1)
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
         coordinator.enterSettingsDetailFocus()
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         coordinator.setSettingsDetailItemCount(4)
         coordinator.moveSettingsDetailFocus(1)
@@ -234,14 +234,14 @@ class DualScreenCoordinatorTest {
         coordinator.activateFocusedSettingsItem()
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
 
-        // L1/R1 flips categories while staying focused on right side and keeping row memory
+        // L1/R1 flips categories while staying focused in subcategories and keeping row memory
         coordinator.cycleSettingsCategoryWhileInDetail(1)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
         coordinator.cycleSettingsCategoryWhileInDetail(-1)
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
         assertTrue(coordinator.navigateSettingsBack())
@@ -1059,8 +1059,8 @@ class DualScreenCoordinatorTest {
         }
 
         val itemGuide = plainEnglishGuideFor(
-            category = SettingsCategory.SYSTEM,
-            subcategory = null,
+            category = SettingsCategory.EMULATORS,
+            subcategory = SettingsSubcategory.SYSTEM_LAUNCHER,
             focusedMeta = FocusedSettingsItemMeta(
                 key = "sys_home_settings",
                 title = "Default Home Launcher",
@@ -1074,7 +1074,7 @@ class DualScreenCoordinatorTest {
         assertTrue(itemGuide.explanation.contains("Home App", ignoreCase = true))
         assertNotNull(itemGuide.tip)
 
-        assertEquals(listOf(SettingsSubcategory.MANAGE_ALL_EMULATORS), SettingsCategory.EMULATORS.subcategories)
+        assertTrue(SettingsSubcategory.MANAGE_ALL_EMULATORS in SettingsCategory.EMULATORS.subcategories)
         assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.MANAGE_ALL_EMULATORS))
         listOf("emu_auto_detect", "emu_manage_all", "emu_console_snes").forEach { key ->
             val emuGuide = plainEnglishGuideFor(
@@ -1232,25 +1232,26 @@ class DualScreenCoordinatorTest {
         assertEquals(2, normalizeBottomDockSlotCount(0))
         assertEquals(2, normalizeBottomDockSlotCount(2))
         assertEquals(5, normalizeBottomDockSlotCount(5))
-        assertEquals(8, normalizeBottomDockSlotCount(8))
-        assertEquals(8, normalizeBottomDockSlotCount(15))
+        assertEquals(6, normalizeBottomDockSlotCount(6))
+        assertEquals(6, normalizeBottomDockSlotCount(8))
+        assertEquals(6, normalizeBottomDockSlotCount(15))
 
-        val eightSlots = normalizeBottomDockSlots(
+        val sixSlots = normalizeBottomDockSlots(
             listOf("pkg.a", "pkg.b", "", "pkg.d", "pkg.e", "pkg.f", "pkg.g", "pkg.h"),
-            slotCount = 8
+            slotCount = 6
         )
-        assertEquals(8, eightSlots.size)
+        assertEquals(6, sixSlots.size)
 
-        val swapped = swapBottomDockSlots(eightSlots, fromIndex = 0, toIndex = 2, slotCount = 8)
+        val swapped = swapBottomDockSlots(sixSlots, fromIndex = 0, toIndex = 2, slotCount = 6)
         assertEquals("", swapped[0])
         assertEquals("pkg.b", swapped[1])
         assertEquals("pkg.a", swapped[2])
-        assertEquals("pkg.h", swapped[7])
+        assertEquals("pkg.f", swapped[5])
 
         // Out-of-bounds or same-index swap is a safe no-op
-        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = 1, toIndex = 1, slotCount = 8))
-        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = -1, toIndex = 2, slotCount = 8))
-        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = 0, toIndex = 9, slotCount = 8))
+        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = 1, toIndex = 1, slotCount = 6))
+        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = -1, toIndex = 2, slotCount = 6))
+        assertEquals(swapped, swapBottomDockSlots(swapped, fromIndex = 0, toIndex = 7, slotCount = 6))
 
         // Top-screen picker flag sets and clears cleanly; edit mode resets on section change
         val coordinator = DualScreenCoordinator()

@@ -23,6 +23,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -77,20 +78,33 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -124,6 +138,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
@@ -186,13 +201,30 @@ fun ConsoleCornerHud(
     onDismissStatus: (() -> Unit)? = null,
     inputMode: InputMode = InputMode.TOUCH,
     onOpenAppDrawer: (() -> Unit)? = null,
+    headerTitle: String? = null,
+    headerSubtitle: String? = null,
+    headerAccentColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val logoAccent = headerAccentColor ?: accent
     val metrics = LocalThorDisplayMetrics.current
+    val density = LocalDensity.current
     val compact = metrics.compactHud
     val ultraCompact = metrics.widthDp < 460
+    val horizontalPadding = when {
+        ultraCompact -> UiTokens.TopHeaderHorizontalPaddingUltraCompact
+        compact -> UiTokens.TopHeaderHorizontalPaddingCompact
+        else -> UiTokens.TopHeaderHorizontalPadding
+    }
+    val verticalPadding = if (compact) {
+        UiTokens.TopHeaderVerticalPaddingCompact
+    } else {
+        UiTokens.TopHeaderVerticalPadding
+    }
+    val logoSize = if (ultraCompact) 26.dp else if (compact) 28.dp else 32.dp
     val sectionListState = rememberLazyListState()
+    var centerRailWidthPx by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(activeSection) {
         val idx = FrontendSection.entries.indexOf(activeSection)
@@ -207,21 +239,27 @@ fun ConsoleCornerHud(
             .background(InfinityColors.ObsidianBase.copy(alpha = 0.88f))
             .testTag("console_corner_hud")
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    horizontal = if (ultraCompact) 6.dp else if (compact) 10.dp else 14.dp,
-                    vertical = if (compact) 5.dp else 7.dp
-                ),
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             contentAlignment = Alignment.Center
         ) {
+            val measuredCenterWidthDp = if (centerRailWidthPx > 0) {
+                with(density) { centerRailWidthPx.toDp() }
+            } else {
+                if (ultraCompact) 216.dp else if (compact) 248.dp else 292.dp
+            }
+            val availableLeftWidth = ((maxWidth - measuredCenterWidthDp) / 2f - UiTokens.TopHeaderSlotSpacing)
+                .coerceAtLeast(logoSize)
+
             // Center: LT + animated icon-only / active icon+title tabs + RT (Horizontally centered relative to full display width)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .onSizeChanged { centerRailWidthPx = it.width }
                     .testTag("bottom_deck_tab_rail")
             ) {
                 HudTriggerBadge(label = "LT", accent = accent, compact = ultraCompact)
@@ -364,25 +402,86 @@ fun ConsoleCornerHud(
                 HudTriggerBadge(label = "RT", accent = accent, compact = ultraCompact)
             }
 
-            // Left: Compact Infinity emblem (+ inline Hold Y swap badge while holding)
+            // Left: Compact Infinity emblem + folder/platform title & count (to the left of centered LT/RT tabs)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.align(Alignment.CenterStart)
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .widthIn(max = availableLeftWidth)
             ) {
                 Surface(
                     shape = CircleShape,
                     color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
-                    modifier = Modifier.size(if (ultraCompact) 26.dp else if (compact) 28.dp else 32.dp)
+                    border = BorderStroke(1.dp, logoAccent.copy(alpha = 0.48f)),
+                    modifier = Modifier.size(logoSize)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = Icons.Rounded.AllInclusive,
                             contentDescription = "Infinity FE",
-                            tint = accent,
+                            tint = logoAccent,
                             modifier = Modifier.size(if (ultraCompact) 14.dp else if (compact) 16.dp else 18.dp)
                         )
+                    }
+                }
+
+                if (yHoldProgress <= 0.01f && !headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 44.dp) {
+                    val useSingleLineMeta = availableLeftWidth >= 140.dp
+                    if (useSingleLineMeta) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = headerTitle,
+                                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("library_header_title")
+                            )
+                            if (!headerSubtitle.isNullOrBlank()) {
+                                Text(
+                                    text = headerSubtitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = InfinityColors.TextSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("library_header_subtitle")
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = headerTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("library_header_title")
+                            )
+                            if (!headerSubtitle.isNullOrBlank()) {
+                                Text(
+                                    text = headerSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InfinityColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("library_header_subtitle")
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -745,13 +844,15 @@ fun PlatformRail(
         }
     }
 
+    val deduplicatedPlatforms = remember(visiblePlatforms) { visiblePlatforms.distinctBy { it.platform.id } }
+
     LazyRow(
         state = listState,
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth()
     ) {
-        items(visiblePlatforms, key = { it.platform.id }) { item ->
+        items(deduplicatedPlatforms, key = { "plat_${it.platform.id}" }) { item ->
             val selected = item.platform.id == selectedPlatformId
             val platColor = DynamicPaletteExtractor.parseColorSafe(item.platform.accentHex, accent)
             val borderColor by animateColorAsState(
@@ -957,6 +1058,10 @@ fun contextButtonPromptsFor(
 ): List<ButtonPrompt> {
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val coord = uiState.coordinator
+    val l1r1Key = UiTokens.PrimaryBottomLeftGlyphs[0]
+    val l2r2Key = UiTokens.PrimaryBottomLeftGlyphs[1]
+    val selectKey = UiTokens.PrimaryBottomLeftGlyphs[2]
+    val startKey = UiTokens.PrimaryBottomRightGlyphs[0]
 
     if (coord.activeTextEditId != null) {
         return listOf(
@@ -967,17 +1072,17 @@ fun contextButtonPromptsFor(
 
     if (coord.launchFallback != null) {
         return listOf(
-            ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
             ButtonPrompt("D-Pad", "Choose"),
-            ButtonPrompt(glyphs.back, "Dismiss")
+            ButtonPrompt(glyphs.back, "Dismiss"),
+            ButtonPrompt(glyphs.confirm, "Select", highlighted = true)
         )
     }
 
     if (coord.activePageOptionsMenu != null) {
         return listOf(
-            ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
             ButtonPrompt("D-Pad", "Choose"),
-            ButtonPrompt(glyphs.back, "Close")
+            ButtonPrompt(glyphs.back, "Close"),
+            ButtonPrompt(glyphs.confirm, "Select", highlighted = true)
         )
     }
 
@@ -990,42 +1095,47 @@ fun contextButtonPromptsFor(
             else -> "Select"
         }
         return listOf(
-            ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true),
-            ButtonPrompt(glyphs.favorite, "Favorite"),
             ButtonPrompt("L1", "Hide"),
-            ButtonPrompt(glyphs.back, "Close")
+            ButtonPrompt(glyphs.favorite, "Favorite"),
+            ButtonPrompt(glyphs.back, "Close"),
+            ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true)
         )
     }
 
     if (coord.isAppDrawerOpen && coord.appDrawerControllerFocused) {
         if (coord.appDrawerActionMenuPackage != null) {
             return listOf(
-                ButtonPrompt(glyphs.confirm, "Apply", highlighted = true),
+                ButtonPrompt(selectKey, "Close Drawer"),
                 ButtonPrompt("D-Pad", "Choose"),
                 ButtonPrompt(glyphs.back, "Back"),
-                ButtonPrompt("SEL", "Close Drawer")
+                ButtonPrompt(glyphs.confirm, "Apply", highlighted = true)
             )
         }
         if (coord.pageSearchBarFocused) {
             return listOf(
-                ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                ButtonPrompt(selectKey, "Close"),
                 ButtonPrompt("D-Pad ↓", "Apps"),
                 ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
-                ButtonPrompt("SEL", "Close")
+                ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true)
             )
         }
         return listOf(
+            ButtonPrompt(selectKey, "Close"),
+            ButtonPrompt(glyphs.search, "Search"),
+            ButtonPrompt(glyphs.favorite, "Favorite"),
+            ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
             ButtonPrompt(
                 glyphs.confirm,
                 if (coord.appDrawerAssigningDockSlot != null) "Assign Slot" else "Launch",
                 highlighted = true
-            ),
-            ButtonPrompt(glyphs.favorite, "Favorite"),
-            ButtonPrompt(glyphs.search, "Search"),
-            ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
-            ButtonPrompt("SEL", "Close")
+            )
         )
     }
+
+    val startPrompt = ButtonPrompt(
+        startKey,
+        if (coord.activeSection == FrontendSection.SETTINGS) "Library" else "Settings"
+    )
 
     val basePrompts = when (coord.activeSection) {
         FrontendSection.LOCAL_LIBRARY -> {
@@ -1034,45 +1144,50 @@ fun contextButtonPromptsFor(
             when {
                 isAndroidOrCustomFolderOpen -> if (coord.pageSearchBarFocused) {
                     listOf(
-                        ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                        ButtonPrompt(l2r2Key, "Pages"),
+                        ButtonPrompt(selectKey, "Apps"),
                         ButtonPrompt("D-Pad ↓", "Back to Apps"),
+                        startPrompt,
                         ButtonPrompt(glyphs.back, if (coord.androidAppSearchQuery.isNotBlank()) "Clear" else "Back"),
-                        ButtonPrompt("LT/RT", "Pages"),
-                        ButtonPrompt("SEL", "Apps")
+                        ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true)
                     )
                 } else {
                     listOf(
-                        ButtonPrompt(glyphs.confirm, "Open", highlighted = true),
-                        ButtonPrompt(glyphs.favorite, "Favorite"),
+                        ButtonPrompt(l1r1Key, "Folder"),
+                        ButtonPrompt(l2r2Key, "Pages"),
+                        ButtonPrompt(selectKey, "Apps"),
+                        startPrompt,
                         ButtonPrompt(glyphs.search, "Search"),
+                        ButtonPrompt(glyphs.favorite, "Favorite"),
                         ButtonPrompt(glyphs.back, "Back"),
-                        ButtonPrompt("L1/R1", "Folder"),
-                        ButtonPrompt("LT/RT", "Pages"),
-                        ButtonPrompt("SEL", "Apps")
+                        ButtonPrompt(glyphs.confirm, "Open", highlighted = true)
                     )
                 }
                 coord.openedConsoleId == null -> buildList {
-                    add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
+                    add(ButtonPrompt(l1r1Key, "Group"))
+                    add(ButtonPrompt(l2r2Key, "Pages"))
+                    add(ButtonPrompt(selectKey, "Apps"))
+                    add(startPrompt)
                     add(ButtonPrompt(glyphs.search, "Search"))
-                    add(ButtonPrompt("L1/R1", "Group"))
-                    add(ButtonPrompt("LT/RT", "Pages"))
-                    add(ButtonPrompt("SEL", "Apps"))
+                    add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
                 }
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt("D-Pad ↓", "Games"),
+                    startPrompt,
                     ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Back"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true)
                 )
                 else -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
-                    ButtonPrompt(glyphs.favorite, "Favorite"),
+                    ButtonPrompt(l1r1Key, if (coord.openedConsoleId != null) "Folder" else "Group"),
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
+                    startPrompt,
                     ButtonPrompt(glyphs.search, "Search"),
+                    ButtonPrompt(glyphs.favorite, "Favorite"),
                     ButtonPrompt(glyphs.back, "Back"),
-                    ButtonPrompt("L1/R1", if (coord.openedConsoleId != null) "Folder" else "Group"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    ButtonPrompt(glyphs.confirm, "Play", highlighted = true)
                 )
             }
         }
@@ -1086,6 +1201,10 @@ fun contextButtonPromptsFor(
                     val isSignInRow = focusedLogin >= lastLoginIndex && coord.rommLoginItemCount > 0
                     val isAuthStepper = focusedLogin == 1
                     listOf(
+                        ButtonPrompt(l2r2Key, "Pages"),
+                        ButtonPrompt(selectKey, "Apps"),
+                        ButtonPrompt("D-Pad", if (isAuthStepper) "Step / Move" else "Navigate"),
+                        startPrompt,
                         ButtonPrompt(
                             glyphs.confirm,
                             when {
@@ -1094,34 +1213,34 @@ fun contextButtonPromptsFor(
                                 else -> "Keyboard"
                             },
                             highlighted = true
-                        ),
-                        ButtonPrompt("D-Pad", if (isAuthStepper) "Step / Move" else "Navigate"),
-                        ButtonPrompt("LT/RT", "Pages"),
-                        ButtonPrompt("SEL", "Apps")
+                        )
                     )
                 }
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt("D-Pad ↓", "Browse"),
+                    startPrompt,
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Consoles"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true)
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Browse", highlighted = true),
+                    ButtonPrompt(l1r1Key, "Console"),
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
+                    startPrompt,
                     ButtonPrompt(glyphs.search, "Search"),
-                    ButtonPrompt("L1/R1", "Console"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    ButtonPrompt(glyphs.confirm, "Browse", highlighted = true)
                 )
                 else -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Play / Get", highlighted = true),
-                    ButtonPrompt(glyphs.favorite, "Download"),
+                    ButtonPrompt(l1r1Key, "Console"),
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
+                    startPrompt,
                     ButtonPrompt(glyphs.search, "Search"),
+                    ButtonPrompt(glyphs.favorite, "Download"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear Search" else "Consoles"),
-                    ButtonPrompt("L1/R1", "Console"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    ButtonPrompt(glyphs.confirm, "Play / Get", highlighted = true)
                 )
             }
         }
@@ -1130,61 +1249,67 @@ fun contextButtonPromptsFor(
             val ra = uiState.raState
             when {
                 !ra.isLoggedIn -> listOf(
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
+                    ButtonPrompt("D-Pad", "Navigate"),
+                    startPrompt,
                     ButtonPrompt(
                         glyphs.confirm,
                         if (coord.raLoginFocusIndex >= 2) "Sign In" else "Keyboard",
                         highlighted = true
-                    ),
-                    ButtonPrompt("D-Pad", "Navigate"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    )
                 )
                 ra.selectedGameId != null -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Plan Next", highlighted = true),
+                    ButtonPrompt(l1r1Key, "Filter"),
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
+                    startPrompt,
                     ButtonPrompt(glyphs.back, "Games"),
-                    ButtonPrompt("L1/R1", "Filter"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    ButtonPrompt(glyphs.confirm, "Plan Next", highlighted = true)
                 )
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true),
+                    ButtonPrompt(l2r2Key, "Pages"),
+                    ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt("D-Pad ↓", "Games"),
+                    startPrompt,
                     ButtonPrompt(glyphs.back, "Clear"),
-                    ButtonPrompt("LT/RT", "Pages"),
-                    ButtonPrompt("SEL", "Apps")
+                    ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true)
                 )
                 else -> buildList {
-                    add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
+                    add(ButtonPrompt(l1r1Key, "Subtab"))
+                    add(ButtonPrompt(l2r2Key, "Pages"))
+                    add(ButtonPrompt(selectKey, "Apps"))
+                    add(startPrompt)
+                    add(ButtonPrompt(glyphs.search, "Search"))
                     if (ra.activeSubTab == RaSubTab.PLANNER) {
                         add(ButtonPrompt(glyphs.favorite, "Remove"))
                     } else if (ra.activeSubTab == RaSubTab.MY_GAMES) {
                         add(ButtonPrompt(glyphs.favorite, "Filter"))
                     }
-                    add(ButtonPrompt(glyphs.search, "Search"))
                     if (ra.searchQuery.isNotBlank()) {
                         add(ButtonPrompt(glyphs.back, "Clear Search"))
                     }
-                    add(ButtonPrompt("L1/R1", "Subtab"))
-                    add(ButtonPrompt("LT/RT", "Pages"))
-                    add(ButtonPrompt("SEL", "Apps"))
+                    add(ButtonPrompt(glyphs.confirm, "Open", highlighted = true))
                 }
             }
         }
 
         FrontendSection.DOWNLOADS -> listOf(
-            ButtonPrompt(glyphs.confirm, "Launch / Retry", highlighted = true),
+            ButtonPrompt(l1r1Key, "Tab"),
+            ButtonPrompt(l2r2Key, "Pages"),
+            ButtonPrompt(selectKey, "Apps"),
+            startPrompt,
             ButtonPrompt(glyphs.favorite, "Cancel / Clear"),
-            ButtonPrompt("L1/R1", "Tab"),
-            ButtonPrompt("LT/RT", "Pages"),
-            ButtonPrompt("SEL", "Apps")
+            ButtonPrompt(glyphs.confirm, "Launch / Retry", highlighted = true)
         )
 
         FrontendSection.SETTINGS -> buildList {
             val meta = coord.focusedSettingsItemMeta
-            val isSubpage = coord.selectedSettingsSubcategory != null
-            val isSidebar = !coord.settingsDetailFocused && !isSubpage
+            val isOptionsMenu = coord.selectedSettingsSubcategory != null
+            val isCategoriesLevel = !coord.settingsDetailFocused && !isOptionsMenu
             val confirmText = when {
-                isSidebar -> "Open Section"
+                isCategoriesLevel -> "Open Category"
+                !isOptionsMenu -> "Open Menu"
                 meta == null -> "Select"
                 meta.kind == SettingsControlKind.TEXT_FIELD -> "Keyboard"
                 meta.kind == SettingsControlKind.TOGGLE -> meta.confirmLabel ?: "Toggle"
@@ -1192,40 +1317,37 @@ fun contextButtonPromptsFor(
                 meta.opensSubpage -> meta.confirmLabel ?: "Open"
                 else -> meta.confirmLabel ?: "Select"
             }
-            add(ButtonPrompt(glyphs.confirm, confirmText, highlighted = true))
-            if (isSidebar) {
-                add(ButtonPrompt("▶", "Settings"))
-                add(ButtonPrompt("L1/R1", "Section"))
-            } else if (!isSubpage) {
-                if (meta?.kind == SettingsControlKind.STEPPER) {
-                    add(ButtonPrompt("◀/▶", "Adjust"))
-                } else {
-                    if (meta?.opensSubpage == true) {
-                        add(ButtonPrompt("▶", "Open"))
-                    }
-                    add(ButtonPrompt("◀", "Sidebar"))
-                }
-                meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
-                add(ButtonPrompt("L1/R1", "Section"))
-                add(ButtonPrompt(glyphs.back, "Sidebar"))
+            if (isCategoriesLevel) {
+                add(ButtonPrompt(l1r1Key, "Category"))
+                add(ButtonPrompt("▶", "Subcategories"))
+            } else if (!isOptionsMenu) {
+                add(ButtonPrompt(l1r1Key, "Category"))
+                add(ButtonPrompt("◀", "Categories"))
+                add(ButtonPrompt("▶", "Open"))
             } else {
+                if (coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
+                    add(ButtonPrompt(l1r1Key, "Filter"))
+                }
                 if (meta?.kind == SettingsControlKind.STEPPER) {
                     add(ButtonPrompt("◀/▶", "Adjust"))
                 }
-                meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
+            }
+            add(ButtonPrompt(l2r2Key, "Pages"))
+            add(ButtonPrompt(selectKey, "Apps"))
+            add(startPrompt)
+            if (isOptionsMenu) {
                 if (coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS ||
                     coord.selectedSettingsSubcategory == SettingsSubcategory.PLATFORM_FOLDERS ||
                     coord.selectedSettingsSubcategory == SettingsSubcategory.DIAGNOSTICS_LOGS
                 ) {
                     add(ButtonPrompt(glyphs.search, "Search"))
                 }
-                if (coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
-                    add(ButtonPrompt("L1/R1", "Filter"))
-                }
-                add(ButtonPrompt(glyphs.back, "Back"))
+                meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it)) }
+                add(ButtonPrompt(glyphs.back, "Subcategories"))
+            } else if (!isCategoriesLevel) {
+                add(ButtonPrompt(glyphs.back, "Categories"))
             }
-            add(ButtonPrompt("LT/RT", "Pages"))
-            add(ButtonPrompt("SEL", "Apps"))
+            add(ButtonPrompt(glyphs.confirm, confirmText, highlighted = true))
         }
     }
 
@@ -1236,6 +1358,62 @@ fun contextButtonPromptsFor(
     }
 }
 
+private fun partitionAndOrderBottomPrompts(
+    prompts: List<ButtonPrompt>
+): Pair<List<ButtonPrompt>, List<ButtonPrompt>> {
+    fun leftRank(key: String): Int? {
+        val normalized = key.trim()
+        val exactIdx = UiTokens.PrimaryBottomLeftGlyphs.indexOfFirst { it.equals(normalized, ignoreCase = true) }
+        if (exactIdx >= 0) return exactIdx * 2
+        return when {
+            normalized.equals("L1", ignoreCase = true) ||
+                normalized.equals("R1", ignoreCase = true) ||
+                normalized.equals("LB/RB", ignoreCase = true) -> 1
+            normalized.equals("L2", ignoreCase = true) ||
+                normalized.equals("R2", ignoreCase = true) ||
+                normalized.equals("LT/RT", ignoreCase = true) -> 3
+            normalized.equals("SEL", ignoreCase = true) -> 5
+            else -> null
+        }
+    }
+
+    fun rightRank(key: String): Int? {
+        val normalized = key.trim()
+        val exactIdx = UiTokens.PrimaryBottomRightGlyphs.indexOfFirst { it.equals(normalized, ignoreCase = true) }
+        if (exactIdx >= 0) return exactIdx * 2
+        if (normalized.startsWith("Hold ", ignoreCase = true)) {
+            val base = normalized.removePrefix("Hold ").removePrefix("hold ").trim()
+            val baseIdx = UiTokens.PrimaryBottomRightGlyphs.indexOfFirst { it.equals(base, ignoreCase = true) }
+            if (baseIdx >= 0) return baseIdx * 2 + 1
+        }
+        return when {
+            normalized.equals("Enter", ignoreCase = true) -> UiTokens.PrimaryBottomRightGlyphs.size * 2
+            else -> null
+        }
+    }
+
+    val leftIndexed = mutableListOf<Triple<Int, Int, ButtonPrompt>>()
+    val rightIndexed = mutableListOf<Triple<Int, Int, ButtonPrompt>>()
+
+    prompts.forEachIndexed { originalIndex, prompt ->
+        val rRank = rightRank(prompt.key)
+        if (rRank != null) {
+            rightIndexed.add(Triple(rRank, originalIndex, prompt))
+        } else {
+            val lRank = leftRank(prompt.key) ?: (UiTokens.PrimaryBottomLeftGlyphs.size * 2 + 1)
+            leftIndexed.add(Triple(lRank, originalIndex, prompt))
+        }
+    }
+
+    val leftOrdered = leftIndexed
+        .sortedWith(compareBy<Triple<Int, Int, ButtonPrompt>> { it.first }.thenBy { it.second })
+        .map { it.third }
+    val rightOrdered = rightIndexed
+        .sortedWith(compareBy<Triple<Int, Int, ButtonPrompt>> { it.first }.thenBy { it.second })
+        .map { it.third }
+    return leftOrdered to rightOrdered
+}
+
 @Composable
 fun ButtonPromptBar(
     prompts: List<ButtonPrompt>,
@@ -1243,12 +1421,18 @@ fun ButtonPromptBar(
 ) {
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
+    val (leftPrompts, rightPrompts) = remember(prompts) {
+        partitionAndOrderBottomPrompts(prompts)
+    }
+    val orderedPrompts = remember(leftPrompts, rightPrompts) {
+        leftPrompts + rightPrompts
+    }
 
     Column(
         modifier = modifier
             .testTag("button_prompt_bar")
             .clearAndSetSemantics {
-                contentDescription = prompts.joinToString(", ") { "${it.key}: ${it.label}" }
+                contentDescription = orderedPrompts.joinToString(", ") { "${it.key}: ${it.label}" }
             }
             .fillMaxWidth()
             .background(InfinityColors.ObsidianBase.copy(alpha = 0.94f))
@@ -1259,20 +1443,47 @@ fun ButtonPromptBar(
                 .height(1.dp)
                 .background(InfinityColors.HairlineBorder)
         )
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = if (metrics.isCompactHeight) 4.dp else 6.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            prompts.forEach { prompt ->
-                GlyphHint(
-                    key = prompt.key,
-                    label = prompt.label,
-                    keyColor = if (prompt.highlighted) accent else InfinityColors.TextSecondary
-                )
+            val minRowWidth = maxWidth
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .widthIn(min = minRowWidth),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    leftPrompts.forEach { prompt ->
+                        GlyphHint(
+                            key = prompt.key,
+                            label = prompt.label,
+                            keyColor = if (prompt.highlighted) accent else InfinityColors.TextSecondary
+                        )
+                    }
+                }
+                if (leftPrompts.isNotEmpty() && rightPrompts.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(16.dp))
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    rightPrompts.forEach { prompt ->
+                        GlyphHint(
+                            key = prompt.key,
+                            label = prompt.label,
+                            keyColor = if (prompt.highlighted) accent else InfinityColors.TextSecondary
+                        )
+                    }
+                }
             }
         }
     }
@@ -1287,13 +1498,14 @@ fun ButtonPromptBar(
     val glyphs = buttonGlyphsFor(glyphStyle)
     ButtonPromptBar(
         prompts = listOf(
-            ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
-            ButtonPrompt(glyphs.favorite, "Favorite"),
+            ButtonPrompt(UiTokens.PrimaryBottomLeftGlyphs[0], "System"),
+            ButtonPrompt(UiTokens.PrimaryBottomLeftGlyphs[1], "Pages"),
+            ButtonPrompt(UiTokens.PrimaryBottomLeftGlyphs[2], if (isDualScreen) "Swap" else "Apps"),
+            ButtonPrompt(UiTokens.PrimaryBottomRightGlyphs[0], "Settings"),
             ButtonPrompt(glyphs.search, "Search"),
+            ButtonPrompt(glyphs.favorite, "Favorite"),
             ButtonPrompt(glyphs.back, "Back"),
-            ButtonPrompt("L1/R1", "System"),
-            ButtonPrompt("LT/RT", "Pages"),
-            ButtonPrompt("SEL", if (isDualScreen) "Swap" else "Layout")
+            ButtonPrompt(glyphs.confirm, "Play", highlighted = true)
         ),
         modifier = modifier
     )
@@ -1547,14 +1759,38 @@ fun CompactLandscapeSearchBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
+    val focusManager = LocalFocusManager.current
+    var isFocused by remember { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = InfinityColors.SurfaceObsidian,
         border = BorderStroke(
-            width = 1.dp,
-            color = if (query.isNotEmpty()) accent.copy(alpha = 0.6f) else InfinityColors.BorderSubtle
+            width = if (isFocused) 2.dp else 1.dp,
+            color = if (isFocused || query.isNotEmpty()) accent.copy(alpha = 0.8f) else InfinityColors.BorderSubtle
         ),
-        modifier = modifier.height(38.dp)
+        modifier = modifier
+            .height(38.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+                showAndroidSoftKeyboard(view = view, forceExplicit = true)
+            }
+            .controllerTextFieldActivation(
+                focusRequester = focusRequester,
+                keyboardController = keyboardController,
+                view = view,
+                onDismiss = {
+                    keyboardController?.hide()
+                    hideAndroidSoftKeyboard(view)
+                }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -1566,7 +1802,7 @@ fun CompactLandscapeSearchBar(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = if (query.isNotEmpty()) accent else InfinityColors.TextMuted,
+                tint = if (query.isNotEmpty() || isFocused) accent else InfinityColors.TextMuted,
                 modifier = Modifier.size(16.dp)
             )
             Box(
@@ -1588,7 +1824,26 @@ fun CompactLandscapeSearchBar(
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = InfinityColors.TextPrimary),
                     cursorBrush = SolidColor(accent),
-                    modifier = Modifier.fillMaxWidth()
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            keyboardController?.hide()
+                            hideAndroidSoftKeyboard(view)
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .controllerTextFieldActivation(
+                            focusRequester = focusRequester,
+                            keyboardController = keyboardController,
+                            view = view,
+                            onDismiss = {
+                                keyboardController?.hide()
+                                hideAndroidSoftKeyboard(view)
+                            }
+                        )
                 )
             }
             if (query.isNotEmpty()) {

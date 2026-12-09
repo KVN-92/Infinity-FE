@@ -14,6 +14,7 @@ import com.infinityfe.app.data.backup.BackupSettingsSnapshot
 import com.infinityfe.app.security.AesGcmSecretCipher
 import com.infinityfe.app.security.AndroidKeystoreSecretCipher
 import com.infinityfe.app.security.SecretCipher
+import com.infinityfe.app.ui.theme.UiTokens
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -21,10 +22,10 @@ import kotlinx.coroutines.flow.first
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "infinity_settings")
 private val Context.credentialsDataStore: DataStore<Preferences> by preferencesDataStore(name = "infinity_credentials")
 
-const val BOTTOM_DOCK_SLOT_COUNT = 5
-const val MIN_BOTTOM_DOCK_SLOT_COUNT = 2
-const val MAX_BOTTOM_DOCK_SLOT_COUNT = 8
-const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = BOTTOM_DOCK_SLOT_COUNT
+const val BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
+const val MIN_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MIN_DOCK_SLOTS
+const val MAX_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MAX_DOCK_SLOTS
+const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
 
 fun normalizeBottomDockSlotCount(count: Int): Int =
     count.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
@@ -228,7 +229,10 @@ class SettingsRepository(
         if (rawValue.isEmpty()) {
             remove(key)
         } else {
-            this[key] = secretCipher.encrypt(rawValue)
+            val encrypted = runCatching { secretCipher.encrypt(rawValue) }.getOrNull()
+            if (!encrypted.isNullOrEmpty()) {
+                this[key] = encrypted
+            }
         }
     }
 
@@ -409,47 +413,59 @@ class SettingsRepository(
         accessToken: String = "",
         refreshToken: String = ""
     ) {
-        context.dataStore.edit { prefs ->
-            prefs[Keys.ROMM_SERVER_URL] = serverUrl.trim()
-            prefs[Keys.ROMM_AUTH_MODE] = authMode.name
-            prefs[Keys.ROMM_USERNAME] = username.trim()
-            prefs.remove(Keys.ROMM_PASSWORD)
-            prefs.remove(Keys.ROMM_API_TOKEN)
-            prefs.remove(Keys.ROMM_ACCESS_TOKEN)
-            prefs.remove(Keys.ROMM_REFRESH_TOKEN)
+        runCatching {
+            context.dataStore.edit { prefs ->
+                prefs[Keys.ROMM_SERVER_URL] = serverUrl.trim()
+                prefs[Keys.ROMM_AUTH_MODE] = authMode.name
+                prefs[Keys.ROMM_USERNAME] = username.trim()
+                prefs.remove(Keys.ROMM_PASSWORD)
+                prefs.remove(Keys.ROMM_API_TOKEN)
+                prefs.remove(Keys.ROMM_ACCESS_TOKEN)
+                prefs.remove(Keys.ROMM_REFRESH_TOKEN)
+            }
         }
-        context.credentialsDataStore.edit { creds ->
-            creds.putEncryptedSecret(Keys.ROMM_PASSWORD, password)
-            creds.putEncryptedSecret(Keys.ROMM_API_TOKEN, apiToken.trim())
-            creds.putEncryptedSecret(Keys.ROMM_ACCESS_TOKEN, accessToken)
-            creds.putEncryptedSecret(Keys.ROMM_REFRESH_TOKEN, refreshToken)
+        runCatching {
+            context.credentialsDataStore.edit { creds ->
+                creds.putEncryptedSecret(Keys.ROMM_PASSWORD, password)
+                creds.putEncryptedSecret(Keys.ROMM_API_TOKEN, apiToken.trim())
+                creds.putEncryptedSecret(Keys.ROMM_ACCESS_TOKEN, accessToken)
+                creds.putEncryptedSecret(Keys.ROMM_REFRESH_TOKEN, refreshToken)
+            }
         }
     }
 
     suspend fun setRommTokens(accessToken: String, refreshToken: String) {
-        context.dataStore.edit { prefs ->
-            prefs.remove(Keys.ROMM_ACCESS_TOKEN)
-            prefs.remove(Keys.ROMM_REFRESH_TOKEN)
+        runCatching {
+            context.dataStore.edit { prefs ->
+                prefs.remove(Keys.ROMM_ACCESS_TOKEN)
+                prefs.remove(Keys.ROMM_REFRESH_TOKEN)
+            }
         }
-        context.credentialsDataStore.edit { creds ->
-            creds.putEncryptedSecret(Keys.ROMM_ACCESS_TOKEN, accessToken)
-            creds.putEncryptedSecret(Keys.ROMM_REFRESH_TOKEN, refreshToken)
+        runCatching {
+            context.credentialsDataStore.edit { creds ->
+                creds.putEncryptedSecret(Keys.ROMM_ACCESS_TOKEN, accessToken)
+                creds.putEncryptedSecret(Keys.ROMM_REFRESH_TOKEN, refreshToken)
+            }
         }
     }
 
     suspend fun clearRommCredentials() {
-        context.dataStore.edit { prefs ->
-            prefs.remove(Keys.ROMM_USERNAME)
-            prefs.remove(Keys.ROMM_PASSWORD)
-            prefs.remove(Keys.ROMM_API_TOKEN)
-            prefs.remove(Keys.ROMM_ACCESS_TOKEN)
-            prefs.remove(Keys.ROMM_REFRESH_TOKEN)
+        runCatching {
+            context.dataStore.edit { prefs ->
+                prefs.remove(Keys.ROMM_USERNAME)
+                prefs.remove(Keys.ROMM_PASSWORD)
+                prefs.remove(Keys.ROMM_API_TOKEN)
+                prefs.remove(Keys.ROMM_ACCESS_TOKEN)
+                prefs.remove(Keys.ROMM_REFRESH_TOKEN)
+            }
         }
-        context.credentialsDataStore.edit { creds ->
-            creds.remove(Keys.ROMM_PASSWORD)
-            creds.remove(Keys.ROMM_API_TOKEN)
-            creds.remove(Keys.ROMM_ACCESS_TOKEN)
-            creds.remove(Keys.ROMM_REFRESH_TOKEN)
+        runCatching {
+            context.credentialsDataStore.edit { creds ->
+                creds.remove(Keys.ROMM_PASSWORD)
+                creds.remove(Keys.ROMM_API_TOKEN)
+                creds.remove(Keys.ROMM_ACCESS_TOKEN)
+                creds.remove(Keys.ROMM_REFRESH_TOKEN)
+            }
         }
     }
 

@@ -27,9 +27,21 @@ class AesGcmSecretCipher(
     override fun encrypt(plaintext: String): String {
         if (plaintext.isEmpty()) return ""
         if (plaintext.startsWith(ENCRYPTED_PREFIX)) return plaintext
-        val iv = ByteArray(GCM_IV_BYTES).also { random.nextBytes(it) }
         val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKeyProvider(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        val key = secretKeyProvider()
+        val iv = try {
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.iv?.takeIf { it.size == GCM_IV_BYTES }
+                ?: ByteArray(GCM_IV_BYTES).also { generated ->
+                    random.nextBytes(generated)
+                    cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, generated))
+                }
+        } catch (_: Exception) {
+            ByteArray(GCM_IV_BYTES).also { generated ->
+                random.nextBytes(generated)
+                cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, generated))
+            }
+        }
         val ciphertext = cipher.doFinal(plaintext.toByteArray(StandardCharsets.UTF_8))
         val payload = ByteArray(iv.size + ciphertext.size)
         System.arraycopy(iv, 0, payload, 0, iv.size)
@@ -72,9 +84,22 @@ class AndroidKeystoreSecretCipher(
 
     private val delegate = AesGcmSecretCipher(::getOrCreateKey)
 
-    override fun encrypt(plaintext: String): String = delegate.encrypt(plaintext)
+    override fun encrypt(plaintext: String): String {
+        return runCatching { delegate.encrypt(plaintext) }.getOrElse {
+            runCatching { deleteKey() }
+            delegate.encrypt(plaintext)
+        }
+    }
 
     override fun decrypt(stored: String): String = delegate.decrypt(stored)
+
+    @Synchronized
+    private fun deleteKey() {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (keyStore.containsAlias(keyAlias)) {
+            keyStore.deleteEntry(keyAlias)
+        }
+    }
 
     @Synchronized
     private fun getOrCreateKey(): SecretKey {

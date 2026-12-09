@@ -16,6 +16,9 @@ import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
@@ -46,6 +49,7 @@ import com.infinityfe.app.display.shouldSecondaryActivityFinish
 import com.infinityfe.app.display.shouldSecondaryMoveToBackground
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
+import com.infinityfe.app.ui.components.hideAndroidSoftKeyboard
 import com.infinityfe.app.ui.GameDetailHostModal
 import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.PageOptionsHostOverlay
@@ -205,8 +209,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 val state = viewModel.uiState.value
                 val coord = state.coordinator
                 if (coord.activeTextEditId != null) {
+                    val insets = ViewCompat.getRootWindowInsets(window.decorView)
+                    val isImeVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
                     clearFocusAndKeyboard?.invoke()
-                    viewModel.endTextEdit()
+                    if (!isImeVisible) {
+                        viewModel.endTextEdit()
+                    }
                     return
                 }
                 viewModel.handleGamepadAction(GamepadAction.BACK, currentGridColumns())
@@ -258,8 +266,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
             DisposableEffect(focusManager, keyboardController) {
                 clearFocusAndKeyboard = {
-                    focusManager.clearFocus(force = true)
                     keyboardController?.hide()
+                    hideAndroidSoftKeyboard(window.decorView)
                 }
                 onDispose {
                     clearFocusAndKeyboard = null
@@ -429,6 +437,16 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 event = event,
                 swapConfirmBack = settings.swapConfirmBackButtons
             )
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                (event.keyCode == KeyEvent.KEYCODE_BUTTON_A ||
+                 event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                 action == GamepadAction.CONFIRM ||
+                 event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                 event.keyCode == KeyEvent.KEYCODE_BACK ||
+                 action == GamepadAction.BACK)
+            ) {
+                return false
+            }
             if (action == GamepadAction.BACK) {
                 clearFocusAndKeyboard?.invoke()
                 viewModel.endTextEdit()
@@ -438,6 +456,19 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 return true
             }
             return false
+        }
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        val isAcceptingText = imm?.isAcceptingText == true
+        val isImeVisible = ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        if (isAcceptingText || isImeVisible) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                (event.keyCode == KeyEvent.KEYCODE_BUTTON_A ||
+                 event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                 event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                 event.keyCode == KeyEvent.KEYCODE_BACK)
+            ) {
+                return false
+            }
         }
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
@@ -491,7 +522,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (action.allowsKeyRepeat) {
             startKeyHoldRepeat(event.keyCode, action)
         }
-        return handled || isAlwaysConsumedControllerKey(event)
+        return handled || (isAlwaysConsumedControllerKey(event) && action != GamepadAction.CONFIRM)
     }
 
     private fun dispatchSecondaryAction(action: GamepadAction): Boolean {

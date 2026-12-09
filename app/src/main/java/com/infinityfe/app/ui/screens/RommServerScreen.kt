@@ -60,15 +60,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
@@ -90,6 +94,7 @@ import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -124,6 +129,7 @@ fun RommNavigatorPane(
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
+    showInlineSearchBar: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -217,38 +223,40 @@ fun RommNavigatorPane(
             }
         }
 
-        // Search + back bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (romm.openedPlatformId != null && !isControllerMode) {
-                ConsoleOsActionButton(
-                    label = "Consoles",
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    accent = accent,
-                    primary = false,
-                    compact = true,
-                    onClick = onClosePlatform
+        // Inline search + back bar (disabled when unified top header handles RomM search/back)
+        if (showInlineSearchBar) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (romm.openedPlatformId != null && !isControllerMode) {
+                    ConsoleOsActionButton(
+                        label = "Consoles",
+                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        accent = accent,
+                        primary = false,
+                        compact = true,
+                        onClick = onClosePlatform
+                    )
+                }
+                ControllerSearchBar(
+                    fieldId = "romm_search",
+                    query = searchDraft,
+                    onQueryChange = {
+                        searchDraft = it
+                        onSearchRoms(it)
+                    },
+                    placeholder = if (romm.openedPlatform != null) "Search ${romm.openedPlatform?.name}..." else "Search all RomM games...",
+                    activeTextEditId = coord.activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && coord.pageSearchBarFocused,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    onTouchInput = onTouchInput,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            ControllerSearchBar(
-                fieldId = "romm_search",
-                query = searchDraft,
-                onQueryChange = {
-                    searchDraft = it
-                    onSearchRoms(it)
-                },
-                placeholder = if (romm.openedPlatform != null) "Search ${romm.openedPlatform?.name}..." else "Search all RomM games...",
-                activeTextEditId = coord.activeTextEditId,
-                onBeginEdit = onBeginTextEdit,
-                onEndEdit = onEndTextEdit,
-                isFocused = isControllerMode && coord.pageSearchBarFocused,
-                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                onTouchInput = onTouchInput,
-                modifier = Modifier.weight(1f)
-            )
         }
 
         if (!romm.errorMessage.isNullOrBlank()) {
@@ -295,6 +303,7 @@ fun RommNavigatorPane(
                         val idx = romm.platforms.indexOfFirst { it.id == romm.highlightedPlatform?.id }
                         if (idx >= 0) platGridState.smartCenterScrollToItem(idx)
                     }
+                    val deduplicatedPlatforms = remember(romm.platforms) { romm.platforms.distinctBy { it.id } }
                     LazyVerticalGrid(
                         state = platGridState,
                         columns = GridCells.Adaptive(minSize = 180.dp),
@@ -303,7 +312,7 @@ fun RommNavigatorPane(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(romm.platforms, key = { it.id }) { plat ->
+                        items(deduplicatedPlatforms, key = { plat -> "romm_plat_${plat.id}" }) { plat ->
                             val selected = plat.id == romm.highlightedPlatform?.id
                             RommPlatformCard(
                                 platform = plat,
@@ -334,19 +343,23 @@ fun RommNavigatorPane(
                         )
                     }
                 } else {
+                    val deduplicatedRoms = remember(romm.roms) { romm.roms.distinctBy { it.id } }
                     val downloadsByRomId = uiState.downloads.associateBy { it.entity.rommRomId }
                     val romListState = rememberLazyListState()
-                    LaunchedEffect(romm.selectedRom?.id, romm.roms.size) {
-                        val idx = romm.roms.indexOfFirst { it.id == romm.selectedRom?.id }
+                    LaunchedEffect(romm.selectedRom?.id, deduplicatedRoms.size) {
+                        val idx = deduplicatedRoms.indexOfFirst { it.id == romm.selectedRom?.id }
                         if (idx >= 0) romListState.smartCenterScrollToItem(idx)
                     }
                     LazyColumn(
                         state = romListState,
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = UiTokens.GameListFocusInset,
+                            vertical = UiTokens.GameListVerticalPadding
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(romm.roms, key = { it.id }) { rom ->
+                        items(deduplicatedRoms, key = { rom -> "romm_rom_${rom.id}_${rom.platformId}" }) { rom ->
                             val selected = rom.id == romm.selectedRom?.id
                             val matchedLocal = findMatchingLocalGame(rom, uiState.allGames)
                             val activeDownload = downloadsByRomId[rom.id]
@@ -708,7 +721,7 @@ private fun RommLoginCard(
 ) {
     val accent = LocalAccentColor.current
     val glyphs = buttonGlyphsFor(buttonGlyphStyle)
-    var serverUrl by remember(initialUrl) { mutableStateOf(initialUrl.ifBlank { "http://192.168.1.50:3000" }) }
+    var serverUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var authMode by remember(initialAuthMode) { mutableStateOf(initialAuthMode) }
     var username by remember(initialUsername) { mutableStateOf(initialUsername) }
     var password by remember(initialPassword) { mutableStateOf(initialPassword) }
@@ -797,7 +810,7 @@ private fun RommLoginCard(
                     onEndEdit = onEndTextEdit,
                     isFocused = isControllerMode && safeFocus == 0,
                     buttonGlyphStyle = buttonGlyphStyle,
-                    placeholder = "http://192.168.1.50:3000 or https://romm.example.com",
+                    placeholder = UiTokens.RommUrlPlaceholder,
                     onTouchInput = onTouchInput
                 )
 
@@ -871,7 +884,7 @@ private fun RommLoginCard(
                 val connectIdx = itemCount - 1
                 ConsoleActionRow(
                     title = if (isConnecting) "Connecting to RomM..." else "Connect to RomM",
-                    subtitle = serverUrl,
+                    subtitle = serverUrl.ifBlank { "Enter your RomM server URL above" },
                     icon = Icons.Rounded.CloudDownload,
                     isFocused = isControllerMode && safeFocus == connectIdx,
                     enabled = !isConnecting && serverUrl.isNotBlank(),
@@ -976,7 +989,7 @@ private fun RommRomRow(
     val isDownloading = downloadEntry != null &&
         (downloadEntry.statusEnum == DownloadStatus.QUEUED || downloadEntry.statusEnum == DownloadStatus.DOWNLOADING)
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.015f else 1f,
+        targetValue = if (isSelected) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "rommRomScale"
     )
@@ -990,21 +1003,40 @@ private fun RommRomRow(
         animationSpec = ConsoleMotion.MicroColorSpec,
         label = "rommRomBorder"
     )
+    val rowShape = RoundedCornerShape(10.dp)
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = rowShape,
         color = bgColor,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
         modifier = Modifier
+            .zIndex(if (isSelected) 1f else 0f)
+            .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(12.dp))
+            .drawBehind {
+                if (isSelected) {
+                    val outline = rowShape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        color = accent.copy(alpha = 0.24f),
+                        style = Stroke(width = 5.dp.toPx())
+                    )
+                }
+            }
+            .clip(rowShape)
             .clickable(onClick = onSelect)
     ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = UiTokens.GameListRowHorizontalPadding,
+                vertical = UiTokens.GameListRowVerticalPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1012,8 +1044,8 @@ private fun RommRomRow(
                 val coverReq = rommImageRequest(context, rom.coverUrl, authHeader)
                 Box(
                     modifier = Modifier
-                        .width(44.dp)
-                        .aspectRatio(0.72f)
+                        .width(UiTokens.GameListThumbWidth)
+                        .height(UiTokens.GameListThumbHeight)
                         .clip(RoundedCornerShape(6.dp))
                         .background(InfinityColors.SurfaceElevated),
                     contentAlignment = Alignment.Center
@@ -1034,10 +1066,11 @@ private fun RommRomRow(
                     }
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = rom.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

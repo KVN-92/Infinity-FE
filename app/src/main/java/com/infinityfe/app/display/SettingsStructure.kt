@@ -118,31 +118,48 @@ enum class SettingsSubcategory(
     val isSubpage: Boolean = true,
     val supportsScopeJump: Boolean = false
 ) {
-    // Library & Media
+    // 1. Library & Storage
+    STORAGE_AND_FOLDERS(
+        label = "Storage & Directories",
+        description = "All Files Access, ROM root folder, and scraped media storage location"
+    ),
     PLATFORM_FOLDERS(
         label = "Per-Console Folders",
         description = "Custom per-console folder pickers and ES-DE subfolder aliases",
         supportsScopeJump = true
     ),
-
-    // Emulators
-    MANAGE_ALL_EMULATORS(
-        label = "Manage All Emulator Cores/Emulators",
-        description = "Full-width alphabetical list of all consoles to inspect and change RetroArch cores or standalone emulators",
-        supportsScopeJump = true
+    LIBRARY_SCANNING(
+        label = "Scanning & Visibility",
+        description = "Quick incremental scan, full library rescan, and hidden game visibility"
+    ),
+    ARTWORK_AND_SCRAPING(
+        label = "Artwork & Batch Scraping",
+        description = "Auto-import ES-DE/Daijisho media and batch scrape missing or all covers"
+    ),
+    BACKUP_AND_RESTORE(
+        label = "Backup & Restore",
+        description = "Export or import portable non-secret settings, collections, and overrides"
     ),
 
-    // Display & Theme
+    // 2. Display & Dual-Screen
+    DISPLAY_MODE(
+        label = "Screen Mode & Layout",
+        description = "Switch between Dual-Screen and Single-Screen modes or swap displays"
+    ),
+    IN_GAME_COMPANION(
+        label = "In-Game Companion",
+        description = "Configure bottom-screen gameplay companion, emulator auto-yield, and OLED blackout"
+    ),
     SECONDARY_BOTTOM_DOCK(
         label = "Secondary Bottom Deck",
-        description = "Configure auto-hide, 2–8 app shortcut slots, and top-screen slot picker"
+        description = "Configure auto-hide, 2–6 app shortcut slots, and top-screen slot picker"
     ),
     DISPLAY_DIAGNOSTICS(
         label = "Connected Displays & Diagnostics",
         description = "Inspect live connected displays, select preferred 2nd screen, or reopen companion"
     ),
 
-    // Accounts
+    // 3. Accounts & Services
     ROMM_ACCOUNT(
         label = "RomM Server",
         description = "Self-hosted RomM server URL, login credentials or API token, and auto-scrape on download"
@@ -156,16 +173,43 @@ enum class SettingsSubcategory(
         description = "Optional SteamGridDB API key and ScreenScraper credentials (Libretro works zero-config)"
     ),
 
-    // Apps & System
+    // 4. Emulators & Android
+    EMULATOR_AUTO_SETUP(
+        label = "Auto-Assign Emulators",
+        description = "Scan installed RetroArch cores and standalone emulators and assign defaults automatically"
+    ),
+    MANAGE_ALL_EMULATORS(
+        label = "Manage All Console Emulators",
+        description = "Full-width alphabetical list of all consoles to inspect and change RetroArch cores or standalone emulators",
+        supportsScopeJump = true
+    ),
     ANDROID_GAMES_AND_FOLDERS(
         label = "Android Games & Folders",
         description = "Pin Android games, hide apps, and organize custom console menu folders",
         supportsScopeJump = true
     ),
+    SYSTEM_LAUNCHER(
+        label = "Home Launcher",
+        description = "Configure Infinity-FE as your device's default Android Home launcher"
+    ),
     DIAGNOSTICS_LOGS(
         label = "Diagnostics & Event Logs",
         description = "Inspect crash, launch, scan, and sync events or export redacted logs",
         supportsScopeJump = true
+    ),
+
+    // 5. Controls & Appearance
+    CONTROLLER_MAPPING(
+        label = "Prompts & Button Mapping",
+        description = "Xbox/Nintendo face button glyphs, physical A/B swap, and controller haptics"
+    ),
+    ANALOG_SENSITIVITY(
+        label = "Analog Stick Sensitivity",
+        description = "Tune thumbstick deadzone threshold for crisp menu navigation"
+    ),
+    APPEARANCE_AND_THEME(
+        label = "OLED Theme & Accent Colors",
+        description = "Dynamic box-art accent extraction or fixed high-contrast neon accent swatches"
     )
 }
 
@@ -175,34 +219,28 @@ enum class SettingsCategory(
     val subcategories: List<SettingsSubcategory>
 ) {
     LIBRARY(
-        label = "Library & Media",
-        description = "ROM & media folder pickers, scanning, visibility, batch artwork & console folders",
+        label = "Library & Storage",
+        description = "ROM & media folders, per-console overrides, scanning, scraping & JSON backups",
         subcategories = listOf(
-            SettingsSubcategory.PLATFORM_FOLDERS
-        )
-    ),
-    EMULATORS(
-        label = "Emulators",
-        description = "Auto-assign RetroArch cores & standalone apps, or manage all console emulators on a dedicated page",
-        subcategories = listOf(
-            SettingsSubcategory.MANAGE_ALL_EMULATORS
+            SettingsSubcategory.STORAGE_AND_FOLDERS,
+            SettingsSubcategory.PLATFORM_FOLDERS,
+            SettingsSubcategory.LIBRARY_SCANNING,
+            SettingsSubcategory.ARTWORK_AND_SCRAPING,
+            SettingsSubcategory.BACKUP_AND_RESTORE
         )
     ),
     DISPLAY(
-        label = "Display & Theme",
-        description = "Dual/Single screen mode, OLED accents, in-game companion, bottom dock & displays",
+        label = "Display & Dual-Screen",
+        description = "Dual/Single screen mode, screen swap, in-game companion, bottom deck & displays",
         subcategories = listOf(
+            SettingsSubcategory.DISPLAY_MODE,
+            SettingsSubcategory.IN_GAME_COMPANION,
             SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
             SettingsSubcategory.DISPLAY_DIAGNOSTICS
         )
     ),
-    CONTROLS(
-        label = "Controls",
-        description = "Face button glyphs, physical A/B swap, controller haptics & analog stick deadzone",
-        subcategories = emptyList()
-    ),
     ACCOUNTS(
-        label = "Accounts",
+        label = "Accounts & Services",
         description = "RomM server, RetroAchievements, and SteamGridDB / ScreenScraper credentials",
         subcategories = listOf(
             SettingsSubcategory.ROMM_ACCOUNT,
@@ -210,12 +248,24 @@ enum class SettingsCategory(
             SettingsSubcategory.ARTWORK_SCRAPERS
         )
     ),
-    SYSTEM(
-        label = "Apps & System",
-        description = "Android games & folders, Home launcher, JSON backup/restore & diagnostic logs",
+    EMULATORS(
+        label = "Emulators & Android",
+        description = "Auto-assign cores, per-console emulators, Android apps & folders, Home & logs",
         subcategories = listOf(
+            SettingsSubcategory.EMULATOR_AUTO_SETUP,
+            SettingsSubcategory.MANAGE_ALL_EMULATORS,
             SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
+            SettingsSubcategory.SYSTEM_LAUNCHER,
             SettingsSubcategory.DIAGNOSTICS_LOGS
+        )
+    ),
+    CONTROLS(
+        label = "Controls & Appearance",
+        description = "Button prompts, A/B swap, haptics, analog deadzone & OLED accent themes",
+        subcategories = listOf(
+            SettingsSubcategory.CONTROLLER_MAPPING,
+            SettingsSubcategory.ANALOG_SENSITIVITY,
+            SettingsSubcategory.APPEARANCE_AND_THEME
         )
     );
 

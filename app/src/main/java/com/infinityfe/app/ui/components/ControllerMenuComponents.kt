@@ -1,8 +1,12 @@
 package com.infinityfe.app.ui.components
 
 import android.content.Context
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import androidx.activity.compose.BackHandler
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -98,10 +102,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -122,6 +128,7 @@ import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.UiTokens
 import kotlinx.coroutines.delay
 
 fun highContrastOnAccent(accent: Color): Color =
@@ -251,13 +258,29 @@ fun NeonGradientActionPill(
     }
 }
 
-internal fun showAndroidSoftKeyboard(view: View, forceExplicit: Boolean) {
+internal fun showAndroidSoftKeyboard(view: View, forceExplicit: Boolean = true) {
     val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
-    if (!view.hasFocus()) {
-        view.requestFocus()
+    val targetView = view.findFocus() ?: view
+    if (!targetView.hasFocus()) {
+        targetView.requestFocus()
     }
-    val flags = if (forceExplicit) 0 else InputMethodManager.SHOW_IMPLICIT
-    imm.showSoftInput(view, flags)
+    val flags = if (forceExplicit) InputMethodManager.SHOW_IMPLICIT else 0
+    imm.showSoftInput(targetView, flags)
+    targetView.post {
+        imm.showSoftInput(targetView, InputMethodManager.SHOW_IMPLICIT)
+        imm.showSoftInput(targetView, 0)
+    }
+    targetView.postDelayed({
+        imm.showSoftInput(targetView, InputMethodManager.SHOW_IMPLICIT)
+        imm.showSoftInput(targetView, 0)
+    }, 60L)
+}
+
+internal fun hideAndroidSoftKeyboard(view: View) {
+    val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+    val targetView = view.findFocus() ?: view
+    imm.hideSoftInputFromWindow(targetView.windowToken, 0)
+    view.windowToken?.let { imm.hideSoftInputFromWindow(it, 0) }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -273,9 +296,7 @@ internal fun ControllerTextFieldEditEffect(
     onEndEdit: (String?) -> Unit
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
-    val focusManager = LocalFocusManager.current
     val view = LocalView.current
-    val currentOnEndEdit by rememberUpdatedState(onEndEdit)
     val currentBringIntoView by rememberUpdatedState(bringIntoViewOnFocus)
     val currentIsEditing by rememberUpdatedState(isEditing)
     val currentIsFieldFocused by rememberUpdatedState(isTextFieldFocused)
@@ -296,8 +317,7 @@ internal fun ControllerTextFieldEditEffect(
             }
         } else if (imeWasVisible && System.currentTimeMillis() - editArmedAtMs >= 450L) {
             imeWasVisible = false
-            focusManager.clearFocus(force = true)
-            currentOnEndEdit(fieldId)
+            // Keep field focused without clearing focus so controller navigation order is preserved.
         }
     }
 
@@ -309,8 +329,8 @@ internal fun ControllerTextFieldEditEffect(
         } else if (wasEditing) {
             wasEditing = false
             imeWasVisible = false
-            focusManager.clearFocus(force = true)
             keyboardController?.hide()
+            hideAndroidSoftKeyboard(view)
         }
     }
 
@@ -336,6 +356,111 @@ internal fun ControllerTextFieldEditEffect(
             }
             delay(40L)
         }
+    }
+}
+
+/**
+ * Intercepts KeyEvent.ACTION_DOWN (repeatCount == 0) for KEYCODE_BUTTON_A and KEYCODE_DPAD_CENTER
+ * when a text field or its focusable wrapper holds focus, requesting focus on the underlying
+ * text field and explicitly showing the software keyboard via LocalSoftwareKeyboardController
+ * and InputMethodManager fallback. Also intercepts KEYCODE_BUTTON_B and KEYCODE_BACK to cleanly
+ * dismiss the soft keyboard without losing focus order.
+ */
+fun Modifier.controllerTextFieldActivation(
+    focusRequester: FocusRequester,
+    keyboardController: SoftwareKeyboardController?,
+    view: View,
+    onActivate: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
+    enabled: Boolean = true
+): Modifier = this.onPreviewKeyEvent { keyEvent ->
+    if (!enabled) return@onPreviewKeyEvent false
+    val native = keyEvent.nativeKeyEvent
+    if (native.action == KeyEvent.ACTION_DOWN && native.repeatCount == 0) {
+        when (native.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_DPAD_CENTER -> {
+                onActivate?.invoke()
+                if (!view.hasFocus()) {
+                    view.requestFocus()
+                }
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+                showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                view.post {
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.show()
+                    showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                }
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_B,
+            KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_ESCAPE -> {
+                val insets = ViewCompat.getRootWindowInsets(view)
+                val isImeVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                keyboardController?.hide()
+                hideAndroidSoftKeyboard(view)
+                if (isImeVisible) {
+                    true
+                } else {
+                    if (onDismiss != null) {
+                        onDismiss.invoke()
+                        true
+                    } else {
+                        true
+                    }
+                }
+            }
+            else -> false
+        }
+    } else {
+        false
+    }
+}
+
+/**
+ * Reusable controller-friendly container wrapper for text input fields
+ * (OutlinedTextField, TextField, BasicTextField).
+ */
+@Composable
+fun ControllerTextFieldWrapper(
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+    isEditing: Boolean = true,
+    onActivate: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val view = LocalView.current
+
+    BackHandler(enabled = isEditing) {
+        val insets = ViewCompat.getRootWindowInsets(view)
+        val isImeVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        keyboardController?.hide()
+        hideAndroidSoftKeyboard(view)
+        if (!isImeVisible) {
+            onDismiss?.invoke()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .controllerTextFieldActivation(
+                focusRequester = focusRequester,
+                keyboardController = keyboardController,
+                view = view,
+                onActivate = onActivate,
+                onDismiss = {
+                    keyboardController?.hide()
+                    hideAndroidSoftKeyboard(view)
+                    onDismiss?.invoke()
+                },
+                enabled = isEditing
+            )
+    ) {
+        content()
     }
 }
 
@@ -411,7 +536,7 @@ fun ConsoleFocusRowShell(
         label = "rowRailWidth"
     )
     val railHeight by animateDpAsState(
-        targetValue = if (isFocused) 36.dp else 12.dp,
+        targetValue = if (isFocused) 26.dp else 10.dp,
         animationSpec = ConsoleMotion.DpFocusSpring,
         label = "rowRailHeight"
     )
@@ -421,7 +546,7 @@ fun ConsoleFocusRowShell(
         label = "rowRailAlpha"
     )
 
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
     Surface(
         shape = shape,
         color = bgColor,
@@ -477,7 +602,7 @@ fun ConsoleSettingsSectionHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 1.dp),
+            .padding(top = UiTokens.SettingsSectionHeaderTopPadding, bottom = UiTokens.SettingsSectionHeaderBottomPadding),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Row(
@@ -546,13 +671,14 @@ fun ConsoleActionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .heightIn(min = UiTokens.SettingsItemMinHeight)
+                .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(7.dp),
                     color = if (isFocused) effectiveTint else effectiveTint.copy(alpha = 0.14f),
                     border = BorderStroke(1.dp, effectiveTint.copy(alpha = 0.4f))
                 ) {
@@ -560,11 +686,11 @@ fun ConsoleActionRow(
                         imageVector = icon,
                         contentDescription = null,
                         tint = if (isFocused) highContrastOnAccent(effectiveTint) else effectiveTint,
-                        modifier = Modifier.padding(5.dp).size(16.dp)
+                        modifier = Modifier.padding(4.dp).size(15.dp)
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
@@ -582,7 +708,7 @@ fun ConsoleActionRow(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -688,22 +814,27 @@ fun ConsoleToggleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .heightIn(min = UiTokens.SettingsItemMinHeight)
+                .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (enabled) InfinityColors.TextPrimary else InfinityColors.TextMuted
+                    color = if (enabled) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary
+                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -756,11 +887,12 @@ fun ConsoleStepperRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .heightIn(min = UiTokens.SettingsItemMinHeight)
+                .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
@@ -774,7 +906,7 @@ fun ConsoleStepperRow(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -891,12 +1023,13 @@ fun ConsoleSubpageCardRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .heightIn(min = UiTokens.SettingsItemMinHeight)
+                .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(7.dp),
                 color = if (isFocused) accent else accent.copy(alpha = 0.14f),
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
             ) {
@@ -904,10 +1037,10 @@ fun ConsoleSubpageCardRow(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                    modifier = Modifier.padding(6.dp).size(16.dp)
+                    modifier = Modifier.padding(4.dp).size(15.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
@@ -920,7 +1053,7 @@ fun ConsoleSubpageCardRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -970,6 +1103,7 @@ fun ControllerTextFieldRow(
     keyboardType: KeyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Text,
     onDone: (() -> Unit)? = null,
     leadingIcon: ImageVector? = Icons.Rounded.Edit,
+    showClearButton: Boolean = true,
     onTouchInput: () -> Unit = {},
     bringIntoViewOnFocus: Boolean = true,
     modifier: Modifier = Modifier
@@ -1028,18 +1162,29 @@ fun ControllerTextFieldRow(
             },
             modifier = modifier
                 .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
+                .controllerTextFieldActivation(
+                    focusRequester = focusRequester,
+                    keyboardController = keyboardController,
+                    view = view,
+                    onActivate = {
+                        onTouchInput()
+                        onBeginEdit(fieldId)
+                    },
+                    enabled = isFocused
+                )
                 .testTag("text_row_$fieldId")
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .heightIn(min = UiTokens.SettingsItemMinHeight)
+                    .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (leadingIcon != null) {
                     Surface(
-                        shape = RoundedCornerShape(9.dp),
+                        shape = RoundedCornerShape(7.dp),
                         color = if (isFocused) accent else accent.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
                     ) {
@@ -1047,11 +1192,11 @@ fun ControllerTextFieldRow(
                             imageVector = leadingIcon,
                             contentDescription = null,
                             tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                            modifier = Modifier.padding(7.dp).size(18.dp)
+                            modifier = Modifier.padding(5.dp).size(16.dp)
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
@@ -1077,6 +1222,25 @@ fun ControllerTextFieldRow(
                         )
                     }
                 }
+                if (showClearButton && value.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            onTouchInput()
+                            onValueChange("")
+                        },
+                        modifier = Modifier
+                            .size(30.dp)
+                            .focusProperties { canFocus = false }
+                            .testTag("clear_$fieldId")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear $label",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 if (isFocused) {
                     ConsoleActionBadge(
                         text = "${glyphs.confirm} Keyboard",
@@ -1088,12 +1252,22 @@ fun ControllerTextFieldRow(
                         imageVector = Icons.Rounded.Keyboard,
                         contentDescription = "Edit $label",
                         tint = InfinityColors.TextMuted,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
         }
     } else {
+        BackHandler(enabled = isEditing) {
+            val insets = ViewCompat.getRootWindowInsets(view)
+            val isImeVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            keyboardController?.hide()
+            hideAndroidSoftKeyboard(view)
+            if (!isImeVisible) {
+                onEndEdit(fieldId)
+            }
+        }
+
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = InfinityColors.SurfaceCard,
@@ -1110,6 +1284,17 @@ fun ControllerTextFieldRow(
                     keyboardController?.show()
                     showAndroidSoftKeyboard(view = view, forceExplicit = true)
                 }
+                .controllerTextFieldActivation(
+                    focusRequester = focusRequester,
+                    keyboardController = keyboardController,
+                    view = view,
+                    onActivate = onTouchInput,
+                    onDismiss = {
+                        keyboardController?.hide()
+                        hideAndroidSoftKeyboard(view)
+                        onEndEdit(fieldId)
+                    }
+                )
                 .testTag("text_edit_$fieldId")
         ) {
             Column(
@@ -1138,8 +1323,8 @@ fun ControllerTextFieldRow(
                     IconButton(
                         onClick = {
                             onTouchInput()
-                            focusManager.clearFocus(force = true)
                             keyboardController?.hide()
+                            hideAndroidSoftKeyboard(view)
                             onEndEdit(fieldId)
                             onDone?.invoke()
                         },
@@ -1183,8 +1368,8 @@ fun ControllerTextFieldRow(
                     ),
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            focusManager.clearFocus(force = true)
                             keyboardController?.hide()
+                            hideAndroidSoftKeyboard(view)
                             onEndEdit(fieldId)
                             onDone?.invoke()
                         }
@@ -1202,12 +1387,17 @@ fun ControllerTextFieldRow(
                                     )
                                 }
                             }
-                            if (value.isNotEmpty()) {
+                            if (showClearButton && value.isNotEmpty()) {
                                 IconButton(
-                                    onClick = { onValueChange("") },
-                                    modifier = Modifier.focusProperties { canFocus = false }
+                                    onClick = {
+                                        onTouchInput()
+                                        onValueChange("")
+                                    },
+                                    modifier = Modifier
+                                        .focusProperties { canFocus = false }
+                                        .testTag("clear_$fieldId")
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear $label", modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -1217,6 +1407,17 @@ fun ControllerTextFieldRow(
                         .onGloballyPositioned { isTextFieldPositioned = true }
                         .onFocusChanged { isTextFieldFocused = it.isFocused }
                         .focusRequester(focusRequester)
+                        .controllerTextFieldActivation(
+                            focusRequester = focusRequester,
+                            keyboardController = keyboardController,
+                            view = view,
+                            onActivate = onTouchInput,
+                            onDismiss = {
+                                keyboardController?.hide()
+                                hideAndroidSoftKeyboard(view)
+                                onEndEdit(fieldId)
+                            }
+                        )
                 )
             }
         }
@@ -1274,6 +1475,16 @@ fun ControllerSearchBar(
         }
     }
 
+    BackHandler(enabled = isEditing) {
+        val insets = ViewCompat.getRootWindowInsets(view)
+        val isImeVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        keyboardController?.hide()
+        hideAndroidSoftKeyboard(view)
+        if (!isImeVisible) {
+            onEndEdit(fieldId)
+        }
+    }
+
     val shape = RoundedCornerShape(999.dp)
     Surface(
         shape = shape,
@@ -1297,21 +1508,42 @@ fun ControllerSearchBar(
             .then(
                 if (!isEditing) {
                     Modifier
-                        .focusProperties { canFocus = false }
                         .clickable {
                             onTouchInput()
                             onBeginEdit(fieldId)
                         }
+                        .controllerTextFieldActivation(
+                            focusRequester = focusRequester,
+                            keyboardController = keyboardController,
+                            view = view,
+                            onActivate = {
+                                onTouchInput()
+                                onBeginEdit(fieldId)
+                            },
+                            enabled = isFocused
+                        )
                 } else {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        onTouchInput()
-                        runCatching { focusRequester.requestFocus() }
-                        keyboardController?.show()
-                        showAndroidSoftKeyboard(view = view, forceExplicit = true)
-                    }
+                    Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onTouchInput()
+                            runCatching { focusRequester.requestFocus() }
+                            keyboardController?.show()
+                            showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                        }
+                        .controllerTextFieldActivation(
+                            focusRequester = focusRequester,
+                            keyboardController = keyboardController,
+                            view = view,
+                            onActivate = onTouchInput,
+                            onDismiss = {
+                                keyboardController?.hide()
+                                hideAndroidSoftKeyboard(view)
+                                onEndEdit(fieldId)
+                            }
+                        )
                 }
             )
             .testTag("search_bar_$fieldId")
@@ -1360,8 +1592,8 @@ fun ControllerSearchBar(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(
                             onDone = {
-                                focusManager.clearFocus(force = true)
                                 keyboardController?.hide()
+                                hideAndroidSoftKeyboard(view)
                                 onEndEdit(fieldId)
                                 onDone?.invoke()
                             }
@@ -1371,6 +1603,17 @@ fun ControllerSearchBar(
                             .onGloballyPositioned { isTextFieldPositioned = true }
                             .onFocusChanged { isTextFieldFocused = it.isFocused }
                             .focusRequester(focusRequester)
+                            .controllerTextFieldActivation(
+                                focusRequester = focusRequester,
+                                keyboardController = keyboardController,
+                                view = view,
+                                onActivate = onTouchInput,
+                                onDismiss = {
+                                    keyboardController?.hide()
+                                    hideAndroidSoftKeyboard(view)
+                                    onEndEdit(fieldId)
+                                }
+                            )
                     )
                 }
             }

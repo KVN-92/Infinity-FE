@@ -271,6 +271,8 @@ fun CollectionsHeaderStrip(
 
         Spacer(Modifier.width(8.dp))
 
+        val deduplicatedCollections = remember(collections) { collections.distinctBy { it.collection.id } }
+
         LazyRow(
             contentPadding = PaddingValues(end = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -278,7 +280,7 @@ fun CollectionsHeaderStrip(
                 .weight(1f)
                 .focusProperties { canFocus = false }
         ) {
-            items(collections, key = { it.collection.id }) { item ->
+            items(deduplicatedCollections, key = { "col_${it.collection.id}" }) { item ->
                 val selected = item.collection.id == selectedCollectionId
                 Surface(
                     shape = RoundedCornerShape(10.dp),

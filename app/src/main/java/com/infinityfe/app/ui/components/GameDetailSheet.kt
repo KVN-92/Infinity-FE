@@ -790,7 +790,7 @@ private fun DetailConfigBody(
         )
     }
 
-    // Emulator Override (Slot 1 → opens grouped EmulatorPickerOverlay)
+    // Emulator Override (Slot 1 → opens dedicated full-screen EmulatorPickerScreen)
     val emuFocused = isControllerMode && focusIndex == 1
     val emuBringIntoView = remember(game.id) { BringIntoViewRequester() }
     LaunchedEffect(isControllerMode, focusIndex) {

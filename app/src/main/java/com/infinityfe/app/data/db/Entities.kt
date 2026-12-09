@@ -223,3 +223,107 @@ data class PlannedAchievementEntity(
     val addedAt: Long = System.currentTimeMillis(),
     val isCompleted: Boolean = false
 )
+
+fun canonicalRomPath(game: GameEntity): String {
+    val path = game.romPath?.takeIf { it.isNotBlank() }
+    if (path != null) {
+        val canonical = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: path
+        return "${game.platformId}:$canonical"
+    }
+    val uri = game.romUri?.takeIf { it.isNotBlank() }
+    if (uri != null) {
+        return "${game.platformId}:$uri"
+    }
+    return "${game.platformId}:${game.fileName}"
+}
+
+fun deduplicateGameList(games: List<GameEntity>): List<GameEntity> {
+    if (games.size <= 1) return games
+
+    val seenIds = HashSet<Long>(games.size)
+    val seenCanonicalPaths = HashSet<String>(games.size)
+    val seenUniqueKeys = HashSet<String>(games.size)
+
+    val m3uBaseSet = HashSet<String>()
+    val cueBaseSet = HashSet<String>()
+    val disc1BaseSet = HashSet<String>()
+
+    for (g in games) {
+        val ext = g.fileName.substringAfterLast('.', "").lowercase()
+        val dir = g.romPath?.let { runCatching { java.io.File(it).parent }.getOrNull() } ?: ""
+        val baseName = g.fileName.substringBeforeLast('.')
+            .replace(Regex("""\s*[\(\[](?:disc|disk|cd)\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*-\s*(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*[\(\[]track\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .lowercase()
+        val key = "${g.platformId}:$dir:$baseName"
+
+        if (ext == "m3u") {
+            m3uBaseSet += key
+        } else if (ext == "cue") {
+            cueBaseSet += key
+        }
+
+        val discMatch = Regex("""[\(\[](?:disc|disk|cd)\s*(\d+)[\)\]]""", RegexOption.IGNORE_CASE).find(g.fileName)
+        if (discMatch?.groupValues?.getOrNull(1) == "1") {
+            disc1BaseSet += key
+        }
+    }
+
+    val result = ArrayList<GameEntity>(games.size)
+
+    for (game in games) {
+        // 1. Deduplicate by unique database ID
+        if (game.id > 0L && !seenIds.add(game.id)) {
+            continue
+        }
+
+        // 2. Deduplicate by uniqueKey
+        if (game.uniqueKey.isNotBlank() && !seenUniqueKeys.add(game.uniqueKey)) {
+            continue
+        }
+
+        // 3. Deduplicate by canonical file path / URI
+        val canonical = canonicalRomPath(game)
+        if (canonical.isNotBlank() && !seenCanonicalPaths.add(canonical)) {
+            continue
+        }
+
+        // 4. Deduplicate multi-disc / cue / m3u duplicates
+        val ext = game.fileName.substringAfterLast('.', "").lowercase()
+        val dir = game.romPath?.let { runCatching { java.io.File(it).parent }.getOrNull() } ?: ""
+        val baseName = game.fileName.substringBeforeLast('.')
+            .replace(Regex("""\s*[\(\[](?:disc|disk|cd)\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*-\s*(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*[\(\[]track\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .lowercase()
+        val groupKey = "${game.platformId}:$dir:$baseName"
+
+        // If an M3U exists for this game/dir, drop individual disc files (cue, chd, iso, bin, etc.)
+        if (ext != "m3u" && groupKey in m3uBaseSet) {
+            val hasDiscTag = game.fileName.contains(Regex("""(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE))
+            if (hasDiscTag || ext == "cue") {
+                continue
+            }
+        }
+
+        // If a CUE exists for this game/dir, drop associated .bin, .iso, .img, .wav or track files
+        if (ext in setOf("bin", "iso", "img", "wav", "raw") && groupKey in cueBaseSet) {
+            continue
+        }
+
+        // If Disc 1 exists and this is Disc 2+, drop subsequent disc
+        val discMatch = Regex("""[\(\[](?:disc|disk|cd)\s*(\d+)[\)\]]""", RegexOption.IGNORE_CASE).find(game.fileName)
+        val discNum = discMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        if (discNum > 1 && groupKey in disc1BaseSet && ext != "m3u") {
+            continue
+        }
+
+        result.add(game)
+    }
+
+    return result
+}
+

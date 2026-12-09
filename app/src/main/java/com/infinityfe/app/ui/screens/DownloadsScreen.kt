@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -210,22 +211,24 @@ fun DownloadsNavigatorPane(
                         if (idx >= 0) listState.smartCenterScrollToItem(idx + 1)
                     }
                 }
+                val deduplicatedDownloads = remember(downloads) { downloads.distinctBy { it.entity.id } }
+                val deduplicatedScrape = remember(scrape.items) { scrape.items.distinctBy { it.gameId } }
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (tabShowDownloads && downloads.isNotEmpty()) {
+                    if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) {
                         item(key = "header_dl") {
                             Text(
-                                text = "ROM Downloads (${downloads.size})",
+                                text = "ROM Downloads (${deduplicatedDownloads.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = InfinityColors.TextPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        items(downloads, key = { "dl_${it.entity.id}" }) { entry ->
+                        items(deduplicatedDownloads, key = { "dl_${it.entity.id}" }) { entry ->
                             DownloadRowCard(
                                 entry = entry,
                                 authHeader = uiState.rommState.authHeader,
@@ -279,7 +282,7 @@ fun DownloadsNavigatorPane(
                             }
                         }
 
-                        items(scrape.items, key = { "scrape_${it.gameId}" }) { item ->
+                        items(deduplicatedScrape, key = { "scrape_${it.gameId}" }) { item ->
                             ScrapeItemCard(item)
                         }
                     }

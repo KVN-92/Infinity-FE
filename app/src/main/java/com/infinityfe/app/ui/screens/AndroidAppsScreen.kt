@@ -56,6 +56,7 @@ import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 
@@ -187,15 +188,19 @@ fun AndroidAppsScreen(
                     )
                 }
             } else {
+                val deduplicatedApps = remember(filtered) { filtered.distinctBy { it.packageName } }
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = UiTokens.GameListFocusInset,
+                        vertical = UiTokens.GameListVerticalPadding
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                     modifier = Modifier
                         .fillMaxSize()
                         .focusProperties { canFocus = false }
                 ) {
-                    items(filtered, key = { it.packageName }) { app ->
+                    items(deduplicatedApps, key = { app -> "app_${app.packageName}" }) { app ->
                         val isSelected = (!isControllerMode || !isSearchBarFocused) && app.packageName == effectiveSelectedPkg
                         AndroidAppRow(
                             app = app,
@@ -252,23 +257,28 @@ private fun AndroidAppRow(
         isSelected = isSelected,
         isControllerMode = isControllerMode,
         accent = accent,
-        focusedScale = 1.03f,
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = UiTokens.GameListFocusedScale,
         canAutoRequestFocus = false,
         bringIntoViewOnFocus = false,
         modifier = Modifier
+            .padding(horizontal = UiTokens.GameListFocusInset)
             .testTag("android_app_row_${app.packageName}")
             .fillMaxWidth()
             .clickable(onClick = onRowClick)
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(
+                horizontal = UiTokens.GameListRowHorizontalPadding,
+                vertical = UiTokens.GameListRowVerticalPadding
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(InfinityColors.ObsidianElevated),
                 contentAlignment = Alignment.Center
             ) {
@@ -276,7 +286,7 @@ private fun AndroidAppRow(
                     Image(
                         bitmap = iconBitmap,
                         contentDescription = app.label,
-                        modifier = Modifier.fillMaxSize().padding(4.dp)
+                        modifier = Modifier.fillMaxSize().padding(3.dp)
                     )
                 } else {
                     Icon(
@@ -287,10 +297,10 @@ private fun AndroidAppRow(
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = app.label,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = InfinityColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

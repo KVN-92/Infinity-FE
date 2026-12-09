@@ -109,6 +109,8 @@ fun SingleScreenHomeScreen(
     onDeleteCollection: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRommServer: () -> Unit,
+    onCloseRommPlatform: () -> Unit = {},
+    onSearchRommRoms: (String) -> Unit = {},
     onDismissStatus: () -> Unit,
     androidAppsContent: @Composable () -> Unit,
     rommContent: @Composable () -> Unit,
@@ -137,6 +139,61 @@ fun SingleScreenHomeScreen(
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
+    val hudHeaderMeta: Triple<String?, String?, Color?> = when (coord.activeSection) {
+        FrontendSection.LOCAL_LIBRARY -> {
+            val openedId = coord.openedConsoleId
+            if (openedId == null) {
+                val title = if (coord.inConsolesFolder && coord.openedConsoleCategory != null) {
+                    coord.openedConsoleCategory.displayName
+                } else {
+                    "Consoles"
+                }
+                val subtitle = "${uiState.allGamesCount} ${if (uiState.allGamesCount == 1) "game" else "games"}"
+                Triple(title, subtitle, accent)
+            } else {
+                val openedTile = uiState.openedFolderTile
+                    ?: uiState.consoleTiles.firstOrNull { it.id == openedId }
+                if (openedTile != null) {
+                    Triple(
+                        openedTile.displayName,
+                        formatConsoleHeaderCount(openedTile),
+                        DynamicPaletteExtractor.parseColorSafe(openedTile.accentHex, accent)
+                    )
+                } else {
+                    Triple(null, null, null)
+                }
+            }
+        }
+        FrontendSection.ROMM_SERVER -> {
+            val romm = uiState.rommState
+            if (!romm.isConnected) {
+                Triple(null, null, null)
+            } else {
+                val openedPlat = romm.openedPlatform
+                when {
+                    openedPlat != null -> {
+                        val count = romm.totalRoms.takeIf { it > 0 } ?: openedPlat.romCount
+                        Triple(openedPlat.name, "$count ${if (count == 1) "game" else "games"}", accent)
+                    }
+                    romm.searchQuery.isNotBlank() -> {
+                        val count = romm.totalRoms.takeIf { it > 0 } ?: romm.roms.size
+                        Triple("RomM Search", "$count ${if (count == 1) "game" else "games"}", accent)
+                    }
+                    else -> {
+                        val totalGames = romm.platforms.sumOf { it.romCount }
+                        val sub = if (totalGames > 0) {
+                            "$totalGames ${if (totalGames == 1) "game" else "games"}"
+                        } else {
+                            "${romm.platforms.size} ${if (romm.platforms.size == 1) "console" else "consoles"}"
+                        }
+                        Triple("RomM Library", sub, accent)
+                    }
+                }
+            }
+        }
+        else -> Triple(null, null, null)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -151,7 +208,10 @@ fun SingleScreenHomeScreen(
             statusMessage = coord.statusMessage,
             onDismissStatus = onDismissStatus,
             inputMode = coord.inputMode,
-            onOpenAppDrawer = onOpenAppDrawer
+            onOpenAppDrawer = onOpenAppDrawer,
+            headerTitle = hudHeaderMeta.first,
+            headerSubtitle = hudHeaderMeta.second,
+            headerAccentColor = hudHeaderMeta.third
         )
 
         AnimatedContent(
@@ -168,20 +228,62 @@ fun SingleScreenHomeScreen(
         ) { targetSection ->
             when (targetSection) {
                 FrontendSection.ROMM_SERVER -> {
-                    if (isDualScreenPrimary) {
-                        Box(modifier = Modifier.fillMaxSize()) { rommContent() }
-                    } else if (showInlineSidePreview && uiState.rommState.isConnected && rommDetailContent != null) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { rommContent() }
-                            VerticalDivider(
-                                thickness = 1.dp,
-                                color = InfinityColors.HairlineBorder,
-                                modifier = Modifier.fillMaxHeight().width(1.dp)
+                    val romm = uiState.rommState
+                    val isRommSearchOpen = (coord.activeSection == FrontendSection.ROMM_SERVER && coord.pageSearchBarFocused) ||
+                        coord.activeTextEditId == "romm_search" ||
+                        (coord.activeSection == FrontendSection.ROMM_SERVER && romm.searchQuery.isNotBlank())
+
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (romm.isConnected) {
+                            LocalLibraryHeaderBar(
+                                title = hudHeaderMeta.first.orEmpty(),
+                                subtitle = hudHeaderMeta.second,
+                                isAtRoot = romm.openedPlatformId == null,
+                                isControllerMode = isControllerMode,
+                                onBack = onCloseRommPlatform,
+                                backLabel = "Consoles",
+                                searchQuery = romm.searchQuery,
+                                onSearchQueryChange = onSearchRommRoms,
+                                isSearchOpen = isRommSearchOpen,
+                                onOpenSearch = {
+                                    onTouchInput()
+                                    onBeginTextEdit("romm_search")
+                                },
+                                onCloseSearch = {
+                                    onTouchInput()
+                                    onSearchRommRoms("")
+                                    onEndTextEdit(null)
+                                },
+                                activeTextEditId = coord.activeTextEditId,
+                                onBeginTextEdit = onBeginTextEdit,
+                                onEndTextEdit = onEndTextEdit,
+                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                onTouchInput = onTouchInput,
+                                searchFieldId = "romm_search",
+                                searchPlaceholder = romm.openedPlatform?.let {
+                                    "Search ${it.name}..."
+                                } ?: "Search all RomM games...",
+                                accentColor = accent
                             )
-                            Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { rommDetailContent() }
                         }
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) { rommContent() }
+
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (isDualScreenPrimary) {
+                                Box(modifier = Modifier.fillMaxSize()) { rommContent() }
+                            } else if (showInlineSidePreview && romm.isConnected && rommDetailContent != null) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { rommContent() }
+                                    VerticalDivider(
+                                        thickness = 1.dp,
+                                        color = InfinityColors.HairlineBorder,
+                                        modifier = Modifier.fillMaxHeight().width(1.dp)
+                                    )
+                                    Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { rommDetailContent() }
+                                }
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize()) { rommContent() }
+                            }
+                        }
                     }
                 }
                 FrontendSection.RETRO_ACHIEVEMENTS -> {

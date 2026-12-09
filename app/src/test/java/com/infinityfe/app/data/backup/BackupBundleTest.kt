@@ -47,7 +47,7 @@ class BackupBundleTest {
             raWebApiKey = "SECRET_RA_KEY_DO_NOT_EXPORT",
             bottomDockPackages = listOf("com.discord", "", "com.android.chrome", "", "com.spotify.music"),
             autoHideBottomDock = true,
-            bottomDockSlotCount = 7
+            bottomDockSlotCount = 6
         )
 
         val bundle = InfinityBackupBundle(
@@ -142,7 +142,7 @@ class BackupBundleTest {
         assertEquals("kvn92_ra", decoded.settings.raUsername)
         assertEquals(settingsWithSecrets.bottomDockPackages, decoded.settings.bottomDockPackages)
         assertTrue(decoded.settings.autoHideBottomDock)
-        assertEquals(7, decoded.settings.bottomDockSlotCount)
+        assertEquals(6, decoded.settings.bottomDockSlotCount)
         assertEquals(1, decoded.platformOverrides.size)
         assertEquals("custom_eden", decoded.customEmulators.single().id)
         assertEquals("True ending run", decoded.gameUserStates.single().notes)

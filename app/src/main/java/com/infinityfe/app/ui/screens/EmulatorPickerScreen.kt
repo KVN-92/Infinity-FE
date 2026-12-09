@@ -1,7 +1,11 @@
-package com.infinityfe.app.ui.components
+package com.infinityfe.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,9 +13,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,8 +30,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,8 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -53,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.repository.AndroidAppInfo
@@ -66,9 +77,20 @@ import com.infinityfe.app.emulator.GroupedEmulatorOptions
 import com.infinityfe.app.emulator.SystemEmulatorScanResult
 import com.infinityfe.app.emulator.buildCompatibleRetroArchCoreOptions
 import com.infinityfe.app.emulator.filterInstalledAppsForConsole
+import com.infinityfe.app.ui.components.ButtonPrompt
+import com.infinityfe.app.ui.components.ButtonPromptBar
+import com.infinityfe.app.ui.components.ConsoleActionBadge
+import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
+import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
+import com.infinityfe.app.ui.components.ConsoleToggleRow
+import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.UiTokens
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 
 enum class EmulatorPickerTab(val label: String, val tagSuffix: String) {
@@ -86,17 +108,23 @@ private sealed class PickerRow(val key: String) {
     data class FilteredAppRow(val appOption: FilteredAndroidAppOption) : PickerRow("app_${appOption.app.packageName}")
 }
 
+private const val TAB_BAR_SLOT = 0
+private const val SEARCH_SLOT = 1
+private const val LIST_START_SLOT = 2
+
 /**
- * Controller-first & touch-friendly Console Selection Modal used by Settings -> Manage Emulators
- * and Game Details (per-game override).
+ * Dedicated full-screen Emulator/Core Selector & App Picker route used by
+ * Settings -> Manage Emulators and Game Details (per-game override).
  *
- * Offers:
- *  - Compatible RetroArch Cores for the selected console (locally detected `.so` cores + catalog/Libretro presets)
- *  - Installed App Picker filtered to installed Android apps/emulators capable of launching that console's ROMs
- *    with a controller-focusable "Show All Installed Apps" fallback toggle switch.
+ * Structured top-to-bottom on the app's full-screen OLED ambient backdrop:
+ *  1. Top header bar: Back button (B), console title, subtitle, right-aligned Assigned status pill
+ *  2. Compact horizontal tab bar: All Options, RetroArch Cores, Installed Apps (L1/R1 or D-pad)
+ *  3. Compact [Y] search bar
+ *  4. Scrollable content: Auto-Detect (Core -> App), Compatible RetroArch Cores, Installed Apps
+ *  5. Pinned bottom controller glyph bar: L1/R1, Y, X, B, A
  */
 @Composable
-fun EmulatorPickerOverlay(
+fun EmulatorPickerScreen(
     title: String,
     subtitle: String,
     options: GroupedEmulatorOptions,
@@ -120,9 +148,11 @@ fun EmulatorPickerOverlay(
     onSelectManualCore: ((corePath: String, coreLabel: String?) -> Unit)? = null,
     onSelectManualApp: ((AndroidAppInfo) -> Unit)? = null,
     onFocusedItemChanged: (title: String, subtitle: String) -> Unit = { _, _ -> },
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
     val glyphs = buttonGlyphsFor(buttonGlyphStyle)
     val listState = rememberLazyListState()
     var activeTab by remember(options.platformId) { mutableStateOf(EmulatorPickerTab.ALL) }
@@ -130,6 +160,7 @@ fun EmulatorPickerOverlay(
     var showAllApps by rememberSaveable(options.platformId) { mutableStateOf(false) }
 
     val searchFieldId = "emulator_picker_search"
+    val narrowLayout = metrics.widthDp < 520
 
     val compatibleCores = remember(options, scanResult, searchQuery) {
         buildCompatibleRetroArchCoreOptions(
@@ -242,8 +273,8 @@ fun EmulatorPickerOverlay(
                 }
                 add(
                     PickerRow.SectionHeader(
-                        id = "installed_app_picker",
-                        title = "Installed App Picker",
+                        id = "installed_apps",
+                        title = "Installed Apps",
                         subtitle = appsSubtitle
                     )
                 )
@@ -258,11 +289,11 @@ fun EmulatorPickerOverlay(
                             id = "empty_apps",
                             message = when {
                                 searchQuery.isNotBlank() && !showAllApps ->
-                                    "No compatible emulator apps match \"$searchQuery\". Turn on 'Show All Apps' above to search every installed app."
+                                    "No compatible emulator apps match \"$searchQuery\". Turn on 'Show All Installed Apps' above to search every installed app."
                                 searchQuery.isNotBlank() ->
                                     "No installed apps match \"$searchQuery\"."
                                 else ->
-                                    "No compatible standalone emulator apps detected on this device. Turn on 'Show All Apps' above to pick any installed Android app."
+                                    "No compatible standalone emulator apps detected on this device. Turn on 'Show All Installed Apps' above to pick any installed Android app."
                             }
                         )
                     )
@@ -277,10 +308,10 @@ fun EmulatorPickerOverlay(
         }
     }
 
-    val selectableOffset = 1 // Slot 0 = Search Bar
     val initialSelectionSlot = remember(activeTab, options, selectedEmulatorId, selectableRowIndices) {
         when {
-            activeTab == EmulatorPickerTab.ALL && selectedEmulatorId == null -> 1
+            activeTab == EmulatorPickerTab.ALL && selectedEmulatorId == null ->
+                if (selectableRowIndices.isNotEmpty()) LIST_START_SLOT else SEARCH_SLOT
             selectedEmulatorId != null -> {
                 val matchRowIdx = rows.indexOfFirst { row ->
                     when (row) {
@@ -294,24 +325,28 @@ fun EmulatorPickerOverlay(
                     }
                 }
                 val listSlot = selectableRowIndices.indexOf(matchRowIdx)
-                if (listSlot >= 0) selectableOffset + listSlot
-                else if (selectableRowIndices.isNotEmpty()) 1 else 0
+                if (listSlot >= 0) LIST_START_SLOT + listSlot
+                else if (selectableRowIndices.isNotEmpty()) LIST_START_SLOT else SEARCH_SLOT
             }
-            selectableRowIndices.isNotEmpty() -> 1
-            else -> 0
+            selectableRowIndices.isNotEmpty() -> LIST_START_SLOT
+            else -> SEARCH_SLOT
         }
     }
 
-    var focusSlot by remember(options.platformId, activeTab, selectedEmulatorId) {
+    var focusSlot by remember(options.platformId, selectedEmulatorId) {
         mutableIntStateOf(initialSelectionSlot)
     }
-    val maxSlot = (selectableOffset + selectableRowIndices.size - 1).coerceAtLeast(0)
-    focusSlot = focusSlot.coerceIn(0, maxSlot)
+    val maxSlot = (LIST_START_SLOT + selectableRowIndices.size - 1).coerceAtLeast(SEARCH_SLOT)
+    focusSlot = focusSlot.coerceIn(TAB_BAR_SLOT, maxSlot)
 
     LaunchedEffect(activeTextEditId) {
         if (activeTextEditId == searchFieldId) {
-            focusSlot = 0
+            focusSlot = SEARCH_SLOT
         }
+    }
+
+    LaunchedEffect(activeTab) {
+        listState.scrollToItem(0)
     }
 
     fun activateRow(row: PickerRow?) {
@@ -388,11 +423,16 @@ fun EmulatorPickerOverlay(
         onDismiss()
     }
 
-    fun switchTab(delta: Int) {
+    fun switchTab(delta: Int, keepTabBarFocus: Boolean = false) {
         onEndTextEdit(null)
         val tabs = EmulatorPickerTab.entries
         val next = (tabs.indexOf(activeTab) + delta).mod(tabs.size)
         activeTab = tabs[next]
+        focusSlot = if (keepTabBarFocus) TAB_BAR_SLOT else LIST_START_SLOT
+    }
+
+    BackHandler(enabled = activeTextEditId == null) {
+        requestBackExit()
     }
 
     DisposableEffect(modalKey) {
@@ -404,32 +444,42 @@ fun EmulatorPickerOverlay(
     }
 
     val focusedRow = remember(rows, focusSlot, selectableRowIndices) {
-        val lazyIdx = if (focusSlot == 0) null else selectableRowIndices.getOrNull(focusSlot - selectableOffset)
+        val lazyIdx = if (focusSlot < LIST_START_SLOT) null else selectableRowIndices.getOrNull(focusSlot - LIST_START_SLOT)
         lazyIdx?.let { rows.getOrNull(it) }
     }
 
-    LaunchedEffect(focusedRow, title, subtitle, showAllApps) {
-        when (val r = focusedRow) {
-            is PickerRow.AutoRow -> onFocusedItemChanged(options.autoTitle, "Auto-Detect Core or Standalone App")
-            is PickerRow.CompatibleCoreRow -> onFocusedItemChanged(r.coreOption.displayName, r.coreOption.coreFileName)
-            is PickerRow.ShowAllAppsToggleRow -> onFocusedItemChanged(
-                "Show All Installed Apps",
-                if (showAllApps) "Showing all installed Android apps" else "Filtered to capable emulator apps"
+    LaunchedEffect(focusedRow, focusSlot, activeTab, title, subtitle, showAllApps) {
+        when {
+            focusSlot == TAB_BAR_SLOT -> onFocusedItemChanged(
+                activeTab.label,
+                "Switch view with L1/R1 or D-pad Left/Right"
             )
-            is PickerRow.FilteredAppRow -> onFocusedItemChanged(
-                r.appOption.app.label.ifBlank { r.appOption.app.packageName },
-                r.appOption.app.packageName
+            focusSlot == SEARCH_SLOT -> onFocusedItemChanged(
+                "Search $title",
+                "Filter RetroArch cores and installed Android apps"
             )
-            else -> onFocusedItemChanged(title, subtitle)
+            else -> when (val r = focusedRow) {
+                is PickerRow.AutoRow -> onFocusedItemChanged(options.autoTitle, "Auto-Detect Core or Standalone App")
+                is PickerRow.CompatibleCoreRow -> onFocusedItemChanged(r.coreOption.displayName, r.coreOption.coreFileName)
+                is PickerRow.ShowAllAppsToggleRow -> onFocusedItemChanged(
+                    "Show All Installed Apps",
+                    if (showAllApps) "Showing all installed Android apps" else "Filtered to capable emulator apps"
+                )
+                is PickerRow.FilteredAppRow -> onFocusedItemChanged(
+                    r.appOption.app.label.ifBlank { r.appOption.app.packageName },
+                    r.appOption.app.packageName
+                )
+                else -> onFocusedItemChanged(title, subtitle)
+            }
         }
     }
 
     LaunchedEffect(focusSlot, isControllerMode, rows.size, activeTab) {
         if (!isControllerMode) return@LaunchedEffect
-        if (focusSlot == 0) {
+        if (focusSlot < LIST_START_SLOT) {
             listState.animateScrollToItem(0)
         } else {
-            val lazyIdx = selectableRowIndices.getOrNull(focusSlot - selectableOffset) ?: return@LaunchedEffect
+            val lazyIdx = selectableRowIndices.getOrNull(focusSlot - LIST_START_SLOT) ?: return@LaunchedEffect
             listState.smartCenterScrollToItem(lazyIdx)
         }
     }
@@ -440,33 +490,39 @@ fun EmulatorPickerOverlay(
             handledNonce = modalActionNonce
             when (modalLastAction) {
                 ModalGamepadCommand.UP -> {
-                    focusSlot = (focusSlot - 1).coerceAtLeast(0)
+                    focusSlot = (focusSlot - 1).coerceAtLeast(TAB_BAR_SLOT)
                 }
                 ModalGamepadCommand.DOWN -> {
                     focusSlot = (focusSlot + 1).coerceAtMost(maxSlot)
                 }
-                ModalGamepadCommand.PREV_TAB -> switchTab(-1)
-                ModalGamepadCommand.NEXT_TAB -> switchTab(1)
+                ModalGamepadCommand.PREV_TAB -> switchTab(-1, keepTabBarFocus = focusSlot == TAB_BAR_SLOT)
+                ModalGamepadCommand.NEXT_TAB -> switchTab(1, keepTabBarFocus = focusSlot == TAB_BAR_SLOT)
                 ModalGamepadCommand.LEFT -> {
                     if (focusedRow is PickerRow.ShowAllAppsToggleRow) {
                         showAllApps = !showAllApps
                     } else {
-                        switchTab(-1)
+                        switchTab(-1, keepTabBarFocus = focusSlot == TAB_BAR_SLOT)
                     }
                 }
                 ModalGamepadCommand.RIGHT -> {
                     if (focusedRow is PickerRow.ShowAllAppsToggleRow) {
                         showAllApps = !showAllApps
                     } else {
-                        switchTab(1)
+                        switchTab(1, keepTabBarFocus = focusSlot == TAB_BAR_SLOT)
                     }
                 }
                 ModalGamepadCommand.CONFIRM -> {
-                    if (focusSlot == 0) {
-                        onBeginTextEdit(searchFieldId)
-                    } else {
-                        val rowIdx = selectableRowIndices.getOrNull(focusSlot - selectableOffset)
-                        activateRow(rowIdx?.let { rows.getOrNull(it) })
+                    when (focusSlot) {
+                        TAB_BAR_SLOT -> {
+                            focusSlot = if (selectableRowIndices.isNotEmpty()) LIST_START_SLOT else SEARCH_SLOT
+                        }
+                        SEARCH_SLOT -> {
+                            onBeginTextEdit(searchFieldId)
+                        }
+                        else -> {
+                            val rowIdx = selectableRowIndices.getOrNull(focusSlot - LIST_START_SLOT)
+                            activateRow(rowIdx?.let { rows.getOrNull(it) })
+                        }
                     }
                 }
                 ModalGamepadCommand.SECONDARY -> {
@@ -481,112 +537,184 @@ fun EmulatorPickerOverlay(
         }
     }
 
-    val focusedLazyIdx = if (focusSlot >= selectableOffset) {
-        selectableRowIndices.getOrNull(focusSlot - selectableOffset)
+    val focusedLazyIdx = if (focusSlot >= LIST_START_SLOT) {
+        selectableRowIndices.getOrNull(focusSlot - LIST_START_SLOT)
     } else {
         null
     }
 
-    ConsoleModalBackdrop(
-        onDismiss = ::requestBackExit,
-        onTouchInput = onTouchInput,
-        maxWidthDp = 640,
-        maxHeightFraction = 0.92f,
-        modifier = Modifier.testTag("emulator_picker_overlay")
+    val horizontalInset = UiTokens.SettingsListHorizontalPadding
+
+    // Dedicated full-screen route container matching the app's OLED ambient backdrop
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .neonAmbientBackdrop(accent)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onTouchInput() }
+            .testTag("emulator_picker_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Modal Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // 1. Top Header Bar: Back button (B), console title, subtitle, and right-aligned Assigned status pill
+            Surface(
+                color = InfinityColors.SurfaceObsidian,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                IconButton(
-                    onClick = {
-                        onTouchInput()
-                        requestBackExit()
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("emulator_picker_close")
-                        .focusProperties { canFocus = false }
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = InfinityColors.TextPrimary
-                    )
-                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalInset, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val backShape = RoundedCornerShape(8.dp)
+                        Surface(
+                            shape = backShape,
+                            color = InfinityColors.SurfaceElevated,
+                            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                            modifier = Modifier
+                                .heightIn(min = 34.dp)
+                                .clip(backShape)
+                                .testTag("emulator_picker_close")
+                                .focusProperties { canFocus = false }
+                                .semantics { role = Role.Button }
+                                .clickable {
+                                    onTouchInput()
+                                    requestBackExit()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = "Back",
+                                    tint = InfinityColors.TextPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Back",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InfinityColors.TextPrimary,
+                                    maxLines = 1
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = InfinityColors.SurfaceCard,
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                                ) {
+                                    Text(
+                                        text = glyphs.back,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accent,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() }
-                    )
-                    val summaryLine = "$subtitle • ${compatibleCores.size} core${if (compatibleCores.size == 1) "" else "s"} • $capableAppsCount capable app${if (capableAppsCount == 1) "" else "s"}"
-                    Text(
-                        text = summaryLine,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() }
+                            )
+                            val summaryLine = "$subtitle • ${compatibleCores.size} core${if (compatibleCores.size == 1) "" else "s"} • $capableAppsCount capable app${if (capableAppsCount == 1) "" else "s"}"
+                            Text(
+                                text = summaryLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = accent.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-                    modifier = Modifier.testTag("emulator_picker_active_pill")
-                ) {
-                    Text(
-                        text = "Assigned: $currentAssignedSummary",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                    )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = accent.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .widthIn(max = if (narrowLayout) 168.dp else 256.dp)
+                                .testTag("emulator_picker_active_pill")
+                        ) {
+                            Text(
+                                text = "Assigned: $currentAssignedSummary",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = InfinityColors.HairlineBorder)
                 }
             }
 
-            // 3-Tab Strip: All Options | RetroArch Cores | Installed Apps
+            // 2. Compact Horizontal Tab Bar (All Options, RetroArch Cores, Installed Apps) via L1/R1 or D-pad
+            val tabBarFocused = isControllerMode && focusSlot == TAB_BAR_SLOT
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 3.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(start = horizontalInset, end = horizontalInset, top = 6.dp, bottom = 3.dp)
+                    .testTag("emulator_picker_tab_bar"),
+                horizontalArrangement = Arrangement.spacedBy(if (narrowLayout) 4.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                PickerBumperHint(label = "L1", accent = accent, highlighted = tabBarFocused)
+
                 EmulatorPickerTab.entries.forEach { tab ->
                     val isSelectedTab = tab == activeTab
-                    val shape = RoundedCornerShape(9.dp)
+                    val isFocusedTab = tabBarFocused && isSelectedTab
+                    val shape = RoundedCornerShape(8.dp)
                     val tabIcon = when (tab) {
                         EmulatorPickerTab.ALL -> Icons.Rounded.Layers
                         EmulatorPickerTab.CORE_SELECTOR -> Icons.Rounded.Memory
                         EmulatorPickerTab.APP_PICKER -> Icons.Rounded.Apps
                     }
+                    val tabBg by animateColorAsState(
+                        targetValue = when {
+                            isFocusedTab -> accent.copy(alpha = 0.28f)
+                            isSelectedTab -> accent.copy(alpha = 0.18f)
+                            else -> InfinityColors.SurfaceElevated
+                        },
+                        animationSpec = ConsoleMotion.MicroColorSpec,
+                        label = "pickerTabBg"
+                    )
+                    val tabBorderColor by animateColorAsState(
+                        targetValue = when {
+                            isFocusedTab -> accent
+                            isSelectedTab -> accent.copy(alpha = 0.72f)
+                            else -> InfinityColors.BorderSubtle
+                        },
+                        animationSpec = ConsoleMotion.MicroColorSpec,
+                        label = "pickerTabBorder"
+                    )
                     Surface(
                         shape = shape,
-                        color = if (isSelectedTab) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
+                        color = tabBg,
                         border = BorderStroke(
-                            width = if (isSelectedTab) 1.5.dp else 1.dp,
-                            color = if (isSelectedTab) accent else InfinityColors.BorderSubtle
+                            width = if (isFocusedTab) 2.dp else if (isSelectedTab) 1.5.dp else 1.dp,
+                            color = tabBorderColor
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 42.dp)
+                            .heightIn(min = 34.dp)
                             .clip(shape)
                             .testTag("emulator_picker_tab_${tab.tagSuffix}")
                             .focusProperties { canFocus = false }
@@ -598,12 +726,16 @@ fun EmulatorPickerOverlay(
                                 onTouchInput()
                                 onEndTextEdit(null)
                                 activeTab = tab
+                                focusSlot = LIST_START_SLOT
                             }
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                .padding(
+                                    horizontal = if (narrowLayout) 5.dp else 8.dp,
+                                    vertical = 6.dp
+                                ),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -612,8 +744,8 @@ fun EmulatorPickerOverlay(
                                 contentDescription = null,
                                 tint = if (isSelectedTab) accent else InfinityColors.TextSecondary,
                                 modifier = Modifier
-                                    .padding(end = 6.dp)
-                                    .size(15.dp)
+                                    .padding(end = if (narrowLayout) 3.dp else 5.dp)
+                                    .size(if (narrowLayout) 13.dp else 14.dp)
                             )
                             Text(
                                 text = tab.label,
@@ -626,30 +758,71 @@ fun EmulatorPickerOverlay(
                         }
                     }
                 }
+
+                PickerBumperHint(label = "R1", accent = accent, highlighted = tabBarFocused)
             }
 
-            // Unified Search Bar ([Y] Search opens keyboard anywhere inside modal)
-            ControllerSearchBar(
-                fieldId = searchFieldId,
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                placeholder = when (activeTab) {
-                    EmulatorPickerTab.ALL -> "Search compatible RetroArch cores & apps..."
-                    EmulatorPickerTab.CORE_SELECTOR -> "Search compatible RetroArch cores..."
-                    EmulatorPickerTab.APP_PICKER -> if (showAllApps) "Search all installed Android apps..." else "Search capable emulator apps..."
-                },
-                activeTextEditId = activeTextEditId,
-                onBeginEdit = onBeginTextEdit,
-                onEndEdit = onEndTextEdit,
-                isFocused = isControllerMode && focusSlot == 0,
-                buttonGlyphStyle = buttonGlyphStyle,
-                onTouchInput = onTouchInput,
+            // 3. Compact [Y] Search Bar
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 5.dp)
-                    .testTag("emulator_picker_search")
-            )
+                    .padding(horizontal = horizontalInset, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val searchBadgeShape = RoundedCornerShape(6.dp)
+                Surface(
+                    shape = searchBadgeShape,
+                    color = if (focusSlot == SEARCH_SLOT || activeTextEditId == searchFieldId) {
+                        accent.copy(alpha = 0.22f)
+                    } else {
+                        InfinityColors.SurfaceCard
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (focusSlot == SEARCH_SLOT || activeTextEditId == searchFieldId) accent else accent.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier
+                        .clip(searchBadgeShape)
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            onTouchInput()
+                            focusSlot = SEARCH_SLOT
+                            onBeginTextEdit(searchFieldId)
+                        }
+                ) {
+                    Text(
+                        text = glyphs.search,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
 
+                ControllerSearchBar(
+                    fieldId = searchFieldId,
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = when (activeTab) {
+                        EmulatorPickerTab.ALL -> "Search compatible RetroArch cores & installed apps..."
+                        EmulatorPickerTab.CORE_SELECTOR -> "Search compatible RetroArch cores..."
+                        EmulatorPickerTab.APP_PICKER -> if (showAllApps) "Search all installed Android apps..." else "Search capable emulator apps..."
+                    },
+                    activeTextEditId = activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && focusSlot == SEARCH_SLOT,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    onTouchInput = onTouchInput,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .testTag("emulator_picker_search")
+                )
+            }
+
+            // 4. Scrollable Content Area (Auto-Detect, Compatible RetroArch Cores, Installed Apps)
             ConsoleScrollIndicatorsBox(
                 listState = listState,
                 modifier = Modifier
@@ -658,7 +831,10 @@ fun EmulatorPickerOverlay(
             ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = horizontalInset + UiTokens.GameListFocusInset,
+                        vertical = 6.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxSize()
@@ -695,6 +871,7 @@ fun EmulatorPickerOverlay(
                                     },
                                     accent = accent,
                                     confirmGlyph = glyphs.confirm,
+                                    narrowLayout = narrowLayout,
                                     onClick = {
                                         onTouchInput()
                                         activateRow(row)
@@ -707,7 +884,10 @@ fun EmulatorPickerOverlay(
                                 ConsoleSettingsSectionHeader(
                                     title = row.title,
                                     subtitle = row.subtitle,
-                                    modifier = Modifier.padding(top = 4.dp, bottom = 1.dp)
+                                    modifier = Modifier.padding(
+                                        top = if (rowIdx == 0) 2.dp else 8.dp,
+                                        bottom = 2.dp
+                                    )
                                 )
                             }
 
@@ -722,7 +902,7 @@ fun EmulatorPickerOverlay(
                                         text = row.message,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = InfinityColors.TextSecondary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                                     )
                                 }
                             }
@@ -752,6 +932,7 @@ fun EmulatorPickerOverlay(
                                     badges = badges,
                                     accent = accent,
                                     confirmGlyph = glyphs.confirm,
+                                    narrowLayout = narrowLayout,
                                     onClick = {
                                         onTouchInput()
                                         activateRow(row)
@@ -807,6 +988,7 @@ fun EmulatorPickerOverlay(
                                     badges = badges,
                                     accent = accent,
                                     confirmGlyph = glyphs.confirm,
+                                    narrowLayout = narrowLayout,
                                     onClick = {
                                         onTouchInput()
                                         activateRow(row)
@@ -819,37 +1001,61 @@ fun EmulatorPickerOverlay(
                 }
             }
 
-            if (isControllerMode) {
-                ButtonPromptBar(
-                    prompts = buildList {
-                        add(
-                            ButtonPrompt(
-                                glyphs.confirm,
-                                when {
-                                    focusSlot == 0 -> "Keyboard"
-                                    focusedRow is PickerRow.ShowAllAppsToggleRow -> "Toggle"
-                                    else -> "Select"
-                                },
-                                highlighted = true
-                            )
+            // 5. Pinned Bottom Controller Glyph Bar (L1/R1, Y, X, B, A)
+            ButtonPromptBar(
+                prompts = buildList {
+                    add(ButtonPrompt("L1/R1", "Tab"))
+                    add(ButtonPrompt(glyphs.search, "Search"))
+                    add(ButtonPrompt(glyphs.favorite, "Auto"))
+                    add(
+                        ButtonPrompt(
+                            glyphs.back,
+                            when {
+                                activeTextEditId != null -> "Done"
+                                confirmExitToSettings -> "Back"
+                                else -> "Back"
+                            }
                         )
-                        add(ButtonPrompt("L1/R1", "Tab"))
-                        add(ButtonPrompt(glyphs.search, "Search"))
-                        add(ButtonPrompt(glyphs.favorite, "Auto"))
-                        add(
-                            ButtonPrompt(
-                                glyphs.back,
-                                when {
-                                    activeTextEditId != null -> "Done"
-                                    confirmExitToSettings -> "Back"
-                                    else -> "Close"
-                                }
-                            )
+                    )
+                    add(
+                        ButtonPrompt(
+                            glyphs.confirm,
+                            when {
+                                focusSlot == TAB_BAR_SLOT -> "Enter List"
+                                focusSlot == SEARCH_SLOT -> "Keyboard"
+                                focusedRow is PickerRow.ShowAllAppsToggleRow -> "Toggle"
+                                else -> "Select"
+                            },
+                            highlighted = true
                         )
-                    }
-                )
-            }
+                    )
+                }
+            )
         }
+    }
+}
+
+@Composable
+private fun PickerBumperHint(
+    label: String,
+    accent: Color,
+    highlighted: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (highlighted) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceCard,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (highlighted) accent else InfinityColors.BorderSubtle
+        )
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (highlighted) accent else InfinityColors.TextSecondary,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -864,10 +1070,16 @@ private fun EmulatorPickerRowCard(
     badges: List<Pair<String, Color>>,
     accent: Color,
     confirmGlyph: String,
+    narrowLayout: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(10.dp)
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) UiTokens.GameListFocusedScale else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "pickerRowScale"
+    )
     val bgColor = when {
         isFocused -> accent.copy(alpha = 0.20f)
         isSelected -> accent.copy(alpha = 0.10f)
@@ -885,7 +1097,22 @@ private fun EmulatorPickerRowCard(
         border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .zIndex(if (isFocused) 1f else 0f)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .drawBehind {
+                if (isFocused) {
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        color = accent.copy(alpha = 0.24f),
+                        style = Stroke(width = 4.dp.toPx())
+                    )
+                }
+            }
+            .heightIn(min = 48.dp)
             .clip(shape)
             .focusProperties { canFocus = false }
             .semantics {
@@ -897,7 +1124,7 @@ private fun EmulatorPickerRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -908,7 +1135,7 @@ private fun EmulatorPickerRowCard(
                     isSelected || isFocused -> accent
                     else -> InfinityColors.TextSecondary
                 },
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(18.dp)
             )
 
             Column(
@@ -930,28 +1157,13 @@ private fun EmulatorPickerRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (badges.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        badges.forEach { (label, badgeColor) ->
-                            Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = badgeColor.copy(alpha = 0.15f),
-                                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = badgeColor,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
-                                )
-                            }
-                        }
-                    }
+                if (narrowLayout && badges.isNotEmpty()) {
+                    PickerBadgeRow(badges = badges)
                 }
+            }
+
+            if (!narrowLayout && badges.isNotEmpty()) {
+                PickerBadgeRow(badges = badges)
             }
 
             if (isFocused) {
@@ -959,6 +1171,33 @@ private fun EmulatorPickerRowCard(
                     text = "$confirmGlyph Select",
                     accent = accent,
                     solid = true
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerBadgeRow(
+    badges: List<Pair<String, Color>>
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        badges.forEach { (label, badgeColor) ->
+            Surface(
+                shape = RoundedCornerShape(5.dp),
+                color = badgeColor.copy(alpha = 0.15f),
+                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
                 )
             }
         }

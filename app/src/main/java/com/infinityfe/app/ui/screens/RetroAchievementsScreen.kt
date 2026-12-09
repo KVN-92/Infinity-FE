@@ -56,13 +56,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.PlannedAchievementEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
@@ -86,6 +90,7 @@ import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -370,13 +375,17 @@ fun RaNavigatorPane(
                                 val idx = ra.filteredGames.indexOfFirst { it.gameId == highlightedGameId }
                                 if (idx >= 0) listState.smartCenterScrollToItem(idx)
                             }
+                            val deduplicatedGames = remember(ra.filteredGames) { ra.filteredGames.distinctBy { it.gameId } }
                             LazyColumn(
                                 state = listState,
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = UiTokens.GameListFocusInset,
+                                    vertical = UiTokens.GameListVerticalPadding
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                                 modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
                             ) {
-                                items(ra.filteredGames, key = { it.gameId }) { game ->
+                                items(deduplicatedGames, key = { game -> "ra_game_${game.gameId}_${game.consoleId}" }) { game ->
                                     RaGameRow(
                                         game = game,
                                         isSelected = game.gameId == highlightedGameId,
@@ -406,13 +415,14 @@ fun RaNavigatorPane(
                             val idx = ra.plannedAchievements.indexOfFirst { it.achievementId == selectedPlanId }
                             if (idx >= 0) planListState.smartCenterScrollToItem(idx)
                         }
+                        val deduplicatedPlanned = remember(ra.plannedAchievements) { ra.plannedAchievements.distinctBy { it.achievementId } }
                         LazyColumn(
                             state = planListState,
                             contentPadding = PaddingValues(vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(ra.plannedAchievements, key = { it.achievementId }) { item ->
+                            items(deduplicatedPlanned, key = { item -> "ra_plan_${item.achievementId}_${item.gameId}" }) { item ->
                                 PlannedAchievementCard(
                                     item = item,
                                     isSelected = item.achievementId == selectedPlanId,
@@ -467,13 +477,17 @@ fun RaNavigatorPane(
                                 val idx = ra.filteredWantToPlay.indexOfFirst { it.gameId == highlightedWtpId }
                                 if (idx >= 0) wtpListState.smartCenterScrollToItem(idx)
                             }
+                            val deduplicatedWtp = remember(ra.filteredWantToPlay) { ra.filteredWantToPlay.distinctBy { it.gameId } }
                             LazyColumn(
                                 state = wtpListState,
-                                contentPadding = PaddingValues(vertical = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = UiTokens.GameListFocusInset,
+                                    vertical = UiTokens.GameListVerticalPadding
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             ) {
-                                items(ra.filteredWantToPlay, key = { it.gameId }) { game ->
+                                items(deduplicatedWtp, key = { game -> "ra_wtp_${game.gameId}_${game.consoleId}" }) { game ->
                                     RaWantToPlayRow(
                                         game = game,
                                         isSelected = game.gameId == highlightedWtpId,
@@ -705,6 +719,7 @@ fun RaTopDetailPane(
                     }
                 }
 
+                val deduplicatedAchievements = remember(filteredAchievements) { filteredAchievements.distinctBy { it.id } }
                 LazyColumn(
                     state = detailListState,
                     contentPadding = PaddingValues(14.dp),
@@ -791,7 +806,7 @@ fun RaTopDetailPane(
                     }.distinctBy { it.second.id }
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(combined, key = { it.second.id }) { (tag, ach) ->
+                        items(combined, key = { "ra_badge_${it.first}_${it.second.id}" }) { (tag, ach) ->
                             val isPlanned = ach.id in ra.plannedIds
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -885,7 +900,7 @@ fun RaTopDetailPane(
         }
 
         // Achievements List
-        items(filteredAchievements, key = { it.id }) { ach ->
+        items(deduplicatedAchievements, key = { ach -> "ra_ach_${ach.id}" }) { ach ->
             val isPlanned = ach.id in ra.plannedIds
             RaAchievementRow(
                 achievement = ach,
@@ -1032,7 +1047,7 @@ private fun RaGameRow(
 ) {
     val accent = LocalAccentColor.current
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.015f else 1f,
+        targetValue = if (isSelected) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "raGameScale"
     )
@@ -1046,28 +1061,44 @@ private fun RaGameRow(
         animationSpec = ConsoleMotion.MicroColorSpec,
         label = "raGameBorder"
     )
+    val rowShape = RoundedCornerShape(10.dp)
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = rowShape,
         color = bgColor,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
         modifier = Modifier
+            .zIndex(if (isSelected) 1f else 0f)
+            .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(12.dp))
+            .drawBehind {
+                if (isSelected) {
+                    val outline = rowShape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        color = accent.copy(alpha = 0.24f),
+                        style = Stroke(width = 5.dp.toPx())
+                    )
+                }
+            }
+            .clip(rowShape)
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(
+                horizontal = UiTokens.GameListRowHorizontalPadding,
+                vertical = UiTokens.GameListRowVerticalPadding
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(InfinityColors.SurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
@@ -1078,7 +1109,7 @@ private fun RaGameRow(
                 }
             }
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1086,7 +1117,8 @@ private fun RaGameRow(
                 ) {
                     Text(
                         text = game.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1116,7 +1148,7 @@ private fun RaWantToPlayRow(
 ) {
     val accent = LocalAccentColor.current
     val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.015f else 1f,
+        targetValue = if (isSelected) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "raWtpScale"
     )
@@ -1130,28 +1162,44 @@ private fun RaWantToPlayRow(
         animationSpec = ConsoleMotion.MicroColorSpec,
         label = "raWtpBorder"
     )
+    val rowShape = RoundedCornerShape(10.dp)
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = rowShape,
         color = bgColor,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
         modifier = Modifier
+            .zIndex(if (isSelected) 1f else 0f)
+            .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(12.dp))
+            .drawBehind {
+                if (isSelected) {
+                    val outline = rowShape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        color = accent.copy(alpha = 0.24f),
+                        style = Stroke(width = 5.dp.toPx())
+                    )
+                }
+            }
+            .clip(rowShape)
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(
+                horizontal = UiTokens.GameListRowHorizontalPadding,
+                vertical = UiTokens.GameListRowVerticalPadding
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(InfinityColors.SurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
@@ -1161,8 +1209,15 @@ private fun RaWantToPlayRow(
                     Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent)
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(game.title, style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    game.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Text("${game.consoleName} • ${game.achievementsPublished} achievements (${game.pointsTotal} pts)", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
             }
         }

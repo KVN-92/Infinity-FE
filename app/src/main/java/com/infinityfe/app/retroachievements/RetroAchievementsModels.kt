@@ -216,14 +216,15 @@ data class RaUiState(
                 game.title.contains(q, ignoreCase = true) ||
                 game.consoleName.contains(q, ignoreCase = true)
             matchesFilter && matchesQuery
-        }
+        }.distinctBy { it.gameId }
 
     val filteredWantToPlay: List<RaWantToPlayGame>
         get() {
             val q = searchQuery.trim()
-            return if (q.isEmpty()) wantToPlayGames
+            val list = if (q.isEmpty()) wantToPlayGames
             else wantToPlayGames.filter {
                 it.title.contains(q, ignoreCase = true) || it.consoleName.contains(q, ignoreCase = true)
             }
+            return list.distinctBy { it.gameId }
         }
 }

@@ -770,17 +770,20 @@ class DualScreenCoordinator(
             } else {
                 val category = current.selectedSettingsCategory ?: current.focusedSettingsCategory
                 val rawIdx = current.rememberedDetailIndexByCategory[category] ?: 0
-                val restoredIdx = if (current.settingsDetailItemCount > 0) {
-                    rawIdx.coerceIn(0, current.settingsDetailItemCount - 1)
+                val targetCount = category.subcategories.size
+                val restoredIdx = if (targetCount > 0) {
+                    rawIdx.coerceIn(0, targetCount - 1)
                 } else {
-                    rawIdx
+                    rawIdx.coerceAtLeast(0)
                 }
                 current.copy(
                     selectedSettingsCategory = category,
                     selectedSettingsSubcategory = null,
                     focusedSettingsCategory = category,
                     settingsDetailFocused = true,
+                    settingsDetailItemCount = targetCount,
                     focusedSettingsItemIndex = restoredIdx,
+                    focusedSettingsItemMeta = null,
                     activeTextEditId = null
                 )
             }

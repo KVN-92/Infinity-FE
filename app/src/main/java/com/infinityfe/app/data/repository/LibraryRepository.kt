@@ -12,7 +12,9 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.PlatformWithCount
+import com.infinityfe.app.data.db.deduplicateGameList
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class LibraryRepository(
     private val platformDao: PlatformDao,
@@ -21,11 +23,11 @@ class LibraryRepository(
     private val customEmulatorDao: CustomEmulatorDao
 ) {
     val platformsWithCount: Flow<List<PlatformWithCount>> = platformDao.observePlatformsWithCount()
-    val allVisibleGames: Flow<List<GameEntity>> = gameDao.observeAllVisibleGames()
-    val allGamesIncludingHidden: Flow<List<GameEntity>> = gameDao.observeAllGamesIncludingHidden()
-    val favoriteGames: Flow<List<GameEntity>> = gameDao.observeFavoriteGames()
-    val recentGames: Flow<List<GameEntity>> = gameDao.observeRecentGames()
-    val mostPlayedGames: Flow<List<GameEntity>> = gameDao.observeMostPlayedGames()
+    val allVisibleGames: Flow<List<GameEntity>> = gameDao.observeAllVisibleGames().map { deduplicateGameList(it) }
+    val allGamesIncludingHidden: Flow<List<GameEntity>> = gameDao.observeAllGamesIncludingHidden().map { deduplicateGameList(it) }
+    val favoriteGames: Flow<List<GameEntity>> = gameDao.observeFavoriteGames().map { deduplicateGameList(it) }
+    val recentGames: Flow<List<GameEntity>> = gameDao.observeRecentGames().map { deduplicateGameList(it) }
+    val mostPlayedGames: Flow<List<GameEntity>> = gameDao.observeMostPlayedGames().map { deduplicateGameList(it) }
     val collectionsWithCount: Flow<List<CollectionWithCount>> = collectionDao.observeCollectionsWithCount()
     val customEmulators: Flow<List<CustomEmulatorEntity>> = customEmulatorDao.observeAll()
 
@@ -35,10 +37,10 @@ class LibraryRepository(
     }
 
     fun observeGamesForPlatform(platformId: String): Flow<List<GameEntity>> =
-        gameDao.observeGamesByPlatform(platformId)
+        gameDao.observeGamesByPlatform(platformId).map { deduplicateGameList(it) }
 
     fun observeGamesInCollection(collectionId: Long): Flow<List<GameEntity>> =
-        gameDao.observeGamesInCollection(collectionId)
+        gameDao.observeGamesInCollection(collectionId).map { deduplicateGameList(it) }
 
     fun observeGame(gameId: Long): Flow<GameEntity?> =
         gameDao.observeGameById(gameId)
@@ -52,7 +54,10 @@ class LibraryRepository(
 
     suspend fun getGameById(gameId: Long): GameEntity? = gameDao.getGameById(gameId)
 
-    suspend fun getAllGames(): List<GameEntity> = gameDao.getAllGames()
+    suspend fun getAllGames(): List<GameEntity> = deduplicateGameList(gameDao.getAllGames())
+
+    suspend fun getGamesByPlatform(platformId: String): List<GameEntity> =
+        deduplicateGameList(gameDao.getGamesByPlatform(platformId))
 
     suspend fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {
         platformDao.updateDefaultEmulator(platformId, emulatorId)

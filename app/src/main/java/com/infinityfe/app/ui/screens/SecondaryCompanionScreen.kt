@@ -1577,7 +1577,7 @@ private fun CompanionRaOverview(
                         }
                     }
 
-                    val badges = detail.achievements.take(12)
+                    val badges = remember(detail.achievements) { detail.achievements.take(12).distinctBy { it.id } }
                     if (badges.isNotEmpty()) {
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1585,7 +1585,7 @@ private fun CompanionRaOverview(
                                 .fillMaxWidth()
                                 .focusProperties { canFocus = false }
                         ) {
-                            items(badges, key = { it.id }) { ach ->
+                            items(badges, key = { "companion_badge_${it.id}" }) { ach ->
                                 val badgeUrl = raBadgeUrl(ach.badgeName, ach.isEarned)
                                 AsyncImage(
                                     model = badgeUrl,
@@ -2305,40 +2305,14 @@ fun SettingsTopShowcasePane(
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
-                            label = "Apps",
-                            value = "${scan.detectedStandaloneCount}",
-                            color = if (scan.detectedStandaloneCount > 0) InfinityColors.NeonCyan else InfinityColors.TextMuted,
+                            label = "Android Apps",
+                            value = "${uiState.androidApps.size}",
+                            color = InfinityColors.NeonCyan,
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
                             label = "Assigned",
                             value = "$explicitEmuCount",
-                            color = accent,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                SettingsCategory.SYSTEM -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CompanionStatCard(
-                            label = "Apps",
-                            value = "${uiState.androidApps.size}",
-                            color = accent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CompanionStatCard(
-                            label = "Home",
-                            value = if (uiState.isDefaultHomeLauncher) "Default" else "Ready",
-                            color = if (uiState.isDefaultHomeLauncher) InfinityColors.Success else InfinityColors.TextMuted,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CompanionStatCard(
-                            label = "Logs",
-                            value = "${uiState.diagnosticLogs.size}/250",
                             color = accent,
                             modifier = Modifier.weight(1f)
                         )

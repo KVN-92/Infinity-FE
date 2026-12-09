@@ -28,10 +28,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -113,6 +115,7 @@ import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.AppQuickActionItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -138,7 +141,7 @@ fun drawableToImageBitmap(drawable: Drawable): ImageBitmap {
 @Composable
 fun SecondaryBottomDock(
     dockPackages: List<String>,
-    slotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
+    slotCount: Int = UiTokens.DEFAULT_DOCK_SLOTS,
     installedApps: List<AndroidAppInfo>,
     isDrawerOpen: Boolean,
     isDualScreenActive: Boolean,
@@ -158,30 +161,22 @@ fun SecondaryBottomDock(
 ) {
     val accent = LocalAccentColor.current
     val haptic = LocalHapticFeedback.current
-    val activeSlotCount = normalizeBottomDockSlotCount(slotCount)
+    val activeSlotCount = slotCount.coerceIn(UiTokens.MIN_DOCK_SLOTS, UiTokens.MAX_DOCK_SLOTS)
     val normalizedSlots = remember(dockPackages, activeSlotCount) {
         normalizeBottomDockSlots(dockPackages, activeSlotCount)
     }
     val appsByPkg = remember(installedApps) { installedApps.associateBy { it.packageName } }
     var accumulatedDrag by remember { mutableFloatStateOf(0f) }
 
-    val iconSize = when {
-        activeSlotCount <= 5 -> 42.dp
-        activeSlotCount == 6 -> 38.dp
-        activeSlotCount == 7 -> 36.dp
-        else -> 34.dp
+    val baseIconSize = if (activeSlotCount <= 5) {
+        UiTokens.BottomDockIconSize
+    } else {
+        UiTokens.BottomDockIconSizeCompact
     }
-    val slotSpacing = when {
-        activeSlotCount <= 5 -> 8.dp
-        activeSlotCount == 6 -> 6.dp
-        activeSlotCount == 7 -> 5.dp
-        else -> 4.dp
-    }
-    val appIconInnerSize = when {
-        activeSlotCount <= 5 -> 26.dp
-        activeSlotCount == 6 -> 24.dp
-        activeSlotCount == 7 -> 22.dp
-        else -> 20.dp
+    val baseAppIconInnerSize = if (activeSlotCount <= 5) {
+        UiTokens.BottomDockInnerIconSize
+    } else {
+        UiTokens.BottomDockInnerIconSizeCompact
     }
 
     var holdingSlotIdx by remember { mutableIntStateOf(-1) }
@@ -279,61 +274,88 @@ fun SecondaryBottomDock(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = InfinityColors.ObsidianElevated.copy(alpha = 0.96f),
-            border = BorderStroke(
-                width = if (isEditMode) 1.5.dp else 1.dp,
-                color = accent.copy(alpha = if (isEditMode) 0.85f else 0.45f)
-            ),
-            shadowElevation = 0.dp,
-            modifier = Modifier.pointerInput(isEditMode) {
-                if (isEditMode) {
-                    detectTapGestures { /* absorb taps inside capsule background */ }
-                }
-            }
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(slotSpacing)
-            ) {
-                // Circular Apps drawer button (icon only)
-                Surface(
-                    shape = CircleShape,
-                    color = if (isDrawerOpen) accent else InfinityColors.SurfaceElevated,
-                    border = BorderStroke(1.5.dp, if (isDrawerOpen) accent else accent.copy(alpha = 0.48f)),
-                    modifier = Modifier
-                        .size(iconSize)
-                        .clip(CircleShape)
-                        .focusProperties { canFocus = false }
-                        .clickable {
-                            onDockInteraction()
-                            if (isEditMode) {
-                                onExitEditMode()
-                            } else {
-                                onToggleAppDrawer()
-                            }
+            val fixedDockWidth = maxWidth.coerceAtMost(UiTokens.BottomDockMaxWidth)
+            val maxSlotIcon = ((fixedDockWidth - UiTokens.BottomDockHorizontalPadding * 2 - 17.dp) / (activeSlotCount + 1) - 4.dp)
+                .coerceAtLeast(32.dp)
+            val iconSize = minOf(baseIconSize, maxSlotIcon)
+            val appIconInnerSize = minOf(baseAppIconInnerSize, (iconSize - 14.dp).coerceAtLeast(20.dp))
+
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = InfinityColors.ObsidianElevated.copy(alpha = 0.96f),
+                border = BorderStroke(
+                    width = if (isEditMode) 1.5.dp else 1.dp,
+                    color = accent.copy(alpha = if (isEditMode) 0.85f else 0.45f)
+                ),
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .testTag("secondary_bottom_dock_bar")
+                    .width(fixedDockWidth)
+                    .height(UiTokens.BottomDockHeight)
+                    .pointerInput(isEditMode) {
+                        if (isEditMode) {
+                            detectTapGestures { /* absorb taps inside capsule background */ }
                         }
-                        .testTag("dock_apps_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Apps,
-                            contentDescription = "App Drawer",
-                            tint = if (isDrawerOpen) InfinityColors.SpaceBase else accent,
-                            modifier = Modifier.size((appIconInnerSize - 4.dp).coerceAtLeast(18.dp))
-                        )
                     }
-                }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = UiTokens.BottomDockHorizontalPadding,
+                            vertical = UiTokens.BottomDockVerticalPadding
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Circular Apps drawer button (icon only)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isDrawerOpen) accent else InfinityColors.SurfaceElevated,
+                        border = BorderStroke(1.5.dp, if (isDrawerOpen) accent else accent.copy(alpha = 0.48f)),
+                        modifier = Modifier
+                            .size(iconSize)
+                            .clip(CircleShape)
+                            .focusProperties { canFocus = false }
+                            .clickable {
+                                onDockInteraction()
+                                if (isEditMode) {
+                                    onExitEditMode()
+                                } else {
+                                    onToggleAppDrawer()
+                                }
+                            }
+                            .testTag("dock_apps_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Apps,
+                                contentDescription = "App Drawer",
+                                tint = if (isDrawerOpen) InfinityColors.SpaceBase else accent,
+                                modifier = Modifier.size((appIconInnerSize - 6.dp).coerceAtLeast(22.dp))
+                            )
+                        }
+                    }
 
-                VerticalDivider(
-                    thickness = 1.dp,
-                    color = InfinityColors.BorderSubtle,
-                    modifier = Modifier.height(22.dp)
-                )
+                    VerticalDivider(
+                        thickness = 1.dp,
+                        color = InfinityColors.BorderSubtle,
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .height(30.dp)
+                    )
 
-                // Configurable circular app shortcut slots (2..8, default 5)
+                    // Configurable circular app shortcut slots (2..6, default 5) distributed evenly across fixed dock bar width
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                 for (slotIdx in 0 until activeSlotCount) {
                     val pkg = normalizedSlots[slotIdx]
                     val app = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
@@ -356,7 +378,7 @@ fun SecondaryBottomDock(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(iconSize + if (isEditMode) 4.dp else 0.dp)
+                            .size(iconSize)
                             .zIndex(if (isDraggingThis) 10f else 0f)
                             .onGloballyPositioned { coords ->
                                 val b = coords.boundsInParent()
@@ -547,7 +569,7 @@ fun SecondaryBottomDock(
                                         imageVector = Icons.Rounded.Add,
                                         contentDescription = "Pin App to Slot ${slotIdx + 1}",
                                         tint = InfinityColors.TextMuted,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
@@ -585,6 +607,8 @@ fun SecondaryBottomDock(
                             }
                         }
                     }
+                }
+                }
                 }
             }
         }
@@ -733,13 +757,14 @@ fun AppDrawerSheetContent(
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextMuted
                     )
+                    val deduplicatedPinned = remember(pinnedOrFavApps) { pinnedOrFavApps.distinctBy { it.packageName } }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusProperties { canFocus = false }
                     ) {
-                        items(pinnedOrFavApps, key = { "fav_${it.packageName}" }) { app ->
+                        items(deduplicatedPinned, key = { "fav_${it.packageName}" }) { app ->
                             val dockSlot = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -829,6 +854,7 @@ fun AppDrawerSheetContent(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
+                    val deduplicatedVisible = remember(visibleApps) { visibleApps.distinctBy { it.packageName } }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(gridColumns.coerceIn(4, 7)),
                         state = gridState,
@@ -839,7 +865,7 @@ fun AppDrawerSheetContent(
                             .fillMaxSize()
                             .focusProperties { canFocus = false }
                     ) {
-                    items(visibleApps, key = { it.packageName }) { app ->
+                        items(deduplicatedVisible, key = { "drawer_app_${it.packageName}" }) { app ->
                         val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
                         val dockSlotIdx = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
                         val onBottom = resolveAppLaunchOnBottomScreen(app)
@@ -979,7 +1005,7 @@ fun AppDrawerSheetContent(
 fun AppQuickActionOverlay(
     app: AndroidAppInfo,
     dockSlots: List<String>,
-    dockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
+    dockSlotCount: Int = UiTokens.DEFAULT_DOCK_SLOTS,
     isDualScreenActive: Boolean,
     isControllerFocused: Boolean,
     focusedIndex: Int,

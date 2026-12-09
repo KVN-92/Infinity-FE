@@ -114,6 +114,7 @@ import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
@@ -227,16 +228,22 @@ internal fun SettingsStandardDetailSubcategory(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(detailScrollState)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(
+                    horizontal = UiTokens.SettingsListHorizontalPadding,
+                    vertical = UiTokens.SettingsListVerticalPadding
+                ),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
         ) {
         when (subcategory) {
             SettingsSubcategory.SECONDARY_BOTTOM_DOCK -> {
-                val slotCount = uiState.settings.bottomDockSlotCount
+                val slotCount = uiState.settings.bottomDockSlotCount.coerceIn(
+                    UiTokens.MIN_DOCK_SLOTS,
+                    UiTokens.MAX_DOCK_SLOTS
+                )
                 val autoHide = uiState.settings.autoHideBottomDock
                 ConsoleSettingsSectionHeader(
                     title = "Secondary Bottom Deck ($slotCount Shortcuts)",
-                    subtitle = "Configure auto-hide, 2–8 dock slots, and tap a slot to open the Top-screen app picker"
+                    subtitle = "Configure auto-hide, ${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS} dock slots, and tap a slot to open the Top-screen app picker"
                 )
 
                 val fAutoHide = focusScope.item(
@@ -269,21 +276,21 @@ internal fun SettingsStandardDetailSubcategory(
                     meta = FocusedSettingsItemMeta(
                         key = "dock_slot_count",
                         title = "Dock Slot Count",
-                        description = "Choose between 2 and 8 customizable app shortcut slots (default 5).",
+                        description = "Choose between ${UiTokens.MIN_DOCK_SLOTS} and ${UiTokens.MAX_DOCK_SLOTS} customizable app shortcut slots (default ${UiTokens.DEFAULT_DOCK_SLOTS}).",
                         currentValue = "$slotCount slots",
                         kind = SettingsControlKind.STEPPER,
                         confirmLabel = "+1 Slot"
                     ),
                     onStep = { delta ->
                         val next = (slotCount + delta).coerceIn(
-                            com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT,
-                            com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
+                            UiTokens.MIN_DOCK_SLOTS,
+                            UiTokens.MAX_DOCK_SLOTS
                         )
                         actions.onSetBottomDockSlotCount(next)
                     }
                 ) {
-                    val next = if (slotCount >= com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT) {
-                        com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
+                    val next = if (slotCount >= UiTokens.MAX_DOCK_SLOTS) {
+                        UiTokens.MIN_DOCK_SLOTS
                     } else {
                         slotCount + 1
                     }
@@ -292,13 +299,13 @@ internal fun SettingsStandardDetailSubcategory(
                 ConsoleStepperRow(
                     title = "Dock Slot Count",
                     currentValue = "$slotCount slots",
-                    subtitle = "Active circular shortcut slots shown beside Apps (2–8, default 5)",
+                    subtitle = "Active circular shortcut slots shown beside Apps (${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS}, default ${UiTokens.DEFAULT_DOCK_SLOTS})",
                     isFocused = fSlotCount,
                     onStep = { delta ->
                         actions.onTouchInput()
                         val next = (slotCount + delta).coerceIn(
-                            com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT,
-                            com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
+                            UiTokens.MIN_DOCK_SLOTS,
+                            UiTokens.MAX_DOCK_SLOTS
                         )
                         actions.onSetBottomDockSlotCount(next)
                     },
@@ -489,7 +496,7 @@ internal fun SettingsStandardDetailSubcategory(
 
             SettingsSubcategory.ROMM_ACCOUNT -> {
                 var serverUrl by remember(uiState.settings.rommServerUrl) {
-                    mutableStateOf(uiState.settings.rommServerUrl.ifBlank { "http://192.168.1.50:3000" })
+                    mutableStateOf(uiState.settings.rommServerUrl)
                 }
                 var authMode by remember(uiState.settings.rommAuthMode) { mutableStateOf(uiState.settings.rommAuthMode) }
                 var username by remember(uiState.settings.rommUsername) { mutableStateOf(uiState.settings.rommUsername) }
@@ -508,10 +515,10 @@ internal fun SettingsStandardDetailSubcategory(
                         key = "romm_url_field",
                         title = "RomM Server URL",
                         description = "Base URL of your self-hosted RomM instance.",
-                        currentValue = serverUrl,
+                        currentValue = serverUrl.ifBlank { "Not set" },
                         kind = SettingsControlKind.TEXT_FIELD,
                         confirmLabel = "Keyboard",
-                        hint = "Example: http://192.168.1.50:3000 (LAN HTTP allowed) or https://romm.domain.com",
+                        hint = "Example: ${UiTokens.RommUrlPlaceholder} (bare IP/host:port allowed) or https://romm.domain.com",
                         fieldId = "settings_romm_url"
                     )
                 ) { actions.onBeginTextEdit("settings_romm_url") }
@@ -525,7 +532,7 @@ internal fun SettingsStandardDetailSubcategory(
                     onEndEdit = actions.onEndTextEdit,
                     isFocused = fUrl,
                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                    placeholder = "http://192.168.1.50:3000",
+                    placeholder = UiTokens.RommUrlPlaceholder,
                     onTouchInput = actions.onTouchInput
                 )
 
@@ -648,15 +655,19 @@ internal fun SettingsStandardDetailSubcategory(
                     meta = FocusedSettingsItemMeta(
                         key = "romm_connect",
                         title = if (romm.isConnected) "Reconnect RomM Server" else "Connect to RomM Server",
-                        description = "Authenticates against $serverUrl and refreshes your remote platforms.",
-                        currentValue = serverUrl,
+                        description = if (serverUrl.isNotBlank()) {
+                            "Authenticates against $serverUrl and refreshes your remote platforms."
+                        } else {
+                            "Enter your RomM server URL (${UiTokens.RommUrlPlaceholder}) to connect."
+                        },
+                        currentValue = serverUrl.ifBlank { "Not set" },
                         kind = SettingsControlKind.ACTION,
                         confirmLabel = if (romm.isConnected) "Reconnect" else "Connect"
                     )
                 ) { actions.onConnectRomm(serverUrl, authMode, username, password, token) }
                 ConsoleActionRow(
                     title = if (romm.isConnected) "Reconnect RomM Server" else "Connect to RomM Server",
-                    subtitle = serverUrl,
+                    subtitle = serverUrl.ifBlank { "Enter your RomM server URL above" },
                     icon = Icons.Rounded.AccountCircle,
                     isFocused = fConnect,
                     actionBadgeLabel = "${glyphs.confirm} ${if (romm.isConnected) "Reconnect" else "Connect"}",
@@ -1549,6 +1560,7 @@ internal fun SettingsLazyDetailSubcategory(
         }
     }
 
+    val deduplicatedEntries = remember(entries) { entries.distinctBy { it.id } }
     ConsoleScrollIndicatorsBox(
         listState = lazyListState,
         modifier = modifier
@@ -1557,11 +1569,14 @@ internal fun SettingsLazyDetailSubcategory(
     ) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(
+                horizontal = UiTokens.SettingsListHorizontalPadding,
+                vertical = UiTokens.SettingsListVerticalPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing),
             modifier = Modifier.fillMaxSize()
         ) {
-        itemsIndexed(entries, key = { _, e -> e.id }) { _, entry ->
+        itemsIndexed(deduplicatedEntries, key = { _, e -> "detail_${e.id}" }) { _, entry ->
             val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !modalOverlayActive && focusedEntry?.id == entry.id
             when (entry) {
                 is LazyDetailEntry.Header -> {
@@ -1960,12 +1975,13 @@ internal fun FolderAppPickerDialog(
                     }
                 )
 
+                val deduplicatedFiltered = remember(filtered) { filtered.distinctBy { it.packageName } }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(filtered, key = { _, app -> app.packageName }) { idx, app ->
+                    itemsIndexed(deduplicatedFiltered, key = { _, app -> "folder_app_${app.packageName}" }) { idx, app ->
                         val isMember = folderInfo.entity.id in app.folderIds
                         val isFocused = isControllerMode && focusIndex == (2 + idx)
                         val shape = RoundedCornerShape(10.dp)
@@ -2545,7 +2561,6 @@ internal fun ManageAllEmulatorsSubpage(
                 )
             }
 
-            // Row 1: Controller-focusable Quick Filters strip
             LazyRow(
                 state = quickFilterListState,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2554,7 +2569,7 @@ internal fun ManageAllEmulatorsSubpage(
                     .fillMaxWidth()
                     .testTag("manage_emulators_quick_filters")
             ) {
-                itemsIndexed(quickFilters, key = { _, f -> f.name }) { idx, filter ->
+                itemsIndexed(quickFilters, key = { _, f -> "qf_${f.name}" }) { idx, filter ->
                     val slotIdx = quickFilterStartIdx + idx
                     val isChipFocused = detailFocusActive && safeFocusIdx == slotIdx
                     val isSelectedFilter = filter == quickFilter

@@ -27,6 +27,21 @@ class RommClientTest {
     }
 
     @Test
+    fun normalizesBareIpAndHostPortSafelyWithoutExceptions() {
+        assertEquals("http://192.168.1.100", client.normalizeBaseUrl("192.168.1.100"))
+        assertEquals("http://192.168.1.100:8080", client.normalizeBaseUrl("192.168.1.100:8080"))
+        assertEquals("http://192.168.1.100:8080", client.normalizeBaseUrl("  192.168.1.100:8080/  "))
+        assertEquals("http://nas:3000", client.normalizeBaseUrl("nas:3000"))
+        assertEquals("http://nas:3000", client.normalizeBaseUrl("nas:3000/api/"))
+        assertEquals("http://192.168.1.50:3000", client.normalizeBaseUrl("192.168.1.50:3000/api"))
+        assertEquals("http://romm.local:8080", client.normalizeBaseUrl("http://romm.local:8080/"))
+        assertEquals("", client.normalizeBaseUrl(""))
+        assertEquals("", client.normalizeBaseUrl("   "))
+        assertEquals("", client.normalizeBaseUrl("http://:80"))
+        assertEquals("", client.normalizeBaseUrl("bad url with spaces and :::"))
+    }
+
+    @Test
     fun buildDownloadUrlEncodesSpecialCharactersInFileName() {
         val rom = RommRom(
             id = 42,
