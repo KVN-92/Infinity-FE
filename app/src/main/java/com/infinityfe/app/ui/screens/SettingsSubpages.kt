@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
@@ -196,7 +197,7 @@ internal fun SettingsStandardDetailSubcategory(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val registry = remember(subcategory) { SettingsDetailFocusRegistry() }
     val focusScope = remember(
         registry,
@@ -1003,7 +1004,7 @@ internal fun SettingsLazyDetailSubcategory(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val lazyListState = rememberLazyListState()
 
     val hasAnyPopulated = remember(uiState.platforms) { uiState.platforms.any { it.gameCount > 0 } }
@@ -1680,7 +1681,12 @@ internal fun FolderEditorDialog(
     onSave: (name: String, accentHex: String) -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
+        com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     val palette = listOf(
         "#38BDF8" to "Cyan Glow",
         "#6366F1" to "Indigo",
@@ -1858,7 +1864,12 @@ internal fun FolderAppPickerDialog(
     onDismiss: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
+        com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     var query by remember { mutableStateOf("") }
     val filtered = remember(allApps, query) {
         val q = query.trim()
@@ -2095,7 +2106,7 @@ internal fun ManageAllEmulatorsSubpage(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val scan = uiState.emulatorScanResult
     val quickFilters = ManageEmulatorQuickFilter.entries
 

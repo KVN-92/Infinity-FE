@@ -16,6 +16,7 @@ import com.infinityfe.app.data.db.PlannedAchievementDao
 import com.infinityfe.app.data.db.PlannedAchievementEntity
 import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.DualScreenPreset
@@ -45,6 +46,7 @@ data class BackupSettingsSnapshot(
     val companionEnabled: Boolean = true,
     val autoYieldDualScreenEmulators: Boolean = true,
     val buttonGlyphStyle: String = ButtonGlyphStyle.XBOX.name,
+    val buttonGlyphGeneration: String = "",
     val swapConfirmBackButtons: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
     val analogDeadzone: Float = 0.55f,
@@ -77,6 +79,7 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     companionEnabled = companionEnabled,
     autoYieldDualScreenEmulators = autoYieldDualScreenEmulators,
     buttonGlyphStyle = buttonGlyphStyle.name,
+    buttonGlyphGeneration = resolvedGlyphGeneration.name,
     swapConfirmBackButtons = swapConfirmBackButtons,
     hapticFeedbackEnabled = hapticFeedbackEnabled,
     analogDeadzone = analogDeadzone,

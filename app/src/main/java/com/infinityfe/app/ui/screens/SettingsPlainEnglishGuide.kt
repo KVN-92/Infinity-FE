@@ -113,7 +113,7 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
     SettingsSubcategory.DIAGNOSTICS_LOGS ->
         "Keeps a private history of recent scans, downloads, and game launches so you can easily spot or export details if something goes wrong."
     SettingsSubcategory.CONTROLLER_MAPPING ->
-        "Pick Xbox or Nintendo button prompt icons, swap physical Confirm and Back buttons, and toggle subtle controller haptic feedback."
+        "Pick Xbox, PlayStation, Nintendo, or Generic button prompt families and console generations, swap physical Confirm and Back buttons, and toggle controller haptics."
     SettingsSubcategory.ANALOG_SENSITIVITY ->
         "Tune how far your analog thumbstick needs to tilt before menu cursor navigation activates, helping avoid accidental drift."
     SettingsSubcategory.APPEARANCE_AND_THEME ->
@@ -167,7 +167,9 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "disp_sub_diagnostics" ->
         "Inspect connected screens, resolutions, refresh rates, and which display is detected as your secondary screen."
     key == "ctrl_glyphs" ->
-        "Changes the button icons shown in on-screen hints between Xbox, PlayStation, Nintendo Switch, and Generic neutral styles with authentic system colors."
+        "Switches your controller prompt family between Xbox, PlayStation, Nintendo, and Generic."
+    key == "ctrl_glyph_generation" ->
+        "Chooses the exact console generation (such as NES, SNES JP/US, N64, GameCube, Wii, Switch, PS1–PS5, or Xbox Original–Series) with era-authentic button shapes, palettes, and labels."
     key == "ctrl_swap_ab" ->
         "Swaps the physical Confirm and Back buttons on your controller if you prefer the opposite button to select items."
     key == "ctrl_haptics" ->

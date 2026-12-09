@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ActiveGameSession
 import com.infinityfe.app.display.DeviceTelemetry
@@ -381,7 +382,12 @@ fun InGameCompanionScreen(
         }
 
         if (isControllerMode) {
-            val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+            val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
+                com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
+            } else {
+                ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+            }
+            val glyphs = buttonGlyphsFor(glyphGeneration)
             ButtonPromptBar(
                 prompts = listOf(
                     ButtonPrompt(glyphs.favorite, if (session.isPaused) "Resume" else "Pause"),

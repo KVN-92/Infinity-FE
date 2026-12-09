@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.LaunchFallbackState
 import com.infinityfe.app.emulator.LaunchFailureKind
@@ -58,6 +59,8 @@ import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
+import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 
 sealed interface FallbackDialogAction {
     val id: String
@@ -156,7 +159,12 @@ fun LaunchFallbackDialog(
 ) {
     val accent = LocalAccentColor.current
     val actions = remember(fallback) { buildFallbackActionItems(fallback) }
-    val glyphs = remember(buttonGlyphStyle) { buttonGlyphsFor(buttonGlyphStyle) }
+    val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
     val scrollState = rememberScrollState()
 
     ConsoleModalBackdrop(

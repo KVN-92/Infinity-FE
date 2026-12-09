@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
@@ -113,6 +114,7 @@ data class SettingsActions(
     val onDeleteAppFolder: (folderId: Long) -> Unit,
     val onSetAppInFolder: (folderId: Long, packageName: String, member: Boolean) -> Unit,
     val onSetButtonGlyphStyle: (ButtonGlyphStyle) -> Unit,
+    val onSetButtonGlyphGeneration: (ButtonGlyphGeneration) -> Unit = {},
     val onSetSwapConfirmBackButtons: (Boolean) -> Unit = {},
     val onSetHapticFeedbackEnabled: (Boolean) -> Unit = {},
     val onSetAnalogDeadzone: (Float) -> Unit = {},

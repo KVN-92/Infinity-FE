@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.PlannedAchievementEntity
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.retroachievements.AchievementPlanner
@@ -937,7 +938,12 @@ private fun RaLoginCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
+        com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     var username by remember(initialUsername) { mutableStateOf(initialUsername) }
     var apiKey by remember(initialApiKey) { mutableStateOf(initialApiKey) }
     val safeFocus = focusIndex.coerceIn(0, 2)

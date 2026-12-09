@@ -3,6 +3,7 @@ package com.infinityfe.app.display
 import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.assignBottomDockSlot
@@ -518,7 +519,7 @@ class DualScreenCoordinatorTest {
 
         val cases = listOf(
             ExpectedStyleCase(ButtonGlyphStyle.XBOX, "A", "B", "X", "Y", "LB", "LB/RB", "LT/RT", "View", "Menu"),
-            ExpectedStyleCase(ButtonGlyphStyle.PLAYSTATION, "✕", "○", "□", "△", "L1", "L1/R1", "L2/R2", "Share", "Opt"),
+            ExpectedStyleCase(ButtonGlyphStyle.PLAYSTATION, "✕", "○", "□", "△", "L1", "L1/R1", "L2/R2", "Create", "Opt"),
             ExpectedStyleCase(ButtonGlyphStyle.NINTENDO, "B", "A", "Y", "X", "L", "L/R", "ZL/ZR", "-", "+"),
             ExpectedStyleCase(ButtonGlyphStyle.GENERIC, "A", "B", "X", "Y", "L1", "L1/R1", "L2/R2", "Select", "Start")
         )
@@ -556,6 +557,40 @@ class DualScreenCoordinatorTest {
             val (leftOrdered, rightOrdered) = partitionAndOrderBottomPrompts(raw, tc.style)
             assertEquals(listOf(tc.bumpers, tc.triggers, tc.select), leftOrdered.map { it.key })
             assertEquals(listOf(tc.start, tc.search, tc.favorite, tc.back, tc.confirm), rightOrdered.map { it.key })
+        }
+
+        val generationCases = listOf(
+            ButtonGlyphGeneration.NINTENDO_N64,
+            ButtonGlyphGeneration.NINTENDO_GAMECUBE,
+            ButtonGlyphGeneration.XBOX_ORIGINAL,
+            ButtonGlyphGeneration.PLAYSTATION_PS1_PS2,
+            ButtonGlyphGeneration.PLAYSTATION_PS3_PS4
+        )
+        generationCases.forEach { gen ->
+            val glyphs = buttonGlyphsFor(gen)
+            val settings = AppSettings(buttonGlyphStyle = gen.style, buttonGlyphGeneration = gen)
+            val prompts = contextButtonPromptsFor(
+                InfinityUiState(coordinator = coordinator.state.value, settings = settings)
+            )
+            assertTrue("$gen confirm", prompts.any { it.key == glyphs.confirm })
+            assertTrue("$gen bumpers", prompts.any { it.key == glyphs.bumpers && it.label == "Tier" })
+            assertTrue("$gen triggers", prompts.any { it.key == glyphs.triggers && it.label == "Pages" })
+            assertTrue("$gen select", prompts.any { it.key == glyphs.select && it.label == "Apps" })
+            assertTrue("$gen start", prompts.any { it.key == glyphs.start && it.label == "Settings" })
+
+            val raw = listOf(
+                ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
+                ButtonPrompt(glyphs.select, "Apps"),
+                ButtonPrompt(glyphs.back, "Back"),
+                ButtonPrompt(glyphs.triggers, "Pages"),
+                ButtonPrompt(glyphs.favorite, "Favorite"),
+                ButtonPrompt(glyphs.bumpers, "Tier"),
+                ButtonPrompt(glyphs.search, "Search"),
+                ButtonPrompt(glyphs.start, "Settings")
+            )
+            val (leftOrdered, rightOrdered) = partitionAndOrderBottomPrompts(raw, gen.style, gen)
+            assertEquals(listOf(glyphs.bumpers, glyphs.triggers, glyphs.select), leftOrdered.map { it.key })
+            assertEquals(listOf(glyphs.start, glyphs.search, glyphs.favorite, glyphs.back, glyphs.confirm), rightOrdered.map { it.key })
         }
     }
 
@@ -649,7 +684,7 @@ class DualScreenCoordinatorTest {
         assertEquals(2, coordinator.state.value.launchFallbackFocusIndex)
 
         val fallbackPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertEquals("Select", fallbackPrompts.first().label)
+        assertEquals("Select", fallbackPrompts.first { it.highlighted }.label)
         assertTrue(fallbackPrompts.any { it.key == "B" && it.label == "Dismiss" })
 
         coordinator.closeLaunchFallback()
@@ -675,7 +710,7 @@ class DualScreenCoordinatorTest {
             ),
             inDetailModal = true
         )
-        assertEquals("Choose Emu", emuPrompts.first().label)
+        assertEquals("Choose Emu", emuPrompts.first { it.highlighted }.label)
 
         coordinator.moveDetailModalFocus(1, 5)
         val detailPrompts = contextButtonPromptsFor(
@@ -686,7 +721,7 @@ class DualScreenCoordinatorTest {
             ),
             inDetailModal = true
         )
-        assertEquals("Verify ROM", detailPrompts.first().label)
+        assertEquals("Verify ROM", detailPrompts.first { it.highlighted }.label)
     }
 
     @Test
@@ -996,14 +1031,17 @@ class DualScreenCoordinatorTest {
                 rommState = RommUiState(isConnected = true)
             )
         )
-        assertEquals("Keyboard", rommSearchPrompts.first().label)
+        assertEquals("Keyboard", rommSearchPrompts.first { it.highlighted }.label)
         assertTrue(rommSearchPrompts.any { it.key == "D-Pad ↓" })
         coordinator.setPageSearchBarFocused(false)
 
         // 4. Settings focused item metadata: TEXT_FIELD and STEPPER
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
+        val categoryPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertTrue(categoryPrompts.any { it.key == "LB/RB" && it.label == "Category" })
 
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.ANALOG_SENSITIVITY)
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(
                 key = "deadzone",
@@ -1015,7 +1053,7 @@ class DualScreenCoordinatorTest {
         val stepperPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertTrue(stepperPrompts.any { it.key == "◀/▶" && it.label == "Adjust" })
         assertTrue(stepperPrompts.any { it.key == "X" && it.label == "Reset" })
-        assertTrue(stepperPrompts.any { it.key == "LB/RB" && it.label == "Category" })
+        assertTrue(stepperPrompts.any { it.key == "B" && it.label == "Subcategories" })
 
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(
@@ -1025,7 +1063,7 @@ class DualScreenCoordinatorTest {
             )
         )
         val textFieldPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertEquals("Keyboard", textFieldPrompts.first().label)
+        assertEquals("Keyboard", textFieldPrompts.first { it.highlighted }.label)
 
         // 5. Game Detail Modal Notes & Scrape Title slots (fixed indices 3 and 4)
         val sampleGame = GameEntity(
@@ -1043,7 +1081,7 @@ class DualScreenCoordinatorTest {
             InfinityUiState(coordinator = coordinator.state.value, detailGame = sampleGame),
             inDetailModal = true
         )
-        assertEquals("Keyboard", notesModalPrompts.first().label)
+        assertEquals("Keyboard", notesModalPrompts.first { it.highlighted }.label)
     }
 
     @Test

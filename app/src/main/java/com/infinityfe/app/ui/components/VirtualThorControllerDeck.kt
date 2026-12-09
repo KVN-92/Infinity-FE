@@ -49,11 +49,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.input.AnalogStickRepeater
+import com.infinityfe.app.ui.input.ButtonGlyphCapShape
+import com.infinityfe.app.ui.input.ButtonGlyphVisualSpec
 import com.infinityfe.app.ui.input.ButtonYReleaseOutcome
 import com.infinityfe.app.ui.input.ControllerButtonYHoldTracker
 import com.infinityfe.app.ui.input.ControllerFeedback
@@ -64,6 +71,8 @@ import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
+import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -91,11 +100,16 @@ fun VirtualThorControllerDeck(
     onSwapScreens: () -> Unit,
     onYHoldProgress: (Float) -> Unit,
     onControllerInput: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    buttonGlyphGeneration: ButtonGlyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
 ) {
     val accent = LocalAccentColor.current
     val view = LocalView.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(buttonGlyphGeneration)
     val currentHaptics by rememberUpdatedState(hapticFeedbackEnabled)
     val currentOnAction by rememberUpdatedState(onAction)
     val currentOnSwapScreens by rememberUpdatedState(onSwapScreens)
@@ -238,6 +252,7 @@ fun VirtualThorControllerDeck(
                     totalSize = abxySize,
                     buttonSize = faceBtnSize,
                     buttonGlyphStyle = buttonGlyphStyle,
+                    buttonGlyphGeneration = buttonGlyphGeneration,
                     northLabel = glyphs.favorite,
                     westLabel = glyphs.details,
                     southLabel = southLabel,
@@ -369,13 +384,17 @@ private fun VirtualHoldActionButton(
                 }
             }
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleSmall,
                 fontFamily = InfinityMonoFont,
+                fontSize = if (label.length >= 4) 11.sp else 13.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (pressed) accent else InfinityColors.TextPrimary
+                color = if (pressed) accent else InfinityColors.TextPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -586,6 +605,7 @@ private fun VirtualAbxyCluster(
     totalSize: Dp,
     buttonSize: Dp,
     buttonGlyphStyle: ButtonGlyphStyle,
+    buttonGlyphGeneration: ButtonGlyphGeneration,
     northLabel: String,
     westLabel: String,
     southLabel: String,
@@ -608,6 +628,7 @@ private fun VirtualAbxyCluster(
             contentDesc = "$northLabel Button",
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
+            buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
             onPress = onNorthPress,
             modifier = Modifier
@@ -618,6 +639,7 @@ private fun VirtualAbxyCluster(
             label = westLabel,
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
+            buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
             yHoldProgress = yHoldProgress,
             onShortPress = onWestShortPress,
@@ -632,6 +654,7 @@ private fun VirtualAbxyCluster(
             contentDesc = "$eastLabel Button",
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
+            buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
             highlighted = eastHighlighted,
             onPress = onEastPress,
@@ -644,6 +667,7 @@ private fun VirtualAbxyCluster(
             contentDesc = "$southLabel Button",
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
+            buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
             highlighted = southHighlighted,
             onPress = onSouthPress,
@@ -654,12 +678,86 @@ private fun VirtualAbxyCluster(
     }
 }
 
+private fun virtualFaceButtonShape(capShape: ButtonGlyphCapShape) = when (capShape) {
+    ButtonGlyphCapShape.BEVEL_NES_FRAME -> RoundedCornerShape(10.dp)
+    ButtonGlyphCapShape.KIDNEY_HORIZONTAL -> RoundedCornerShape(
+        topStart = 999.dp,
+        topEnd = 999.dp,
+        bottomStart = 18.dp,
+        bottomEnd = 18.dp
+    )
+    ButtonGlyphCapShape.KIDNEY_VERTICAL -> RoundedCornerShape(
+        topStart = 999.dp,
+        bottomStart = 999.dp,
+        topEnd = 18.dp,
+        bottomEnd = 18.dp
+    )
+    else -> CircleShape
+}
+
+private fun Modifier.virtualFaceCapSurfaceEffect(spec: ButtonGlyphVisualSpec): Modifier = drawBehind {
+    when (spec.capShape) {
+        ButtonGlyphCapShape.BEVEL_NES_FRAME -> {
+            drawCircle(
+                color = spec.secondarySurfaceColor ?: spec.accentColor,
+                radius = size.minDimension * 0.37f,
+                center = Offset(size.width * 0.5f, size.height * 0.5f)
+            )
+        }
+        ButtonGlyphCapShape.JEWEL_DOME -> {
+            val radialTint = spec.secondarySurfaceColor ?: spec.accentColor.copy(alpha = 0.28f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(radialTint, Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.52f),
+                    radius = size.minDimension * 0.5f
+                )
+            )
+            spec.sheenHighlightColor?.let { sheen ->
+                drawCircle(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(sheen, Color.Transparent),
+                        startY = 0f,
+                        endY = size.height * 0.48f
+                    ),
+                    radius = size.minDimension * 0.36f,
+                    center = Offset(size.width * 0.5f, size.height * 0.30f)
+                )
+            }
+        }
+        ButtonGlyphCapShape.FROSTED_CIRCLE -> {
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        spec.sheenHighlightColor ?: Color.White.copy(alpha = 0.20f),
+                        Color.Transparent,
+                        spec.secondarySurfaceColor ?: Color.White.copy(alpha = 0.08f)
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                )
+            )
+        }
+        ButtonGlyphCapShape.CIRCLE -> {
+            spec.secondarySurfaceColor?.let { dish ->
+                drawCircle(
+                    color = dish,
+                    radius = size.minDimension * 0.34f,
+                    center = Offset(size.width * 0.5f, size.height * 0.5f)
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
 @Composable
 private fun VirtualFaceButton(
     label: String,
     contentDesc: String,
     size: Dp,
     buttonGlyphStyle: ButtonGlyphStyle,
+    buttonGlyphGeneration: ButtonGlyphGeneration,
     accent: Color,
     highlighted: Boolean = false,
     onPress: () -> Unit,
@@ -669,45 +767,44 @@ private fun VirtualFaceButton(
     val currentOnPress by rememberUpdatedState(onPress)
     val idleFill = virtualKeycapFill()
     val idleBorder = virtualKeycapBorder()
-    val visualSpec = remember(label, buttonGlyphStyle, accent, highlighted) {
+    val visualSpec = remember(label, buttonGlyphGeneration, accent, highlighted) {
         buttonGlyphVisualSpec(
             key = label,
-            style = buttonGlyphStyle,
+            generation = buttonGlyphGeneration,
             fallbackAccent = accent,
             highlighted = highlighted
         )
     }
-    val hasSystemColors = buttonGlyphStyle != ButtonGlyphStyle.GENERIC
-    val isSwitchMono = buttonGlyphStyle == ButtonGlyphStyle.NINTENDO
+    val isNeutral = buttonGlyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL
     val keycapFill = when {
-        hasSystemColors && !isSwitchMono -> when {
-            pressed -> visualSpec.accentColor.copy(alpha = 0.34f)
-            highlighted -> lerp(idleFill, visualSpec.accentColor, 0.18f)
-            else -> lerp(idleFill, visualSpec.accentColor, 0.10f)
-        }
-        isSwitchMono -> when {
-            pressed -> accent.copy(alpha = 0.32f)
-            else -> visualSpec.capContainerColor
-        }
-        pressed -> accent.copy(alpha = 0.38f)
-        highlighted -> lerp(idleFill, accent, 0.22f)
-        else -> idleFill
+        isNeutral && pressed -> accent.copy(alpha = 0.38f)
+        isNeutral && highlighted -> lerp(idleFill, accent, 0.22f)
+        isNeutral -> idleFill
+        pressed -> lerp(visualSpec.capContainerColor, visualSpec.accentColor, 0.35f)
+        else -> visualSpec.capContainerColor
     }
     val keycapBorder = when {
-        hasSystemColors && !isSwitchMono -> if (pressed) {
-            visualSpec.accentColor
-        } else {
-            visualSpec.accentColor.copy(alpha = if (highlighted) 0.90f else 0.72f)
-        }
-        isSwitchMono -> if (pressed) accent else visualSpec.capBorderColor
-        pressed -> accent
-        highlighted -> accent.copy(alpha = 0.85f)
-        else -> idleBorder
+        isNeutral && pressed -> accent
+        isNeutral && highlighted -> accent.copy(alpha = 0.85f)
+        isNeutral -> idleBorder
+        pressed -> visualSpec.accentColor
+        else -> visualSpec.capBorderColor
     }
     val glyphTint = when {
-        hasSystemColors -> visualSpec.contentColor
+        !isNeutral -> visualSpec.contentColor
         pressed -> accent
         else -> InfinityColors.TextPrimary
+    }
+    val capShape = remember(visualSpec.capShape) { virtualFaceButtonShape(visualSpec.capShape) }
+    val capWidth = when (visualSpec.capShape) {
+        ButtonGlyphCapShape.KIDNEY_HORIZONTAL -> size * 1.12f
+        ButtonGlyphCapShape.KIDNEY_VERTICAL -> size * 0.84f
+        else -> size
+    }
+    val capHeight = when (visualSpec.capShape) {
+        ButtonGlyphCapShape.KIDNEY_HORIZONTAL -> size * 0.84f
+        ButtonGlyphCapShape.KIDNEY_VERTICAL -> size * 1.12f
+        else -> size
     }
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.91f else 1f,
@@ -716,7 +813,7 @@ private fun VirtualFaceButton(
     )
 
     Surface(
-        shape = CircleShape,
+        shape = capShape,
         color = keycapFill,
         border = BorderStroke(
             width = if (pressed) 2.5.dp else if (highlighted) 2.dp else 1.75.dp,
@@ -724,12 +821,13 @@ private fun VirtualFaceButton(
         ),
         shadowElevation = 0.dp,
         modifier = modifier
-            .size(size)
+            .width(capWidth)
+            .height(capHeight)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(CircleShape)
+            .clip(capShape)
             .semantics {
                 role = Role.Button
                 contentDescription = contentDesc
@@ -750,7 +848,12 @@ private fun VirtualFaceButton(
                 }
             }
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .virtualFaceCapSurfaceEffect(visualSpec)
+        ) {
             val psSymbol = visualSpec.psSymbol
             if (psSymbol != null) {
                 ButtonGlyphSymbolCanvas(
@@ -764,8 +867,11 @@ private fun VirtualFaceButton(
                     text = label,
                     style = MaterialTheme.typography.titleLarge,
                     fontFamily = InfinityMonoFont,
+                    fontSize = if (label.length >= 2) 15.sp else 20.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = glyphTint
+                    color = glyphTint,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -777,6 +883,7 @@ private fun VirtualYHoldButton(
     label: String,
     size: Dp,
     buttonGlyphStyle: ButtonGlyphStyle,
+    buttonGlyphGeneration: ButtonGlyphGeneration,
     accent: Color,
     yHoldProgress: Float,
     onShortPress: () -> Unit,
@@ -798,41 +905,54 @@ private fun VirtualYHoldButton(
         label = "vpad_y_hold_scale"
     )
 
-    val visualSpec = remember(label, buttonGlyphStyle, accent) {
+    val visualSpec = remember(label, buttonGlyphGeneration, accent) {
         buttonGlyphVisualSpec(
             key = label,
-            style = buttonGlyphStyle,
+            generation = buttonGlyphGeneration,
             fallbackAccent = accent,
             highlighted = false
         )
     }
-    val hasSystemColors = buttonGlyphStyle != ButtonGlyphStyle.GENERIC
-    val isSwitchMono = buttonGlyphStyle == ButtonGlyphStyle.NINTENDO
+    val isNeutral = buttonGlyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL
     val holdFill = when {
-        hasSystemColors && !isSwitchMono -> if (pressed) visualSpec.accentColor.copy(alpha = 0.34f) else lerp(idleFill, visualSpec.accentColor, 0.12f)
-        isSwitchMono -> if (pressed) accent.copy(alpha = 0.32f) else visualSpec.capContainerColor
-        else -> if (pressed) accent.copy(alpha = 0.38f) else idleFill
+        isNeutral && pressed -> accent.copy(alpha = 0.38f)
+        isNeutral -> idleFill
+        pressed -> lerp(visualSpec.capContainerColor, visualSpec.accentColor, 0.35f)
+        else -> visualSpec.capContainerColor
     }
     val holdBorder = when {
-        hasSystemColors && !isSwitchMono -> if (pressed) visualSpec.accentColor else visualSpec.accentColor.copy(alpha = 0.72f)
-        isSwitchMono -> if (pressed) accent else visualSpec.capBorderColor
-        else -> if (pressed) accent else idleBorder
+        isNeutral && pressed -> accent
+        isNeutral -> idleBorder
+        pressed -> visualSpec.accentColor
+        else -> visualSpec.capBorderColor
     }
     val holdTint = when {
-        hasSystemColors -> visualSpec.contentColor
+        !isNeutral -> visualSpec.contentColor
         pressed -> accent
         else -> InfinityColors.TextPrimary
+    }
+    val capShape = remember(visualSpec.capShape) { virtualFaceButtonShape(visualSpec.capShape) }
+    val capWidth = when (visualSpec.capShape) {
+        ButtonGlyphCapShape.KIDNEY_HORIZONTAL -> size * 1.12f
+        ButtonGlyphCapShape.KIDNEY_VERTICAL -> size * 0.84f
+        else -> size
+    }
+    val capHeight = when (visualSpec.capShape) {
+        ButtonGlyphCapShape.KIDNEY_HORIZONTAL -> size * 0.84f
+        ButtonGlyphCapShape.KIDNEY_VERTICAL -> size * 1.12f
+        else -> size
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(size)
+            .width(capWidth)
+            .height(capHeight)
             .graphicsLayer {
                 scaleX = pressScale
                 scaleY = pressScale
             }
-            .clip(CircleShape)
+            .clip(capShape)
             .semantics {
                 role = Role.Button
                 contentDescription = "$label Button, hold 2 seconds to swap screens"
@@ -882,7 +1002,7 @@ private fun VirtualYHoldButton(
             }
     ) {
         Surface(
-            shape = CircleShape,
+            shape = capShape,
             color = holdFill,
             border = BorderStroke(
                 width = if (pressed) 2.5.dp else 1.75.dp,
@@ -891,7 +1011,12 @@ private fun VirtualYHoldButton(
             shadowElevation = 0.dp,
             modifier = Modifier.fillMaxSize()
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .virtualFaceCapSurfaceEffect(visualSpec)
+            ) {
                 val psSymbol = visualSpec.psSymbol
                 if (psSymbol != null) {
                     ButtonGlyphSymbolCanvas(
@@ -905,8 +1030,11 @@ private fun VirtualYHoldButton(
                         text = label,
                         style = MaterialTheme.typography.titleLarge,
                         fontFamily = InfinityMonoFont,
+                        fontSize = if (label.length >= 2) 15.sp else 20.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = holdTint
+                        color = holdTint,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

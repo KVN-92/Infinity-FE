@@ -563,7 +563,7 @@ private fun CompanionLocalGameShowcase(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val platform = uiState.platforms.firstOrNull { it.platform.id == game.platformId }?.platform
         ?: uiState.selectedPlatform
     val platAccent = platform?.let { DynamicPaletteExtractor.parseColorSafe(it.accentHex, accent) } ?: accent
@@ -945,7 +945,7 @@ private fun CompanionConsoleOverview(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val console = uiState.highlightedConsole
     val platWithCount = console?.let { tile ->
         uiState.platforms.firstOrNull { it.platform.id == tile.id }
@@ -1803,7 +1803,7 @@ fun SettingsTopShowcasePane(
     val focusedCategory = coord.selectedSettingsCategory ?: coord.focusedSettingsCategory
     val activeSubpage = coord.selectedSettingsSubcategory
     val meta = coord.focusedSettingsItemMeta
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val isEditingText = coord.activeTextEditId != null && meta?.fieldId == coord.activeTextEditId
 
     Column(
@@ -2002,7 +2002,7 @@ fun SettingsTopShowcasePane(
                 SettingsCategory.CONTROLS -> {
                     val deadzoneFraction = (meta?.deadzoneFraction ?: uiState.settings.analogDeadzone).coerceIn(0.05f, 0.90f)
                     val deadzonePct = (deadzoneFraction * 100f).toInt()
-                    val glyphStyleLabel = buttonGlyphDisplayName(uiState.settings.buttonGlyphStyle)
+                    val glyphStyleLabel = uiState.settings.resolvedGlyphGeneration.shortLabel
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = InfinityColors.SurfaceObsidian,

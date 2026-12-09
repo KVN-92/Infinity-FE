@@ -113,6 +113,143 @@ enum class ButtonGlyphStyle {
     GENERIC
 }
 
+enum class ButtonGlyphGeneration(
+    val style: ButtonGlyphStyle,
+    val displayName: String,
+    val shortLabel: String,
+    val eraTag: String,
+    val paletteSummary: String
+) {
+    // Xbox eras
+    XBOX_ORIGINAL(
+        style = ButtonGlyphStyle.XBOX,
+        displayName = "Original Xbox",
+        shortLabel = "OG Xbox",
+        eraTag = "Duke / S · 2001",
+        paletteSummary = "Deep Emerald Jewels & BLK/WHT"
+    ),
+    XBOX_360(
+        style = ButtonGlyphStyle.XBOX,
+        displayName = "Xbox 360",
+        shortLabel = "360",
+        eraTag = "360 · 2005",
+        paletteSummary = "Glossy Silver-Rim Jewels & LB/RB"
+    ),
+    XBOX_SERIES(
+        style = ButtonGlyphStyle.XBOX,
+        displayName = "Xbox One / Series",
+        shortLabel = "Series X|S",
+        eraTag = "Modern · 2013+",
+        paletteSummary = "Matte Obsidian Keycaps & View/Menu"
+    ),
+
+    // PlayStation eras
+    PLAYSTATION_PS1_PS2(
+        style = ButtonGlyphStyle.PLAYSTATION,
+        displayName = "PS1 / PS2 Classic",
+        shortLabel = "PS1/PS2",
+        eraTag = "DualShock · 1994",
+        paletteSummary = "Matte Slate Caps & Select/Start"
+    ),
+    PLAYSTATION_PS3_PS4(
+        style = ButtonGlyphStyle.PLAYSTATION,
+        displayName = "PS3 / PS4 DualShock",
+        shortLabel = "PS3/PS4",
+        eraTag = "DualShock 3/4 · 2006",
+        paletteSummary = "Glossy Obsidian Glass & Share/Opt"
+    ),
+    PLAYSTATION_PS5(
+        style = ButtonGlyphStyle.PLAYSTATION,
+        displayName = "PS5 DualSense",
+        shortLabel = "PS5",
+        eraTag = "DualSense · 2020",
+        paletteSummary = "Frosted Crystal Ice & Create/Opt"
+    ),
+
+    // Nintendo eras
+    NINTENDO_NES(
+        style = ButtonGlyphStyle.NINTENDO,
+        displayName = "NES",
+        shortLabel = "NES",
+        eraTag = "NES / Famicom · 1983",
+        paletteSummary = "Beveled Pad & Crimson B/A"
+    ),
+    NINTENDO_SNES_JP(
+        style = ButtonGlyphStyle.NINTENDO,
+        displayName = "SNES (JP / EU 4-Color)",
+        shortLabel = "SNES JP",
+        eraTag = "Super Famicom · 1990",
+        paletteSummary = "4-Color B/A/Y/X & Warm Grey L/R"
+    ),
+    NINTENDO_SNES_US(
+        style = ButtonGlyphStyle.NINTENDO,
+        displayName = "SNES (US Purple)",
+        shortLabel = "SNES US",
+        eraTag = "Super NES NA · 1991",
+        paletteSummary = "Deep Violet B/A & Concave Lilac Y/X"
+    ),
+    NINTENDO_N64(
+        style = ButtonGlyphStyle.NINTENDO,
+        displayName = "Nintendo 64",
+        shortLabel = "N64",
+        eraTag = "N64 · 1996",
+        paletteSummary = "Cobalt A · Green B · Gold C-Buttons"
+    ),
+    NINTENDO_GAMECUBE(
+        style = ButtonGlyphStyle.NINTENDO,
+        displayName = "GameCube",
+        shortLabel = "GameCube",
+        eraTag = "GCN · 2001",
+        paletteSummary = "Emerald A · Ruby B · Kidney X/Y"
+    ),
+    NINTENDO_WII(
+        style = ButtonGlyphStyle.NINTENDO,
+        displayName = "Wii",
+        shortLabel = "Wii",
+        eraTag = "Wii Classic · 2006",
+        paletteSummary = "Pearl White & Cyan Backlit Rim"
+    ),
+    NINTENDO_SWITCH(
+        style = ButtonGlyphStyle.NINTENDO,
+        displayName = "Nintendo Switch",
+        shortLabel = "Switch",
+        eraTag = "Switch · 2017",
+        paletteSummary = "Crisp Monochrome White on Slate"
+    ),
+
+    // Generic neutral
+    GENERIC_NEUTRAL(
+        style = ButtonGlyphStyle.GENERIC,
+        displayName = "Generic Neutral",
+        shortLabel = "Neutral",
+        eraTag = "Universal",
+        paletteSummary = "Neutral OLED Slate Capsules"
+    );
+
+    companion object {
+        fun generationsFor(style: ButtonGlyphStyle): List<ButtonGlyphGeneration> =
+            entries.filter { it.style == style }
+
+        fun defaultFor(style: ButtonGlyphStyle): ButtonGlyphGeneration = when (style) {
+            ButtonGlyphStyle.XBOX -> XBOX_SERIES
+            ButtonGlyphStyle.PLAYSTATION -> PLAYSTATION_PS5
+            ButtonGlyphStyle.NINTENDO -> NINTENDO_SWITCH
+            ButtonGlyphStyle.GENERIC -> GENERIC_NEUTRAL
+        }
+
+        fun resolveFor(
+            style: ButtonGlyphStyle,
+            generation: ButtonGlyphGeneration?
+        ): ButtonGlyphGeneration {
+            return if (generation != null && generation.style == style) {
+                generation
+            } else {
+                defaultFor(style)
+            }
+        }
+    }
+}
+
 enum class RommAuthMode {
     CREDENTIALS,
     API_TOKEN
@@ -131,6 +268,7 @@ data class AppSettings(
     val companionEnabled: Boolean = true,
     val autoYieldDualScreenEmulators: Boolean = true,
     val buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
     val analogDeadzone: Float = 0.55f,
@@ -157,7 +295,10 @@ data class AppSettings(
     val autoHideBottomDock: Boolean = false,
     val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
     val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" }
-)
+) {
+    val resolvedGlyphGeneration: ButtonGlyphGeneration
+        get() = ButtonGlyphGeneration.resolveFor(buttonGlyphStyle, buttonGlyphGeneration)
+}
 
 class SettingsRepository(
     private val context: Context,
@@ -177,6 +318,7 @@ class SettingsRepository(
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
         val AUTO_YIELD_DUAL_SCREEN_EMULATORS = booleanPreferencesKey("auto_yield_dual_screen_emulators")
         val BUTTON_GLYPH_STYLE = stringPreferencesKey("button_glyph_style")
+        val BUTTON_GLYPH_GENERATION = stringPreferencesKey("button_glyph_generation")
         val SWAP_CONFIRM_BACK_BUTTONS = booleanPreferencesKey("swap_confirm_back_buttons")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         val ANALOG_DEADZONE = floatPreferencesKey("analog_deadzone")
@@ -261,6 +403,15 @@ class SettingsRepository(
             buttonGlyphStyle = prefs[Keys.BUTTON_GLYPH_STYLE]?.let {
                 runCatching { ButtonGlyphStyle.valueOf(it) }.getOrNull()
             } ?: ButtonGlyphStyle.XBOX,
+            buttonGlyphGeneration = run {
+                val style = prefs[Keys.BUTTON_GLYPH_STYLE]?.let {
+                    runCatching { ButtonGlyphStyle.valueOf(it) }.getOrNull()
+                } ?: ButtonGlyphStyle.XBOX
+                val rawGen = prefs[Keys.BUTTON_GLYPH_GENERATION]?.let {
+                    runCatching { ButtonGlyphGeneration.valueOf(it) }.getOrNull()
+                }
+                ButtonGlyphGeneration.resolveFor(style, rawGen)
+            },
             swapConfirmBackButtons = prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] ?: false,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
             analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: 0.55f).coerceIn(0.20f, 0.85f),
@@ -346,7 +497,22 @@ class SettingsRepository(
     }
 
     suspend fun setButtonGlyphStyle(style: ButtonGlyphStyle) {
-        context.dataStore.edit { it[Keys.BUTTON_GLYPH_STYLE] = style.name }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.BUTTON_GLYPH_STYLE] = style.name
+            val currentGen = prefs[Keys.BUTTON_GLYPH_GENERATION]?.let {
+                runCatching { ButtonGlyphGeneration.valueOf(it) }.getOrNull()
+            }
+            if (currentGen == null || currentGen.style != style) {
+                prefs[Keys.BUTTON_GLYPH_GENERATION] = ButtonGlyphGeneration.defaultFor(style).name
+            }
+        }
+    }
+
+    suspend fun setButtonGlyphGeneration(generation: ButtonGlyphGeneration) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.BUTTON_GLYPH_STYLE] = generation.style.name
+            prefs[Keys.BUTTON_GLYPH_GENERATION] = generation.name
+        }
     }
 
     suspend fun setSwapConfirmBackButtons(enabled: Boolean) {
@@ -583,8 +749,14 @@ class SettingsRepository(
             }
             prefs[Keys.COMPANION_ENABLED] = snapshot.companionEnabled
             prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = snapshot.autoYieldDualScreenEmulators
-            prefs[Keys.BUTTON_GLYPH_STYLE] = runCatching { ButtonGlyphStyle.valueOf(snapshot.buttonGlyphStyle).name }
-                .getOrDefault(ButtonGlyphStyle.XBOX.name)
+            val restoredStyle = runCatching { ButtonGlyphStyle.valueOf(snapshot.buttonGlyphStyle) }
+                .getOrDefault(ButtonGlyphStyle.XBOX)
+            val restoredGeneration = snapshot.buttonGlyphGeneration
+                .takeIf { it.isNotBlank() }
+                ?.let { runCatching { ButtonGlyphGeneration.valueOf(it) }.getOrNull() }
+                .let { ButtonGlyphGeneration.resolveFor(restoredStyle, it) }
+            prefs[Keys.BUTTON_GLYPH_STYLE] = restoredStyle.name
+            prefs[Keys.BUTTON_GLYPH_GENERATION] = restoredGeneration.name
             prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] = snapshot.swapConfirmBackButtons
             prefs[Keys.HAPTIC_FEEDBACK_ENABLED] = snapshot.hapticFeedbackEnabled
             prefs[Keys.ANALOG_DEADZONE] = snapshot.analogDeadzone.coerceIn(0.20f, 0.85f)

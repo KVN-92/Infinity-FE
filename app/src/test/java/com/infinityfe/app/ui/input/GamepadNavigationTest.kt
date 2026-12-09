@@ -1,6 +1,7 @@
 package com.infinityfe.app.ui.input
 
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.DisplayDescriptor
@@ -34,13 +35,13 @@ class GamepadNavigationTest {
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
 
         // LEFT & BACK on sidebar do not leave Settings
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
@@ -48,10 +49,10 @@ class GamepadNavigationTest {
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
 
-        // CONFIRM or RIGHT enters inline right-hand settings pane for DISPLAY
+        // CONFIRM or RIGHT enters subcategories pane for ACCOUNTS
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
 
         // Inside inline pane: STEPPER handles LEFT/RIGHT directly; ACTION + LEFT returns to sidebar
@@ -83,12 +84,12 @@ class GamepadNavigationTest {
 
         // L1/R1 cycles categories directly while keeping right pane focused + preserving row index
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
         // Opening slide-in sub-page supports L1/R1 filter jumps and B pops back to parent inline row
@@ -102,9 +103,9 @@ class GamepadNavigationTest {
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
 
-        // Non-stepper LEFT returns cleanly to left sidebar (without overwriting remembered row 1)
+        // Non-stepper LEFT returns cleanly to left sidebar (without overwriting remembered row)
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(key = "swap", title = "Swap", kind = SettingsControlKind.TOGGLE)
         )
@@ -113,18 +114,18 @@ class GamepadNavigationTest {
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
-        // Re-entering restores remembered index 1 even if sidebar set item count
+        // Re-entering restores remembered index 3 even if sidebar set item count
         coordinator.setSettingsDetailItemCount(0)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
     }
 
     @Test
     fun settingsImeGuardFocusMemoryAndSmartWrappingBehaveConsistently() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLLER_MAPPING)
 
         // Short menu (<= 5): wraps cleanly
         coordinator.setSettingsDetailItemCount(3)
@@ -149,12 +150,12 @@ class GamepadNavigationTest {
         assertNull(coordinator.state.value.activeTextEditId)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
-        // Focus memory restores inline category row index across sidebar back and sub-page return
+        // Focus memory restores subcategory row index across back navigation
         coordinator.navigateSettingsBack()
-        assertFalse(coordinator.state.value.settingsDetailFocused)
-        assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
 
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLLER_MAPPING)
         coordinator.setSettingsDetailItemCount(8)
         assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
 
@@ -588,7 +589,7 @@ class GamepadNavigationTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFF3B82F6), xboxFav.accentColor)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFACC15), xboxSearch.accentColor)
 
-        // PlayStation: ✕ Blue, ○ Red, □ Pink, △ Green + Canvas vector symbols; L1/R1, L2/R2, Share/Opt
+        // PlayStation default (PS5 DualSense): ✕/○/□/△ Frosted Crystal White; L1/R1, L2/R2, Create/Opt
         val ps = buttonGlyphsFor(ButtonGlyphStyle.PLAYSTATION)
         assertEquals("✕", ps.confirm)
         assertEquals("○", ps.back)
@@ -596,7 +597,7 @@ class GamepadNavigationTest {
         assertEquals("△", ps.search)
         assertEquals("L1/R1", ps.bumpers)
         assertEquals("L2/R2", ps.triggers)
-        assertEquals("Share", ps.select)
+        assertEquals("Create", ps.select)
         assertEquals("Opt", ps.start)
         val psConfirm = buttonGlyphVisualSpec(ps.confirm, ButtonGlyphStyle.PLAYSTATION, fallbackAccent)
         val psBack = buttonGlyphVisualSpec(ps.back, ButtonGlyphStyle.PLAYSTATION, fallbackAccent)
@@ -606,10 +607,11 @@ class GamepadNavigationTest {
         assertEquals(PlayStationSymbol.CIRCLE, psBack.psSymbol)
         assertEquals(PlayStationSymbol.SQUARE, psFav.psSymbol)
         assertEquals(PlayStationSymbol.TRIANGLE, psSearch.psSymbol)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF60A5FA), psConfirm.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF87171), psBack.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF472B6), psFav.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF34D399), psSearch.accentColor)
+        assertEquals(ButtonGlyphCapShape.FROSTED_CIRCLE, psConfirm.capShape)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psConfirm.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psBack.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psFav.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psSearch.accentColor)
 
         // Nintendo Switch: B/A/Y/X monochrome white on matte slate charcoal; L/R, ZL/ZR, -/+
         val nin = buttonGlyphsFor(ButtonGlyphStyle.NINTENDO)
@@ -639,6 +641,96 @@ class GamepadNavigationTest {
         assertFalse(genConfirm.isCircularCap)
         assertNull(genConfirm.psSymbol)
         assertEquals(genConfirm.accentColor, genBack.accentColor)
+    }
+
+    @Test
+    fun allFourteenConsoleGenerationsExposeAuthenticShapesColorsAndLabels() {
+        val fallbackAccent = androidx.compose.ui.graphics.Color(0xFF38BDF8)
+
+        assertEquals(7, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.NINTENDO).size)
+        assertEquals(3, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.PLAYSTATION).size)
+        assertEquals(3, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.XBOX).size)
+        assertEquals(1, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.GENERIC).size)
+        assertEquals(
+            ButtonGlyphGeneration.XBOX_SERIES,
+            ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.XBOX, ButtonGlyphGeneration.NINTENDO_GAMECUBE)
+        )
+
+        // NES: square beveled frame + crimson inset circle, Select/Start
+        val nesLabels = buttonGlyphsFor(ButtonGlyphGeneration.NINTENDO_NES)
+        assertEquals("Select", nesLabels.select)
+        assertEquals("Start", nesLabels.start)
+        val nesConfirm = buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_NES, fallbackAccent)
+        assertEquals(ButtonGlyphCapShape.BEVEL_NES_FRAME, nesConfirm.capShape)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFDC2626), nesConfirm.accentColor)
+
+        // SNES JP/EU: 4-color face caps
+        val sfcConfirm = buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
+        val sfcBack = buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
+        val sfcFav = buttonGlyphVisualSpec("Y", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
+        val sfcSearch = buttonGlyphVisualSpec("X", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF22C55E), sfcConfirm.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFEF4444), sfcBack.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF3B82F6), sfcFav.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFEAB308), sfcSearch.accentColor)
+
+        // SNES US: deep violet convex B/A + concave lilac Y/X
+        val snesUsConfirm = buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_SNES_US, fallbackAccent)
+        val snesUsConcave = buttonGlyphVisualSpec("X", ButtonGlyphGeneration.NINTENDO_SNES_US, fallbackAccent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF6D28D9), snesUsConfirm.capContainerColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF4C3A7A), snesUsConcave.capContainerColor)
+        assertTrue(snesUsConcave.secondarySurfaceColor != null)
+
+        // N64: A cobalt, B forest, C-buttons yellow, Start crimson, ZL/Z triggers
+        val n64Labels = buttonGlyphsFor(ButtonGlyphGeneration.NINTENDO_N64)
+        assertEquals("A", n64Labels.confirm)
+        assertEquals("B", n64Labels.back)
+        assertEquals("C◀", n64Labels.favorite)
+        assertEquals("C▲", n64Labels.search)
+        assertEquals("ZL/Z", n64Labels.triggers)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF2563EB), buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF16A34A), buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFACC15), buttonGlyphVisualSpec("C◀", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFEF4444), buttonGlyphVisualSpec("Start", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
+
+        // GameCube: Emerald A, Ruby B, Horizontal Kidney Y, Vertical Kidney X, Indigo Z
+        val gcLabels = buttonGlyphsFor(ButtonGlyphGeneration.NINTENDO_GAMECUBE)
+        assertEquals("A", gcLabels.confirm)
+        assertEquals("B", gcLabels.back)
+        assertEquals("Y", gcLabels.favorite)
+        assertEquals("X", gcLabels.search)
+        assertEquals("Z", gcLabels.rightTrigger)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF10B981), buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFEF4444), buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).accentColor)
+        assertEquals(ButtonGlyphCapShape.KIDNEY_HORIZONTAL, buttonGlyphVisualSpec("Y", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).capShape)
+        assertEquals(ButtonGlyphCapShape.KIDNEY_VERTICAL, buttonGlyphVisualSpec("X", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).capShape)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF7C3AED), buttonGlyphVisualSpec("Z", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).accentColor)
+
+        // Wii: frosted pearl/cyan
+        assertEquals(ButtonGlyphCapShape.FROSTED_CIRCLE, buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_WII, fallbackAccent).capShape)
+
+        // PS1/PS2 & PS3/PS4 generations
+        val ps1Labels = buttonGlyphsFor(ButtonGlyphGeneration.PLAYSTATION_PS1_PS2)
+        assertEquals("Select", ps1Labels.select)
+        assertEquals("Start", ps1Labels.start)
+        assertEquals(ButtonGlyphCapShape.CIRCLE, buttonGlyphVisualSpec("✕", ButtonGlyphGeneration.PLAYSTATION_PS1_PS2, fallbackAccent).capShape)
+
+        val ps3Labels = buttonGlyphsFor(ButtonGlyphGeneration.PLAYSTATION_PS3_PS4)
+        assertEquals("Share", ps3Labels.select)
+        assertEquals("Opt", ps3Labels.start)
+        assertEquals(ButtonGlyphCapShape.JEWEL_DOME, buttonGlyphVisualSpec("✕", ButtonGlyphGeneration.PLAYSTATION_PS3_PS4, fallbackAccent).capShape)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF60A5FA), buttonGlyphVisualSpec("✕", ButtonGlyphGeneration.PLAYSTATION_PS3_PS4, fallbackAccent).accentColor)
+
+        // Xbox Original & Xbox 360 generations
+        val xboxOgLabels = buttonGlyphsFor(ButtonGlyphGeneration.XBOX_ORIGINAL)
+        assertEquals("BLK/WHT", xboxOgLabels.bumpers)
+        assertEquals("L/R", xboxOgLabels.triggers)
+        assertEquals("Back", xboxOgLabels.select)
+        assertEquals("Start", xboxOgLabels.start)
+        assertEquals(ButtonGlyphRole.BUMPER, resolveButtonGlyphRole("BLK/WHT", ButtonGlyphGeneration.XBOX_ORIGINAL))
+        assertEquals(ButtonGlyphCapShape.JEWEL_DOME, buttonGlyphVisualSpec("A", ButtonGlyphGeneration.XBOX_ORIGINAL, fallbackAccent).capShape)
+        assertEquals(ButtonGlyphCapShape.JEWEL_DOME, buttonGlyphVisualSpec("A", ButtonGlyphGeneration.XBOX_360, fallbackAccent).capShape)
+        assertEquals("Back", buttonGlyphsFor(ButtonGlyphGeneration.XBOX_360).select)
     }
 
     @Test

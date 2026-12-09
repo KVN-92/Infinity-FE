@@ -79,6 +79,7 @@ import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.display.InputMode
@@ -608,7 +609,7 @@ fun RommTopShowcasePane(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val romm = uiState.rommState
     val context = LocalContext.current
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
@@ -1120,7 +1121,12 @@ private fun RommLoginCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
+        com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     var serverUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var authMode by remember(initialAuthMode) { mutableStateOf(initialAuthMode) }
     var username by remember(initialUsername) { mutableStateOf(initialUsername) }

@@ -130,6 +130,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.input.ButtonGlyphRole
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -137,6 +138,7 @@ import com.infinityfe.app.ui.input.resolveButtonGlyphRole
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import com.infinityfe.app.ui.theme.UiTokens
 import kotlinx.coroutines.delay
@@ -476,12 +478,12 @@ fun ConsoleActionBadge(
     solid: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val glyphStyle = LocalButtonGlyphStyle.current
-    val glyphs = remember(glyphStyle) { buttonGlyphsFor(glyphStyle) }
+    val glyphGeneration = LocalButtonGlyphGeneration.current
+    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
     val contentColor = if (solid) highContrastOnAccent(accent) else accent
     val trimmed = text.trim()
 
-    val parsedBadge = remember(trimmed, glyphStyle) {
+    val parsedBadge = remember(trimmed, glyphGeneration) {
         val (prefixLabel, body) = if (trimmed.startsWith("EDITING • ")) {
             "EDITING • " to trimmed.removePrefix("EDITING • ").trimStart()
         } else {
@@ -533,11 +535,11 @@ fun ConsoleActionBadge(
                         softWrap = false
                     )
                 }
-                val isHardwareGlyph = resolveButtonGlyphRole(glyphKey, glyphStyle) != ButtonGlyphRole.OTHER
+                val isHardwareGlyph = resolveButtonGlyphRole(glyphKey, glyphGeneration) != ButtonGlyphRole.OTHER
                 if (isHardwareGlyph) {
                     ButtonGlyphCap(
                         key = glyphKey,
-                        style = glyphStyle,
+                        generation = glyphGeneration,
                         accent = accent,
                         highlighted = solid,
                         capSize = 15.dp,
@@ -731,7 +733,7 @@ fun ConsoleActionRow(
     modifier: Modifier = Modifier
 ) {
     val effectiveTint = if (isDestructive) InfinityColors.Danger else accent
-    val resolvedActionBadgeLabel = actionBadgeLabel ?: "${buttonGlyphsFor(LocalButtonGlyphStyle.current).confirm} Open"
+    val resolvedActionBadgeLabel = actionBadgeLabel ?: "${buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm} Open"
     ConsoleFocusRowShell(
         isFocused = isFocused,
         accent = effectiveTint,
@@ -883,7 +885,7 @@ fun ConsoleToggleRow(
     bringIntoViewOnFocus: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphStyle.current).confirm
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
     ConsoleFocusRowShell(
         isFocused = isFocused,
         accent = accent,
@@ -1093,7 +1095,7 @@ fun ConsoleSubpageCardRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphStyle.current).confirm
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
     val chevronOffsetDpState = animateFloatAsState(
         targetValue = if (isFocused) 4f else 0f,
         animationSpec = ConsoleMotion.FocusSpring,
@@ -1200,7 +1202,12 @@ fun ControllerTextFieldRow(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     val isEditing = activeTextEditId == fieldId
     val focusRequester = remember(fieldId) { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1532,7 +1539,12 @@ fun ControllerSearchBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     val isEditing = activeTextEditId == fieldId
     val focusRequester = remember(fieldId) { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1816,7 +1828,12 @@ fun ConsoleOptionsOverlay(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
+    val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
+    }
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     val visibleState = remember { MutableTransitionState(!animateOnMount).apply { targetState = true } }
     Box(
         modifier = modifier

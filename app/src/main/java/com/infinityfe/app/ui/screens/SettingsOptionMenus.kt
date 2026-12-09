@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FocusedSettingsItemMeta
@@ -85,6 +86,7 @@ import com.infinityfe.app.ui.components.ConsoleToggleRow
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.ButtonGlyphLabels
 import com.infinityfe.app.ui.input.buttonGlyphDisplayName
+import com.infinityfe.app.ui.input.buttonGlyphGenerationMenuLabel
 import com.infinityfe.app.ui.input.buttonGlyphMenuLabel
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -108,7 +110,7 @@ internal fun SettingsOptionMenuPane(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val registry = remember(subcategory) { SettingsDetailFocusRegistry() }
     val focusScope = remember(
         registry,
@@ -1343,13 +1345,17 @@ private fun ControllerMappingMenu(
     ConsoleSettingsSectionHeader(title = "Prompts & Button Mapping")
     val glyphStyles = ButtonGlyphStyle.entries
     val currentStyle = uiState.settings.buttonGlyphStyle
+    val currentGeneration = uiState.settings.resolvedGlyphGeneration
+    val availableGenerations = remember(currentStyle) { ButtonGlyphGeneration.generationsFor(currentStyle) }
     val currentGlyphText = buttonGlyphMenuLabel(currentStyle)
+    val currentGenerationText = buttonGlyphGenerationMenuLabel(currentGeneration)
+
     val fGlyph = focusScope.item(
         "ctrl_glyphs", 10,
         meta = FocusedSettingsItemMeta(
             key = "ctrl_glyphs",
-            title = "Button Prompt Glyphs",
-            description = "Choose Xbox, PlayStation, Nintendo (Switch), or Generic prompts with authentic system colors across all HUDs, bars, and badges.",
+            title = "Button Glyph Family",
+            description = "Choose Xbox, PlayStation, Nintendo, or Generic controller families across all HUDs, prompt bars, and action badges.",
             currentValue = currentGlyphText,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = "Switch"
@@ -1363,15 +1369,61 @@ private fun ControllerMappingMenu(
         actions.onSetButtonGlyphStyle(next)
     }
     ConsoleStepperRow(
-        title = "Gamepad Face Button Prompts",
+        title = "Button Glyph Family",
         currentValue = currentGlyphText,
-        subtitle = "Xbox, PlayStation, Nintendo & Generic glyph themes",
+        subtitle = "Xbox, PlayStation, Nintendo & Generic families",
         isFocused = fGlyph,
         onStep = { delta ->
             actions.onTouchInput()
             val next = glyphStyles[(glyphStyles.indexOf(currentStyle) + delta).mod(glyphStyles.size)]
             actions.onSetButtonGlyphStyle(next)
+        },
+        modifier = Modifier.testTag("settings_glyph_family_stepper")
+    )
+
+    val hasMultipleGenerations = availableGenerations.size > 1
+    val fGeneration = focusScope.item(
+        "ctrl_glyph_generation", 15,
+        meta = FocusedSettingsItemMeta(
+            key = "ctrl_glyph_generation",
+            title = "Console Generation Style",
+            description = if (hasMultipleGenerations) {
+                "Pick the exact ${buttonGlyphDisplayName(currentStyle)} hardware era with authentic cap silhouettes, palettes, and button labels."
+            } else {
+                "Generic uses uniform neutral monochrome capsules."
+            },
+            currentValue = currentGenerationText,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = if (hasMultipleGenerations) "Cycle Era" else "Fixed"
+        ),
+        onStep = { delta ->
+            if (availableGenerations.size > 1) {
+                val idx = availableGenerations.indexOf(currentGeneration).coerceAtLeast(0)
+                val next = availableGenerations[(idx + delta).mod(availableGenerations.size)]
+                actions.onSetButtonGlyphGeneration(next)
+            }
         }
+    ) {
+        if (availableGenerations.size > 1) {
+            val idx = availableGenerations.indexOf(currentGeneration).coerceAtLeast(0)
+            val next = availableGenerations[(idx + 1).mod(availableGenerations.size)]
+            actions.onSetButtonGlyphGeneration(next)
+        }
+    }
+    ConsoleStepperRow(
+        title = "Console Generation",
+        currentValue = if (hasMultipleGenerations) currentGenerationText else "Neutral Monochrome",
+        subtitle = "${currentGeneration.eraTag} • ${currentGeneration.paletteSummary}",
+        isFocused = fGeneration,
+        onStep = { delta ->
+            actions.onTouchInput()
+            if (availableGenerations.size > 1) {
+                val idx = availableGenerations.indexOf(currentGeneration).coerceAtLeast(0)
+                val next = availableGenerations[(idx + delta).mod(availableGenerations.size)]
+                actions.onSetButtonGlyphGeneration(next)
+            }
+        },
+        modifier = Modifier.testTag("settings_glyph_generation_stepper")
     )
 
     // Non-focusable live glyph preview strip
@@ -1394,14 +1446,14 @@ private fun ControllerMappingMenu(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "LIVE GLYPH PREVIEW • ${buttonGlyphDisplayName(currentStyle).uppercase()}",
+                    text = "LIVE GLYPH PREVIEW • ${currentGeneration.shortLabel.uppercase()}",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = InfinityMonoFont,
                     fontWeight = FontWeight.Bold,
                     color = accent
                 )
                 Text(
-                    text = if (currentStyle == ButtonGlyphStyle.GENERIC) "Neutral Monochrome" else "Authentic System Palette",
+                    text = currentGeneration.eraTag,
                     style = MaterialTheme.typography.labelSmall,
                     color = InfinityColors.TextSecondary
                 )
@@ -1425,6 +1477,7 @@ private fun ControllerMappingMenu(
                         ButtonGlyphCap(
                             key = key,
                             style = currentStyle,
+                            generation = currentGeneration,
                             accent = accent,
                             highlighted = false,
                             capSize = 22.dp
@@ -1458,6 +1511,7 @@ private fun ControllerMappingMenu(
                         ButtonGlyphCap(
                             key = key,
                             style = currentStyle,
+                            generation = currentGeneration,
                             accent = accent,
                             highlighted = false,
                             capSize = 18.dp,

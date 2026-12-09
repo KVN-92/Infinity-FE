@@ -441,7 +441,8 @@ class MainActivity : ComponentActivity() {
 
             InfinityTheme(
                 accentColorArgb = coord.dynamicAccentColorArgb,
-                buttonGlyphStyle = uiState.settings.buttonGlyphStyle
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration
             ) {
                 ProvideThorDisplayMetrics {
                     BoxWithConstraints(

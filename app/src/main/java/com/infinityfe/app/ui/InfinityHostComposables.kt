@@ -586,6 +586,7 @@ fun VerticalTestHost(
 
         VirtualThorControllerDeck(
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
             swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
             analogDeadzone = uiState.settings.analogDeadzone,
             hapticFeedbackEnabled = uiState.settings.hapticFeedbackEnabled,
@@ -849,6 +850,7 @@ fun rememberSettingsActions(
             onDeleteAppFolder = viewModel::deleteAppFolder,
             onSetAppInFolder = viewModel::setAppInFolder,
             onSetButtonGlyphStyle = viewModel::setButtonGlyphStyle,
+            onSetButtonGlyphGeneration = viewModel::setButtonGlyphGeneration,
             onSetSwapConfirmBackButtons = viewModel::setSwapConfirmBackButtons,
             onSetHapticFeedbackEnabled = viewModel::setHapticFeedbackEnabled,
             onSetAnalogDeadzone = viewModel::setAnalogDeadzone,

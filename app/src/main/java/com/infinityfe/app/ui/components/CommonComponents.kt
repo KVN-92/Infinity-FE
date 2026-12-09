@@ -135,6 +135,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformWithCount
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.DeviceTelemetry
@@ -145,6 +146,7 @@ import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.retroachievements.RaSubTab
+import com.infinityfe.app.ui.input.ButtonGlyphCapShape
 import com.infinityfe.app.ui.input.ButtonGlyphRole
 import com.infinityfe.app.ui.input.PlayStationSymbol
 import com.infinityfe.app.ui.input.buttonGlyphVisualSpec
@@ -156,6 +158,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
@@ -273,7 +276,8 @@ fun ConsoleCornerHud(
             val availableLeftWidth = ((maxWidth - measuredCenterWidthDp) / 2f - UiTokens.TopHeaderSlotSpacing)
                 .coerceAtLeast(logoSize)
             val glyphStyle = LocalButtonGlyphStyle.current
-            val glyphs = remember(glyphStyle) { buttonGlyphsFor(glyphStyle) }
+            val glyphGeneration = LocalButtonGlyphGeneration.current
+            val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
 
             // Center: Trigger + animated icon-only / active icon+title tabs + Trigger (Horizontally centered relative to full display width)
             Row(
@@ -284,7 +288,13 @@ fun ConsoleCornerHud(
                     .onSizeChanged { centerRailWidthPx = it.width }
                     .testTag("bottom_deck_tab_rail")
             ) {
-                HudTriggerBadge(label = glyphs.leftTrigger, style = glyphStyle, accent = accent, compact = ultraCompact)
+                HudTriggerBadge(
+                    label = glyphs.leftTrigger,
+                    style = glyphStyle,
+                    generation = glyphGeneration,
+                    accent = accent,
+                    compact = ultraCompact
+                )
 
                 LazyRow(
                     state = sectionListState,
@@ -423,7 +433,13 @@ fun ConsoleCornerHud(
                     }
                 }
 
-                HudTriggerBadge(label = glyphs.rightTrigger, style = glyphStyle, accent = accent, compact = ultraCompact)
+                HudTriggerBadge(
+                    label = glyphs.rightTrigger,
+                    style = glyphStyle,
+                    generation = glyphGeneration,
+                    accent = accent,
+                    compact = ultraCompact
+                )
             }
 
             // Left: Compact Infinity emblem + folder/platform title & count (to the left of centered LT/RT tabs)
@@ -798,6 +814,8 @@ fun ConsoleOsActionButton(
             if (!buttonGlyph.isNullOrBlank()) {
                 ButtonGlyphCap(
                     key = buttonGlyph,
+                    style = LocalButtonGlyphStyle.current,
+                    generation = LocalButtonGlyphGeneration.current,
                     accent = accent,
                     highlighted = isFocused,
                     capSize = if (compact) 18.dp else 20.dp,
@@ -900,6 +918,11 @@ fun ButtonGlyphSymbolCanvas(
 fun ButtonGlyphCap(
     key: String,
     style: ButtonGlyphStyle = LocalButtonGlyphStyle.current,
+    generation: ButtonGlyphGeneration = if (style == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(style)
+    },
     accent: Color = LocalAccentColor.current,
     highlighted: Boolean = false,
     capSize: Dp = 20.dp,
@@ -910,10 +933,10 @@ fun ButtonGlyphCap(
     modifier: Modifier = Modifier
 ) {
     val trimmed = key.trim()
-    val spec = remember(trimmed, style, accent, highlighted) {
+    val spec = remember(trimmed, generation, accent, highlighted) {
         buttonGlyphVisualSpec(
             key = trimmed,
-            style = style,
+            generation = generation,
             fallbackAccent = accent,
             highlighted = highlighted
         )
@@ -921,80 +944,203 @@ fun ButtonGlyphCap(
     val containerColor = containerColorOverride ?: spec.capContainerColor
     val borderColor = borderColorOverride ?: spec.capBorderColor
     val contentTint = contentTintOverride ?: spec.contentColor
-    val renderAsCircle = spec.isCircularCap && trimmed.length <= 2
+    val strokeWidth = if (capSize >= 32.dp) 1.5.dp else 1.25.dp
 
-    if (renderAsCircle) {
-        Surface(
-            shape = CircleShape,
-            color = containerColor,
-            border = BorderStroke(if (capSize >= 32.dp) 1.5.dp else 1.25.dp, borderColor),
-            shadowElevation = 0.dp,
-            modifier = modifier.size(capSize)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
+    @Composable
+    fun CapGlyphLabel(fontScale: Float = 0.54f) {
+        val symbol = spec.psSymbol
+        if (symbol != null) {
+            val symbolStroke = (capSize.value * 0.088f).coerceIn(1.45f, 3.0f).dp
+            ButtonGlyphSymbolCanvas(
+                symbol = symbol,
+                color = contentTint,
+                strokeWidthDp = symbolStroke,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding((capSize.value * 0.10f).dp)
+            )
+        } else {
+            val fontSp = (capSize.value * fontScale).coerceIn(9.0f, 22f).sp
+            Text(
+                text = trimmed,
+                fontFamily = if (trimmed == "+" || trimmed == "-") InfinityMonoFont else InfinityDisplayFont,
+                fontSize = fontSp,
+                lineHeight = fontSp,
+                fontWeight = FontWeight.Black,
+                color = contentTint,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+
+    when {
+        spec.capShape == ButtonGlyphCapShape.BEVEL_NES_FRAME && trimmed.length <= 2 -> {
+            // Classic NES square pad frame with inset crimson round button
+            val nesFrameSize = capSize * 1.04f
+            Surface(
+                shape = RoundedCornerShape((capSize.value * 0.18f).dp),
+                color = containerColor,
+                border = BorderStroke(1.1.dp, borderColor),
+                shadowElevation = 0.dp,
+                modifier = modifier.size(nesFrameSize)
             ) {
-                val symbol = spec.psSymbol
-                if (symbol != null) {
-                    val symbolStroke = (capSize.value * 0.088f).coerceIn(1.45f, 3.0f).dp
-                    ButtonGlyphSymbolCanvas(
-                        symbol = symbol,
-                        color = contentTint,
-                        strokeWidthDp = symbolStroke,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding((capSize.value * 0.10f).dp)
-                    )
-                } else {
-                    val fontSp = (capSize.value * 0.54f).coerceIn(9.5f, 22f).sp
-                    Text(
-                        text = trimmed,
-                        fontFamily = if (trimmed == "+" || trimmed == "-") InfinityMonoFont else InfinityDisplayFont,
-                        fontSize = fontSp,
-                        lineHeight = fontSp,
-                        fontWeight = FontWeight.Black,
-                        color = contentTint,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(spec.secondarySurfaceColor ?: spec.accentColor)
+                ) {
+                    CapGlyphLabel(fontScale = 0.50f)
                 }
             }
         }
-    } else {
-        Surface(
-            shape = RoundedCornerShape(if (compact) 4.dp else 5.dp),
-            color = containerColor,
-            border = BorderStroke(1.dp, borderColor),
-            shadowElevation = 0.dp,
-            modifier = modifier
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(
-                    horizontal = if (compact) 5.dp else 6.dp,
-                    vertical = if (compact) 1.5.dp else 2.dp
-                )
+
+        spec.capShape == ButtonGlyphCapShape.KIDNEY_HORIZONTAL && trimmed.length <= 2 -> {
+            // GameCube horizontal curved kidney (Y button)
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 999.dp,
+                    topEnd = 999.dp,
+                    bottomStart = (capSize.value * 0.34f).dp,
+                    bottomEnd = (capSize.value * 0.34f).dp
+                ),
+                color = containerColor,
+                border = BorderStroke(strokeWidth, borderColor),
+                shadowElevation = 0.dp,
+                modifier = modifier
+                    .width(capSize * 1.32f)
+                    .height(capSize * 0.86f)
             ) {
-                val symbol = spec.psSymbol
-                if (symbol != null) {
-                    ButtonGlyphSymbolCanvas(
-                        symbol = symbol,
-                        color = contentTint,
-                        strokeWidthDp = if (compact) 1.45.dp else 1.65.dp,
-                        modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    CapGlyphLabel(fontScale = 0.48f)
+                }
+            }
+        }
+
+        spec.capShape == ButtonGlyphCapShape.KIDNEY_VERTICAL && trimmed.length <= 2 -> {
+            // GameCube vertical curved kidney (X button)
+            Surface(
+                shape = RoundedCornerShape(
+                    topStart = 999.dp,
+                    bottomStart = 999.dp,
+                    topEnd = (capSize.value * 0.34f).dp,
+                    bottomEnd = (capSize.value * 0.34f).dp
+                ),
+                color = containerColor,
+                border = BorderStroke(strokeWidth, borderColor),
+                shadowElevation = 0.dp,
+                modifier = modifier
+                    .width(capSize * 0.88f)
+                    .height(capSize * 1.18f)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    CapGlyphLabel(fontScale = 0.48f)
+                }
+            }
+        }
+
+        spec.isCircularCap && trimmed.length <= 2 -> {
+            val isJewel = spec.capShape == ButtonGlyphCapShape.JEWEL_DOME
+            val isFrosted = spec.capShape == ButtonGlyphCapShape.FROSTED_CIRCLE
+            val hasConcaveRing = spec.capShape == ButtonGlyphCapShape.CIRCLE && spec.secondarySurfaceColor != null
+            Surface(
+                shape = CircleShape,
+                color = containerColor,
+                border = BorderStroke(strokeWidth, borderColor),
+                shadowElevation = 0.dp,
+                modifier = modifier.size(capSize)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            if (isJewel) {
+                                val radialTint = spec.secondarySurfaceColor ?: spec.accentColor.copy(alpha = 0.24f)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(radialTint, Color.Transparent),
+                                        center = Offset(size.width * 0.5f, size.height * 0.52f),
+                                        radius = size.minDimension * 0.5f
+                                    )
+                                )
+                                spec.sheenHighlightColor?.let { sheen ->
+                                    drawCircle(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(sheen, Color.Transparent),
+                                            startY = 0f,
+                                            endY = size.height * 0.48f
+                                        ),
+                                        radius = size.minDimension * 0.36f,
+                                        center = Offset(size.width * 0.5f, size.height * 0.30f)
+                                    )
+                                }
+                            } else if (isFrosted) {
+                                drawCircle(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            spec.sheenHighlightColor ?: Color.White.copy(alpha = 0.20f),
+                                            Color.Transparent,
+                                            spec.secondarySurfaceColor ?: Color.White.copy(alpha = 0.08f)
+                                        ),
+                                        start = Offset.Zero,
+                                        end = Offset(size.width, size.height)
+                                    )
+                                )
+                            } else if (hasConcaveRing) {
+                                spec.secondarySurfaceColor?.let { dish ->
+                                    drawCircle(
+                                        color = dish,
+                                        radius = size.minDimension * 0.34f,
+                                        center = Offset(size.width * 0.5f, size.height * 0.5f)
+                                    )
+                                }
+                            }
+                        }
+                ) {
+                    CapGlyphLabel()
+                }
+            }
+        }
+
+        else -> {
+            Surface(
+                shape = RoundedCornerShape(if (compact) 4.dp else 5.dp),
+                color = containerColor,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = 0.dp,
+                modifier = modifier
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 5.dp else 6.dp,
+                        vertical = if (compact) 1.5.dp else 2.dp
                     )
-                } else {
-                    Text(
-                        text = trimmed,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.Bold,
-                        color = contentTint,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                ) {
+                    val symbol = spec.psSymbol
+                    if (symbol != null) {
+                        ButtonGlyphSymbolCanvas(
+                            symbol = symbol,
+                            color = contentTint,
+                            strokeWidthDp = if (compact) 1.45.dp else 1.65.dp,
+                            modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+                        )
+                    } else {
+                        Text(
+                            text = trimmed,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.Bold,
+                            color = contentTint,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -1005,12 +1151,18 @@ fun ButtonGlyphCap(
 private fun HudTriggerBadge(
     label: String,
     style: ButtonGlyphStyle,
+    generation: ButtonGlyphGeneration = if (style == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(style)
+    },
     accent: Color,
     compact: Boolean = false
 ) {
     ButtonGlyphCap(
         key = label,
         style = style,
+        generation = generation,
         accent = accent,
         highlighted = true,
         compact = compact
@@ -1262,7 +1414,7 @@ fun contextButtonPromptsFor(
     uiState: InfinityUiState,
     inDetailModal: Boolean = false
 ): List<ButtonPrompt> {
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val coord = uiState.coordinator
     val l1r1Key = glyphs.bumpers
     val l2r2Key = glyphs.triggers
@@ -1566,10 +1718,11 @@ fun contextButtonPromptsFor(
 
 internal fun partitionAndOrderBottomPrompts(
     prompts: List<ButtonPrompt>,
-    glyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX
+    glyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    glyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(glyphStyle)
 ): Pair<List<ButtonPrompt>, List<ButtonPrompt>> {
     fun leftRank(key: String): Int? {
-        return when (resolveButtonGlyphRole(key, glyphStyle)) {
+        return when (resolveButtonGlyphRole(key, glyphGeneration)) {
             ButtonGlyphRole.BUMPER -> 0
             ButtonGlyphRole.TRIGGER -> 2
             ButtonGlyphRole.SELECT -> 4
@@ -1579,7 +1732,7 @@ internal fun partitionAndOrderBottomPrompts(
 
     fun rightRank(key: String): Int? {
         val normalized = key.trim()
-        val directRank = when (resolveButtonGlyphRole(normalized, glyphStyle)) {
+        val directRank = when (resolveButtonGlyphRole(normalized, glyphGeneration)) {
             ButtonGlyphRole.START -> 0
             ButtonGlyphRole.SEARCH -> 2
             ButtonGlyphRole.FAVORITE -> 4
@@ -1590,7 +1743,7 @@ internal fun partitionAndOrderBottomPrompts(
         if (directRank != null) return directRank
         if (normalized.startsWith("Hold ", ignoreCase = true)) {
             val base = normalized.removePrefix("Hold ").removePrefix("hold ").trim()
-            val baseRank = when (resolveButtonGlyphRole(base, glyphStyle)) {
+            val baseRank = when (resolveButtonGlyphRole(base, glyphGeneration)) {
                 ButtonGlyphRole.START -> 1
                 ButtonGlyphRole.SEARCH -> 3
                 ButtonGlyphRole.FAVORITE -> 5
@@ -1632,9 +1785,10 @@ fun ButtonPromptBar(
 ) {
     val accent = LocalAccentColor.current
     val glyphStyle = LocalButtonGlyphStyle.current
+    val glyphGeneration = LocalButtonGlyphGeneration.current
     val metrics = LocalThorDisplayMetrics.current
-    val (leftPrompts, rightPrompts) = remember(prompts, glyphStyle) {
-        partitionAndOrderBottomPrompts(prompts, glyphStyle)
+    val (leftPrompts, rightPrompts) = remember(prompts, glyphStyle, glyphGeneration) {
+        partitionAndOrderBottomPrompts(prompts, glyphStyle, glyphGeneration)
     }
     val orderedPrompts = remember(leftPrompts, rightPrompts) {
         leftPrompts + rightPrompts
@@ -1679,7 +1833,8 @@ fun ButtonPromptBar(
                             label = prompt.label,
                             highlighted = prompt.highlighted,
                             accent = accent,
-                            glyphStyle = glyphStyle
+                            glyphStyle = glyphStyle,
+                            glyphGeneration = glyphGeneration
                         )
                     }
                 }
@@ -1696,7 +1851,8 @@ fun ButtonPromptBar(
                             label = prompt.label,
                             highlighted = prompt.highlighted,
                             accent = accent,
-                            glyphStyle = glyphStyle
+                            glyphStyle = glyphStyle,
+                            glyphGeneration = glyphGeneration
                         )
                     }
                 }
@@ -1709,9 +1865,14 @@ fun ButtonPromptBar(
 fun ButtonPromptBar(
     glyphStyle: ButtonGlyphStyle,
     isDualScreen: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glyphGeneration: ButtonGlyphGeneration = if (glyphStyle == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(glyphStyle)
+    }
 ) {
-    val glyphs = buttonGlyphsFor(glyphStyle)
+    val glyphs = buttonGlyphsFor(glyphGeneration)
     ButtonPromptBar(
         prompts = listOf(
             ButtonPrompt(glyphs.bumpers, "System"),
@@ -1733,12 +1894,13 @@ private fun GlyphHint(
     label: String,
     highlighted: Boolean,
     accent: Color,
-    glyphStyle: ButtonGlyphStyle
+    glyphStyle: ButtonGlyphStyle,
+    glyphGeneration: ButtonGlyphGeneration
 ) {
     val trimmedKey = key.trim()
     val isHoldPrompt = trimmedKey.startsWith("Hold ", ignoreCase = true)
     val baseKey = if (isHoldPrompt) trimmedKey.drop(5).trim() else trimmedKey
-    val role = resolveButtonGlyphRole(baseKey, glyphStyle)
+    val role = resolveButtonGlyphRole(baseKey, glyphGeneration)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1765,6 +1927,7 @@ private fun GlyphHint(
                     ButtonGlyphCap(
                         key = baseKey,
                         style = glyphStyle,
+                        generation = glyphGeneration,
                         accent = accent,
                         highlighted = highlighted,
                         capSize = 16.dp,
@@ -1776,6 +1939,7 @@ private fun GlyphHint(
             ButtonGlyphCap(
                 key = trimmedKey,
                 style = glyphStyle,
+                generation = glyphGeneration,
                 accent = accent,
                 highlighted = highlighted,
                 capSize = 18.dp,

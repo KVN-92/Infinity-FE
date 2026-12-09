@@ -121,7 +121,7 @@ internal fun SettingsCategoriesView(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val categoryFocusActive = isActivePane && isControllerMode && !coord.settingsDetailFocused
     val scrollState = rememberScrollState()
 
@@ -139,6 +139,7 @@ internal fun SettingsCategoriesView(
         uiState.isVerticalTestActive,
         uiState.settings.dynamicAccentEnabled,
         uiState.settings.buttonGlyphStyle,
+        uiState.settings.buttonGlyphGeneration,
         uiState.rommState.isConnected,
         uiState.raState.isLoggedIn,
         uiState.androidApps.size
@@ -160,7 +161,7 @@ internal fun SettingsCategoriesView(
                 emuOverrides > 0 -> "$emuOverrides set • ${uiState.androidApps.size} apps"
                 else -> "${uiState.androidApps.size} apps"
             },
-            SettingsCategory.CONTROLS to "${buttonGlyphDisplayName(uiState.settings.buttonGlyphStyle)} • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"}"
+            SettingsCategory.CONTROLS to "${uiState.settings.resolvedGlyphGeneration.shortLabel} • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"}"
         )
     }
 
@@ -343,7 +344,7 @@ internal fun SettingsSubcategoriesView(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val registry = remember(category) { SettingsDetailFocusRegistry() }
     val focusScope = remember(
         registry,
@@ -625,7 +626,7 @@ private fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityUi
     SettingsSubcategory.SYSTEM_LAUNCHER -> if (uiState.isDefaultHomeLauncher) "Active Default" else "Not Default"
     SettingsSubcategory.DIAGNOSTICS_LOGS -> "${uiState.diagnosticLogs.size} events"
     SettingsSubcategory.CONTROLLER_MAPPING -> {
-        val glyph = buttonGlyphDisplayName(uiState.settings.buttonGlyphStyle)
+        val glyph = uiState.settings.resolvedGlyphGeneration.shortLabel
         if (uiState.settings.swapConfirmBackButtons) "$glyph • Swapped" else glyph
     }
     SettingsSubcategory.ANALOG_SENSITIVITY -> "${(uiState.settings.analogDeadzone * 100).toInt()}% Deadzone"

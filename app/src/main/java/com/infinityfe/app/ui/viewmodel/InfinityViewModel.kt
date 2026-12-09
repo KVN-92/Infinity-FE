@@ -14,6 +14,7 @@ import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.db.deduplicateGameList
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
@@ -3297,6 +3298,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setButtonGlyphStyle(style: ButtonGlyphStyle) {
         viewModelScope.launch { settingsRepo.setButtonGlyphStyle(style) }
+    }
+
+    fun setButtonGlyphGeneration(generation: ButtonGlyphGeneration) {
+        viewModelScope.launch { settingsRepo.setButtonGlyphGeneration(generation) }
     }
 
     fun setSwapConfirmBackButtons(enabled: Boolean) {

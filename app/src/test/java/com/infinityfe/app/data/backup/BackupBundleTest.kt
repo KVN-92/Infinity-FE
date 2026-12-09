@@ -1,6 +1,7 @@
 package com.infinityfe.app.data.backup
 
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.data.prefs.RommAuthMode
@@ -25,6 +26,7 @@ class BackupBundleTest {
             companionEnabled = true,
             autoYieldDualScreenEmulators = false,
             buttonGlyphStyle = ButtonGlyphStyle.NINTENDO,
+            buttonGlyphGeneration = ButtonGlyphGeneration.NINTENDO_GAMECUBE,
             dynamicAccentEnabled = false,
             fixedAccentHex = "#22C55E",
             autoImportLocalMedia = true,
@@ -137,6 +139,7 @@ class BackupBundleTest {
         assertFalse(decoded.includesSecrets)
         assertEquals(settingsWithSecrets.romRootPath, decoded.settings.romRootPath)
         assertEquals(settingsWithSecrets.buttonGlyphStyle.name, decoded.settings.buttonGlyphStyle)
+        assertEquals(ButtonGlyphGeneration.NINTENDO_GAMECUBE.name, decoded.settings.buttonGlyphGeneration)
         assertEquals("my_ss_user", decoded.settings.screenScraperUser)
         assertEquals("http://192.168.1.50:3000", decoded.settings.rommServerUrl)
         assertEquals("kvn92_ra", decoded.settings.raUsername)
@@ -149,6 +152,27 @@ class BackupBundleTest {
         assertEquals("RPGs", decoded.collections.single().name)
         assertEquals("com.moonlight.app", decoded.appFolders.single().packageNames.single())
         assertEquals(42, decoded.plannedAchievements.single().achievementId)
+    }
+
+    @Test
+    fun `decodeBackupBundle handles legacy JSON without buttonGlyphGeneration cleanly`() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "roomSchemaVersion": 6,
+              "exportedAtEpochMs": 1765000000000,
+              "settings": {
+                "buttonGlyphStyle": "PLAYSTATION"
+              }
+            }
+        """.trimIndent()
+        val decoded = decodeBackupBundle(legacyJson).getOrThrow()
+        assertEquals("PLAYSTATION", decoded.settings.buttonGlyphStyle)
+        assertEquals("", decoded.settings.buttonGlyphGeneration)
+        assertEquals(
+            ButtonGlyphGeneration.PLAYSTATION_PS5,
+            ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.PLAYSTATION, null)
+        )
     }
 
     @Test
