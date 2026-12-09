@@ -204,6 +204,8 @@ data class DualScreenUiState(
     val userDismissedSecondary: Boolean = false,
     val secondaryExternalActivityOpen: Boolean = false,
     val secondaryHiddenForBackground: Boolean = false,
+    val lastExternalLaunchElapsedMs: Long = 0L,
+    val externalLaunchGraceUntilElapsedMs: Long = 0L,
     val reopenSecondaryNonce: Int = 0,
     val isAppDrawerOpen: Boolean = false,
     val appDrawerControllerFocused: Boolean = false,
@@ -1171,8 +1173,28 @@ class DualScreenCoordinator(
                 launchFallbackFocusIndex = 0,
                 secondarySuppressedForSession = shouldYield,
                 isCompanionBlackout = initialBlackout,
+                lastExternalLaunchElapsedMs = elapsed,
+                externalLaunchGraceUntilElapsedMs = elapsed + DEFAULT_EXTERNAL_LAUNCH_GRACE_MS,
                 userDismissedSecondary = if (!shouldYield) false else it.userDismissedSecondary
             )
+        }
+    }
+
+    fun markExternalLaunchHandoff(graceDurationMs: Long = DEFAULT_EXTERNAL_LAUNCH_GRACE_MS) {
+        val (_, elapsed) = resolveTimestamps(Long.MIN_VALUE, Long.MIN_VALUE)
+        val safeGrace = graceDurationMs.coerceAtLeast(0L)
+        _state.update {
+            it.copy(
+                lastExternalLaunchElapsedMs = elapsed,
+                externalLaunchGraceUntilElapsedMs = elapsed + safeGrace
+            )
+        }
+    }
+
+    fun clearExternalLaunchGrace() {
+        _state.update {
+            if (it.externalLaunchGraceUntilElapsedMs == 0L) it
+            else it.copy(externalLaunchGraceUntilElapsedMs = 0L)
         }
     }
 
@@ -1259,7 +1281,9 @@ class DualScreenCoordinator(
             it.copy(
                 activeSession = null,
                 secondarySuppressedForSession = false,
-                isCompanionBlackout = false
+                isCompanionBlackout = false,
+                lastExternalLaunchElapsedMs = 0L,
+                externalLaunchGraceUntilElapsedMs = 0L
             )
         }
         return CompletedSession(
@@ -1420,6 +1444,7 @@ class DualScreenCoordinator(
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
                 secondaryExternalActivityOpen = false,
+                externalLaunchGraceUntilElapsedMs = 0L,
                 reopenSecondaryNonce = it.reopenSecondaryNonce + 1
             )
         }
@@ -1431,6 +1456,7 @@ class DualScreenCoordinator(
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
                 secondaryExternalActivityOpen = false,
+                externalLaunchGraceUntilElapsedMs = 0L,
                 reopenSecondaryNonce = it.reopenSecondaryNonce + 1
             )
         }
@@ -1460,6 +1486,18 @@ class DualScreenCoordinator(
     fun clearStatus() {
         _state.update { it.copy(statusMessage = null) }
     }
+    companion object {
+        const val DEFAULT_EXTERNAL_LAUNCH_GRACE_MS = 2500L
+    }
+}
+
+fun isWithinExternalLaunchGrace(
+    coord: DualScreenUiState,
+    nowElapsedMs: Long
+): Boolean {
+    if (nowElapsedMs <= 0L) return false
+    return coord.externalLaunchGraceUntilElapsedMs > 0L &&
+        nowElapsedMs <= coord.externalLaunchGraceUntilElapsedMs
 }
 
 fun shouldAutoLaunchSecondaryDisplay(
@@ -1467,13 +1505,15 @@ fun shouldAutoLaunchSecondaryDisplay(
     isHydrated: Boolean,
     isDualScreenActive: Boolean,
     targetDisplay: DisplayDescriptor?,
-    coord: DualScreenUiState
+    coord: DualScreenUiState,
+    nowElapsedMs: Long = 0L
 ): Boolean {
     return isHostResumed &&
         isHydrated &&
         isDualScreenActive &&
         targetDisplay != null &&
         targetDisplay.isOn &&
+        !isWithinExternalLaunchGrace(coord, nowElapsedMs) &&
         !coord.secondarySuppressedForSession &&
         !coord.userDismissedSecondary &&
         !coord.secondaryExternalActivityOpen &&
@@ -1491,8 +1531,11 @@ fun shouldRestoreSecondaryOnPrimaryForeground(
     isHydrated: Boolean,
     isDualScreenActive: Boolean,
     targetDisplay: DisplayDescriptor?,
-    coord: DualScreenUiState
+    coord: DualScreenUiState,
+    nowElapsedMs: Long = 0L
 ): Boolean {
+    if (coord.activeSession != null && coord.secondarySuppressedForSession) return false
+    if (isWithinExternalLaunchGrace(coord, nowElapsedMs)) return false
     return isHostResumed &&
         isHydrated &&
         isDualScreenActive &&

@@ -96,4 +96,39 @@ class EmulatorLauncherTest {
         assertEquals("me.magnum.melondualds.nightly", resolved.installedPackageName)
         assertTrue(resolved.profile.usesDualScreen)
     }
+
+    @Test
+    fun retroArchLaunchSetsClearTaskConfigFileImeAndDropsClearTop() {
+        val mgba = EmulatorCatalog.findById("ra64_mgba", emptyList())!!
+        val spec = launcher.buildLaunchSpec(
+            romPath = "/storage/emulated/0/ROMs/gba/Advance Wars (USA).gba",
+            romUri = null,
+            profile = mgba,
+            resolvedPackageName = "com.retroarch.aarch64",
+            targetDisplayId = null,
+            retroArchConfigResolver = { "/storage/emulated/0/Android/data/$it/files/retroarch.cfg" },
+            imeResolver = { EmulatorLauncher.DEFAULT_RETROARCH_IME }
+        )
+
+        assertTrue(spec.clearTask)
+        assertEquals(
+            "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg",
+            spec.extras["CONFIGFILE"]
+        )
+        assertEquals(EmulatorLauncher.DEFAULT_RETROARCH_IME, spec.extras["IME"])
+
+        val flags = launcher.resolveIntentFlags(spec)
+        assertTrue((flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue((flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0)
+        assertFalse((flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+    }
+
+    @Test
+    fun effectiveCrossDisplayTargetOmitsSameHostDisplayAndPreservesSecondaryDisplay() {
+        assertEquals(null, launcher.effectiveCrossDisplayTarget(targetDisplayId = null, hostDisplayId = 0))
+        assertEquals(null, launcher.effectiveCrossDisplayTarget(targetDisplayId = 0, hostDisplayId = 0))
+        assertEquals(null, launcher.effectiveCrossDisplayTarget(targetDisplayId = 4, hostDisplayId = 4))
+        assertEquals(4, launcher.effectiveCrossDisplayTarget(targetDisplayId = 4, hostDisplayId = 0))
+        assertEquals(0, launcher.effectiveCrossDisplayTarget(targetDisplayId = 0, hostDisplayId = 4))
+    }
 }

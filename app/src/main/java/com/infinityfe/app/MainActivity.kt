@@ -50,9 +50,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.applySystemBars
+import com.infinityfe.app.display.isWithinExternalLaunchGrace
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.display.shouldAutoLaunchSecondaryDisplay
 import com.infinityfe.app.display.shouldRestoreSecondaryOnPrimaryForeground
@@ -376,10 +378,10 @@ class MainActivity : ComponentActivity() {
                 coord.secondaryExternalActivityOpen,
                 coord.secondaryHiddenForBackground,
                 coord.secondaryActivityAlive,
-                coord.reopenSecondaryNonce,
-                coord.activeSession?.gameId
+                coord.reopenSecondaryNonce
             ) {
                 val target = targetSecondary ?: return@LaunchedEffect
+                val nowElapsedMs = SystemClock.elapsedRealtime()
                 val restoreSignal = "$resumeNonce:$homeIntentNonce:${coord.reopenSecondaryNonce}:${target.id}:${target.isOn}"
                 val isNewForegroundSignal = restoreSignal != lastRestoredSignal
                 val canRestoreToFront = isNewForegroundSignal && shouldRestoreSecondaryOnPrimaryForeground(
@@ -387,14 +389,16 @@ class MainActivity : ComponentActivity() {
                     isHydrated = uiState.isHydrated,
                     isDualScreenActive = uiState.isDualScreenActive,
                     targetDisplay = target,
-                    coord = coord
+                    coord = coord,
+                    nowElapsedMs = nowElapsedMs
                 )
                 val shouldAutoLaunchMissing = shouldAutoLaunchSecondaryDisplay(
                     isHostResumed = isMainResumed,
                     isHydrated = uiState.isHydrated,
                     isDualScreenActive = uiState.isDualScreenActive,
                     targetDisplay = target,
-                    coord = coord
+                    coord = coord,
+                    nowElapsedMs = nowElapsedMs
                 ) && consecutiveLaunchAttempts < 3
 
                 if (canRestoreToFront) {
@@ -406,7 +410,13 @@ class MainActivity : ComponentActivity() {
                         diagnostics = appContainer.diagnosticsLogStore
                     )
                     delay(200L)
-                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                    val latestCoord = appContainer.dualScreenCoordinator.state.value
+                    val latestElapsed = SystemClock.elapsedRealtime()
+                    if (isMainResumed &&
+                        latestCoord.activeSession == null &&
+                        !isWithinExternalLaunchGrace(latestCoord, latestElapsed) &&
+                        !latestCoord.secondaryActivityAlive
+                    ) {
                         SecondaryDisplayActivity.launchOnDisplay(
                             context = this@MainActivity,
                             displayId = target.id,
@@ -414,7 +424,13 @@ class MainActivity : ComponentActivity() {
                             diagnostics = appContainer.diagnosticsLogStore
                         )
                         delay(350L)
-                        if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                        val retryCoord = appContainer.dualScreenCoordinator.state.value
+                        val retryElapsed = SystemClock.elapsedRealtime()
+                        if (isMainResumed &&
+                            retryCoord.activeSession == null &&
+                            !isWithinExternalLaunchGrace(retryCoord, retryElapsed) &&
+                            !retryCoord.secondaryActivityAlive
+                        ) {
                             SecondaryDisplayActivity.launchOnDisplay(
                                 context = this@MainActivity,
                                 displayId = target.id,
@@ -427,7 +443,13 @@ class MainActivity : ComponentActivity() {
                     if (consecutiveLaunchAttempts > 0) {
                         delay(350L)
                     }
-                    if (isMainResumed && !appContainer.dualScreenCoordinator.state.value.secondaryActivityAlive) {
+                    val latestCoord = appContainer.dualScreenCoordinator.state.value
+                    val latestElapsed = SystemClock.elapsedRealtime()
+                    if (isMainResumed &&
+                        latestCoord.activeSession == null &&
+                        !isWithinExternalLaunchGrace(latestCoord, latestElapsed) &&
+                        !latestCoord.secondaryActivityAlive
+                    ) {
                         consecutiveLaunchAttempts++
                         SecondaryDisplayActivity.launchOnDisplay(
                             context = this@MainActivity,
@@ -570,6 +592,21 @@ class MainActivity : ComponentActivity() {
         userLeftMain = false
         isLaunchingInternalExternalIntent = false
         appContainer.displayTopologyManager.refresh()
+        val currentSession = appContainer.dualScreenCoordinator.state.value.activeSession
+        if (currentSession != null) {
+            val nowElapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+                .let { if (it > 0L) it else System.currentTimeMillis() }
+            val elapsedSinceLaunch = (nowElapsed - currentSession.startedElapsedMs).coerceAtLeast(0L)
+            if (elapsedSinceLaunch < 2000L) {
+                appContainer.diagnosticsLogStore.warn(
+                    category = LogCategory.LAUNCH,
+                    tag = "RapidReturn",
+                    message = "Returned from ${currentSession.emulatorName} (${currentSession.title}) after ${elapsedSinceLaunch}ms",
+                    details = "gameId=${currentSession.gameId}, platform=${currentSession.platformId}"
+                )
+            }
+        }
+        appContainer.dualScreenCoordinator.clearExternalLaunchGrace()
         appContainer.dualScreenCoordinator.setSecondaryHiddenForBackground(false)
         appContainer.dualScreenCoordinator.markUserDismissedSecondary(false)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)

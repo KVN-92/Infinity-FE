@@ -370,7 +370,7 @@ fun InGameCompanionScreen(
                         onSaveNotes(session.gameId, notesDraft)
                     }
                 },
-                isFocused = isControllerMode && activeTextEditId == null,
+                isFocused = activeTextEditId == "companion_notes_${session.gameId}",
                 buttonGlyphStyle = buttonGlyphStyle,
                 placeholder = "Keep strats or puzzle codes handy...",
                 singleLine = false,

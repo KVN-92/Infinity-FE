@@ -1482,4 +1482,79 @@ class DualScreenCoordinatorTest {
             assertTrue(guide.explanation.length > 25)
         }
     }
+
+    @Test
+    fun externalLaunchGracePreventsSecondaryRelaunchUntilClearedOrExpired() {
+        var wallMs = 1_000_000L
+        var elapsedMs = 10_000L
+        val coordinator = DualScreenCoordinator(
+            wallClockMs = { wallMs },
+            elapsedClockMs = { elapsedMs }
+        )
+        val bottomOn = DisplayDescriptor(
+            4, "Screen-2", 1240, 1080, 60f, 369,
+            isDefault = false, isPresentation = true, isOn = true
+        )
+
+        coordinator.startGameSession(
+            gameId = 101L,
+            title = "Advance Wars",
+            platformId = "gba",
+            platformName = "Game Boy Advance",
+            coverArtPath = null,
+            heroArtPath = null,
+            notes = "",
+            emulatorName = "RetroArch (mGBA)",
+            emulatorUsesDualScreen = false,
+            companionEnabled = true,
+            autoYieldDualScreenEmulators = true
+        )
+
+        assertTrue(isWithinExternalLaunchGrace(coordinator.state.value, elapsedMs))
+        assertFalse(
+            shouldRestoreSecondaryOnPrimaryForeground(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value,
+                nowElapsedMs = elapsedMs + 500L
+            )
+        )
+        assertFalse(
+            shouldAutoLaunchSecondaryDisplay(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value,
+                nowElapsedMs = elapsedMs + 500L
+            )
+        )
+
+        // Still inside grace window at +2400ms
+        assertTrue(isWithinExternalLaunchGrace(coordinator.state.value, elapsedMs + 2400L))
+        // After grace window expires (>2500ms)
+        assertFalse(isWithinExternalLaunchGrace(coordinator.state.value, elapsedMs + 2600L))
+        assertTrue(
+            shouldRestoreSecondaryOnPrimaryForeground(
+                isHostResumed = true,
+                isHydrated = true,
+                isDualScreenActive = true,
+                targetDisplay = bottomOn,
+                coord = coordinator.state.value,
+                nowElapsedMs = elapsedMs + 2600L
+            )
+        )
+
+        // Clearing grace or ending session re-enables immediately
+        coordinator.markExternalLaunchHandoff(2500L)
+        assertTrue(isWithinExternalLaunchGrace(coordinator.state.value, elapsedMs + 100L))
+        coordinator.clearExternalLaunchGrace()
+        assertFalse(isWithinExternalLaunchGrace(coordinator.state.value, elapsedMs + 100L))
+
+        coordinator.markExternalLaunchHandoff(2500L)
+        coordinator.endGameSession(nowMs = wallMs + 5000L, nowElapsedMs = elapsedMs + 5000L)
+        assertEquals(0L, coordinator.state.value.externalLaunchGraceUntilElapsedMs)
+    }
 }

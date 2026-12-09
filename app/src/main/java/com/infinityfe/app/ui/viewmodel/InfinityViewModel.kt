@@ -2323,13 +2323,15 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val state = uiState.value
         val platform = state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform ?: return
         val primaryDisplayId = state.topology.primaryDisplay?.id
+        val (launchCtx, hostDisplayId) = container.resolveLaunchContext(preferredDisplayId = primaryDisplayId)
 
         val result = container.emulatorLauncher.launchGame(
-            context = container.appContext,
+            context = launchCtx,
             game = game,
             platform = platform,
             customEmulators = state.customEmulators,
             targetDisplayId = if (state.isDualScreenActive) primaryDisplayId else null,
+            hostDisplayId = hostDisplayId,
             explicitProfileOverride = explicitProfileOverride,
             detectedCoreProfileIds = state.emulatorScanResult.detectedCoreProfileIds
         )
@@ -2362,10 +2364,6 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                     autoYieldDualScreenEmulators = state.settings.autoYieldDualScreenEmulators,
                     initialBlackout = state.settings.companionDimOled
                 )
-                val updatedCoord = coordinator.state.value
-                if (state.isDualScreenActive && !updatedCoord.secondarySuppressedForSession && !updatedCoord.secondaryActivityAlive) {
-                    coordinator.requestReopenSecondary()
-                }
             }
             is LaunchResult.Failure -> {
                 val fallbackCandidates = container.emulatorLauncher.buildFallbackCandidates(
@@ -2684,15 +2682,22 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             onBottomScreen -> secondaryTargetId
             else -> hostId
         }
+        val (launchCtx, activeHostDisplayId) = container.resolveLaunchContext(
+            preferredDisplayId = if (onBottomScreen) null else hostId
+        )
         if (onBottomScreen && state.isDualScreenActive && secondaryTargetId != null) {
             coordinator.markUserDismissedSecondary(true)
         }
         val launched = container.emulatorLauncher.launchAndroidApp(
-            context = container.appContext,
+            context = launchCtx,
             packageName = packageName,
-            targetDisplayId = targetDisplayId
+            targetDisplayId = targetDisplayId,
+            hostDisplayId = activeHostDisplayId
         )
         if (launched) {
+            if (!onBottomScreen) {
+                coordinator.markExternalLaunchHandoff()
+            }
             viewModelScope.launch { appsRepo.recordLaunch(packageName) }
         } else {
             coordinator.postStatus("Unable to launch $packageName")

@@ -1,6 +1,10 @@
 package com.infinityfe.app
 
+import android.app.Activity
 import android.content.Context
+import android.os.Build
+import android.view.Display
+import java.lang.ref.WeakReference
 import com.infinityfe.app.data.backup.BackupManager
 import com.infinityfe.app.data.db.InfinityDatabase
 import com.infinityfe.app.data.prefs.SettingsRepository
@@ -127,6 +131,63 @@ class AppContainer(val appContext: Context) {
 
     private val _isScanningEmulators = MutableStateFlow(false)
     val isScanningEmulators: StateFlow<Boolean> = _isScanningEmulators.asStateFlow()
+
+    private val activityLock = Any()
+    private var resumedMainActivityRef: WeakReference<Activity>? = null
+    private var resumedSecondaryActivityRef: WeakReference<Activity>? = null
+
+    fun updateResumedActivity(activity: Activity) {
+        synchronized(activityLock) {
+            when (activity) {
+                is MainActivity -> resumedMainActivityRef = WeakReference(activity)
+                is SecondaryDisplayActivity -> resumedSecondaryActivityRef = WeakReference(activity)
+            }
+        }
+    }
+
+    fun clearResumedActivity(activity: Activity) {
+        synchronized(activityLock) {
+            when (activity) {
+                is MainActivity -> if (resumedMainActivityRef?.get() === activity) resumedMainActivityRef = null
+                is SecondaryDisplayActivity -> if (resumedSecondaryActivityRef?.get() === activity) resumedSecondaryActivityRef = null
+            }
+        }
+    }
+
+    fun resolveLaunchContext(preferredDisplayId: Int? = null): Pair<Context, Int> {
+        val (main, secondary) = synchronized(activityLock) {
+            resumedMainActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed } to
+                resumedSecondaryActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+        }
+        val mainDisplayId = main?.let(::activityDisplayId)
+        val secondaryDisplayId = secondary?.let(::activityDisplayId)
+        if (preferredDisplayId != null) {
+            if (main != null && mainDisplayId == preferredDisplayId) {
+                return main to mainDisplayId
+            }
+            if (secondary != null && secondaryDisplayId == preferredDisplayId) {
+                return secondary to secondaryDisplayId
+            }
+        }
+        if (main != null && mainDisplayId != null) {
+            return main to mainDisplayId
+        }
+        if (secondary != null && secondaryDisplayId != null) {
+            return secondary to secondaryDisplayId
+        }
+        return appContext to Display.DEFAULT_DISPLAY
+    }
+
+    private fun activityDisplayId(activity: Activity): Int {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                activity.display?.displayId
+            } else {
+                @Suppress("DEPRECATION")
+                activity.windowManager.defaultDisplay?.displayId
+            }
+        }.getOrNull() ?: Display.DEFAULT_DISPLAY
+    }
 
     init {
         appScope.launch {

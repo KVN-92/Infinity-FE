@@ -1,5 +1,6 @@
 package com.infinityfe.app.emulator
 
+import android.app.Activity
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
@@ -7,6 +8,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import android.view.Display
 import androidx.core.content.FileProvider
 import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.db.GameEntity
@@ -107,14 +111,18 @@ class EmulatorLauncher(
         profile: EmulatorProfile,
         resolvedPackageName: String = profile.packageName,
         contentUriResolver: (String) -> String? = { null },
-        targetDisplayId: Int? = null
+        targetDisplayId: Int? = null,
+        retroArchConfigResolver: (String) -> String? = ::defaultRetroArchConfigResolver,
+        imeResolver: () -> String? = { null }
     ): LaunchSpec {
         val extras = LinkedHashMap<String, String>()
         var dataUri: String? = null
         var grantUri = false
+        var clearTask = false
 
         when (profile.uriMode) {
             LaunchUriMode.RETROARCH_CORE -> {
+                clearTask = true
                 val romValue = romPath?.takeIf { it.isNotBlank() } ?: romUri.orEmpty()
                 if (romValue.isNotBlank()) {
                     extras["ROM"] = romValue
@@ -130,6 +138,12 @@ class EmulatorLauncher(
                 if (adjustedCore.isNotBlank()) {
                     extras["LIBRETRO"] = adjustedCore
                 }
+                retroArchConfigResolver(resolvedPackageName)
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { extras["CONFIGFILE"] = it }
+                imeResolver()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { extras["IME"] = it }
                 if (romValue.startsWith("content://")) {
                     dataUri = romValue
                     grantUri = true
@@ -181,7 +195,8 @@ class EmulatorLauncher(
             mimeType = profile.mimeType,
             extras = extras,
             grantReadUriPermission = grantUri,
-            targetDisplayId = targetDisplayId
+            targetDisplayId = targetDisplayId,
+            clearTask = clearTask
         )
     }
 
@@ -191,6 +206,7 @@ class EmulatorLauncher(
         platform: PlatformEntity,
         customEmulators: List<CustomEmulatorEntity>,
         targetDisplayId: Int? = null,
+        hostDisplayId: Int = Display.DEFAULT_DISPLAY,
         explicitProfileOverride: EmulatorProfile? = null,
         detectedCoreProfileIds: Set<String> = emptySet()
     ): LaunchResult {
@@ -263,13 +279,18 @@ class EmulatorLauncher(
             )
         }
 
+        val effectiveTargetDisplayId = effectiveCrossDisplayTarget(
+            targetDisplayId = targetDisplayId,
+            hostDisplayId = hostDisplayId
+        )
         val spec = buildLaunchSpec(
             romPath = game.romPath,
             romUri = game.romUri,
             profile = resolved.profile,
             resolvedPackageName = targetPkg,
             contentUriResolver = { path -> createFileProviderUri(context, path) },
-            targetDisplayId = targetDisplayId
+            targetDisplayId = effectiveTargetDisplayId,
+            imeResolver = { defaultImeResolver(context) }
         )
 
         val intent = buildAndroidIntent(spec)
@@ -283,29 +304,32 @@ class EmulatorLauncher(
             }
         }
 
+        val launchOptions = effectiveTargetDisplayId?.let { displayId ->
+            ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+        }
+        val fromActivity = context is Activity
+
         return try {
-            val options = if (targetDisplayId != null) {
-                ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
-            } else {
-                null
-            }
-            context.startActivity(intent, options)
+            context.startActivity(intent, launchOptions)
             diagnostics?.info(
                 category = LogCategory.LAUNCH,
                 tag = "EmulatorLaunch",
                 message = "Launched '${game.title}' via ${resolved.profile.name}",
-                details = "pkg=${spec.packageName}, action=${spec.action}, display=$targetDisplayId"
+                details = "pkg=${spec.packageName}, activity=${spec.activityName}, clearTask=${spec.clearTask}, targetDisplay=$effectiveTargetDisplayId, hostDisplay=$hostDisplayId, fromActivity=$fromActivity, config=${spec.extras["CONFIGFILE"] ?: "none"}"
             )
             LaunchResult.Success(
                 emulatorName = resolved.profile.name,
                 emulatorUsesDualScreen = resolved.profile.usesDualScreen,
-                targetDisplayId = targetDisplayId,
+                targetDisplayId = effectiveTargetDisplayId,
                 packageName = spec.packageName
             )
         } catch (t: Throwable) {
             // Fallback to launcher intent if explicit activity class differs in a fork
             val fallbackIntent = context.packageManager.getLaunchIntentForPackage(targetPkg)?.apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (spec.clearTask) {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                }
                 spec.dataUri?.let { setDataAndType(Uri.parse(it), spec.mimeType) }
                 spec.extras.forEach { (k, v) -> putExtra(k, v) }
                 if (spec.grantReadUriPermission) {
@@ -314,22 +338,17 @@ class EmulatorLauncher(
             }
             if (fallbackIntent != null) {
                 try {
-                    val options = if (targetDisplayId != null) {
-                        ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
-                    } else {
-                        null
-                    }
-                    context.startActivity(fallbackIntent, options)
+                    context.startActivity(fallbackIntent, launchOptions)
                     diagnostics?.info(
                         category = LogCategory.LAUNCH,
                         tag = "EmulatorLaunch",
                         message = "Launched '${game.title}' via ${resolved.profile.name} (fallback)",
-                        details = "pkg=${spec.packageName}, primaryError=${t.javaClass.simpleName}, display=$targetDisplayId"
+                        details = "pkg=${spec.packageName}, primaryError=${t.javaClass.simpleName}, targetDisplay=$effectiveTargetDisplayId, fromActivity=$fromActivity"
                     )
                     return LaunchResult.Success(
                         emulatorName = resolved.profile.name,
                         emulatorUsesDualScreen = resolved.profile.usesDualScreen,
-                        targetDisplayId = targetDisplayId,
+                        targetDisplayId = effectiveTargetDisplayId,
                         packageName = spec.packageName
                     )
                 } catch (_: Throwable) {
@@ -411,34 +430,50 @@ class EmulatorLauncher(
     fun launchAndroidApp(
         context: Context,
         packageName: String,
-        targetDisplayId: Int? = null
+        targetDisplayId: Int? = null,
+        hostDisplayId: Int = Display.DEFAULT_DISPLAY
     ): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val effectiveTargetDisplayId = effectiveCrossDisplayTarget(
+            targetDisplayId = targetDisplayId,
+            hostDisplayId = hostDisplayId
+        )
         return try {
-            val options = if (targetDisplayId != null) {
-                ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
-            } else {
-                null
+            val options = effectiveTargetDisplayId?.let { displayId ->
+                ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
             }
             context.startActivity(intent, options)
             diagnostics?.info(
                 category = LogCategory.LAUNCH,
                 tag = "AppLaunch",
-                message = "Launched $packageName (targetDisplay=${targetDisplayId ?: "default"})"
+                message = "Launched $packageName (targetDisplay=${effectiveTargetDisplayId ?: "default"})"
             )
             true
         } catch (t: Throwable) {
             diagnostics?.warn(
                 category = LogCategory.LAUNCH,
                 tag = "AppLaunch",
-                message = "Failed launching $packageName (targetDisplay=${targetDisplayId ?: "default"}): ${t.message}"
+                message = "Failed launching $packageName (targetDisplay=${effectiveTargetDisplayId ?: "default"}): ${t.message}"
             )
             false
         }
     }
 
-    private fun buildAndroidIntent(spec: LaunchSpec): Intent {
+    internal fun resolveIntentFlags(spec: LaunchSpec): Int {
+        var flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        flags = flags or if (spec.clearTask) {
+            Intent.FLAG_ACTIVITY_CLEAR_TASK
+        } else {
+            Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        if (spec.grantReadUriPermission) {
+            flags = flags or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        }
+        return flags
+    }
+
+    internal fun buildAndroidIntent(spec: LaunchSpec): Intent {
         return Intent(spec.action).apply {
             if (spec.activityName.isNotBlank()) {
                 val resolvedActivity = if (spec.activityName.startsWith(".")) {
@@ -464,12 +499,38 @@ class EmulatorLauncher(
                 putExtra(key, value)
             }
 
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            if (spec.grantReadUriPermission) {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            addFlags(resolveIntentFlags(spec))
         }
+    }
+
+    internal fun effectiveCrossDisplayTarget(
+        targetDisplayId: Int?,
+        hostDisplayId: Int = Display.DEFAULT_DISPLAY
+    ): Int? {
+        if (targetDisplayId == null || targetDisplayId == Display.INVALID_DISPLAY) return null
+        return targetDisplayId.takeIf { it != hostDisplayId }
+    }
+
+    private fun defaultRetroArchConfigResolver(packageName: String): String? {
+        val extRoot = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        val candidates = buildList {
+            if (extRoot != null) {
+                add(File(extRoot, "Android/data/$packageName/files/retroarch.cfg"))
+                add(File(extRoot, "RetroArch/retroarch.cfg"))
+            }
+            add(File("/storage/emulated/0/Android/data/$packageName/files/retroarch.cfg"))
+            add(File("/storage/emulated/0/RetroArch/retroarch.cfg"))
+        }
+        return candidates
+            .firstOrNull { file -> runCatching { file.isFile && file.canRead() }.getOrDefault(false) }
+            ?.absolutePath
+    }
+
+    private fun defaultImeResolver(context: Context): String? {
+        val configured = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+        return configured ?: DEFAULT_RETROARCH_IME
     }
 
     private fun createFileProviderUri(context: Context, path: String): String? {
@@ -482,5 +543,9 @@ class EmulatorLauncher(
                 file
             ).toString()
         }.getOrNull()
+    }
+
+    companion object {
+        const val DEFAULT_RETROARCH_IME = "com.android.inputmethod.latin/.LatinIME"
     }
 }

@@ -2,6 +2,7 @@ package com.infinityfe.app
 
 import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -42,6 +43,23 @@ class InfinityApplication : Application(), ImageLoaderFactory {
                 }
             }
             _container = created
+            registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityStarted(activity: Activity) = Unit
+                override fun onActivityResumed(activity: Activity) {
+                    _container?.updateResumedActivity(activity)
+                }
+
+                override fun onActivityPaused(activity: Activity) {
+                    _container?.clearResumedActivity(activity)
+                }
+
+                override fun onActivityStopped(activity: Activity) = Unit
+                override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+                override fun onActivityDestroyed(activity: Activity) {
+                    _container?.clearResumedActivity(activity)
+                }
+            })
         } catch (t: Throwable) {
             startupFailure = t
             CrashRecoveryCoordinator.captureSnapshot(

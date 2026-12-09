@@ -329,10 +329,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     keyboardController?.hide()
                     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                     appContainer.dualScreenCoordinator.setSecondaryAlive(false)
-                    MainActivity.transferFocusToPrimaryDisplay(
-                        context = this@SecondaryDisplayActivity,
-                        hostDisplayId = if (requestedHostId != Display.INVALID_DISPLAY) requestedHostId else Display.DEFAULT_DISPLAY
-                    )
+                    if (coord.activeSession == null) {
+                        MainActivity.transferFocusToPrimaryDisplay(
+                            context = this@SecondaryDisplayActivity,
+                            hostDisplayId = if (requestedHostId != Display.INVALID_DISPLAY) requestedHostId else Display.DEFAULT_DISPLAY
+                        )
+                    }
                     finish()
                 }
             }

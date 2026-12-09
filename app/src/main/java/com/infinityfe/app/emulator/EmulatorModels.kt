@@ -36,7 +36,8 @@ data class LaunchSpec(
     val mimeType: String? = null,
     val extras: Map<String, String> = emptyMap(),
     val grantReadUriPermission: Boolean = false,
-    val targetDisplayId: Int? = null
+    val targetDisplayId: Int? = null,
+    val clearTask: Boolean = false
 )
 
 enum class LaunchFailureKind {
