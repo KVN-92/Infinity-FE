@@ -1,0 +1,113 @@
+Infinity-FE Crash Report
+============================================================
+Report ID      : DE5DFA45
+Timestamp (UTC): 2026-12-09T19:47:33.188Z
+App Version    : 1.0.0-debug (1) [debug]
+Device         : samsung SM-S938W
+Android        : 17 (API 37)
+ABIs           : arm64-v8a
+Process        : com.infinityfe.app.debug
+Thread         : main
+Exception      : java.lang.IndexOutOfBoundsException
+Message        : Index 1 out of bounds for length 1
+
+--- Stack Trace (Redacted) ---
+java.lang.IndexOutOfBoundsException: Index 1 out of bounds for length 1
+	at jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:100)
+	at jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:106)
+	at jdk.internal.util.Preconditions.checkIndex(Preconditions.java:302)
+	at java.util.Objects.checkIndex(Objects.java:371)
+	at java.util.ArrayList.get(ArrayList.java:435)
+	at com.infinityfe.app.ui.components.TieredConsoleCarouselKt$TieredConsolesCarouselView$6.invoke$lambda$1$lambda$0(TieredConsoleCarousel.kt:259)
+	at com.infinityfe.app.ui.components.TieredConsoleCarouselKt$TieredConsolesCarouselView$6.$r8$lambda$-Qjc4MkPJU9Wa4NAvApU9hcEiXc(TieredConsoleCarousel.kt:0)
+	at com.infinityfe.app.ui.components.TieredConsoleCarouselKt$TieredConsolesCarouselView$6$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at androidx.compose.foundation.lazy.layout.NearestRangeKeyIndexMap$2$1.invoke(LazyLayoutKeyIndexMap.kt:89)
+	at androidx.compose.foundation.lazy.layout.NearestRangeKeyIndexMap$2$1.invoke(LazyLayoutKeyIndexMap.kt:80)
+	at androidx.compose.foundation.lazy.layout.MutableIntervalList.forEach(IntervalList.kt:159)
+	at androidx.compose.foundation.lazy.layout.NearestRangeKeyIndexMap.<init>(LazyLayoutKeyIndexMap.kt:80)
+	at androidx.compose.foundation.pager.LazyLayoutPagerKt$rememberPagerItemProviderLambda$1$itemProviderState$1.invoke(LazyLayoutPager.kt:268)
+	at androidx.compose.foundation.pager.LazyLayoutPagerKt$rememberPagerItemProviderLambda$1$itemProviderState$1.invoke(LazyLayoutPager.kt:266)
+	at androidx.compose.runtime.snapshots.Snapshot$Companion.observe(Snapshot.kt:2441)
+	at androidx.compose.runtime.DerivedSnapshotState.currentRecord(DerivedState.kt:200)
+	at androidx.compose.runtime.DerivedSnapshotState.getCurrentRecord(DerivedState.kt:279)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver$ObservedScopeMap.recordInvalidation(SnapshotStateObserver.kt:597)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver.drainChanges(SnapshotStateObserver.kt:71)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver.access$drainChanges(SnapshotStateObserver.kt:43)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver$applyObserver$1.invoke(SnapshotStateObserver.kt:50)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver$applyObserver$1.invoke(SnapshotStateObserver.kt:48)
+	at androidx.compose.runtime.snapshots.MutableSnapshot.apply(Snapshot.kt:886)
+	at androidx.compose.runtime.Recomposer.applyAndCheck(Recomposer.kt:1311)
+	at androidx.compose.runtime.Recomposer.performRecompose(Recomposer.kt:1745)
+	at androidx.compose.runtime.Recomposer.access$performRecompose(Recomposer.kt:132)
+	at androidx.compose.runtime.Recomposer$runRecomposeAndApplyChanges$2$1.invoke(Recomposer.kt:616)
+	at androidx.compose.runtime.Recomposer$runRecomposeAndApplyChanges$2$1.invoke(Recomposer.kt:585)
+	at androidx.compose.ui.platform.AndroidUiFrameClock$withFrameNanos$2$callback$1.doFrame(AndroidUiFrameClock.android.kt:41)
+	at androidx.compose.ui.platform.AndroidUiDispatcher.performFrameDispatch(AndroidUiDispatcher.android.kt:109)
+	at androidx.compose.ui.platform.AndroidUiDispatcher.access$performFrameDispatch(AndroidUiDispatcher.android.kt:41)
+	at androidx.compose.ui.platform.AndroidUiDispatcher$dispatchCallback$1.doFrame(AndroidUiDispatcher.android.kt:69)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1986)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1997)
+	at android.view.Choreographer.doCallbacks(Choreographer.java:1440)
+	at android.view.Choreographer.doFrame(Choreographer.java:1383)
+	at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1957)
+	at android.os.Handler.handleCallback(Handler.java:1095)
+	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+	at android.os.Handler.dispatchMessage(Handler.java:125)
+	at android.os.Looper.loopOnce(Looper.java:321)
+	at android.os.Looper.loop(Looper.java:422)
+	at android.app.ActivityThread.main(ActivityThread.java:10616)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:635)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:982)
+	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [androidx.compose.runtime.PausableMonotonicFrameClock@42e9a17, androidx.compose.ui.platform.MotionDurationScaleImpl@f94ce04, StandaloneCoroutine{Cancelling}@4391fed, AndroidUiDispatcher@25afe22]
+
+
+--- Recent Diagnostics Log ---
+Infinity FE Diagnostics Log (1 entries)
+============================================================
+[2026-12-09T19:47:33.194Z] [ERROR] [Crash] [UncaughtException] Uncaught java.lang.IndexOutOfBoundsException on 'main': Index 1 out of bounds for length 1
+  details: java.lang.IndexOutOfBoundsException: Index 1 out of bounds for length 1
+	at jdk.internal.util.Preconditions.outOfBounds(Preconditions.java:100)
+	at jdk.internal.util.Preconditions.outOfBoundsCheckIndex(Preconditions.java:106)
+	at jdk.internal.util.Preconditions.checkIndex(Preconditions.java:302)
+	at java.util.Objects.checkIndex(Objects.java:371)
+	at java.util.ArrayList.get(ArrayList.java:435)
+	at com.infinityfe.app.ui.components.TieredConsoleCarouselKt$TieredConsolesCarouselView$6.invoke$lambda$1$lambda$0(TieredConsoleCarousel.kt:259)
+	at com.infinityfe.app.ui.components.TieredConsoleCarouselKt$TieredConsolesCarouselView$6.$r8$lambda$-Qjc4MkPJU9Wa4NAvApU9hcEiXc(TieredConsoleCarousel.kt:0)
+	at com.infinityfe.app.ui.components.TieredConsoleCarouselKt$TieredConsolesCarouselView$6$$ExternalSyntheticLambda0.invoke(D8$$SyntheticClass:0)
+	at androidx.compose.foundation.lazy.layout.NearestRangeKeyIndexMap$2$1.invoke(LazyLayoutKeyIndexMap.kt:89)
+	at androidx.compose.foundation.lazy.layout.NearestRangeKeyIndexMap$2$1.invoke(LazyLayoutKeyIndexMap.kt:80)
+	at androidx.compose.foundation.lazy.layout.MutableIntervalList.forEach(IntervalList.kt:159)
+	at androidx.compose.foundation.lazy.layout.NearestRangeKeyIndexMap.<init>(LazyLayoutKeyIndexMap.kt:80)
+	at androidx.compose.foundation.pager.LazyLayoutPagerKt$rememberPagerItemProviderLambda$1$itemProviderState$1.invoke(LazyLayoutPager.kt:268)
+	at androidx.compose.foundation.pager.LazyLayoutPagerKt$rememberPagerItemProviderLambda$1$itemProviderState$1.invoke(LazyLayoutPager.kt:266)
+	at androidx.compose.runtime.snapshots.Snapshot$Companion.observe(Snapshot.kt:2441)
+	at androidx.compose.runtime.DerivedSnapshotState.currentRecord(DerivedState.kt:200)
+	at androidx.compose.runtime.DerivedSnapshotState.getCurrentRecord(DerivedState.kt:279)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver$ObservedScopeMap.recordInvalidation(SnapshotStateObserver.kt:597)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver.drainChanges(SnapshotStateObserver.kt:71)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver.access$drainChanges(SnapshotStateObserver.kt:43)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver$applyObserver$1.invoke(SnapshotStateObserver.kt:50)
+	at androidx.compose.runtime.snapshots.SnapshotStateObserver$applyObserver$1.invoke(SnapshotStateObserver.kt:48)
+	at androidx.compose.runtime.snapshots.MutableSnapshot.apply(Snapshot.kt:886)
+	at androidx.compose.runtime.Recomposer.applyAndCheck(Recomposer.kt:1311)
+	at androidx.compose.runtime.Recomposer.performRecompose(Recomposer.kt:1745)
+	at androidx.compose.runtime.Recomposer.access$performRecompose(Recomposer.kt:132)
+	at androidx.compose.runtime.Recomposer$runRecomposeAndApplyChanges$2$1.invoke(Recomposer.kt:616)
+	at androidx.compose.runtime.Recomposer$runRecomposeAndApplyChanges$2$1.invoke(Recomposer.kt:585)
+	at androidx.compose.ui.platform.AndroidUiFrameClock$withFrameNanos$2$callback$1.doFrame(AndroidUiFrameClock.android.kt:41)
+	at androidx.compose.ui.platform.AndroidUiDispatcher.performFrameDispatch(AndroidUiDispatcher.android.kt:109)
+	at androidx.compose.ui.platform.AndroidUiDispatcher.access$performFrameDispatch(AndroidUiDispatcher.android.kt:41)
+	at androidx.compose.ui.platform.AndroidUiDispatcher$dispatchCallback$1.doFrame(AndroidUiDispatcher.android.kt:69)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1986)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:1997)
+	at android.view.Choreographer.doCallbacks(Choreographer.java:1440)
+	at android.view.Choreographer.doFrame(Choreographer.java:1383)
+	at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1957)
+	at android.os.Handler.handleCallback(Handler.java:1095)
+	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+	at android.os.Handler.dispatchMessage(Handler.java:125)
+	at android.os.Looper.loopOnce(Looper.java:321)
+	at android.os.Looper.loop(Looper.java:422)
+	at android.app.ActivityThread.
+

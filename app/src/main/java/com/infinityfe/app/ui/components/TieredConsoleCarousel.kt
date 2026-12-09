@@ -132,14 +132,14 @@ fun TieredConsolesCarouselView(
             .coerceAtLeast(0)
     }
 
-    val verticalPagerState = rememberPagerState(
-        initialPage = activeTierIndex.coerceIn(0, (tiers.size - 1).coerceAtLeast(0)),
-        pageCount = { tiers.size }
-    )
     val verticalScope = rememberCoroutineScope()
     val latestTiers by rememberUpdatedState(tiers)
     val latestRememberedByTier by rememberUpdatedState(rememberedTileIdByTier)
     val latestHighlightedTileId by rememberUpdatedState(highlightedTileId)
+    val verticalPagerState = rememberPagerState(
+        initialPage = activeTierIndex.coerceIn(0, (tiers.size - 1).coerceAtLeast(0)),
+        pageCount = { latestTiers.size }
+    )
     var verticalUserDragged by remember { mutableStateOf(false) }
 
     LaunchedEffect(isControllerMode) {
@@ -161,15 +161,18 @@ fun TieredConsolesCarouselView(
 
     // Sync VerticalPager when controller Up/Down/L1/R1 or external state switches tiers
     LaunchedEffect(activeTierIndex, tiers.size) {
-        if (tiers.isEmpty()) return@LaunchedEffect
-        val clamped = activeTierIndex.coerceIn(0, tiers.lastIndex)
+        val pageCount = verticalPagerState.pageCount
+        if (tiers.isEmpty() || pageCount <= 0) return@LaunchedEffect
+        val clamped = activeTierIndex.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         val isActiveTouchDrag = verticalUserDragged && verticalPagerState.isScrollInProgress
         if (clamped != verticalPagerState.targetPage && !isActiveTouchDrag) {
             verticalUserDragged = false
-            verticalPagerState.animateScrollToPage(
-                page = clamped,
-                animationSpec = ConsoleMotion.CarouselSnapSpring
-            )
+            runCatching {
+                verticalPagerState.animateScrollToPage(
+                    page = clamped,
+                    animationSpec = ConsoleMotion.CarouselSnapSpring
+                )
+            }
         }
     }
 
@@ -254,15 +257,19 @@ fun TieredConsolesCarouselView(
             pageSpacing = 0.dp,
             contentPadding = PaddingValues(0.dp),
             beyondViewportPageCount = 1,
-            userScrollEnabled = tiers.size > 1,
+            userScrollEnabled = latestTiers.size > 1,
             flingBehavior = verticalFlingBehavior,
-            key = { idx -> "${testTagPrefix}_tier_${tiers[idx].tier.id}" },
+            key = { idx ->
+                val tierId = latestTiers.getOrNull(idx)?.tier?.id ?: "missing_$idx"
+                "${testTagPrefix}_tier_$tierId"
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .clipToBounds()
                 .testTag("${testTagPrefix}_tier_list")
         ) { tierIdx ->
-            val group = tiers[tierIdx]
+            val currentTiers = latestTiers
+            val group = currentTiers.getOrNull(tierIdx) ?: return@VerticalPager
             val isTierActive = tierIdx == activeTierIndex
             val isDisplayedTier by remember(tierIdx, verticalPagerState) {
                 derivedStateOf {
@@ -272,8 +279,9 @@ fun TieredConsolesCarouselView(
                 }
             }
 
-            val rememberedId = rememberedTileIdByTier[group.tier.id]
-            val preferredId = if (isTierActive) highlightedTileId else rememberedId
+            val rememberedId = latestRememberedByTier[group.tier.id]
+            val currentHighlight = latestHighlightedTileId
+            val preferredId = if (isTierActive) currentHighlight else rememberedId
             val activeIndexInTier = remember(group.tiles, preferredId) {
                 group.tiles.indexOfFirst { it.id == preferredId }.coerceAtLeast(0)
             }
@@ -295,9 +303,9 @@ fun TieredConsolesCarouselView(
                 TierCarouselSection(
                     group = group,
                     isTierActive = isDisplayedTier,
-                    tierCount = tiers.size,
+                    tierCount = currentTiers.size,
                     activeIndexInTier = activeIndexInTier,
-                    highlightedTileId = highlightedTileId,
+                    highlightedTileId = currentHighlight,
                     cardSize = cardSize,
                     pageSpacing = pageSpacing,
                     sidePadding = sidePadding,
@@ -334,10 +342,14 @@ fun TieredConsolesCarouselView(
                         onHighlightTile(targetTile.id)
                     }
                     verticalScope.launch {
-                        verticalPagerState.animateScrollToPage(
-                            page = targetTierIdx,
-                            animationSpec = ConsoleMotion.CarouselSnapSpring
-                        )
+                        if (targetTierIdx in 0 until verticalPagerState.pageCount) {
+                            runCatching {
+                                verticalPagerState.animateScrollToPage(
+                                    page = targetTierIdx,
+                                    animationSpec = ConsoleMotion.CarouselSnapSpring
+                                )
+                            }
+                        }
                     }
                 },
                 modifier = Modifier
@@ -458,13 +470,13 @@ private fun TierCarouselSection(
         )
 
         key(pagerKey) {
-            val pagerState = rememberPagerState(
-                initialPage = activeIndexInTier.coerceIn(0, (tiles.size - 1).coerceAtLeast(0)),
-                pageCount = { tiles.size }
-            )
-            val coroutineScope = rememberCoroutineScope()
             val latestTiles by rememberUpdatedState(tiles)
             val latestHighlightedId by rememberUpdatedState(highlightedTileId)
+            val pagerState = rememberPagerState(
+                initialPage = activeIndexInTier.coerceIn(0, (tiles.size - 1).coerceAtLeast(0)),
+                pageCount = { latestTiles.size }
+            )
+            val coroutineScope = rememberCoroutineScope()
             var userDragged by remember { mutableStateOf(false) }
 
             LaunchedEffect(pagerState.interactionSource) {
@@ -479,14 +491,18 @@ private fun TierCarouselSection(
             }
 
             LaunchedEffect(activeIndexInTier, isTierActive, tiles) {
-                val clamped = activeIndexInTier.coerceIn(0, (tiles.size - 1).coerceAtLeast(0))
+                val count = pagerState.pageCount
+                if (tiles.isEmpty() || count <= 0) return@LaunchedEffect
+                val clamped = activeIndexInTier.coerceIn(0, (count - 1).coerceAtLeast(0))
                 val isActiveTouchDrag = userDragged && pagerState.isScrollInProgress
                 if (clamped != pagerState.targetPage && !isActiveTouchDrag) {
                     userDragged = false
-                    pagerState.animateScrollToPage(
-                        page = clamped,
-                        animationSpec = ConsoleMotion.CarouselSnapSpring
-                    )
+                    runCatching {
+                        pagerState.animateScrollToPage(
+                            page = clamped,
+                            animationSpec = ConsoleMotion.CarouselSnapSpring
+                        )
+                    }
                 }
             }
 
@@ -527,12 +543,15 @@ private fun TierCarouselSection(
                     beyondViewportPageCount = 3,
                     flingBehavior = horizontalFlingBehavior,
                     verticalAlignment = Alignment.CenterVertically,
-                    key = { pageIdx -> "${group.tier.id}_${tiles[pageIdx].id}" },
+                    key = { pageIdx ->
+                        val tileId = latestTiles.getOrNull(pageIdx)?.id ?: "missing_$pageIdx"
+                        "${group.tier.id}_$tileId"
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("${testTagPrefix}_tier_pager_${group.tier.id}")
                 ) { page ->
-                    val console = tiles[page]
+                    val console = latestTiles.getOrNull(page) ?: return@HorizontalPager
                     val isCentered by remember(page, pagerState) {
                         derivedStateOf {
                             page == pagerState.currentPage &&
@@ -622,12 +641,14 @@ private fun TierCarouselSection(
                                     onOpenTile(console.id)
                                 } else {
                                     onHighlightTile(console.id)
-                                    if (!isCentered) {
+                                    if (!isCentered && page in 0 until pagerState.pageCount) {
                                         coroutineScope.launch {
-                                            pagerState.animateScrollToPage(
-                                                page = page,
-                                                animationSpec = ConsoleMotion.CarouselSnapSpring
-                                            )
+                                            runCatching {
+                                                pagerState.animateScrollToPage(
+                                                    page = page,
+                                                    animationSpec = ConsoleMotion.CarouselSnapSpring
+                                                )
+                                            }
                                         }
                                     }
                                 }

@@ -2679,19 +2679,21 @@ internal fun ManageAllEmulatorsSubpage(
                     items(
                         count = gridItems.size,
                         span = { idx ->
-                            when (gridItems[idx]) {
+                            when (gridItems.getOrNull(idx)) {
                                 is ManageEmulatorGridItem.Header -> GridItemSpan(2)
                                 is ManageEmulatorGridItem.Console -> GridItemSpan(1)
+                                null -> GridItemSpan(1)
                             }
                         },
                         key = { idx ->
-                            when (val item = gridItems[idx]) {
+                            when (val item = gridItems.getOrNull(idx)) {
                                 is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"
                                 is ManageEmulatorGridItem.Console -> "console_${item.row.pwc.platform.id}"
+                                null -> "manage_emu_missing_$idx"
                             }
                         }
                     ) { idx ->
-                        when (val item = gridItems[idx]) {
+                        when (val item = gridItems.getOrNull(idx) ?: return@items) {
                             is ManageEmulatorGridItem.Header -> {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
