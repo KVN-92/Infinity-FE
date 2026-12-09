@@ -59,6 +59,7 @@ import com.infinityfe.app.ui.input.ControllerButtonYHoldTracker
 import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.ProgressiveRepeatCurve
+import com.infinityfe.app.ui.input.buttonGlyphVisualSpec
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
@@ -140,8 +141,8 @@ fun VirtualThorControllerDeck(
             verticalAlignment = Alignment.CenterVertically
         ) {
             VirtualHoldActionButton(
-                label = "L2",
-                contentDesc = "L2 Previous Page",
+                label = glyphs.leftTrigger,
+                contentDesc = "${glyphs.leftTrigger} Previous Page",
                 repeatable = false,
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.PREV_SECTION) },
@@ -151,8 +152,8 @@ fun VirtualThorControllerDeck(
                     .testTag("vpad_l2")
             )
             VirtualHoldActionButton(
-                label = "L1",
-                contentDesc = "L1 Previous System",
+                label = glyphs.leftBumper,
+                contentDesc = "${glyphs.leftBumper} Previous System",
                 repeatable = true,
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.PREV_PLATFORM) },
@@ -162,8 +163,8 @@ fun VirtualThorControllerDeck(
                     .testTag("vpad_l1")
             )
             VirtualHoldActionButton(
-                label = "SEL",
-                contentDesc = "Select Apps Drawer",
+                label = glyphs.selectShort,
+                contentDesc = "${glyphs.select} Apps Drawer",
                 repeatable = false,
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.TOGGLE_APP_DRAWER) },
@@ -173,8 +174,8 @@ fun VirtualThorControllerDeck(
                     .testTag("vpad_sel")
             )
             VirtualHoldActionButton(
-                label = "STR",
-                contentDesc = "Start Settings",
+                label = glyphs.startShort,
+                contentDesc = "${glyphs.start} Settings",
                 repeatable = false,
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.SETTINGS) },
@@ -184,8 +185,8 @@ fun VirtualThorControllerDeck(
                     .testTag("vpad_start")
             )
             VirtualHoldActionButton(
-                label = "R1",
-                contentDesc = "R1 Next System",
+                label = glyphs.rightBumper,
+                contentDesc = "${glyphs.rightBumper} Next System",
                 repeatable = true,
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.NEXT_PLATFORM) },
@@ -195,8 +196,8 @@ fun VirtualThorControllerDeck(
                     .testTag("vpad_r1")
             )
             VirtualHoldActionButton(
-                label = "R2",
-                contentDesc = "R2 Next Page",
+                label = glyphs.rightTrigger,
+                contentDesc = "${glyphs.rightTrigger} Next Page",
                 repeatable = false,
                 accent = accent,
                 onTrigger = { dispatchVirtualAction(GamepadAction.NEXT_SECTION) },
@@ -236,6 +237,7 @@ fun VirtualThorControllerDeck(
                 VirtualAbxyCluster(
                     totalSize = abxySize,
                     buttonSize = faceBtnSize,
+                    buttonGlyphStyle = buttonGlyphStyle,
                     northLabel = glyphs.favorite,
                     westLabel = glyphs.details,
                     southLabel = southLabel,
@@ -583,6 +585,7 @@ private fun DPadArmCap(
 private fun VirtualAbxyCluster(
     totalSize: Dp,
     buttonSize: Dp,
+    buttonGlyphStyle: ButtonGlyphStyle,
     northLabel: String,
     westLabel: String,
     southLabel: String,
@@ -604,6 +607,7 @@ private fun VirtualAbxyCluster(
             label = northLabel,
             contentDesc = "$northLabel Button",
             size = buttonSize,
+            buttonGlyphStyle = buttonGlyphStyle,
             accent = accent,
             onPress = onNorthPress,
             modifier = Modifier
@@ -613,6 +617,7 @@ private fun VirtualAbxyCluster(
         VirtualYHoldButton(
             label = westLabel,
             size = buttonSize,
+            buttonGlyphStyle = buttonGlyphStyle,
             accent = accent,
             yHoldProgress = yHoldProgress,
             onShortPress = onWestShortPress,
@@ -626,6 +631,7 @@ private fun VirtualAbxyCluster(
             label = eastLabel,
             contentDesc = "$eastLabel Button",
             size = buttonSize,
+            buttonGlyphStyle = buttonGlyphStyle,
             accent = accent,
             highlighted = eastHighlighted,
             onPress = onEastPress,
@@ -637,6 +643,7 @@ private fun VirtualAbxyCluster(
             label = southLabel,
             contentDesc = "$southLabel Button",
             size = buttonSize,
+            buttonGlyphStyle = buttonGlyphStyle,
             accent = accent,
             highlighted = southHighlighted,
             onPress = onSouthPress,
@@ -652,6 +659,7 @@ private fun VirtualFaceButton(
     label: String,
     contentDesc: String,
     size: Dp,
+    buttonGlyphStyle: ButtonGlyphStyle,
     accent: Color,
     highlighted: Boolean = false,
     onPress: () -> Unit,
@@ -661,7 +669,46 @@ private fun VirtualFaceButton(
     val currentOnPress by rememberUpdatedState(onPress)
     val idleFill = virtualKeycapFill()
     val idleBorder = virtualKeycapBorder()
-    val baseBorder = if (highlighted) accent.copy(alpha = 0.85f) else idleBorder
+    val visualSpec = remember(label, buttonGlyphStyle, accent, highlighted) {
+        buttonGlyphVisualSpec(
+            key = label,
+            style = buttonGlyphStyle,
+            fallbackAccent = accent,
+            highlighted = highlighted
+        )
+    }
+    val hasSystemColors = buttonGlyphStyle != ButtonGlyphStyle.GENERIC
+    val isSwitchMono = buttonGlyphStyle == ButtonGlyphStyle.NINTENDO
+    val keycapFill = when {
+        hasSystemColors && !isSwitchMono -> when {
+            pressed -> visualSpec.accentColor.copy(alpha = 0.34f)
+            highlighted -> lerp(idleFill, visualSpec.accentColor, 0.18f)
+            else -> lerp(idleFill, visualSpec.accentColor, 0.10f)
+        }
+        isSwitchMono -> when {
+            pressed -> accent.copy(alpha = 0.32f)
+            else -> visualSpec.capContainerColor
+        }
+        pressed -> accent.copy(alpha = 0.38f)
+        highlighted -> lerp(idleFill, accent, 0.22f)
+        else -> idleFill
+    }
+    val keycapBorder = when {
+        hasSystemColors && !isSwitchMono -> if (pressed) {
+            visualSpec.accentColor
+        } else {
+            visualSpec.accentColor.copy(alpha = if (highlighted) 0.90f else 0.72f)
+        }
+        isSwitchMono -> if (pressed) accent else visualSpec.capBorderColor
+        pressed -> accent
+        highlighted -> accent.copy(alpha = 0.85f)
+        else -> idleBorder
+    }
+    val glyphTint = when {
+        hasSystemColors -> visualSpec.contentColor
+        pressed -> accent
+        else -> InfinityColors.TextPrimary
+    }
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.91f else 1f,
         animationSpec = spring(dampingRatio = 0.70f, stiffness = 780f),
@@ -670,14 +717,10 @@ private fun VirtualFaceButton(
 
     Surface(
         shape = CircleShape,
-        color = when {
-            pressed -> accent.copy(alpha = 0.38f)
-            highlighted -> lerp(idleFill, accent, 0.22f)
-            else -> idleFill
-        },
+        color = keycapFill,
         border = BorderStroke(
             width = if (pressed) 2.5.dp else if (highlighted) 2.dp else 1.75.dp,
-            color = if (pressed) accent else baseBorder
+            color = keycapBorder
         ),
         shadowElevation = 0.dp,
         modifier = modifier
@@ -708,13 +751,23 @@ private fun VirtualFaceButton(
             }
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = InfinityMonoFont,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (pressed) accent else if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextPrimary
-            )
+            val psSymbol = visualSpec.psSymbol
+            if (psSymbol != null) {
+                ButtonGlyphSymbolCanvas(
+                    symbol = psSymbol,
+                    color = glyphTint,
+                    strokeWidthDp = 3.dp,
+                    modifier = Modifier.size(size * 0.52f)
+                )
+            } else {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = InfinityMonoFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = glyphTint
+                )
+            }
         }
     }
 }
@@ -723,6 +776,7 @@ private fun VirtualFaceButton(
 private fun VirtualYHoldButton(
     label: String,
     size: Dp,
+    buttonGlyphStyle: ButtonGlyphStyle,
     accent: Color,
     yHoldProgress: Float,
     onShortPress: () -> Unit,
@@ -743,6 +797,32 @@ private fun VirtualYHoldButton(
         animationSpec = spring(dampingRatio = 0.70f, stiffness = 780f),
         label = "vpad_y_hold_scale"
     )
+
+    val visualSpec = remember(label, buttonGlyphStyle, accent) {
+        buttonGlyphVisualSpec(
+            key = label,
+            style = buttonGlyphStyle,
+            fallbackAccent = accent,
+            highlighted = false
+        )
+    }
+    val hasSystemColors = buttonGlyphStyle != ButtonGlyphStyle.GENERIC
+    val isSwitchMono = buttonGlyphStyle == ButtonGlyphStyle.NINTENDO
+    val holdFill = when {
+        hasSystemColors && !isSwitchMono -> if (pressed) visualSpec.accentColor.copy(alpha = 0.34f) else lerp(idleFill, visualSpec.accentColor, 0.12f)
+        isSwitchMono -> if (pressed) accent.copy(alpha = 0.32f) else visualSpec.capContainerColor
+        else -> if (pressed) accent.copy(alpha = 0.38f) else idleFill
+    }
+    val holdBorder = when {
+        hasSystemColors && !isSwitchMono -> if (pressed) visualSpec.accentColor else visualSpec.accentColor.copy(alpha = 0.72f)
+        isSwitchMono -> if (pressed) accent else visualSpec.capBorderColor
+        else -> if (pressed) accent else idleBorder
+    }
+    val holdTint = when {
+        hasSystemColors -> visualSpec.contentColor
+        pressed -> accent
+        else -> InfinityColors.TextPrimary
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -803,22 +883,32 @@ private fun VirtualYHoldButton(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (pressed) accent.copy(alpha = 0.38f) else idleFill,
+            color = holdFill,
             border = BorderStroke(
                 width = if (pressed) 2.5.dp else 1.75.dp,
-                color = if (pressed) accent else idleBorder
+                color = holdBorder
             ),
             shadowElevation = 0.dp,
             modifier = Modifier.fillMaxSize()
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontFamily = InfinityMonoFont,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (pressed) accent else InfinityColors.TextPrimary
-                )
+                val psSymbol = visualSpec.psSymbol
+                if (psSymbol != null) {
+                    ButtonGlyphSymbolCanvas(
+                        symbol = psSymbol,
+                        color = holdTint,
+                        strokeWidthDp = 3.dp,
+                        modifier = Modifier.size(size * 0.52f)
+                    )
+                } else {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = holdTint
+                    )
+                }
             }
         }
         if (yHoldProgress > 0f) {

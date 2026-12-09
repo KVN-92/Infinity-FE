@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SoundEffectConstants
 import android.view.View
+import androidx.compose.ui.graphics.Color
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.SettingsControlKind
@@ -29,13 +30,66 @@ enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     TOGGLE_APP_DRAWER
 }
 
+enum class PlayStationSymbol {
+    CROSS,
+    CIRCLE,
+    SQUARE,
+    TRIANGLE
+}
+
+enum class ButtonGlyphRole {
+    CONFIRM,
+    BACK,
+    FAVORITE,
+    SEARCH,
+    BUMPER,
+    TRIGGER,
+    SELECT,
+    START,
+    OTHER
+}
+
+data class ButtonGlyphVisualSpec(
+    val role: ButtonGlyphRole,
+    val accentColor: Color,
+    val capContainerColor: Color,
+    val capBorderColor: Color,
+    val contentColor: Color,
+    val isCircularCap: Boolean,
+    val psSymbol: PlayStationSymbol? = null
+)
+
 data class ButtonGlyphLabels(
     val confirm: String,
     val back: String,
     val favorite: String,
     val search: String,
-    val details: String = search
+    val details: String = search,
+    val leftBumper: String,
+    val rightBumper: String,
+    val bumpers: String,
+    val leftTrigger: String,
+    val rightTrigger: String,
+    val triggers: String,
+    val select: String,
+    val start: String,
+    val selectShort: String = select,
+    val startShort: String = start
 )
+
+fun buttonGlyphDisplayName(style: ButtonGlyphStyle): String = when (style) {
+    ButtonGlyphStyle.XBOX -> "Xbox"
+    ButtonGlyphStyle.PLAYSTATION -> "PlayStation"
+    ButtonGlyphStyle.NINTENDO -> "Nintendo"
+    ButtonGlyphStyle.GENERIC -> "Generic"
+}
+
+fun buttonGlyphMenuLabel(style: ButtonGlyphStyle): String = when (style) {
+    ButtonGlyphStyle.XBOX -> "Xbox (A / B)"
+    ButtonGlyphStyle.PLAYSTATION -> "PlayStation (✕ / ○)"
+    ButtonGlyphStyle.NINTENDO -> "Nintendo (B / A)"
+    ButtonGlyphStyle.GENERIC -> "Generic (Neutral)"
+}
 
 fun buttonGlyphsFor(style: ButtonGlyphStyle): ButtonGlyphLabels {
     return when (style) {
@@ -44,15 +98,229 @@ fun buttonGlyphsFor(style: ButtonGlyphStyle): ButtonGlyphLabels {
             back = "B",
             favorite = "X",
             search = "Y",
-            details = "Y"
+            details = "Y",
+            leftBumper = "LB",
+            rightBumper = "RB",
+            bumpers = "LB/RB",
+            leftTrigger = "LT",
+            rightTrigger = "RT",
+            triggers = "LT/RT",
+            select = "View",
+            start = "Menu",
+            selectShort = "VIEW",
+            startShort = "MENU"
+        )
+        ButtonGlyphStyle.PLAYSTATION -> ButtonGlyphLabels(
+            confirm = "✕",
+            back = "○",
+            favorite = "□",
+            search = "△",
+            details = "△",
+            leftBumper = "L1",
+            rightBumper = "R1",
+            bumpers = "L1/R1",
+            leftTrigger = "L2",
+            rightTrigger = "R2",
+            triggers = "L2/R2",
+            select = "Share",
+            start = "Opt",
+            selectShort = "SHR",
+            startShort = "OPT"
         )
         ButtonGlyphStyle.NINTENDO -> ButtonGlyphLabels(
             confirm = "B",
             back = "A",
             favorite = "Y",
             search = "X",
-            details = "X"
+            details = "X",
+            leftBumper = "L",
+            rightBumper = "R",
+            bumpers = "L/R",
+            leftTrigger = "ZL",
+            rightTrigger = "ZR",
+            triggers = "ZL/ZR",
+            select = "-",
+            start = "+",
+            selectShort = "-",
+            startShort = "+"
         )
+        ButtonGlyphStyle.GENERIC -> ButtonGlyphLabels(
+            confirm = "A",
+            back = "B",
+            favorite = "X",
+            search = "Y",
+            details = "Y",
+            leftBumper = "L1",
+            rightBumper = "R1",
+            bumpers = "L1/R1",
+            leftTrigger = "L2",
+            rightTrigger = "R2",
+            triggers = "L2/R2",
+            select = "Select",
+            start = "Start",
+            selectShort = "SEL",
+            startShort = "STR"
+        )
+    }
+}
+
+fun resolveButtonGlyphRole(key: String, style: ButtonGlyphStyle): ButtonGlyphRole {
+    val normalized = key.trim()
+    val glyphs = buttonGlyphsFor(style)
+    return when {
+        normalized == glyphs.confirm -> ButtonGlyphRole.CONFIRM
+        normalized == glyphs.back -> ButtonGlyphRole.BACK
+        normalized == glyphs.favorite -> ButtonGlyphRole.FAVORITE
+        normalized == glyphs.search || normalized == glyphs.details -> ButtonGlyphRole.SEARCH
+        normalized.equals(glyphs.bumpers, ignoreCase = true) ||
+            normalized.equals(glyphs.leftBumper, ignoreCase = true) ||
+            normalized.equals(glyphs.rightBumper, ignoreCase = true) ||
+            normalized.equals("L1/R1", ignoreCase = true) ||
+            normalized.equals("LB/RB", ignoreCase = true) ||
+            normalized.equals("L/R", ignoreCase = true) ||
+            normalized.equals("L1", ignoreCase = true) ||
+            normalized.equals("R1", ignoreCase = true) ||
+            normalized.equals("LB", ignoreCase = true) ||
+            normalized.equals("RB", ignoreCase = true) -> ButtonGlyphRole.BUMPER
+        normalized.equals(glyphs.triggers, ignoreCase = true) ||
+            normalized.equals(glyphs.leftTrigger, ignoreCase = true) ||
+            normalized.equals(glyphs.rightTrigger, ignoreCase = true) ||
+            normalized.equals("L2/R2", ignoreCase = true) ||
+            normalized.equals("LT/RT", ignoreCase = true) ||
+            normalized.equals("ZL/ZR", ignoreCase = true) ||
+            normalized.equals("L2", ignoreCase = true) ||
+            normalized.equals("R2", ignoreCase = true) ||
+            normalized.equals("LT", ignoreCase = true) ||
+            normalized.equals("RT", ignoreCase = true) ||
+            normalized.equals("ZL", ignoreCase = true) ||
+            normalized.equals("ZR", ignoreCase = true) -> ButtonGlyphRole.TRIGGER
+        normalized.equals(glyphs.select, ignoreCase = true) ||
+            normalized.equals(glyphs.selectShort, ignoreCase = true) ||
+            normalized.equals("Select", ignoreCase = true) ||
+            normalized.equals("SEL", ignoreCase = true) ||
+            normalized.equals("View", ignoreCase = true) ||
+            normalized.equals("Share", ignoreCase = true) -> ButtonGlyphRole.SELECT
+        normalized.equals(glyphs.start, ignoreCase = true) ||
+            normalized.equals(glyphs.startShort, ignoreCase = true) ||
+            normalized.equals("Start", ignoreCase = true) ||
+            normalized.equals("STR", ignoreCase = true) ||
+            normalized.equals("Menu", ignoreCase = true) ||
+            normalized.equals("Opt", ignoreCase = true) -> ButtonGlyphRole.START
+        else -> ButtonGlyphRole.OTHER
+    }
+}
+
+private val XboxGreen = Color(0xFF22C55E)
+private val XboxRed = Color(0xFFEF4444)
+private val XboxBlue = Color(0xFF3B82F6)
+private val XboxYellow = Color(0xFFFACC15)
+private val XboxSlate = Color(0xFFCBD5E1)
+private val XboxDarkCap = Color(0xFF11151F)
+
+private val PsBlue = Color(0xFF60A5FA)
+private val PsRed = Color(0xFFF87171)
+private val PsPink = Color(0xFFF472B6)
+private val PsGreen = Color(0xFF34D399)
+private val PsSilver = Color(0xFFD1D5DB)
+private val PsDarkCap = Color(0xFF141824)
+
+private val SwitchWhite = Color(0xFFF8FAFC)
+private val SwitchSlateRim = Color(0xFF7B87A0)
+private val SwitchSlateCap = Color(0xFF232A38)
+private val SwitchShoulderText = Color(0xFFE2E8F0)
+private val SwitchShoulderCap = Color(0xFF1B212E)
+
+private val GenericText = Color(0xFFE2E8F0)
+private val GenericMuted = Color(0xFFB4BED4)
+private val GenericCap = Color(0xFF141824)
+private val GenericBorder = Color(0xFF3A445C)
+
+fun buttonGlyphVisualSpec(
+    key: String,
+    style: ButtonGlyphStyle,
+    fallbackAccent: Color = Color(0xFF38BDF8),
+    highlighted: Boolean = false
+): ButtonGlyphVisualSpec {
+    val role = resolveButtonGlyphRole(key, style)
+    val isFaceButton = role == ButtonGlyphRole.CONFIRM ||
+        role == ButtonGlyphRole.BACK ||
+        role == ButtonGlyphRole.FAVORITE ||
+        role == ButtonGlyphRole.SEARCH
+
+    return when (style) {
+        ButtonGlyphStyle.XBOX -> {
+            val brandColor = when (role) {
+                ButtonGlyphRole.CONFIRM -> XboxGreen
+                ButtonGlyphRole.BACK -> XboxRed
+                ButtonGlyphRole.FAVORITE -> XboxBlue
+                ButtonGlyphRole.SEARCH -> XboxYellow
+                ButtonGlyphRole.BUMPER,
+                ButtonGlyphRole.TRIGGER,
+                ButtonGlyphRole.SELECT,
+                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else XboxSlate
+                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
+            }
+            ButtonGlyphVisualSpec(
+                role = role,
+                accentColor = brandColor,
+                capContainerColor = if (isFaceButton) XboxDarkCap else Color(0xFF161B26),
+                capBorderColor = if (isFaceButton) brandColor.copy(alpha = 0.88f) else brandColor.copy(alpha = 0.48f),
+                contentColor = brandColor,
+                isCircularCap = isFaceButton
+            )
+        }
+        ButtonGlyphStyle.PLAYSTATION -> {
+            val brandColor = when (role) {
+                ButtonGlyphRole.CONFIRM -> PsBlue
+                ButtonGlyphRole.BACK -> PsRed
+                ButtonGlyphRole.FAVORITE -> PsPink
+                ButtonGlyphRole.SEARCH -> PsGreen
+                ButtonGlyphRole.BUMPER,
+                ButtonGlyphRole.TRIGGER,
+                ButtonGlyphRole.SELECT,
+                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else PsSilver
+                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
+            }
+            val psSymbol = when (role) {
+                ButtonGlyphRole.CONFIRM -> PlayStationSymbol.CROSS
+                ButtonGlyphRole.BACK -> PlayStationSymbol.CIRCLE
+                ButtonGlyphRole.FAVORITE -> PlayStationSymbol.SQUARE
+                ButtonGlyphRole.SEARCH -> PlayStationSymbol.TRIANGLE
+                else -> null
+            }
+            ButtonGlyphVisualSpec(
+                role = role,
+                accentColor = brandColor,
+                capContainerColor = if (isFaceButton) PsDarkCap else Color(0xFF171C28),
+                capBorderColor = if (isFaceButton) brandColor.copy(alpha = 0.85f) else brandColor.copy(alpha = 0.45f),
+                contentColor = brandColor,
+                isCircularCap = isFaceButton,
+                psSymbol = psSymbol
+            )
+        }
+        ButtonGlyphStyle.NINTENDO -> {
+            val isCircular = isFaceButton || role == ButtonGlyphRole.SELECT || role == ButtonGlyphRole.START
+            val labelTint = if (isFaceButton) SwitchWhite else if (highlighted) fallbackAccent else SwitchShoulderText
+            ButtonGlyphVisualSpec(
+                role = role,
+                accentColor = labelTint,
+                capContainerColor = if (isCircular) SwitchSlateCap else SwitchShoulderCap,
+                capBorderColor = if (highlighted && !isFaceButton) fallbackAccent else SwitchSlateRim,
+                contentColor = labelTint,
+                isCircularCap = isCircular
+            )
+        }
+        ButtonGlyphStyle.GENERIC -> {
+            val tint = if (highlighted) fallbackAccent else if (isFaceButton) GenericText else GenericMuted
+            ButtonGlyphVisualSpec(
+                role = role,
+                accentColor = tint,
+                capContainerColor = GenericCap,
+                capBorderColor = if (highlighted) fallbackAccent.copy(alpha = 0.80f) else GenericBorder,
+                contentColor = tint,
+                isCircularCap = false
+            )
+        }
     }
 }
 

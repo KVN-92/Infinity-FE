@@ -339,18 +339,14 @@ fun LaunchFallbackDialog(
                                 }
                             }
                             if (focused) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = accent
-                                ) {
-                                    Text(
-                                        text = glyphs.confirm,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InfinityColors.OledBlack,
-                                        fontWeight = FontWeight.Black,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
+                                ButtonGlyphCap(
+                                    key = glyphs.confirm,
+                                    style = buttonGlyphStyle,
+                                    accent = accent,
+                                    highlighted = true,
+                                    capSize = 18.dp,
+                                    compact = true
+                                )
                             } else {
                                 Spacer(Modifier.width(4.dp))
                             }

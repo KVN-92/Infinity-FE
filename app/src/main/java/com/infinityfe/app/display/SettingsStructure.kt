@@ -209,7 +209,7 @@ enum class SettingsSubcategory(
     // 5. Controls & Appearance
     CONTROLLER_MAPPING(
         label = "Prompts & Button Mapping",
-        description = "Xbox/Nintendo face button glyphs, physical A/B swap, and controller haptics"
+        description = "Xbox, PlayStation, Nintendo & Generic button glyphs, A/B swap, and controller haptics"
     ),
     ANALOG_SENSITIVITY(
         label = "Analog Stick Sensitivity",

@@ -170,7 +170,7 @@ private sealed class LazyDetailEntry(
         val enabled: Boolean = true,
         val iconKind: String = "default",
         val folderAccentHex: String? = null,
-        val badgeText: String = "A Open",
+        val badgeText: String? = null,
         meta: FocusedSettingsItemMeta,
         onActivate: () -> Unit,
         onSecondary: (() -> Unit)? = null,
@@ -1646,7 +1646,7 @@ internal fun SettingsLazyDetailSubcategory(
                         enabled = entry.enabled,
                         isDestructive = entry.isDestructive,
                         accent = entry.folderAccentHex?.let { DynamicPaletteExtractor.parseColorSafe(it, accent) } ?: accent,
-                        actionBadgeLabel = entry.badgeText,
+                        actionBadgeLabel = entry.badgeText ?: "${glyphs.confirm} Open",
                         secondaryBadgeLabel = entry.secondaryBadge,
                         bringIntoViewOnFocus = false,
                         onClick = {

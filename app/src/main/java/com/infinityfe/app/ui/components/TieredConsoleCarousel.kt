@@ -1,5 +1,6 @@
 package com.infinityfe.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -7,23 +8,30 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -36,6 +44,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -224,6 +235,19 @@ fun TieredConsolesCarouselView(
         label = "${testTagPrefix}CarouselTiltZ"
     )
 
+    val arrowNudgeDpState = hoverTransition.animateFloat(
+        initialValue = -1.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = 1200,
+                easing = EaseInOutSine
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "${testTagPrefix}TierArrowNudge"
+    )
+
     val verticalFlingBehavior = PagerDefaults.flingBehavior(
         state = verticalPagerState,
         pagerSnapDistance = PagerSnapDistance.atMost(1),
@@ -237,17 +261,24 @@ fun TieredConsolesCarouselView(
             .testTag("${testTagPrefix}_tiered_carousel")
     ) {
         val compactHeight = maxHeight < 250.dp
-        val visualEnvelopeFactor = UiTokens.CarouselFocusedScale * 1.07f
+        val visualEnvelopeFactor = UiTokens.CarouselFocusedScale * 1.04f
 
-        // Size 5 square (1:1) cards with prominent highlighted hero center (1.20f) and crisp uniform spacing:
-        // 2 previous (left) + 1 large centered active + 2 next (right), zero top/bottom glow clipping.
+        // Size 5 square (1:1) cards with prominent highlighted hero center (1.20f) and crisp uniform spacing,
+        // reserving clean clearance beneath every card for its stationary large stylized nameplate & directional tier cues.
+        val hasMultipleTiers = tiers.size > 1
         val cardSizeByWidth = (maxWidth - 24.dp) / 4.78f
-        val floatAndGlowPad = if (compactHeight) 14.dp else 22.dp
-        val headerAndDotsReserve = if (compactHeight) 40.dp else 48.dp
-        val availablePagerHeight = (maxHeight - headerAndDotsReserve).coerceAtLeast(120.dp)
-        val cardSizeByHeight = ((availablePagerHeight - floatAndGlowPad * 2) / visualEnvelopeFactor)
-            .coerceAtLeast(86.dp)
-        val cardSize = minOf(cardSizeByWidth, cardSizeByHeight).coerceIn(86.dp, 200.dp)
+        val floatAndGlowPad = if (compactHeight) 10.dp else 14.dp
+        val headerAndDotsReserve = when {
+            compactHeight && hasMultipleTiers -> 52.dp
+            compactHeight -> 36.dp
+            hasMultipleTiers -> 62.dp
+            else -> 44.dp
+        }
+        val captionReserve = if (compactHeight) 52.dp else 66.dp
+        val availablePagerHeight = (maxHeight - headerAndDotsReserve).coerceAtLeast(140.dp)
+        val cardSizeByHeight = ((availablePagerHeight - captionReserve - floatAndGlowPad) / visualEnvelopeFactor)
+            .coerceAtLeast(76.dp)
+        val cardSize = minOf(cardSizeByWidth, cardSizeByHeight).coerceIn(76.dp, 190.dp)
         val pageSpacing = (cardSize * 0.148f).coerceIn(11.dp, 26.dp)
         val sidePadding = ((maxWidth - cardSize) / 2f).coerceAtLeast(8.dp)
 
@@ -324,17 +355,16 @@ fun TieredConsolesCarouselView(
             }
         }
 
-        // Subtle vertical tier progress rail on the far-right edge (strictly non-intrusive)
+        // Subtle vertical tier progress rail & contextual Up/Down directional arrows when multiple tiers exist
         if (tiers.size > 1) {
             val currentVerticalPage by remember(verticalPagerState, tiers.size) {
                 derivedStateOf { verticalPagerState.currentPage.coerceIn(0, tiers.lastIndex) }
             }
-            VerticalTierRailIndicator(
-                tiers = tiers,
-                activeTierIndex = currentVerticalPage,
-                accentOverride = accentOverride,
-                onSelectTier = { targetTierIdx ->
-                    val targetTier = tiers.getOrNull(targetTierIdx) ?: return@VerticalTierRailIndicator
+            val prevTier = tiers.getOrNull(currentVerticalPage - 1)
+            val nextTier = tiers.getOrNull(currentVerticalPage + 1)
+            val selectVerticalTier: (Int) -> Unit = { targetTierIdx ->
+                val targetTier = tiers.getOrNull(targetTierIdx)
+                if (targetTier != null) {
                     val rememberedId = rememberedTileIdByTier[targetTier.tier.id]
                     val targetTile = targetTier.tiles.firstOrNull { it.id == rememberedId }
                         ?: targetTier.tiles.firstOrNull()
@@ -351,11 +381,128 @@ fun TieredConsolesCarouselView(
                             }
                         }
                     }
-                },
+                }
+            }
+
+            // Small identifying Up arrow when another console tier exists above
+            val upTopPad = when {
+                maxWidth < 500.dp && compactHeight -> 24.dp
+                maxWidth < 500.dp -> 28.dp
+                compactHeight -> 2.dp
+                else -> 4.dp
+            }
+            AnimatedVisibility(
+                visible = prevTier != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                exit = fadeOut() + scaleOut(targetScale = 0.9f),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = upTopPad)
+                    .zIndex(3f)
+            ) {
+                if (prevTier != null) {
+                    val prevAccent = remember(prevTier.tier.accentHex, accentOverride) {
+                        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(prevTier.tier.accentHex, InfinityColors.NeonCyan)
+                    }
+                    TierDirectionalArrowPill(
+                        isUp = true,
+                        targetTierTitle = prevTier.tier.title,
+                        accent = prevAccent,
+                        nudgeDpState = arrowNudgeDpState,
+                        compact = compactHeight,
+                        onClick = { selectVerticalTier(currentVerticalPage - 1) },
+                        modifier = Modifier.testTag("${testTagPrefix}_tier_up_arrow")
+                    )
+                }
+            }
+
+            // Small identifying Down arrow showing user can push/scroll down to more consoles
+            AnimatedVisibility(
+                visible = nextTier != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                exit = fadeOut() + scaleOut(targetScale = 0.9f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (compactHeight) 3.dp else 5.dp)
+                    .zIndex(3f)
+            ) {
+                if (nextTier != null) {
+                    val nextAccent = remember(nextTier.tier.accentHex, accentOverride) {
+                        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(nextTier.tier.accentHex, InfinityColors.NeonCyan)
+                    }
+                    TierDirectionalArrowPill(
+                        isUp = false,
+                        targetTierTitle = nextTier.tier.title,
+                        accent = nextAccent,
+                        nudgeDpState = arrowNudgeDpState,
+                        compact = compactHeight,
+                        onClick = { selectVerticalTier(currentVerticalPage + 1) },
+                        modifier = Modifier.testTag("${testTagPrefix}_tier_down_arrow")
+                    )
+                }
+            }
+
+            VerticalTierRailIndicator(
+                tiers = tiers,
+                activeTierIndex = currentVerticalPage,
+                accentOverride = accentOverride,
+                onSelectTier = selectVerticalTier,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 5.dp)
                     .zIndex(3f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TierDirectionalArrowPill(
+    isUp: Boolean,
+    targetTierTitle: String,
+    accent: Color,
+    nudgeDpState: State<Float>,
+    compact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        modifier = modifier
+            .focusProperties { canFocus = false }
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 8.dp else 10.dp,
+                vertical = if (compact) 2.dp else 3.dp
+            )
+        ) {
+            Icon(
+                imageVector = if (isUp) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (isUp) "More consoles above: $targetTierTitle" else "More consoles below: $targetTierTitle",
+                tint = accent,
+                modifier = Modifier
+                    .size(if (compact) 14.dp else 16.dp)
+                    .graphicsLayer {
+                        val nudgePx = nudgeDpState.value * density.density
+                        translationY = if (isUp) -nudgePx else nudgePx
+                    }
+            )
+            Text(
+                text = targetTierTitle,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = InfinityMonoFont,
+                fontWeight = FontWeight.Bold,
+                color = InfinityColors.TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -573,97 +720,158 @@ private fun TierCarouselSection(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(cardSize)
-                            .zIndex(zOrderIndex)
-                            .graphicsLayer {
-                                val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
-                                val absOffset = signedOffset.absoluteValue
-                                val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
-                                val tierFocusFactor = tierFocusFactorState.value
-
-                                val activeScale = when {
-                                    absOffset <= 1f -> lerp(UiTokens.CarouselFocusedScale, 0.82f, absOffset)
-                                    absOffset <= 2f -> lerp(0.82f, 0.70f, absOffset - 1f)
-                                    else -> lerp(0.70f, 0.62f, (absOffset - 2f).coerceAtMost(1f))
-                                }
-                                val inactiveScale = when {
-                                    absOffset <= 1f -> lerp(0.94f, 0.80f, absOffset)
-                                    absOffset <= 2f -> lerp(0.80f, 0.68f, absOffset - 1f)
-                                    else -> lerp(0.68f, 0.60f, (absOffset - 2f).coerceAtMost(1f))
-                                }
-                                val scale = lerp(inactiveScale, activeScale, tierFocusFactor)
-
-                                val activeAlpha = when {
-                                    absOffset <= 1f -> lerp(1f, 0.80f, absOffset)
-                                    absOffset <= 2f -> lerp(0.80f, 0.56f, absOffset - 1f)
-                                    else -> lerp(0.56f, 0.28f, (absOffset - 2f).coerceAtMost(1f))
-                                }
-                                val inactiveAlpha = when {
-                                    absOffset <= 1f -> lerp(0.76f, 0.54f, absOffset)
-                                    absOffset <= 2f -> lerp(0.54f, 0.38f, absOffset - 1f)
-                                    else -> lerp(0.38f, 0.20f, (absOffset - 2f).coerceAtMost(1f))
-                                }
-                                val cardAlpha = lerp(inactiveAlpha, activeAlpha, tierFocusFactor)
-
-                                val inwardPullPx = when {
-                                    absOffset <= 1f -> 0f
-                                    absOffset <= 2f -> -signedOffset.sign * cardSizePx * 0.24f * (absOffset - 1f)
-                                    else -> -signedOffset.sign * cardSizePx * (0.24f + (absOffset - 2f).coerceAtMost(1f) * 0.24f)
-                                }
-
-                                val floatWeight = focusFraction * focusFraction * tierFocusFactor
-                                val floatBobPx = floatBobDpState.value * density.density
-                                val hoverTranslationY = (activeLiftPx + floatBobPx) * floatWeight
-                                val hoverRotationZ = floatTiltDegState.value * floatWeight
-
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = inwardPullPx
-                                translationY = hoverTranslationY
-                                rotationZ = hoverRotationZ
-                                alpha = cardAlpha
-                            }
-                            .focusRequester(cardFocusRequester)
-                            .onFocusChanged { state ->
-                                if (state.isFocused && console.id != latestHighlightedId) {
-                                    onHighlightTile(console.id)
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ConsoleCard(
-                            console = console,
-                            isSelected = isFocusedCard,
-                            onClick = {
-                                if (isFocusedCard) {
-                                    onOpenTile(console.id)
-                                } else {
-                                    onHighlightTile(console.id)
-                                    if (!isCentered && page in 0 until pagerState.pageCount) {
-                                        coroutineScope.launch {
-                                            runCatching {
-                                                pagerState.animateScrollToPage(
-                                                    page = page,
-                                                    animationSpec = ConsoleMotion.CarouselSnapSpring
-                                                )
-                                            }
-                                        }
+                    val captionGap = (cardSize * ((UiTokens.CarouselFocusedScale - 1f) / 2f) +
+                        (if (compactHeight) 6.dp else 10.dp)).coerceAtLeast(10.dp)
+                    val captionWidth = cardSize + pageSpacing * 0.72f
+                    val handleCardActivate = {
+                        if (isFocusedCard) {
+                            onOpenTile(console.id)
+                        } else {
+                            onHighlightTile(console.id)
+                            if (!isCentered && page in 0 until pagerState.pageCount) {
+                                coroutineScope.launch {
+                                    runCatching {
+                                        pagerState.animateScrollToPage(
+                                            page = page,
+                                            animationSpec = ConsoleMotion.CarouselSnapSpring
+                                        )
                                     }
                                 }
-                            },
-                            onDoubleClickOrOpen = { onOpenTile(console.id) },
-                            compact = compactHeight || cardSize < 120.dp,
-                            isControllerMode = isControllerMode,
-                            buttonGlyphStyle = buttonGlyphStyle,
-                            accentOverride = accentOverride,
-                            cornerSecondaryColor = secondaryAccentOverride,
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(zOrderIndex),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .aspectRatio(1f)
-                                .testTag("carousel_card_${console.id}")
-                        )
+                                .size(cardSize)
+                                .graphicsLayer {
+                                    val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                    val absOffset = signedOffset.absoluteValue
+                                    val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
+                                    val tierFocusFactor = tierFocusFactorState.value
+
+                                    val activeScale = when {
+                                        absOffset <= 1f -> lerp(UiTokens.CarouselFocusedScale, 0.82f, absOffset)
+                                        absOffset <= 2f -> lerp(0.82f, 0.70f, absOffset - 1f)
+                                        else -> lerp(0.70f, 0.62f, (absOffset - 2f).coerceAtMost(1f))
+                                    }
+                                    val inactiveScale = when {
+                                        absOffset <= 1f -> lerp(0.94f, 0.80f, absOffset)
+                                        absOffset <= 2f -> lerp(0.80f, 0.68f, absOffset - 1f)
+                                        else -> lerp(0.68f, 0.60f, (absOffset - 2f).coerceAtMost(1f))
+                                    }
+                                    val scale = lerp(inactiveScale, activeScale, tierFocusFactor)
+
+                                    val activeAlpha = when {
+                                        absOffset <= 1f -> lerp(1f, 0.80f, absOffset)
+                                        absOffset <= 2f -> lerp(0.80f, 0.56f, absOffset - 1f)
+                                        else -> lerp(0.56f, 0.28f, (absOffset - 2f).coerceAtMost(1f))
+                                    }
+                                    val inactiveAlpha = when {
+                                        absOffset <= 1f -> lerp(0.76f, 0.54f, absOffset)
+                                        absOffset <= 2f -> lerp(0.54f, 0.38f, absOffset - 1f)
+                                        else -> lerp(0.38f, 0.20f, (absOffset - 2f).coerceAtMost(1f))
+                                    }
+                                    val cardAlpha = lerp(inactiveAlpha, activeAlpha, tierFocusFactor)
+
+                                    val inwardPullPx = when {
+                                        absOffset <= 1f -> 0f
+                                        absOffset <= 2f -> -signedOffset.sign * cardSizePx * 0.24f * (absOffset - 1f)
+                                        else -> -signedOffset.sign * cardSizePx * (0.24f + (absOffset - 2f).coerceAtMost(1f) * 0.24f)
+                                    }
+
+                                    val floatWeight = focusFraction * focusFraction * tierFocusFactor
+                                    val floatBobPx = floatBobDpState.value * density.density
+                                    val hoverTranslationY = (activeLiftPx + floatBobPx) * floatWeight
+                                    val hoverRotationZ = floatTiltDegState.value * floatWeight
+
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationX = inwardPullPx
+                                    translationY = hoverTranslationY
+                                    rotationZ = hoverRotationZ
+                                    alpha = cardAlpha
+                                }
+                                .focusRequester(cardFocusRequester)
+                                .onFocusChanged { state ->
+                                    if (state.isFocused && console.id != latestHighlightedId) {
+                                        onHighlightTile(console.id)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ConsoleCard(
+                                console = console,
+                                isSelected = isFocusedCard,
+                                onClick = handleCardActivate,
+                                onDoubleClickOrOpen = { onOpenTile(console.id) },
+                                compact = compactHeight || cardSize < 120.dp,
+                                isControllerMode = isControllerMode,
+                                buttonGlyphStyle = buttonGlyphStyle,
+                                accentOverride = accentOverride,
+                                cornerSecondaryColor = secondaryAccentOverride,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .aspectRatio(1f)
+                                    .testTag("carousel_card_${console.id}")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(captionGap))
+
+                        // Stationary large stylized console nameplate & manufacturer/year caption
+                        Box(
+                            modifier = Modifier
+                                .requiredWidth(captionWidth)
+                                .graphicsLayer {
+                                    val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                    val absOffset = signedOffset.absoluteValue
+                                    val tierFocusFactor = tierFocusFactorState.value
+
+                                    val inwardPullPx = when {
+                                        absOffset <= 1f -> 0f
+                                        absOffset <= 2f -> -signedOffset.sign * cardSizePx * 0.24f * (absOffset - 1f)
+                                        else -> -signedOffset.sign * cardSizePx * (0.24f + (absOffset - 2f).coerceAtMost(1f) * 0.24f)
+                                    }
+
+                                    val activeCaptionAlpha = when {
+                                        absOffset <= 1f -> lerp(1f, 0.78f, absOffset)
+                                        absOffset <= 2f -> lerp(0.78f, 0.44f, absOffset - 1f)
+                                        else -> lerp(0.44f, 0.18f, (absOffset - 2f).coerceAtMost(1f))
+                                    }
+                                    val inactiveCaptionAlpha = when {
+                                        absOffset <= 1f -> lerp(0.76f, 0.50f, absOffset)
+                                        absOffset <= 2f -> lerp(0.50f, 0.30f, absOffset - 1f)
+                                        else -> lerp(0.30f, 0.14f, (absOffset - 2f).coerceAtMost(1f))
+                                    }
+                                    translationX = inwardPullPx
+                                    alpha = lerp(inactiveCaptionAlpha, activeCaptionAlpha, tierFocusFactor)
+                                }
+                                .focusProperties { canFocus = false }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = handleCardActivate
+                                ),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            ConsoleCardCaption(
+                                console = console,
+                                isFocused = isFocusedCard,
+                                compact = compactHeight,
+                                accentOverride = accentOverride,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("carousel_caption_${console.id}")
+                            )
+                        }
                     }
                 }
             }
@@ -673,9 +881,15 @@ private fun TierCarouselSection(
                 val settledOrCurrentPage by remember(pagerState, tiles.size) {
                     derivedStateOf { pagerState.currentPage.coerceIn(0, (tiles.size - 1).coerceAtLeast(0)) }
                 }
+                val dotsBottomPad = when {
+                    compactHeight && tierCount > 1 -> 22.dp
+                    compactHeight -> 3.dp
+                    tierCount > 1 -> 26.dp
+                    else -> 6.dp
+                }
                 Row(
                     modifier = Modifier
-                        .padding(top = 0.dp, bottom = if (compactHeight) 3.dp else 6.dp)
+                        .padding(top = 0.dp, bottom = dotsBottomPad)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically

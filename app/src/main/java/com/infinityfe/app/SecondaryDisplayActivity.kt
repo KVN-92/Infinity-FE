@@ -355,7 +355,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
             }
 
             if (uiState.isDualScreenActive) {
-                InfinityTheme(accentColorArgb = coord.dynamicAccentColorArgb) {
+                InfinityTheme(
+                    accentColorArgb = coord.dynamicAccentColorArgb,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle
+                ) {
                     ProvideThorDisplayMetrics {
                         Box(
                             modifier = Modifier

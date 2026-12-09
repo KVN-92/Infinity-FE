@@ -88,6 +88,7 @@ import com.infinityfe.app.emulator.SystemEmulatorScanResult
 import com.infinityfe.app.emulator.buildCompatibleRetroArchCoreOptions
 import com.infinityfe.app.emulator.filterInstalledAppsForConsole
 import com.infinityfe.app.ui.components.AnimatedNeonToggle
+import com.infinityfe.app.ui.components.ButtonGlyphCap
 import com.infinityfe.app.ui.components.ButtonPrompt
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleActionBadge
@@ -746,19 +747,14 @@ fun EmulatorPickerScreen(
                                     color = InfinityColors.TextPrimary,
                                     maxLines = 1
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = InfinityColors.SurfaceCard,
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
-                                ) {
-                                    Text(
-                                        text = glyphs.back,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accent,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
-                                    )
-                                }
+                                ButtonGlyphCap(
+                                    key = glyphs.back,
+                                    style = buttonGlyphStyle,
+                                    accent = accent,
+                                    highlighted = true,
+                                    capSize = 16.dp,
+                                    compact = true
+                                )
                             }
                         }
 
@@ -837,26 +833,14 @@ fun EmulatorPickerScreen(
                                     tint = if (isSearchOpen || isQueryActive) accent else InfinityColors.TextSecondary,
                                     modifier = Modifier.size(14.dp)
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = if (isSearchOpen || isQueryActive) accent else InfinityColors.SurfaceCard,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        (if (isSearchOpen || isQueryActive) accent else InfinityColors.TextSecondary).copy(alpha = 0.55f)
-                                    )
-                                ) {
-                                    Text(
-                                        text = glyphs.search,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSearchOpen || isQueryActive) {
-                                            highContrastOnAccent(accent)
-                                        } else {
-                                            InfinityColors.TextSecondary
-                                        },
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
-                                }
+                                ButtonGlyphCap(
+                                    key = glyphs.search,
+                                    style = buttonGlyphStyle,
+                                    accent = accent,
+                                    highlighted = isSearchOpen || isQueryActive,
+                                    capSize = 16.dp,
+                                    compact = true
+                                )
                                 if (isQueryActive && !isSearchOpen) {
                                     Text(
                                         text = searchQuery,
@@ -941,7 +925,12 @@ fun EmulatorPickerScreen(
                 horizontalArrangement = Arrangement.spacedBy(if (narrowLayout) 5.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PickerBumperHint(label = "L1", accent = accent, highlighted = tabBarFocused)
+                PickerBumperHint(
+                    label = glyphs.leftBumper,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    accent = accent,
+                    highlighted = tabBarFocused
+                )
 
                 EmulatorPickerTab.entries.forEach { tab ->
                     val isSelectedTab = tab == activeTab
@@ -1025,7 +1014,12 @@ fun EmulatorPickerScreen(
                     }
                 }
 
-                PickerBumperHint(label = "R1", accent = accent, highlighted = tabBarFocused)
+                PickerBumperHint(
+                    label = glyphs.rightBumper,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    accent = accent,
+                    highlighted = tabBarFocused
+                )
             }
 
             // 3. Compact 2-Column Grid for RetroArch Cores & Installed Apps
@@ -1161,6 +1155,7 @@ fun EmulatorPickerScreen(
                                     statusBadge = statusBadge,
                                     accent = accent,
                                     confirmGlyph = glyphs.confirm,
+                                    buttonGlyphStyle = buttonGlyphStyle,
                                     onClick = {
                                         onTouchInput()
                                         activateItem(item)
@@ -1195,6 +1190,7 @@ fun EmulatorPickerScreen(
                                     statusBadge = statusBadge,
                                     accent = accent,
                                     confirmGlyph = glyphs.confirm,
+                                    buttonGlyphStyle = buttonGlyphStyle,
                                     onClick = {
                                         onTouchInput()
                                         activateItem(item)
@@ -1207,10 +1203,10 @@ fun EmulatorPickerScreen(
                 }
             }
 
-            // 4. Pinned Bottom Controller Glyph Bar (L1/R1, Y, X, B, A)
+            // 4. Pinned Bottom Controller Glyph Bar
             ButtonPromptBar(
                 prompts = buildList {
-                    add(ButtonPrompt("L1/R1", "Tab"))
+                    add(ButtonPrompt(glyphs.bumpers, "Tab"))
                     add(ButtonPrompt(glyphs.search, if (isSearchOpen) "Hide Search" else "Search"))
                     add(ButtonPrompt(glyphs.favorite, "Auto"))
                     add(
@@ -1471,6 +1467,7 @@ private fun EmulatorPickerGridCard(
     statusBadge: Pair<String, Color>,
     accent: Color,
     confirmGlyph: String,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1564,19 +1561,14 @@ private fun EmulatorPickerGridCard(
                     modifier = Modifier.weight(1f)
                 )
                 if (isFocused) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = accent
-                    ) {
-                        Text(
-                            text = confirmGlyph,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
-                            color = highContrastOnAccent(accent),
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 0.5.dp)
-                        )
-                    }
+                    ButtonGlyphCap(
+                        key = confirmGlyph,
+                        style = buttonGlyphStyle,
+                        accent = accent,
+                        highlighted = true,
+                        capSize = 16.dp,
+                        compact = true
+                    )
                 }
             }
         }
@@ -1586,25 +1578,17 @@ private fun EmulatorPickerGridCard(
 @Composable
 private fun PickerBumperHint(
     label: String,
+    buttonGlyphStyle: ButtonGlyphStyle,
     accent: Color,
     highlighted: Boolean
 ) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = if (highlighted) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceCard,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (highlighted) accent else InfinityColors.BorderSubtle
-        )
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (highlighted) accent else InfinityColors.TextSecondary,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-        )
-    }
+    ButtonGlyphCap(
+        key = label,
+        style = buttonGlyphStyle,
+        accent = accent,
+        highlighted = highlighted,
+        compact = true
+    )
 }
 
 @Composable

@@ -439,7 +439,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            InfinityTheme(accentColorArgb = coord.dynamicAccentColorArgb) {
+            InfinityTheme(
+                accentColorArgb = coord.dynamicAccentColorArgb,
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle
+            ) {
                 ProvideThorDisplayMetrics {
                     BoxWithConstraints(
                         modifier = Modifier

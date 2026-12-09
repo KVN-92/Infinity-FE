@@ -110,6 +110,7 @@ import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.components.readAllStorageVolumes
+import com.infinityfe.app.ui.input.buttonGlyphDisplayName
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
@@ -2001,10 +2002,7 @@ fun SettingsTopShowcasePane(
                 SettingsCategory.CONTROLS -> {
                     val deadzoneFraction = (meta?.deadzoneFraction ?: uiState.settings.analogDeadzone).coerceIn(0.05f, 0.90f)
                     val deadzonePct = (deadzoneFraction * 100f).toInt()
-                    val glyphStyleLabel = when (uiState.settings.buttonGlyphStyle) {
-                        com.infinityfe.app.data.prefs.ButtonGlyphStyle.XBOX -> "Xbox"
-                        com.infinityfe.app.data.prefs.ButtonGlyphStyle.NINTENDO -> "Nintendo"
-                    }
+                    val glyphStyleLabel = buttonGlyphDisplayName(uiState.settings.buttonGlyphStyle)
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = InfinityColors.SurfaceObsidian,

@@ -71,6 +71,7 @@ import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSubpageCardRow
+import com.infinityfe.app.ui.input.buttonGlyphDisplayName
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -159,11 +160,7 @@ internal fun SettingsCategoriesView(
                 emuOverrides > 0 -> "$emuOverrides set • ${uiState.androidApps.size} apps"
                 else -> "${uiState.androidApps.size} apps"
             },
-            SettingsCategory.CONTROLS to if (uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX) {
-                "Xbox • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"}"
-            } else {
-                "Nintendo • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"}"
-            }
+            SettingsCategory.CONTROLS to "${buttonGlyphDisplayName(uiState.settings.buttonGlyphStyle)} • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"}"
         )
     }
 
@@ -628,7 +625,7 @@ private fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityUi
     SettingsSubcategory.SYSTEM_LAUNCHER -> if (uiState.isDefaultHomeLauncher) "Active Default" else "Not Default"
     SettingsSubcategory.DIAGNOSTICS_LOGS -> "${uiState.diagnosticLogs.size} events"
     SettingsSubcategory.CONTROLLER_MAPPING -> {
-        val glyph = if (uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX) "Xbox" else "Nintendo"
+        val glyph = buttonGlyphDisplayName(uiState.settings.buttonGlyphStyle)
         if (uiState.settings.swapConfirmBackButtons) "$glyph • Swapped" else glyph
     }
     SettingsSubcategory.ANALOG_SENSITIVITY -> "${(uiState.settings.analogDeadzone * 100).toInt()}% Deadzone"

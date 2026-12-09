@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -97,8 +98,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -106,6 +111,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -139,12 +145,18 @@ import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.retroachievements.RaSubTab
+import com.infinityfe.app.ui.input.ButtonGlyphRole
+import com.infinityfe.app.ui.input.PlayStationSymbol
+import com.infinityfe.app.ui.input.buttonGlyphVisualSpec
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.input.resolveButtonGlyphRole
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
@@ -260,8 +272,10 @@ fun ConsoleCornerHud(
             }
             val availableLeftWidth = ((maxWidth - measuredCenterWidthDp) / 2f - UiTokens.TopHeaderSlotSpacing)
                 .coerceAtLeast(logoSize)
+            val glyphStyle = LocalButtonGlyphStyle.current
+            val glyphs = remember(glyphStyle) { buttonGlyphsFor(glyphStyle) }
 
-            // Center: LT + animated icon-only / active icon+title tabs + RT (Horizontally centered relative to full display width)
+            // Center: Trigger + animated icon-only / active icon+title tabs + Trigger (Horizontally centered relative to full display width)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
@@ -270,7 +284,7 @@ fun ConsoleCornerHud(
                     .onSizeChanged { centerRailWidthPx = it.width }
                     .testTag("bottom_deck_tab_rail")
             ) {
-                HudTriggerBadge(label = "LT", accent = accent, compact = ultraCompact)
+                HudTriggerBadge(label = glyphs.leftTrigger, style = glyphStyle, accent = accent, compact = ultraCompact)
 
                 LazyRow(
                     state = sectionListState,
@@ -409,7 +423,7 @@ fun ConsoleCornerHud(
                     }
                 }
 
-                HudTriggerBadge(label = "RT", accent = accent, compact = ultraCompact)
+                HudTriggerBadge(label = glyphs.rightTrigger, style = glyphStyle, accent = accent, compact = ultraCompact)
             }
 
             // Left: Compact Infinity emblem + folder/platform title & count (to the left of centered LT/RT tabs)
@@ -782,20 +796,13 @@ fun ConsoleOsActionButton(
             )
         ) {
             if (!buttonGlyph.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(5.dp),
-                    color = if (primary) InfinityColors.ObsidianBase.copy(alpha = 0.26f) else accent.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, contentColor.copy(alpha = 0.35f))
-                ) {
-                    Text(
-                        text = buttonGlyph,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.Black,
-                        color = contentColor,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+                ButtonGlyphCap(
+                    key = buttonGlyph,
+                    accent = accent,
+                    highlighted = isFocused,
+                    capSize = if (compact) 18.dp else 20.dp,
+                    compact = compact
+                )
             }
             if (leadingIcon != null) {
                 Icon(
@@ -829,28 +836,185 @@ fun ConsoleOsActionButton(
 }
 
 @Composable
+fun ButtonGlyphSymbolCanvas(
+    symbol: PlayStationSymbol,
+    color: Color,
+    strokeWidthDp: Dp = 1.65.dp,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val strokePx = strokeWidthDp.toPx()
+        val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val w = size.width
+        val h = size.height
+        val minDim = size.minDimension
+        when (symbol) {
+            PlayStationSymbol.CROSS -> {
+                val inset = minDim * 0.25f
+                drawLine(
+                    color = color,
+                    start = Offset(inset, inset),
+                    end = Offset(w - inset, h - inset),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(w - inset, inset),
+                    end = Offset(inset, h - inset),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+            PlayStationSymbol.CIRCLE -> {
+                drawCircle(
+                    color = color,
+                    radius = minDim * 0.30f,
+                    center = Offset(w / 2f, h / 2f),
+                    style = stroke
+                )
+            }
+            PlayStationSymbol.SQUARE -> {
+                val inset = minDim * 0.24f
+                drawRect(
+                    color = color,
+                    topLeft = Offset(inset, inset),
+                    size = Size(w - inset * 2f, h - inset * 2f),
+                    style = stroke
+                )
+            }
+            PlayStationSymbol.TRIANGLE -> {
+                val path = Path().apply {
+                    moveTo(w * 0.5f, h * 0.22f)
+                    lineTo(w * 0.78f, h * 0.73f)
+                    lineTo(w * 0.22f, h * 0.73f)
+                    close()
+                }
+                drawPath(path = path, color = color, style = stroke)
+            }
+        }
+    }
+}
+
+@Composable
+fun ButtonGlyphCap(
+    key: String,
+    style: ButtonGlyphStyle = LocalButtonGlyphStyle.current,
+    accent: Color = LocalAccentColor.current,
+    highlighted: Boolean = false,
+    capSize: Dp = 20.dp,
+    compact: Boolean = false,
+    contentTintOverride: Color? = null,
+    containerColorOverride: Color? = null,
+    borderColorOverride: Color? = null,
+    modifier: Modifier = Modifier
+) {
+    val trimmed = key.trim()
+    val spec = remember(trimmed, style, accent, highlighted) {
+        buttonGlyphVisualSpec(
+            key = trimmed,
+            style = style,
+            fallbackAccent = accent,
+            highlighted = highlighted
+        )
+    }
+    val containerColor = containerColorOverride ?: spec.capContainerColor
+    val borderColor = borderColorOverride ?: spec.capBorderColor
+    val contentTint = contentTintOverride ?: spec.contentColor
+    val renderAsCircle = spec.isCircularCap && trimmed.length <= 2
+
+    if (renderAsCircle) {
+        Surface(
+            shape = CircleShape,
+            color = containerColor,
+            border = BorderStroke(if (capSize >= 32.dp) 1.5.dp else 1.25.dp, borderColor),
+            shadowElevation = 0.dp,
+            modifier = modifier.size(capSize)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                val symbol = spec.psSymbol
+                if (symbol != null) {
+                    val symbolStroke = (capSize.value * 0.088f).coerceIn(1.45f, 3.0f).dp
+                    ButtonGlyphSymbolCanvas(
+                        symbol = symbol,
+                        color = contentTint,
+                        strokeWidthDp = symbolStroke,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding((capSize.value * 0.10f).dp)
+                    )
+                } else {
+                    val fontSp = (capSize.value * 0.54f).coerceIn(9.5f, 22f).sp
+                    Text(
+                        text = trimmed,
+                        fontFamily = if (trimmed == "+" || trimmed == "-") InfinityMonoFont else InfinityDisplayFont,
+                        fontSize = fontSp,
+                        lineHeight = fontSp,
+                        fontWeight = FontWeight.Black,
+                        color = contentTint,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(if (compact) 4.dp else 5.dp),
+            color = containerColor,
+            border = BorderStroke(1.dp, borderColor),
+            shadowElevation = 0.dp,
+            modifier = modifier
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(
+                    horizontal = if (compact) 5.dp else 6.dp,
+                    vertical = if (compact) 1.5.dp else 2.dp
+                )
+            ) {
+                val symbol = spec.psSymbol
+                if (symbol != null) {
+                    ButtonGlyphSymbolCanvas(
+                        symbol = symbol,
+                        color = contentTint,
+                        strokeWidthDp = if (compact) 1.45.dp else 1.65.dp,
+                        modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+                    )
+                } else {
+                    Text(
+                        text = trimmed,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.Bold,
+                        color = contentTint,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HudTriggerBadge(
     label: String,
+    style: ButtonGlyphStyle,
     accent: Color,
     compact: Boolean = false
 ) {
-    Surface(
-        shape = RoundedCornerShape(5.dp),
-        color = InfinityColors.ObsidianContainer,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.52f))
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = InfinityMonoFont,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            modifier = Modifier.padding(
-                horizontal = if (compact) 4.dp else 6.dp,
-                vertical = if (compact) 1.dp else 2.dp
-            )
-        )
-    }
+    ButtonGlyphCap(
+        key = label,
+        style = style,
+        accent = accent,
+        highlighted = true,
+        compact = compact
+    )
 }
 
 @Composable
@@ -1100,10 +1264,10 @@ fun contextButtonPromptsFor(
 ): List<ButtonPrompt> {
     val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val coord = uiState.coordinator
-    val l1r1Key = UiTokens.PrimaryBottomLeftGlyphs[0]
-    val l2r2Key = UiTokens.PrimaryBottomLeftGlyphs[1]
-    val selectKey = UiTokens.PrimaryBottomLeftGlyphs[2]
-    val startKey = UiTokens.PrimaryBottomRightGlyphs[0]
+    val l1r1Key = glyphs.bumpers
+    val l2r2Key = glyphs.triggers
+    val selectKey = glyphs.select
+    val startKey = glyphs.start
 
     if (coord.activeTextEditId != null) {
         return listOf(
@@ -1137,7 +1301,7 @@ fun contextButtonPromptsFor(
             else -> "Select"
         }
         return listOf(
-            ButtonPrompt("L1", "Hide"),
+            ButtonPrompt(glyphs.leftBumper, "Hide"),
             ButtonPrompt(glyphs.favorite, "Favorite"),
             ButtonPrompt(glyphs.back, "Close"),
             ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true)
@@ -1400,38 +1564,43 @@ fun contextButtonPromptsFor(
     }
 }
 
-private fun partitionAndOrderBottomPrompts(
-    prompts: List<ButtonPrompt>
+internal fun partitionAndOrderBottomPrompts(
+    prompts: List<ButtonPrompt>,
+    glyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX
 ): Pair<List<ButtonPrompt>, List<ButtonPrompt>> {
     fun leftRank(key: String): Int? {
-        val normalized = key.trim()
-        val exactIdx = UiTokens.PrimaryBottomLeftGlyphs.indexOfFirst { it.equals(normalized, ignoreCase = true) }
-        if (exactIdx >= 0) return exactIdx * 2
-        return when {
-            normalized.equals("L1", ignoreCase = true) ||
-                normalized.equals("R1", ignoreCase = true) ||
-                normalized.equals("LB/RB", ignoreCase = true) -> 1
-            normalized.equals("L2", ignoreCase = true) ||
-                normalized.equals("R2", ignoreCase = true) ||
-                normalized.equals("LT/RT", ignoreCase = true) -> 3
-            normalized.equals("SEL", ignoreCase = true) -> 5
+        return when (resolveButtonGlyphRole(key, glyphStyle)) {
+            ButtonGlyphRole.BUMPER -> 0
+            ButtonGlyphRole.TRIGGER -> 2
+            ButtonGlyphRole.SELECT -> 4
             else -> null
         }
     }
 
     fun rightRank(key: String): Int? {
         val normalized = key.trim()
-        val exactIdx = UiTokens.PrimaryBottomRightGlyphs.indexOfFirst { it.equals(normalized, ignoreCase = true) }
-        if (exactIdx >= 0) return exactIdx * 2
-        if (normalized.startsWith("Hold ", ignoreCase = true)) {
-            val base = normalized.removePrefix("Hold ").removePrefix("hold ").trim()
-            val baseIdx = UiTokens.PrimaryBottomRightGlyphs.indexOfFirst { it.equals(base, ignoreCase = true) }
-            if (baseIdx >= 0) return baseIdx * 2 + 1
-        }
-        return when {
-            normalized.equals("Enter", ignoreCase = true) -> UiTokens.PrimaryBottomRightGlyphs.size * 2
+        val directRank = when (resolveButtonGlyphRole(normalized, glyphStyle)) {
+            ButtonGlyphRole.START -> 0
+            ButtonGlyphRole.SEARCH -> 2
+            ButtonGlyphRole.FAVORITE -> 4
+            ButtonGlyphRole.BACK -> 6
+            ButtonGlyphRole.CONFIRM -> 8
             else -> null
         }
+        if (directRank != null) return directRank
+        if (normalized.startsWith("Hold ", ignoreCase = true)) {
+            val base = normalized.removePrefix("Hold ").removePrefix("hold ").trim()
+            val baseRank = when (resolveButtonGlyphRole(base, glyphStyle)) {
+                ButtonGlyphRole.START -> 1
+                ButtonGlyphRole.SEARCH -> 3
+                ButtonGlyphRole.FAVORITE -> 5
+                ButtonGlyphRole.BACK -> 7
+                ButtonGlyphRole.CONFIRM -> 9
+                else -> null
+            }
+            if (baseRank != null) return baseRank
+        }
+        return if (normalized.equals("Enter", ignoreCase = true)) 10 else null
     }
 
     val leftIndexed = mutableListOf<Triple<Int, Int, ButtonPrompt>>()
@@ -1442,7 +1611,7 @@ private fun partitionAndOrderBottomPrompts(
         if (rRank != null) {
             rightIndexed.add(Triple(rRank, originalIndex, prompt))
         } else {
-            val lRank = leftRank(prompt.key) ?: (UiTokens.PrimaryBottomLeftGlyphs.size * 2 + 1)
+            val lRank = leftRank(prompt.key) ?: 7
             leftIndexed.add(Triple(lRank, originalIndex, prompt))
         }
     }
@@ -1462,9 +1631,10 @@ fun ButtonPromptBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val glyphStyle = LocalButtonGlyphStyle.current
     val metrics = LocalThorDisplayMetrics.current
-    val (leftPrompts, rightPrompts) = remember(prompts) {
-        partitionAndOrderBottomPrompts(prompts)
+    val (leftPrompts, rightPrompts) = remember(prompts, glyphStyle) {
+        partitionAndOrderBottomPrompts(prompts, glyphStyle)
     }
     val orderedPrompts = remember(leftPrompts, rightPrompts) {
         leftPrompts + rightPrompts
@@ -1507,7 +1677,9 @@ fun ButtonPromptBar(
                         GlyphHint(
                             key = prompt.key,
                             label = prompt.label,
-                            keyColor = if (prompt.highlighted) accent else InfinityColors.TextSecondary
+                            highlighted = prompt.highlighted,
+                            accent = accent,
+                            glyphStyle = glyphStyle
                         )
                     }
                 }
@@ -1522,7 +1694,9 @@ fun ButtonPromptBar(
                         GlyphHint(
                             key = prompt.key,
                             label = prompt.label,
-                            keyColor = if (prompt.highlighted) accent else InfinityColors.TextSecondary
+                            highlighted = prompt.highlighted,
+                            accent = accent,
+                            glyphStyle = glyphStyle
                         )
                     }
                 }
@@ -1540,10 +1714,10 @@ fun ButtonPromptBar(
     val glyphs = buttonGlyphsFor(glyphStyle)
     ButtonPromptBar(
         prompts = listOf(
-            ButtonPrompt(UiTokens.PrimaryBottomLeftGlyphs[0], "System"),
-            ButtonPrompt(UiTokens.PrimaryBottomLeftGlyphs[1], "Pages"),
-            ButtonPrompt(UiTokens.PrimaryBottomLeftGlyphs[2], if (isDualScreen) "Swap" else "Apps"),
-            ButtonPrompt(UiTokens.PrimaryBottomRightGlyphs[0], "Settings"),
+            ButtonPrompt(glyphs.bumpers, "System"),
+            ButtonPrompt(glyphs.triggers, "Pages"),
+            ButtonPrompt(glyphs.select, if (isDualScreen) "Swap" else "Apps"),
+            ButtonPrompt(glyphs.start, "Settings"),
             ButtonPrompt(glyphs.search, "Search"),
             ButtonPrompt(glyphs.favorite, "Favorite"),
             ButtonPrompt(glyphs.back, "Back"),
@@ -1554,26 +1728,81 @@ fun ButtonPromptBar(
 }
 
 @Composable
-private fun GlyphHint(key: String, label: String, keyColor: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Surface(
-            shape = RoundedCornerShape(5.dp),
-            color = InfinityColors.SurfaceCard,
-            border = BorderStroke(1.dp, keyColor.copy(alpha = 0.55f))
-        ) {
-            Text(
-                text = key,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = keyColor,
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+private fun GlyphHint(
+    key: String,
+    label: String,
+    highlighted: Boolean,
+    accent: Color,
+    glyphStyle: ButtonGlyphStyle
+) {
+    val trimmedKey = key.trim()
+    val isHoldPrompt = trimmedKey.startsWith("Hold ", ignoreCase = true)
+    val baseKey = if (isHoldPrompt) trimmedKey.drop(5).trim() else trimmedKey
+    val role = resolveButtonGlyphRole(baseKey, glyphStyle)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (isHoldPrompt && role != ButtonGlyphRole.OTHER) {
+            val holdBorderColor = (if (highlighted) accent else InfinityColors.TextSecondary).copy(alpha = 0.45f)
+            Surface(
+                shape = RoundedCornerShape(5.dp),
+                color = InfinityColors.SurfaceCard,
+                border = BorderStroke(1.dp, holdBorderColor)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(start = 5.dp, end = 3.dp, top = 2.dp, bottom = 2.dp)
+                ) {
+                    Text(
+                        text = "Hold",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (highlighted) accent else InfinityColors.TextSecondary
+                    )
+                    ButtonGlyphCap(
+                        key = baseKey,
+                        style = glyphStyle,
+                        accent = accent,
+                        highlighted = highlighted,
+                        capSize = 16.dp,
+                        compact = true
+                    )
+                }
+            }
+        } else if (role != ButtonGlyphRole.OTHER) {
+            ButtonGlyphCap(
+                key = trimmedKey,
+                style = glyphStyle,
+                accent = accent,
+                highlighted = highlighted,
+                capSize = 18.dp,
+                compact = true
             )
+        } else {
+            val navKeyColor = if (highlighted) accent else InfinityColors.TextSecondary
+            Surface(
+                shape = RoundedCornerShape(5.dp),
+                color = InfinityColors.SurfaceCard,
+                border = BorderStroke(1.dp, navKeyColor.copy(alpha = 0.55f))
+            ) {
+                Text(
+                    text = trimmedKey,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = navKeyColor,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                )
+            }
         }
-        Spacer(Modifier.width(4.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = InfinityColors.TextSecondary
+            color = InfinityColors.TextSecondary,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -1594,7 +1823,6 @@ fun ConsoleCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
     val platColor = remember(console.accentHex, accent, accentOverride) {
         accentOverride ?: DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
     }
@@ -1707,66 +1935,7 @@ fun ConsoleCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Top Bar: Platform short badge (left) + Game count pill (right)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = platColor.copy(alpha = if (isSelected) 0.28f else 0.18f),
-                            border = BorderStroke(1.dp, platColor.copy(alpha = if (isSelected) 0.70f else 0.40f))
-                        ) {
-                            Text(
-                                text = console.shortName,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isSelected) InfinityColors.TextPrimary else platColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip,
-                                modifier = Modifier.padding(
-                                    horizontal = if (tightCard) 5.dp else 7.dp,
-                                    vertical = 2.dp
-                                )
-                            )
-                        }
-
-                        val compactCount = when (console.kind) {
-                            ConsoleTileKind.ALL_GAMES_FOLDER,
-                            ConsoleTileKind.FAVORITES_FOLDER,
-                            ConsoleTileKind.RECENT_FOLDER,
-                            ConsoleTileKind.COLLECTIONS_FOLDER,
-                            ConsoleTileKind.CONSOLES_FOLDER,
-                            ConsoleTileKind.CONSOLE_CATEGORY,
-                            ConsoleTileKind.CUSTOM_FOLDER -> if (tightCard) "${console.gameCount}" else (console.subtitle ?: "${console.gameCount}")
-                            ConsoleTileKind.ANDROID_GAMES,
-                            ConsoleTileKind.ROM_PLATFORM -> if (tightCard) "${console.gameCount}" else (console.subtitle ?: "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}")
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = InfinityColors.ObsidianBase.copy(alpha = 0.74f),
-                            border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
-                        ) {
-                            Text(
-                                text = compactCount,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                color = if (console.gameCount > 0) InfinityColors.TextPrimary else InfinityColors.TextMuted,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(
-                                    horizontal = if (tightCard) 5.dp else 7.dp,
-                                    vertical = 2.dp
-                                )
-                            )
-                        }
-                    }
-
-                    // Center Hero: 100% Hardware-Accurate Console Silhouette
+                    // Center Hero: Hardware-Accurate Console Silhouette
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1786,81 +1955,164 @@ fun ConsoleCard(
                         )
                     }
 
-                    // Bottom Label: Console Name + Compact Year/Prompt Footer
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (tightCard) 1.dp else 2.dp)
-                    ) {
-                        Text(
-                            text = console.displayName,
-                            style = if (tightCard) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        if (isSelected && isControllerMode) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = platColor.copy(alpha = 0.24f),
-                                    border = BorderStroke(1.dp, platColor.copy(alpha = 0.65f))
-                                ) {
-                                    Text(
-                                        text = glyphs.confirm,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = InfinityMonoFont,
-                                        fontWeight = FontWeight.Black,
-                                        color = platColor,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "OPEN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = InfinityMonoFont,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.6.sp,
-                                    color = platColor
-                                )
-                            }
+                    // Bottom Footer: Short console name paired with game count underneath the silhouette
+                    val compactCount = when (console.kind) {
+                        ConsoleTileKind.ALL_GAMES_FOLDER,
+                        ConsoleTileKind.FAVORITES_FOLDER,
+                        ConsoleTileKind.RECENT_FOLDER,
+                        ConsoleTileKind.COLLECTIONS_FOLDER,
+                        ConsoleTileKind.CONSOLES_FOLDER,
+                        ConsoleTileKind.CONSOLE_CATEGORY,
+                        ConsoleTileKind.CUSTOM_FOLDER -> if (tightCard) "${console.gameCount}" else (console.subtitle ?: "${console.gameCount}")
+                        ConsoleTileKind.ANDROID_GAMES,
+                        ConsoleTileKind.ROM_PLATFORM -> if (tightCard) {
+                            "${console.gameCount}"
                         } else {
-                            val subline = when (console.kind) {
-                                ConsoleTileKind.ALL_GAMES_FOLDER -> console.manufacturer.ifBlank { "All Games" }
-                                ConsoleTileKind.FAVORITES_FOLDER -> "Favorites"
-                                ConsoleTileKind.RECENT_FOLDER -> "Recently Played"
-                                ConsoleTileKind.COLLECTIONS_FOLDER -> "Collections"
-                                ConsoleTileKind.CONSOLES_FOLDER -> "All Systems"
-                                ConsoleTileKind.CONSOLE_CATEGORY -> console.manufacturer
-                                ConsoleTileKind.ANDROID_GAMES -> "Android"
-                                ConsoleTileKind.CUSTOM_FOLDER -> "Custom Folder"
-                                ConsoleTileKind.ROM_PLATFORM -> if (console.releaseYear > 0) {
-                                    "${console.manufacturer} • ${console.releaseYear}"
-                                } else {
-                                    console.manufacturer
-                                }
-                            }
+                            console.subtitle ?: "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (tightCard) 3.dp else 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (tightCard) 4.dp else 6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = platColor.copy(alpha = if (isSelected) 0.28f else 0.18f),
+                            border = BorderStroke(1.dp, platColor.copy(alpha = if (isSelected) 0.72f else 0.42f)),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
                             Text(
-                                text = subline,
+                                text = console.shortName,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextMuted,
-                                textAlign = TextAlign.Center,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isSelected) InfinityColors.TextPrimary else platColor,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.padding(
+                                    horizontal = if (tightCard) 5.dp else 7.dp,
+                                    vertical = 2.dp
+                                )
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = InfinityColors.ObsidianBase.copy(alpha = 0.76f),
+                            border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
+                        ) {
+                            Text(
+                                text = compactCount,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                color = if (console.gameCount > 0) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    horizontal = if (tightCard) 5.dp else 7.dp,
+                                    vertical = 2.dp
+                                )
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+fun formatConsoleCaptionSubtitle(console: ConsoleTileInfo): String = when (console.kind) {
+    ConsoleTileKind.ALL_GAMES_FOLDER -> console.manufacturer.ifBlank { "Complete Library" }
+    ConsoleTileKind.FAVORITES_FOLDER -> "Favorites"
+    ConsoleTileKind.RECENT_FOLDER -> "Recently Played"
+    ConsoleTileKind.COLLECTIONS_FOLDER -> "Collections"
+    ConsoleTileKind.CONSOLES_FOLDER -> "All Systems"
+    ConsoleTileKind.CONSOLE_CATEGORY -> console.manufacturer.ifBlank { "System Group" }
+    ConsoleTileKind.ANDROID_GAMES -> "Android"
+    ConsoleTileKind.CUSTOM_FOLDER -> "Custom Folder"
+    ConsoleTileKind.ROM_PLATFORM -> if (console.releaseYear > 0 && console.manufacturer.isNotBlank()) {
+        "${console.manufacturer} • ${console.releaseYear}"
+    } else if (console.releaseYear > 0) {
+        console.releaseYear.toString()
+    } else {
+        console.manufacturer.ifBlank { "Retro System" }
+    }
+}
+
+@Composable
+fun ConsoleCardCaption(
+    console: ConsoleTileInfo,
+    isFocused: Boolean,
+    compact: Boolean = false,
+    accentOverride: Color? = null,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentColor.current
+    val platColor = remember(console.accentHex, accent, accentOverride) {
+        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
+    }
+    val titleSize = if (compact) 14.5.sp else 17.5.sp
+    val sublineSize = if (compact) 11.sp else 12.sp
+    val sublineText = remember(console.kind, console.manufacturer, console.releaseYear) {
+        formatConsoleCaptionSubtitle(console)
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+    ) {
+        Text(
+            text = console.displayName,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = InfinityDisplayFont,
+                fontSize = titleSize,
+                lineHeight = titleSize * 1.12f,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.25).sp,
+                shadow = Shadow(
+                    color = InfinityColors.OledBlack.copy(alpha = 0.94f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 8f
+                )
+            ),
+            color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary.copy(alpha = 0.90f),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Box(
+            modifier = Modifier
+                .width(if (isFocused) 28.dp else 18.dp)
+                .height(2.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isFocused) platColor.copy(alpha = 0.92f)
+                    else InfinityColors.HairlineBorder.copy(alpha = 0.85f)
+                )
+        )
+
+        Text(
+            text = sublineText,
+            fontFamily = InfinityMonoFont,
+            fontSize = sublineSize,
+            lineHeight = sublineSize * 1.18f,
+            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+            letterSpacing = 0.45.sp,
+            color = if (isFocused) platColor.copy(alpha = 0.95f) else InfinityColors.TextSecondary.copy(alpha = 0.80f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

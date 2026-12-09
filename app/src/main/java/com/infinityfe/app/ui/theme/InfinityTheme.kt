@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.R
+import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 
 object InfinityColors {
     val OledBlack = Color(0xFF000000)
@@ -78,6 +79,7 @@ val InfinityMonoFont = FontFamily(
 )
 
 val LocalAccentColor = compositionLocalOf { InfinityColors.DefaultAccent }
+val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.XBOX }
 
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(
@@ -188,6 +190,7 @@ fun Modifier.neonAmbientBackdrop(
 @Composable
 fun InfinityTheme(
     accentColorArgb: Long = 0xFF38BDF8L,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     content: @Composable () -> Unit
 ) {
     val targetAccent = remember(accentColorArgb) { Color(accentColorArgb) }
@@ -217,7 +220,10 @@ fun InfinityTheme(
         )
     }
 
-    CompositionLocalProvider(LocalAccentColor provides animatedAccent) {
+    CompositionLocalProvider(
+        LocalAccentColor provides animatedAccent,
+        LocalButtonGlyphStyle provides buttonGlyphStyle
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = InfinityTypography,

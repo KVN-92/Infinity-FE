@@ -167,7 +167,7 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "disp_sub_diagnostics" ->
         "Inspect connected screens, resolutions, refresh rates, and which display is detected as your secondary screen."
     key == "ctrl_glyphs" ->
-        "Changes the button icons shown in on-screen hints between Xbox layout (A/B/X/Y) and Nintendo layout."
+        "Changes the button icons shown in on-screen hints between Xbox, PlayStation, Nintendo Switch, and Generic neutral styles with authentic system colors."
     key == "ctrl_swap_ab" ->
         "Swaps the physical Confirm and Back buttons on your controller if you prefer the opposite button to select items."
     key == "ctrl_haptics" ->

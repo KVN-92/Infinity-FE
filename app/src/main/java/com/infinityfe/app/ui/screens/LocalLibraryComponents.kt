@@ -84,6 +84,7 @@ import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.emulator.EmulatorCatalog
+import com.infinityfe.app.ui.components.ButtonGlyphCap
 import com.infinityfe.app.ui.components.ConsoleCard
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
@@ -265,19 +266,14 @@ fun LocalLibraryHeaderBar(
                         tint = if (isQueryActive) accentColor else InfinityColors.TextSecondary,
                         modifier = Modifier.size(14.dp)
                     )
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = if (isQueryActive) accentColor else InfinityColors.SurfaceCard,
-                        border = BorderStroke(1.dp, (if (isQueryActive) accentColor else InfinityColors.TextSecondary).copy(alpha = 0.55f))
-                    ) {
-                        Text(
-                            text = glyphs.search,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isQueryActive) highContrastOnAccent(accentColor) else InfinityColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
+                    ButtonGlyphCap(
+                        key = glyphs.search,
+                        style = buttonGlyphStyle,
+                        accent = accentColor,
+                        highlighted = isQueryActive,
+                        capSize = 16.dp,
+                        compact = true
+                    )
                     if (isQueryActive) {
                         Text(
                             text = searchQuery,

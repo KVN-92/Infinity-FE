@@ -108,7 +108,9 @@ enum class DualScreenPreset {
 
 enum class ButtonGlyphStyle {
     XBOX,
-    NINTENDO
+    PLAYSTATION,
+    NINTENDO,
+    GENERIC
 }
 
 enum class RommAuthMode {

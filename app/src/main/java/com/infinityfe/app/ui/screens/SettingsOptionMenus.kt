@@ -8,6 +8,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +74,7 @@ import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.emulator.formatReadableStoragePath
+import com.infinityfe.app.ui.components.ButtonGlyphCap
 import com.infinityfe.app.ui.components.ConsoleActionBadge
 import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleFocusRowShell
@@ -81,10 +84,13 @@ import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.ButtonGlyphLabels
+import com.infinityfe.app.ui.input.buttonGlyphDisplayName
+import com.infinityfe.app.ui.input.buttonGlyphMenuLabel
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
@@ -1325,6 +1331,7 @@ private fun SystemLauncherMenu(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ControllerMappingMenu(
     uiState: InfinityUiState,
@@ -1332,42 +1339,140 @@ private fun ControllerMappingMenu(
     focusScope: DetailFocusScope,
     glyphs: ButtonGlyphLabels
 ) {
+    val accent = LocalAccentColor.current
     ConsoleSettingsSectionHeader(title = "Prompts & Button Mapping")
     val glyphStyles = ButtonGlyphStyle.entries
-    val currentGlyphText = if (uiState.settings.buttonGlyphStyle == ButtonGlyphStyle.XBOX) {
-        "Xbox (A / B)"
-    } else {
-        "Nintendo (B / A)"
-    }
+    val currentStyle = uiState.settings.buttonGlyphStyle
+    val currentGlyphText = buttonGlyphMenuLabel(currentStyle)
     val fGlyph = focusScope.item(
         "ctrl_glyphs", 10,
         meta = FocusedSettingsItemMeta(
             key = "ctrl_glyphs",
             title = "Button Prompt Glyphs",
-            description = "Choose Xbox (A Confirm / B Back) or Nintendo (B Confirm / A Back) visual prompts across all bars and badges.",
+            description = "Choose Xbox, PlayStation, Nintendo (Switch), or Generic prompts with authentic system colors across all HUDs, bars, and badges.",
             currentValue = currentGlyphText,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = "Switch"
         ),
         onStep = { delta ->
-            val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + delta).mod(glyphStyles.size)]
+            val next = glyphStyles[(glyphStyles.indexOf(currentStyle) + delta).mod(glyphStyles.size)]
             actions.onSetButtonGlyphStyle(next)
         }
     ) {
-        val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + 1).mod(glyphStyles.size)]
+        val next = glyphStyles[(glyphStyles.indexOf(currentStyle) + 1).mod(glyphStyles.size)]
         actions.onSetButtonGlyphStyle(next)
     }
     ConsoleStepperRow(
         title = "Gamepad Face Button Prompts",
         currentValue = currentGlyphText,
-        subtitle = "Displayed glyph labels across HUD, prompts & badges",
+        subtitle = "Xbox, PlayStation, Nintendo & Generic glyph themes",
         isFocused = fGlyph,
         onStep = { delta ->
             actions.onTouchInput()
-            val next = glyphStyles[(glyphStyles.indexOf(uiState.settings.buttonGlyphStyle) + delta).mod(glyphStyles.size)]
+            val next = glyphStyles[(glyphStyles.indexOf(currentStyle) + delta).mod(glyphStyles.size)]
             actions.onSetButtonGlyphStyle(next)
         }
     )
+
+    // Non-focusable live glyph preview strip
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = InfinityColors.SurfaceObsidian.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusProperties { canFocus = false }
+            .testTag("settings_glyph_preview_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "LIVE GLYPH PREVIEW • ${buttonGlyphDisplayName(currentStyle).uppercase()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = InfinityMonoFont,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+                Text(
+                    text = if (currentStyle == ButtonGlyphStyle.GENERIC) "Neutral Monochrome" else "Authentic System Palette",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InfinityColors.TextSecondary
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val previewFaceItems = listOf(
+                    glyphs.confirm to "Confirm",
+                    glyphs.back to "Back",
+                    glyphs.favorite to "Favorite",
+                    glyphs.search to "Search"
+                )
+                previewFaceItems.forEach { (key, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        ButtonGlyphCap(
+                            key = key,
+                            style = currentStyle,
+                            accent = accent,
+                            highlighted = false,
+                            capSize = 22.dp
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                listOf(
+                    glyphs.leftBumper to "Prev",
+                    glyphs.rightBumper to "Next",
+                    glyphs.leftTrigger to "Tab-",
+                    glyphs.rightTrigger to "Tab+",
+                    glyphs.select to "Apps",
+                    glyphs.start to "Menu"
+                ).forEach { (key, label) ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ButtonGlyphCap(
+                            key = key,
+                            style = currentStyle,
+                            accent = accent,
+                            highlighted = false,
+                            capSize = 18.dp,
+                            compact = true
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     val fSwapAb = focusScope.item(
         "ctrl_swap_ab", 20,

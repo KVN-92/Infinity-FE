@@ -273,30 +273,7 @@ fun SingleScreenHomeScreen(
                         ) { inRomsList ->
                             if (!inRomsList) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    if (showInlineSidePreview && rommDetailContent != null) {
-                                        Row(modifier = Modifier.fillMaxSize()) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(0.36f)
-                                                    .fillMaxHeight()
-                                                    .padding(10.dp)
-                                            ) {
-                                                rommDetailContent()
-                                            }
-                                            VerticalDivider(
-                                                thickness = 1.dp,
-                                                color = InfinityColors.BorderSubtle,
-                                                modifier = Modifier.fillMaxHeight().width(1.dp)
-                                            )
-                                            Box(modifier = Modifier.weight(0.64f).fillMaxHeight()) {
-                                                rommContent()
-                                            }
-                                        }
-                                    } else {
-                                        Box(modifier = Modifier.fillMaxSize()) {
-                                            rommContent()
-                                        }
-                                    }
+                                    rommContent()
 
                                     LocalLibraryHeaderBar(
                                         title = hudHeaderMeta.first.orEmpty(),
@@ -644,69 +621,23 @@ fun SingleScreenHomeScreen(
                         Column(modifier = Modifier.fillMaxSize()) {
                             if (isAtConsoleLevel1) {
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    if (!isDualScreenPrimary && useTwoPane) {
-                                        Row(modifier = Modifier.fillMaxSize()) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(0.36f)
-                                                    .fillMaxHeight()
-                                                    .padding(10.dp)
-                                            ) {
-                                                SingleScreenConsoleOverviewPane(
-                                                    console = uiState.highlightedConsole,
-                                                    platforms = uiState.platforms,
-                                                    customEmulators = uiState.customEmulators,
-                                                    allGamesCount = uiState.allGamesCount,
-                                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                                    isControllerMode = isControllerMode,
-                                                    accent = accent,
-                                                    onOpenConsole = onOpenConsole
-                                                )
-                                            }
-                                            VerticalDivider(
-                                                thickness = 1.dp,
-                                                color = InfinityColors.HairlineBorder,
-                                                modifier = Modifier.fillMaxHeight().width(1.dp)
-                                            )
-                                            Box(modifier = Modifier.weight(0.64f).fillMaxHeight()) {
-                                                ConsolesCarouselView(
-                                                    consoles = uiState.consoleTiles,
-                                                    consoleTiers = uiState.consoleTiers,
-                                                    highlightedConsoleId = uiState.highlightedConsole?.id,
-                                                    rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
-                                                    allGamesCount = uiState.allGamesCount,
-                                                    isControllerMode = isControllerMode,
-                                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                                    inConsolesFolder = false,
-                                                    openedCategory = coord.openedConsoleCategory,
-                                                    onHighlightConsole = onHighlightConsole,
-                                                    onOpenConsole = onOpenConsole,
-                                                    onNavigateBack = onCloseOpenedConsole,
-                                                    onOpenSettings = onOpenSettings,
-                                                    onOpenRommServer = onOpenRommServer,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        ConsolesCarouselView(
-                                            consoles = uiState.consoleTiles,
-                                            consoleTiers = uiState.consoleTiers,
-                                            highlightedConsoleId = uiState.highlightedConsole?.id,
-                                            rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
-                                            allGamesCount = uiState.allGamesCount,
-                                            isControllerMode = isControllerMode,
-                                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                            inConsolesFolder = false,
-                                            openedCategory = coord.openedConsoleCategory,
-                                            onHighlightConsole = onHighlightConsole,
-                                            onOpenConsole = onOpenConsole,
-                                            onNavigateBack = onCloseOpenedConsole,
-                                            onOpenSettings = onOpenSettings,
-                                            onOpenRommServer = onOpenRommServer,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
+                                    ConsolesCarouselView(
+                                        consoles = uiState.consoleTiles,
+                                        consoleTiers = uiState.consoleTiers,
+                                        highlightedConsoleId = uiState.highlightedConsole?.id,
+                                        rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
+                                        allGamesCount = uiState.allGamesCount,
+                                        isControllerMode = isControllerMode,
+                                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                        inConsolesFolder = false,
+                                        openedCategory = coord.openedConsoleCategory,
+                                        onHighlightConsole = onHighlightConsole,
+                                        onOpenConsole = onOpenConsole,
+                                        onNavigateBack = onCloseOpenedConsole,
+                                        onOpenSettings = onOpenSettings,
+                                        onOpenRommServer = onOpenRommServer,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
 
                                     LocalLibraryHeaderBar(
                                         title = if (coord.inConsolesFolder && coord.openedConsoleCategory != null) coord.openedConsoleCategory.displayName else "Consoles",
@@ -1248,213 +1179,6 @@ private fun SingleScreenLandscapeShowcasePane(
             }
         }
     }
-    }
-}
-
-@Composable
-private fun SingleScreenConsoleOverviewPane(
-    console: ConsoleTileInfo?,
-    platforms: List<PlatformWithCount>,
-    customEmulators: List<CustomEmulatorEntity>,
-    allGamesCount: Int,
-    buttonGlyphStyle: ButtonGlyphStyle,
-    isControllerMode: Boolean,
-    accent: Color,
-    onOpenConsole: (String) -> Unit
-) {
-    val glyphs = buttonGlyphsFor(buttonGlyphStyle)
-    AnimatedContent(
-        targetState = console,
-        transitionSpec = { ConsoleMotion.crossfadeTransition() },
-        contentKey = { it?.id.orEmpty() },
-        label = "singleScreenConsoleOverviewCrossfade"
-    ) { targetConsole ->
-        if (targetConsole == null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = InfinityColors.ObsidianContainer,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (allGamesCount == 0) EMPTY_GAMES_MESSAGE else "Select a console on the right to inspect or launch",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextMuted,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-            return@AnimatedContent
-        }
-
-        val platAccent = DynamicPaletteExtractor.parseColorSafe(targetConsole.accentHex, accent)
-        val platWithCount = platforms.firstOrNull { it.platform.id == targetConsole.id }
-        val defaultEmu = remember(platWithCount, customEmulators) {
-            EmulatorCatalog.findById(platWithCount?.platform?.defaultEmulatorId, customEmulators)
-        }
-
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = InfinityColors.ObsidianContainer,
-            border = BorderStroke(1.5.dp, platAccent.copy(alpha = 0.50f)),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val bgModel = artworkModel(targetConsole.previewCovers.firstOrNull())
-                if (bgModel != null) {
-                    AsyncImage(
-                        model = bgModel,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().alpha(0.22f)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    InfinityColors.ObsidianContainer.copy(alpha = 0.72f),
-                                    InfinityColors.ObsidianBase.copy(alpha = 0.96f)
-                                )
-                            )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = platAccent.copy(alpha = 0.22f),
-                            border = BorderStroke(1.dp, platAccent.copy(alpha = 0.55f))
-                        ) {
-                            Text(
-                                text = targetConsole.shortName.uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = platAccent,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                        if (targetConsole.usesDualScreen) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = InfinityColors.Success.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, InfinityColors.Success.copy(alpha = 0.45f))
-                            ) {
-                                Text(
-                                    text = "DUAL-SCREEN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = InfinityMonoFont,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.Success,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = targetConsole.displayName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Text(
-                        text = when (targetConsole.kind) {
-                            ConsoleTileKind.ROM_PLATFORM -> "${targetConsole.manufacturer} • ${targetConsole.releaseYear}"
-                            ConsoleTileKind.ANDROID_GAMES -> "Detected & selected Android games"
-                            else -> targetConsole.subtitle ?: targetConsole.manufacturer
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = InfinityColors.ObsidianElevated,
-                            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("TITLES", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-                                Text(
-                                    text = "${targetConsole.gameCount}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontFamily = InfinityMonoFont,
-                                    fontWeight = FontWeight.Bold,
-                                    color = platAccent
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = InfinityColors.ObsidianElevated,
-                            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
-                                Text("PLAYTIME", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-                                Text(
-                                    text = formatPlaytime(targetConsole.totalPlaytimeSeconds),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontFamily = InfinityMonoFont,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    if (defaultEmu != null) {
-                        Text(
-                            text = "Emulator: ${defaultEmu.name}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    ConsoleOsActionButton(
-                        label = "OPEN ${targetConsole.shortName.uppercase()}",
-                        onClick = { onOpenConsole(targetConsole.id) },
-                        accent = platAccent,
-                        primary = true,
-                        leadingIcon = Icons.Rounded.FolderOpen,
-                        buttonGlyph = glyphs.confirm,
-                        isFocused = isControllerMode,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("single_screen_open_console_button")
-                    )
-                }
-            }
-        }
     }
 }
 

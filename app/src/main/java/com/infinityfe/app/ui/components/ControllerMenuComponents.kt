@@ -131,10 +131,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.ui.input.ButtonGlyphRole
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.input.resolveButtonGlyphRole
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import com.infinityfe.app.ui.theme.UiTokens
 import kotlinx.coroutines.delay
 
@@ -231,18 +234,13 @@ fun NeonGradientActionPill(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
         ) {
             if (!buttonGlyph.isNullOrBlank()) {
-                Surface(
-                    shape = CircleShape,
-                    color = InfinityColors.SpaceBase.copy(alpha = 0.35f)
-                ) {
-                    Text(
-                        text = buttonGlyph,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+                ButtonGlyphCap(
+                    key = buttonGlyph,
+                    accent = accent,
+                    highlighted = enabled,
+                    capSize = 18.dp,
+                    compact = true
+                )
             }
             if (leadingIcon != null) {
                 Icon(
@@ -478,22 +476,103 @@ fun ConsoleActionBadge(
     solid: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val glyphStyle = LocalButtonGlyphStyle.current
+    val glyphs = remember(glyphStyle) { buttonGlyphsFor(glyphStyle) }
     val contentColor = if (solid) highContrastOnAccent(accent) else accent
+    val trimmed = text.trim()
+
+    val parsedBadge = remember(trimmed, glyphStyle) {
+        val (prefixLabel, body) = if (trimmed.startsWith("EDITING • ")) {
+            "EDITING • " to trimmed.removePrefix("EDITING • ").trimStart()
+        } else {
+            "" to trimmed
+        }
+        val activeFaceOrShoulderTokens = listOf(
+            glyphs.confirm,
+            glyphs.back,
+            glyphs.favorite,
+            glyphs.search,
+            glyphs.leftBumper,
+            glyphs.rightBumper,
+            glyphs.bumpers,
+            glyphs.leftTrigger,
+            glyphs.rightTrigger,
+            glyphs.triggers
+        )
+        val matched = activeFaceOrShoulderTokens.firstOrNull { token ->
+            body.startsWith("$token ") && body.length > token.length + 1
+        }
+        if (matched != null) {
+            val rest = body.removePrefix("$matched ").trimStart()
+            Triple(prefixLabel, matched, rest)
+        } else {
+            null
+        }
+    }
+
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = if (solid) accent else accent.copy(alpha = 0.16f),
         border = if (solid) null else BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
         modifier = modifier
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Black,
-            color = contentColor,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-        )
+        if (parsedBadge != null) {
+            val (prefixLabel, glyphKey, restText) = parsedBadge
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+            ) {
+                if (prefixLabel.isNotEmpty()) {
+                    Text(
+                        text = prefixLabel.trimEnd(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                val isHardwareGlyph = resolveButtonGlyphRole(glyphKey, glyphStyle) != ButtonGlyphRole.OTHER
+                if (isHardwareGlyph) {
+                    ButtonGlyphCap(
+                        key = glyphKey,
+                        style = glyphStyle,
+                        accent = accent,
+                        highlighted = solid,
+                        capSize = 15.dp,
+                        compact = true
+                    )
+                } else {
+                    Text(
+                        text = glyphKey,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Text(
+                    text = restText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    color = contentColor,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        } else {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Black,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+            )
+        }
     }
 }
 
@@ -645,13 +724,14 @@ fun ConsoleActionRow(
     enabled: Boolean = true,
     isDestructive: Boolean = false,
     accent: Color = LocalAccentColor.current,
-    actionBadgeLabel: String = "A Open",
+    actionBadgeLabel: String? = null,
     secondaryBadgeLabel: String? = null,
     bringIntoViewOnFocus: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val effectiveTint = if (isDestructive) InfinityColors.Danger else accent
+    val resolvedActionBadgeLabel = actionBadgeLabel ?: "${buttonGlyphsFor(LocalButtonGlyphStyle.current).confirm} Open"
     ConsoleFocusRowShell(
         isFocused = isFocused,
         accent = effectiveTint,
@@ -728,7 +808,7 @@ fun ConsoleActionRow(
                 ConsoleActionBadge(text = secondaryBadgeLabel, accent = effectiveTint, solid = false)
             }
             if (isFocused && enabled) {
-                ConsoleActionBadge(text = actionBadgeLabel, accent = effectiveTint, solid = true)
+                ConsoleActionBadge(text = resolvedActionBadgeLabel, accent = effectiveTint, solid = true)
             }
         }
     }
@@ -799,10 +879,11 @@ fun ConsoleToggleRow(
     isFocused: Boolean = false,
     enabled: Boolean = true,
     accent: Color = LocalAccentColor.current,
-    confirmGlyph: String = "A",
+    confirmGlyph: String? = null,
     bringIntoViewOnFocus: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphStyle.current).confirm
     ConsoleFocusRowShell(
         isFocused = isFocused,
         accent = accent,
@@ -843,7 +924,7 @@ fun ConsoleToggleRow(
             }
             if (isFocused && enabled) {
                 ConsoleActionBadge(
-                    text = "$confirmGlyph ${if (checked) "Off" else "On"}",
+                    text = "$resolvedConfirmGlyph ${if (checked) "Off" else "On"}",
                     accent = accent,
                     solid = true
                 )
@@ -1007,11 +1088,12 @@ fun ConsoleSubpageCardRow(
     statusColor: Color = LocalAccentColor.current,
     isFocused: Boolean = false,
     accent: Color = LocalAccentColor.current,
-    confirmGlyph: String = "A",
+    confirmGlyph: String? = null,
     bringIntoViewOnFocus: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphStyle.current).confirm
     val chevronOffsetDpState = animateFloatAsState(
         targetValue = if (isFocused) 4f else 0f,
         animationSpec = ConsoleMotion.FocusSpring,
@@ -1073,7 +1155,7 @@ fun ConsoleSubpageCardRow(
             }
             if (isFocused) {
                 ConsoleActionBadge(
-                    text = "$confirmGlyph Open",
+                    text = "$resolvedConfirmGlyph Open",
                     accent = accent,
                     solid = true
                 )
