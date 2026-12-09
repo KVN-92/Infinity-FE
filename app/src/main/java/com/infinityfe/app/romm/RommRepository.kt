@@ -298,13 +298,22 @@ class RommRepository(
 
             _state.update { it.copy(isLoadingPlatforms = true, errorMessage = null) }
             val res = client.fetchPlatforms(baseUrl, authHeader)
+            val collections = runCatching {
+                client.fetchCollections(baseUrl, authHeader).getOrDefault(emptyList())
+            }.getOrDefault(emptyList())
             res.fold(
                 onSuccess = { platforms ->
                     _state.update { st ->
-                        val highlighted = st.highlightedPlatformId?.takeIf { id -> platforms.any { it.id == id } }
-                            ?: platforms.firstOrNull()?.id
+                        val highlighted = st.highlightedPlatformId?.takeIf { id ->
+                            isRommQuickViewId(id) || platforms.any { it.id == id }
+                        } ?: ROMM_ALL_PLATFORMS_ID
+                        val selectedCol = st.selectedCollectionId?.takeIf { id ->
+                            collections.any { it.id == id }
+                        } ?: collections.firstOrNull()?.id
                         st.copy(
                             platforms = platforms,
+                            collections = collections,
+                            selectedCollectionId = selectedCol,
                             highlightedPlatformId = highlighted,
                             isLoadingPlatforms = false,
                             errorMessage = null
@@ -316,12 +325,21 @@ class RommRepository(
                         client.fetchPlatforms(baseUrl, newHeader)
                     }
                     if (retried != null) {
+                        val retriedCollections = _state.value.authHeader?.let { hdr ->
+                            runCatching { client.fetchCollections(baseUrl, hdr).getOrDefault(emptyList()) }
+                                .getOrDefault(emptyList())
+                        }.orEmpty()
                         retried.fold(
                             onSuccess = { platforms ->
                                 _state.update { st ->
+                                    val selectedCol = st.selectedCollectionId?.takeIf { id ->
+                                        retriedCollections.any { it.id == id }
+                                    } ?: retriedCollections.firstOrNull()?.id
                                     st.copy(
                                         platforms = platforms,
-                                        highlightedPlatformId = st.highlightedPlatformId ?: platforms.firstOrNull()?.id,
+                                        collections = retriedCollections,
+                                        selectedCollectionId = selectedCol,
+                                        highlightedPlatformId = st.highlightedPlatformId ?: ROMM_ALL_PLATFORMS_ID,
                                         isLoadingPlatforms = false,
                                         errorMessage = null
                                     )
@@ -356,22 +374,75 @@ class RommRepository(
         }
     }
 
-    fun highlightPlatform(platformId: Int?) {
-        _state.update { it.copy(highlightedPlatformId = platformId) }
+    fun highlightPlatform(platformId: Int?, tierId: String? = null) {
+        _state.update { current ->
+            val updatedMemory = if (platformId != null && !tierId.isNullOrBlank()) {
+                current.rememberedPlatformIdByTier + (tierId to platformId)
+            } else {
+                current.rememberedPlatformIdByTier
+            }
+            current.copy(
+                highlightedPlatformId = platformId,
+                rememberedPlatformIdByTier = updatedMemory
+            )
+        }
     }
 
-    suspend fun openPlatform(platformId: Int) {
-        _state.update {
-            it.copy(
+    suspend fun openPlatform(platformId: Int, tierId: String? = null) {
+        val current = _state.value
+        val activeCollectionId = if (platformId == ROMM_COLLECTIONS_ID) {
+            current.selectedCollectionId ?: current.collections.firstOrNull()?.id
+        } else {
+            current.selectedCollectionId
+        }
+        _state.update { st ->
+            val updatedMemory = if (!tierId.isNullOrBlank()) {
+                st.rememberedPlatformIdByTier + (tierId to platformId)
+            } else {
+                st.rememberedPlatformIdByTier
+            }
+            st.copy(
                 openedPlatformId = platformId,
                 highlightedPlatformId = platformId,
+                rememberedPlatformIdByTier = updatedMemory,
+                selectedCollectionId = activeCollectionId,
                 roms = emptyList(),
                 totalRoms = 0,
                 selectedRomId = null,
                 searchQuery = ""
             )
         }
-        loadRoms(platformId = platformId, searchQuery = "", offset = 0, append = false)
+        if (platformId == ROMM_COLLECTIONS_ID && activeCollectionId == null) {
+            _state.update { it.copy(isLoadingRoms = false, isLoadingMore = false, roms = emptyList(), totalRoms = 0) }
+            return
+        }
+        loadRomsForOpenedScope(
+            openedPlatformId = platformId,
+            collectionId = activeCollectionId,
+            searchQuery = "",
+            offset = 0,
+            append = false
+        )
+    }
+
+    suspend fun selectCollection(collectionId: Int) {
+        _state.update {
+            it.copy(
+                selectedCollectionId = collectionId,
+                roms = emptyList(),
+                totalRoms = 0,
+                selectedRomId = null
+            )
+        }
+        if (_state.value.openedPlatformId == ROMM_COLLECTIONS_ID) {
+            loadRomsForOpenedScope(
+                openedPlatformId = ROMM_COLLECTIONS_ID,
+                collectionId = collectionId,
+                searchQuery = _state.value.searchQuery,
+                offset = 0,
+                append = false
+            )
+        }
     }
 
     fun closeOpenedPlatform() {
@@ -392,8 +463,9 @@ class RommRepository(
         _state.update { it.copy(searchQuery = query) }
         val st = _state.value
         if (st.openedPlatformId != null || query.isNotBlank()) {
-            loadRoms(
-                platformId = st.openedPlatformId,
+            loadRomsForOpenedScope(
+                openedPlatformId = st.openedPlatformId,
+                collectionId = st.selectedCollectionId,
                 searchQuery = query,
                 offset = 0,
                 append = false
@@ -406,8 +478,9 @@ class RommRepository(
     suspend fun loadMoreRoms() {
         val st = _state.value
         if (!st.canLoadMore) return
-        loadRoms(
-            platformId = st.openedPlatformId,
+        loadRomsForOpenedScope(
+            openedPlatformId = st.openedPlatformId,
+            collectionId = st.selectedCollectionId,
             searchQuery = st.searchQuery,
             offset = st.roms.size,
             append = true
@@ -418,8 +491,30 @@ class RommRepository(
         _state.update { it.copy(selectedRomId = romId) }
     }
 
+    private suspend fun loadRomsForOpenedScope(
+        openedPlatformId: Int?,
+        collectionId: Int?,
+        searchQuery: String,
+        offset: Int,
+        append: Boolean
+    ) {
+        val apiPlatformId = openedPlatformId?.takeIf { it > 0 }
+        val isFavoriteOnly = openedPlatformId == ROMM_FAVORITES_ID
+        val apiCollectionId = if (openedPlatformId == ROMM_COLLECTIONS_ID) collectionId else null
+        loadRoms(
+            platformId = apiPlatformId,
+            isFavoriteOnly = isFavoriteOnly,
+            collectionId = apiCollectionId,
+            searchQuery = searchQuery,
+            offset = offset,
+            append = append
+        )
+    }
+
     private suspend fun loadRoms(
         platformId: Int?,
+        isFavoriteOnly: Boolean = false,
+        collectionId: Int? = null,
         searchQuery: String,
         offset: Int,
         append: Boolean
@@ -440,6 +535,8 @@ class RommRepository(
                 authHeader = authHeader,
                 platformId = platformId,
                 searchTerm = searchQuery.takeIf { it.isNotBlank() },
+                isFavoriteOnly = isFavoriteOnly,
+                collectionId = collectionId,
                 limit = 60,
                 offset = offset
             )
@@ -455,6 +552,8 @@ class RommRepository(
                             authHeader = newHeader,
                             platformId = platformId,
                             searchTerm = searchQuery.takeIf { it.isNotBlank() },
+                            isFavoriteOnly = isFavoriteOnly,
+                            collectionId = collectionId,
                             limit = 60,
                             offset = offset
                         )

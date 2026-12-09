@@ -70,7 +70,7 @@ fun friendlyExplanationForCategory(category: SettingsCategory): String = when (c
     SettingsCategory.ACCOUNTS ->
         "Sign in to your RomM server to download games over Wi-Fi, connect RetroAchievements to track trophies, and configure online cover-art downloaders."
     SettingsCategory.EMULATORS ->
-        "Automatically detect RetroArch cores and standalone apps, configure per-console emulators, organize Android apps & folders, set Home launcher, and inspect diagnostic logs."
+        "Automatically detect RetroArch cores and standalone apps, configure per-console emulators, organize Android apps & folders, manage system permissions, set Home launcher, and inspect diagnostic logs."
     SettingsCategory.CONTROLS ->
         "Choose Xbox or Nintendo button icons, swap Confirm and Back buttons, toggle controller vibration, tune thumbstick deadzone, and pick your OLED accent theme."
 }
@@ -91,7 +91,7 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
     SettingsSubcategory.IN_GAME_COMPANION ->
         "Control the bottom-screen gameplay companion, auto-yield for dual-screen emulators like DS/3DS, and OLED blackout power saving."
     SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
-        "Configure Auto-Hide Dock, set between 2 and 8 quick-launch shortcut slots, and tap any slot to open the Top-screen App Picker. Long-press any bottom dock icon for 2 seconds to wiggle-reorder or remove shortcuts."
+        "Configure Auto-Hide Dock, set between 2 and 6 quick-launch shortcut slots, and tap any slot to open the Top-screen App Picker. Long-press any bottom dock icon briefly (~0.5s) to wiggle-reorder or remove shortcuts."
     SettingsSubcategory.DISPLAY_DIAGNOSTICS ->
         "Shows live technical details about the screens currently connected to your handheld, such as resolution, refresh rate, and which display is the companion screen."
     SettingsSubcategory.ROMM_ACCOUNT ->
@@ -106,6 +106,8 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
         "Browse consoles in a compact 2-column list with top Owned Games Only toggle, Search, and Quick Filters. Each console shows its active RetroArch core or standalone emulator badge on the right—press confirm to open the Console Selection Modal or press X to reset back to Auto."
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS ->
         "Choose which installed Android apps show up in your Android Games library, hide utility apps you don't want to see, and group apps into custom folders."
+    SettingsSubcategory.SYSTEM_PERMISSIONS ->
+        "Inspect live grant status and open Android settings for All Files Access, Home Launcher role, Display Over Other Apps, Usage Stats, Notifications, and Unrestricted Battery."
     SettingsSubcategory.SYSTEM_LAUNCHER ->
         "Open Android's Home App chooser to make Infinity-FE your default Home launcher so pressing Home always returns cleanly to both displays."
     SettingsSubcategory.DIAGNOSTICS_LOGS ->
@@ -182,6 +184,20 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Configure optional SteamGridDB and ScreenScraper logins for higher-resolution artwork and fuller game summaries."
     key == "sys_sub_android_apps" ->
         "Manage which Android apps appear as games, hide system clutter, and create custom app folders."
+    key == "sys_sub_permissions" ->
+        "Review all required and optional Android permissions and system roles in one place with live Granted / Not Granted status badges."
+    key == "perm_all_files" ->
+        "Required for direct POSIX filesystem access so Infinity-FE can quickly scan ROM folders, saves, local artwork, and BIOS directories."
+    key == "perm_home_launcher" ->
+        "Optional system Home role that makes Infinity-FE your default Android launcher so pressing Home always returns directly to Infinity-FE."
+    key == "perm_overlay" ->
+        "Optional overlay permission allowing floating quick-controls and companion overlays above running emulators."
+    key == "perm_usage_stats" ->
+        "Optional Android Usage Access enabling accurate playtime session tracking and foreground emulator detection."
+    key == "perm_notifications" ->
+        "Optional notification permission so background RomM ROM downloads and batch artwork scraping can display live progress alerts."
+    key == "perm_battery" ->
+        "Optional unrestricted battery exemption preventing Android from pausing or killing background RomM downloads and dual-screen companion services."
     key == "sys_home_settings" ->
         "Opens Android's Home App chooser so you can set Infinity-FE as your main home screen. When active, pressing Home always returns to both Infinity-FE displays."
     key == "sys_backup_export" ->

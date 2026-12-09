@@ -1,17 +1,18 @@
 package com.infinityfe.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.SystemClock
-import android.provider.Settings
+import androidx.core.content.ContextCompat
 import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -164,6 +165,30 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
     }
 
+    private var openNotificationSettingsOnDenied = false
+
+    private val requestNotificationsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        val shouldFallback = openNotificationSettingsOnDenied
+        openNotificationSettingsOnDenied = false
+        viewModel.refreshSystemPermissions()
+        if (!granted && shouldFallback && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                appContainer.systemPermissionsManager.openNotificationSettings()
+            }
+        }
+    }
+
+    private val requestHomeRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        viewModel.refreshSystemPermissions()
+    }
+
     private fun currentDisplayId(): Int? = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display?.displayId
@@ -240,9 +265,29 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 pickCustomArtworkLauncher.launch(arrayOf("image/*"))
             },
+            onRequestDefaultHomeRole = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                requestDefaultHomeRoleOrSettings()
+            },
             onRequestAllFilesAccess = {
                 appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                requestAllFilesPermission()
+                appContainer.systemPermissionsManager.openAllFilesAccessSettings()
+            },
+            onRequestOverlayPermission = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                appContainer.systemPermissionsManager.openOverlayPermissionSettings()
+            },
+            onRequestUsageStatsPermission = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                appContainer.systemPermissionsManager.openUsageStatsSettings()
+            },
+            onRequestNotificationPermission = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                requestNotificationsFromPermissionsScreen()
+            },
+            onRequestUnrestrictedBattery = {
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                appContainer.systemPermissionsManager.openUnrestrictedBatterySettings()
             },
             onExportBackup = {
                 appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
@@ -364,6 +409,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onResume()
         appContainer.dualScreenCoordinator.setSecondaryAlive(true)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        viewModel.refreshSystemPermissions()
         applyImmersiveLandscapeSystemBars(window)
     }
 
@@ -448,6 +494,13 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 return false
             }
             if (action == GamepadAction.BACK) {
+                clearFocusAndKeyboard?.invoke()
+                viewModel.endTextEdit()
+                return true
+            }
+            if (action == GamepadAction.SEARCH && event.repeatCount == 0 &&
+                state.coordinator.activeTextEditId == "emulator_picker_search"
+            ) {
                 clearFocusAndKeyboard?.invoke()
                 viewModel.endTextEdit()
                 return true
@@ -698,21 +751,31 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
     }
 
-    private fun requestAllFilesPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:$packageName")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun requestDefaultHomeRoleOrSettings() {
+        val roleIntent = appContainer.systemPermissionsManager.createHomeRoleRequestIntent()
+        if (roleIntent != null) {
+            runCatching { requestHomeRoleLauncher.launch(roleIntent) }.onFailure {
+                appContainer.systemPermissionsManager.openSystemHomeSettings()
             }
-            runCatching { startActivity(intent) }.onFailure {
-                val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                runCatching { startActivity(fallback) }
+        } else {
+            appContainer.systemPermissionsManager.openSystemHomeSettings()
+        }
+    }
+
+    private fun requestNotificationsFromPermissionsScreen() {
+        val alreadyGranted = appContainer.systemPermissionsManager.isNotificationsGranted()
+        if (!alreadyGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val runtimeGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!runtimeGranted) {
+                openNotificationSettingsOnDenied = true
+                requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
             }
         }
+        appContainer.systemPermissionsManager.openNotificationSettings()
     }
 
     companion object {

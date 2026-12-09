@@ -23,11 +23,13 @@ import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
+import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.AndroidAppFilterTab
 import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.CONSOLES_FOLDER_ID
 import com.infinityfe.app.display.ConsoleCategory
+import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.DisplayTopology
 import com.infinityfe.app.display.DownloadsFilterTab
@@ -43,10 +45,19 @@ import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
+import com.infinityfe.app.display.SystemPermissionsStatus
+import com.infinityfe.app.display.buildRommConsoleTiles
+import com.infinityfe.app.display.classifyBrandTier
 import com.infinityfe.app.display.customFolderTileId
+import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.display.isSmartLibraryFolderId
 import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.display.parseRommPlatformTileId
+import com.infinityfe.app.display.resolveHorizontalTierMove
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
+import com.infinityfe.app.display.resolveVerticalTierMove
+import com.infinityfe.app.display.resolveWrappedTierJump
+import com.infinityfe.app.display.rommPlatformTileId
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.emulator.EmulatorCatalog
@@ -99,6 +110,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 enum class ConsoleTileKind {
+    ALL_GAMES_FOLDER,
     FAVORITES_FOLDER,
     RECENT_FOLDER,
     COLLECTIONS_FOLDER,
@@ -121,13 +133,15 @@ data class ConsoleTileInfo(
     val usesDualScreen: Boolean,
     val previewCovers: List<String>,
     val kind: ConsoleTileKind = ConsoleTileKind.ROM_PLATFORM,
-    val subtitle: String? = null
+    val subtitle: String? = null,
+    val silhouetteId: String = id
 ) {
     val isAndroidApps: Boolean
         get() = kind == ConsoleTileKind.ANDROID_GAMES || kind == ConsoleTileKind.CUSTOM_FOLDER
 
     val isSmartFolder: Boolean
-        get() = kind == ConsoleTileKind.FAVORITES_FOLDER ||
+        get() = kind == ConsoleTileKind.ALL_GAMES_FOLDER ||
+            kind == ConsoleTileKind.FAVORITES_FOLDER ||
             kind == ConsoleTileKind.RECENT_FOLDER ||
             kind == ConsoleTileKind.COLLECTIONS_FOLDER
 
@@ -226,6 +240,8 @@ data class InfinityUiState(
     val coordinator: DualScreenUiState = DualScreenUiState(),
     val platforms: List<PlatformWithCount> = emptyList(),
     val consoleTiles: List<ConsoleTileInfo> = emptyList(),
+    val consoleTiers: List<ConsoleTierGroup> = emptyList(),
+    val rommConsoleTiers: List<ConsoleTierGroup> = emptyList(),
     val highlightedConsole: ConsoleTileInfo? = null,
     val openedFolderTile: ConsoleTileInfo? = null,
     val allGames: List<GameEntity> = emptyList(),
@@ -256,6 +272,7 @@ data class InfinityUiState(
     val detailRomVerification: RomVerificationReport? = null,
     val isVerifyingDetailRom: Boolean = false,
     val isDefaultHomeLauncher: Boolean = false,
+    val systemPermissions: SystemPermissionsStatus = SystemPermissionsStatus(),
     val downloadSpeedHistory: List<Long> = emptyList(),
     val emulatorScanResult: com.infinityfe.app.emulator.SystemEmulatorScanResult = com.infinityfe.app.emulator.SystemEmulatorScanResult(),
     val isScanningEmulators: Boolean = false,
@@ -308,7 +325,7 @@ private data class RemoteServicesBundle(
 private data class AuxUiBundle(
     val detailRomVerification: RomVerificationReport?,
     val isVerifyingDetailRom: Boolean,
-    val isDefaultHomeLauncher: Boolean,
+    val systemPermissions: SystemPermissionsStatus,
     val downloadSpeedHistory: List<Long>,
     val emulatorScanResult: com.infinityfe.app.emulator.SystemEmulatorScanResult,
     val isScanningEmulators: Boolean
@@ -386,7 +403,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _detailRomVerification = MutableStateFlow<RomVerificationReport?>(null)
     private val _isVerifyingDetailRom = MutableStateFlow(false)
-    private val _isDefaultHomeLauncher = MutableStateFlow(container.homeLauncherManager.isDefaultHomeLauncher())
+    private val _systemPermissions = MutableStateFlow(container.systemPermissionsManager.snapshot())
     private val _downloadSpeedHistory = MutableStateFlow<List<Long>>(List(36) { 0L })
     private var verifyRomJob: Job? = null
 
@@ -398,14 +415,14 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     private val auxStateFlow = combine(
         _detailRomVerification,
         _isVerifyingDetailRom,
-        _isDefaultHomeLauncher,
+        _systemPermissions,
         _downloadSpeedHistory,
         emulatorScanPairFlow
-    ) { report, verifying, isDefaultHome, speedHistory, scanPair ->
+    ) { report, verifying, permissions, speedHistory, scanPair ->
         AuxUiBundle(
             detailRomVerification = report,
             isVerifyingDetailRom = verifying,
-            isDefaultHomeLauncher = isDefaultHome,
+            systemPermissions = permissions,
             downloadSpeedHistory = speedHistory,
             emulatorScanResult = scanPair.first,
             isScanningEmulators = scanPair.second
@@ -523,6 +540,23 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
                 .sortedByDescending { it.lastPlayedAt }
         )
 
+        val allGamesTile = ConsoleTileInfo(
+            id = ALL_GAMES_FOLDER_ID,
+            displayName = "All",
+            shortName = "ALL",
+            manufacturer = "Complete Library",
+            releaseYear = 2026,
+            accentHex = "#38BDF8",
+            gameCount = base.allGames.size,
+            totalPlaytimeSeconds = base.allGames.sumOf { it.playtimeSeconds },
+            usesDualScreen = false,
+            previewCovers = base.allGames.mapNotNull {
+                it.coverArtPath ?: it.screenshotPath ?: it.heroArtPath
+            }.take(3),
+            kind = ConsoleTileKind.ALL_GAMES_FOLDER,
+            subtitle = "${base.allGames.size} ${if (base.allGames.size == 1) "game" else "games"}"
+        )
+
         val favoritesTile = ConsoleTileInfo(
             id = FAVORITES_FOLDER_ID,
             displayName = "Favorites",
@@ -581,11 +615,22 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val effectiveInConsolesFolder = false
         val effectiveCategory: ConsoleCategory? = null
 
-        val consoleTiles = (listOfNotNull(
+        val rawConsoleTiles = (listOfNotNull(
+            allGamesTile,
             favoritesTile,
-            recentTile,
-            collectionsTile
+            collectionsTile,
+            recentTile
         ) + listOfNotNull(androidGamesTile) + customFolderTiles + populatedPlatformTiles).distinctBy { it.id }
+
+        val consoleTiers = groupConsolesIntoBrandTiers(rawConsoleTiles)
+        val consoleTiles = consoleTiers.flatMap { it.tiles }
+
+        val rommConsoleTiers = groupConsolesIntoBrandTiers(
+            buildRommConsoleTiles(
+                rommState = remote.rommState,
+                localPlatforms = platformsList.map { it.platform }
+            )
+        )
 
         val highlightedConsole = consoleTiles.firstOrNull { it.id == coord.highlightedConsoleId }
             ?: consoleTiles.firstOrNull { it.id == coord.openedConsoleId }
@@ -643,6 +688,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
         val rawSectionGames = when (coord.activeSection) {
             FrontendSection.LOCAL_LIBRARY -> when (coord.openedConsoleId) {
+                ALL_GAMES_FOLDER_ID -> base.allGames
                 FAVORITES_FOLDER_ID -> favoriteGames
                 RECENT_FOLDER_ID -> recentGames
                 COLLECTIONS_FOLDER_ID -> ops.collectionGames
@@ -726,6 +772,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             ),
             platforms = platformsList,
             consoleTiles = consoleTiles,
+            consoleTiers = consoleTiers,
+            rommConsoleTiers = rommConsoleTiers,
             highlightedConsole = highlightedConsole,
             openedFolderTile = openedFolderTile,
             allGames = base.allGames,
@@ -755,7 +803,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
             isBackgroundDownloadActive = remote.isBackgroundWorkerActive || activeDownloadsCount > 0,
             detailRomVerification = aux.detailRomVerification,
             isVerifyingDetailRom = aux.isVerifyingDetailRom,
-            isDefaultHomeLauncher = aux.isDefaultHomeLauncher,
+            isDefaultHomeLauncher = aux.systemPermissions.defaultHomeLauncher,
+            systemPermissions = aux.systemPermissions,
             downloadSpeedHistory = aux.downloadSpeedHistory,
             emulatorScanResult = aux.emulatorScanResult,
             isScanningEmulators = aux.isScanningEmulators,
@@ -767,7 +816,8 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         initialValue = InfinityUiState(
             topology = container.displayTopologyManager.topology.value,
             coordinator = container.dualScreenCoordinator.state.value,
-            isDefaultHomeLauncher = container.homeLauncherManager.isDefaultHomeLauncher(),
+            isDefaultHomeLauncher = _systemPermissions.value.defaultHomeLauncher,
+            systemPermissions = _systemPermissions.value,
             downloadSpeedHistory = _downloadSpeedHistory.value,
             emulatorScanResult = container.emulatorScanResult.value,
             isScanningEmulators = container.isScanningEmulators.value
@@ -852,21 +902,81 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
     fun jumpLocalLibraryCarouselGroup(delta: Int) {
         val state = uiState.value
-        val tiles = state.consoleTiles
-        if (tiles.isEmpty()) return
-        val group0 = tiles.filter { it.isSmartFolder }
-        val group1 = tiles.filter { it.kind == ConsoleTileKind.ANDROID_GAMES || it.kind == ConsoleTileKind.CUSTOM_FOLDER }
-        val group2 = tiles.filter { it.kind == ConsoleTileKind.ROM_PLATFORM }
-        val groups = listOf(group0, group1, group2).filter { it.isNotEmpty() }
-        if (groups.size <= 1) {
-            val idx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
-            coordinator.highlightConsole(tiles[(idx + delta).mod(tiles.size)].id)
-            return
+        val target = resolveWrappedTierJump(
+            tiers = state.consoleTiers,
+            currentTileId = state.highlightedConsole?.id,
+            rememberedTileIdByTier = state.coordinator.rememberedConsoleIdByTier,
+            deltaTier = delta
+        ) ?: return
+        coordinator.highlightConsole(target.first, target.second)
+    }
+
+    fun moveLocalLibraryCarouselHorizontal(deltaX: Int) {
+        val state = uiState.value
+        val target = resolveHorizontalTierMove(
+            tiers = state.consoleTiers,
+            currentTileId = state.highlightedConsole?.id,
+            deltaX = deltaX
+        ) ?: return
+        coordinator.highlightConsole(target.first, target.second)
+    }
+
+    fun moveLocalLibraryCarouselTier(deltaTier: Int) {
+        val state = uiState.value
+        val target = resolveVerticalTierMove(
+            tiers = state.consoleTiers,
+            currentTileId = state.highlightedConsole?.id,
+            rememberedTileIdByTier = state.coordinator.rememberedConsoleIdByTier,
+            deltaTier = deltaTier
+        ) ?: return
+        coordinator.highlightConsole(target.first, target.second)
+    }
+
+    fun moveRommCarouselHorizontal(deltaX: Int) {
+        val state = uiState.value
+        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
+        val target = resolveHorizontalTierMove(
+            tiers = state.rommConsoleTiers,
+            currentTileId = currentTileId,
+            deltaX = deltaX
+        ) ?: return
+        parseRommPlatformTileId(target.first)?.let { platformId ->
+            rommRepo.highlightPlatform(platformId, target.second)
         }
-        val currentId = state.highlightedConsole?.id
-        val currentGroupIdx = groups.indexOfFirst { grp -> grp.any { it.id == currentId } }.coerceAtLeast(0)
-        val nextGroup = groups[(currentGroupIdx + delta).mod(groups.size)]
-        coordinator.highlightConsole(nextGroup.first().id)
+    }
+
+    fun moveRommCarouselTier(deltaTier: Int) {
+        val state = uiState.value
+        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
+        val rememberedTileIds = state.rommState.rememberedPlatformIdByTier.mapValues { (_, pid) ->
+            rommPlatformTileId(pid)
+        }
+        val target = resolveVerticalTierMove(
+            tiers = state.rommConsoleTiers,
+            currentTileId = currentTileId,
+            rememberedTileIdByTier = rememberedTileIds,
+            deltaTier = deltaTier
+        ) ?: return
+        parseRommPlatformTileId(target.first)?.let { platformId ->
+            rommRepo.highlightPlatform(platformId, target.second)
+        }
+    }
+
+    fun jumpRommCarouselTier(deltaTier: Int) {
+        val state = uiState.value
+        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
+        val rememberedTileIds = state.rommState.rememberedPlatformIdByTier.mapValues { (_, pid) ->
+            rommPlatformTileId(pid)
+        }
+        val target = resolveWrappedTierJump(
+            tiers = state.rommConsoleTiers,
+            currentTileId = currentTileId,
+            rememberedTileIdByTier = rememberedTileIds,
+            deltaTier = deltaTier
+        ) ?: return
+        parseRommPlatformTileId(target.first)?.let { platformId ->
+            rommRepo.highlightPlatform(platformId, target.second)
+        }
     }
 
     fun cycleOpenedLibraryFolder(delta: Int) {
@@ -876,7 +986,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val currentId = state.coordinator.openedConsoleId ?: state.highlightedConsole?.id
         val idx = tiles.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         val next = tiles[(idx + delta).mod(tiles.size)]
-        coordinator.openConsole(next.id)
+        coordinator.openConsole(next.id, classifyBrandTier(next).id)
     }
 
     fun setAndroidAppTab(tab: AndroidAppFilterTab) {
@@ -896,11 +1006,13 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun highlightConsole(consoleId: String?) {
-        coordinator.highlightConsole(consoleId)
+        val tile = consoleId?.let { id -> uiState.value.consoleTiles.firstOrNull { it.id == id } }
+        coordinator.highlightConsole(consoleId, tile?.let { classifyBrandTier(it).id })
     }
 
     fun openConsole(consoleId: String) {
-        coordinator.openConsole(consoleId)
+        val tile = uiState.value.consoleTiles.firstOrNull { it.id == consoleId }
+        coordinator.openConsole(consoleId, tile?.let { classifyBrandTier(it).id })
     }
 
     fun closeOpenedConsole() {
@@ -926,21 +1038,20 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         val currentId = state.coordinator.openedConsoleId ?: state.coordinator.selectedPlatformId
         val idx = tiles.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         val next = tiles[(idx + delta).mod(tiles.size)]
+        val tierId = classifyBrandTier(next).id
         if (state.coordinator.openedConsoleId != null) {
-            coordinator.openConsole(next.id)
+            coordinator.openConsole(next.id, tierId)
         } else {
-            coordinator.highlightConsole(next.id)
+            coordinator.highlightConsole(next.id, tierId)
         }
     }
 
     fun moveConsoleSelection(deltaX: Int, deltaY: Int, columns: Int) {
-        val tiles = uiState.value.consoleTiles
-        if (tiles.isEmpty()) return
-        val currentId = uiState.value.highlightedConsole?.id
-        val currentIdx = tiles.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        val step = deltaX + deltaY * columns.coerceAtLeast(1)
-        val nextIdx = (currentIdx + step).coerceIn(0, tiles.lastIndex)
-        coordinator.highlightConsole(tiles[nextIdx].id)
+        if (deltaY != 0) {
+            moveLocalLibraryCarouselTier(if (deltaY > 0) 1 else -1)
+        } else if (deltaX != 0) {
+            moveLocalLibraryCarouselHorizontal(deltaX)
+        }
     }
 
     fun moveGameSelection(deltaX: Int, deltaY: Int, columns: Int) {
@@ -1077,7 +1188,9 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
         // 1. Active text edit IME Guard: swallow navigation behind keyboard, BACK ends edit
         if (state.coordinator.activeTextEditId != null) {
-            if (action == GamepadAction.BACK) {
+            if (action == GamepadAction.BACK ||
+                (action == GamepadAction.SEARCH && state.coordinator.activeTextEditId == "emulator_picker_search")
+            ) {
                 coordinator.endTextEdit()
             }
             return true
@@ -1483,9 +1596,10 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
         if (onConsoleLevel1) {
             return when (action) {
-                GamepadAction.LEFT -> { moveConsoleSelection(-1, 0, 1); true }
-                GamepadAction.RIGHT -> { moveConsoleSelection(1, 0, 1); true }
-                GamepadAction.UP, GamepadAction.DOWN -> false
+                GamepadAction.LEFT -> { moveLocalLibraryCarouselHorizontal(-1); true }
+                GamepadAction.RIGHT -> { moveLocalLibraryCarouselHorizontal(1); true }
+                GamepadAction.UP -> { moveLocalLibraryCarouselTier(-1); true }
+                GamepadAction.DOWN -> { moveLocalLibraryCarouselTier(1); true }
                 GamepadAction.CONFIRM -> state.highlightedConsole?.let { openConsole(it.id); true } ?: false
                 GamepadAction.PREV_PLATFORM -> { jumpLocalLibraryCarouselGroup(-1); true }
                 GamepadAction.NEXT_PLATFORM -> { jumpLocalLibraryCarouselGroup(1); true }
@@ -1610,47 +1724,13 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
 
         val showRomsList = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
         if (!showRomsList) {
-            val platforms = romm.platforms
-            val cols = gridColumns.coerceIn(1, 3)
-            val currentIdx = platforms.indexOfFirst { it.id == romm.highlightedPlatform?.id }.coerceAtLeast(0)
             return when (action) {
-                GamepadAction.UP -> {
-                    if (platforms.isEmpty() || currentIdx < cols) {
-                        coordinator.setPageSearchBarFocused(true)
-                    } else {
-                        val next = platforms[(currentIdx - cols).coerceAtLeast(0)]
-                        highlightRommPlatform(next.id)
-                    }
-                    true
-                }
-                GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.DOWN -> {
-                    if (platforms.isEmpty()) false
-                    else {
-                        val step = when (action) {
-                            GamepadAction.LEFT -> -1
-                            GamepadAction.RIGHT -> 1
-                            GamepadAction.DOWN -> cols
-                            else -> 0
-                        }
-                        val next = platforms[(currentIdx + step).coerceIn(0, platforms.lastIndex)]
-                        highlightRommPlatform(next.id)
-                        true
-                    }
-                }
-                GamepadAction.PREV_PLATFORM -> {
-                    if (platforms.isEmpty()) false
-                    else {
-                        highlightRommPlatform(platforms[(currentIdx - 1).mod(platforms.size)].id)
-                        true
-                    }
-                }
-                GamepadAction.NEXT_PLATFORM -> {
-                    if (platforms.isEmpty()) false
-                    else {
-                        highlightRommPlatform(platforms[(currentIdx + 1).mod(platforms.size)].id)
-                        true
-                    }
-                }
+                GamepadAction.LEFT -> { moveRommCarouselHorizontal(-1); true }
+                GamepadAction.RIGHT -> { moveRommCarouselHorizontal(1); true }
+                GamepadAction.UP -> { moveRommCarouselTier(-1); true }
+                GamepadAction.DOWN -> { moveRommCarouselTier(1); true }
+                GamepadAction.PREV_PLATFORM -> { jumpRommCarouselTier(-1); true }
+                GamepadAction.NEXT_PLATFORM -> { jumpRommCarouselTier(1); true }
                 GamepadAction.CONFIRM -> romm.highlightedPlatform?.let { openRommPlatform(it.id); true } ?: false
                 GamepadAction.BACK -> true
                 else -> false
@@ -2589,12 +2669,27 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun highlightRommPlatform(platformId: Int?) {
-        rommRepo.highlightPlatform(platformId)
+        val tierId = platformId?.let { pid ->
+            val tileId = rommPlatformTileId(pid)
+            uiState.value.rommConsoleTiers
+                .firstOrNull { grp -> grp.tiles.any { it.id == tileId } }
+                ?.tier?.id
+        }
+        rommRepo.highlightPlatform(platformId, tierId)
     }
 
     fun openRommPlatform(platformId: Int) {
+        val tierId = uiState.value.rommConsoleTiers
+            .firstOrNull { grp -> grp.tiles.any { it.id == rommPlatformTileId(platformId) } }
+            ?.tier?.id
         viewModelScope.launch {
-            runCatching { rommRepo.openPlatform(platformId) }
+            runCatching { rommRepo.openPlatform(platformId, tierId) }
+        }
+    }
+
+    fun selectRommCollection(collectionId: Int) {
+        viewModelScope.launch {
+            runCatching { rommRepo.selectCollection(collectionId) }
         }
     }
 
@@ -3213,8 +3308,12 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { libraryRepo.deleteCustomEmulator(id) }
     }
 
+    fun refreshSystemPermissions() {
+        _systemPermissions.value = container.systemPermissionsManager.snapshot()
+    }
+
     fun refreshDefaultHomeStatus() {
-        _isDefaultHomeLauncher.value = container.homeLauncherManager.isDefaultHomeLauncher()
+        refreshSystemPermissions()
     }
 
     fun openSystemHomeSettings() {

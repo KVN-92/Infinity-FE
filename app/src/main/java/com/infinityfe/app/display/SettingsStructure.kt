@@ -2,6 +2,7 @@ package com.infinityfe.app.display
 
 const val ANDROID_APPS_PLATFORM_ID = "android_apps"
 const val CONSOLES_FOLDER_ID = "folder_consoles"
+const val ALL_GAMES_FOLDER_ID = "folder_all"
 const val FAVORITES_FOLDER_ID = "folder_favorites"
 const val RECENT_FOLDER_ID = "folder_recent"
 const val COLLECTIONS_FOLDER_ID = "folder_collections"
@@ -9,7 +10,10 @@ const val CUSTOM_FOLDER_PREFIX = "custom_folder:"
 const val EMPTY_GAMES_MESSAGE = "No Games Detected. Add games in settings by selecting a Rom directory."
 
 fun isSmartLibraryFolderId(id: String?): Boolean =
-    id == FAVORITES_FOLDER_ID || id == RECENT_FOLDER_ID || id == COLLECTIONS_FOLDER_ID
+    id == ALL_GAMES_FOLDER_ID ||
+        id == FAVORITES_FOLDER_ID ||
+        id == RECENT_FOLDER_ID ||
+        id == COLLECTIONS_FOLDER_ID
 
 fun customFolderTileId(folderId: Long): String = "$CUSTOM_FOLDER_PREFIX$folderId"
 
@@ -188,6 +192,10 @@ enum class SettingsSubcategory(
         description = "Pin Android games, hide apps, and organize custom console menu folders",
         supportsScopeJump = true
     ),
+    SYSTEM_PERMISSIONS(
+        label = "Permissions",
+        description = "Required & optional Android permissions, Home role, overlays, usage stats, notifications & battery"
+    ),
     SYSTEM_LAUNCHER(
         label = "Home Launcher",
         description = "Configure Infinity-FE as your device's default Android Home launcher"
@@ -250,11 +258,12 @@ enum class SettingsCategory(
     ),
     EMULATORS(
         label = "Emulators & Android",
-        description = "Auto-assign cores, per-console emulators, Android apps & folders, Home & logs",
+        description = "Auto-assign cores, per-console emulators, Android apps, permissions, Home & logs",
         subcategories = listOf(
             SettingsSubcategory.EMULATOR_AUTO_SETUP,
             SettingsSubcategory.MANAGE_ALL_EMULATORS,
             SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
+            SettingsSubcategory.SYSTEM_PERMISSIONS,
             SettingsSubcategory.SYSTEM_LAUNCHER,
             SettingsSubcategory.DIAGNOSTICS_LOGS
         )

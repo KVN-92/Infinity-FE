@@ -256,11 +256,41 @@ class RommClient(
             }
         }
 
+    suspend fun fetchCollections(baseUrl: String, authHeader: String): Result<List<RommCollection>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanBase = normalizeBaseUrl(baseUrl)
+                val baseParsed = cleanBase.toHttpUrlOrNull()
+                    ?: error("Invalid server URL: $baseUrl")
+                val url = baseParsed.newBuilder()
+                    .addPathSegments("api/collections")
+                    .build()
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Authorization", authHeader)
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (resp.code == 404 || resp.code == 405 || resp.code == 501) {
+                        return@use emptyList()
+                    }
+                    if (!resp.isSuccessful) {
+                        error("HTTP ${resp.code}: ${resp.message}")
+                    }
+                    val raw = resp.body?.string().orEmpty()
+                    parseCollectionsJson(raw)
+                }
+            }
+        }
+
     suspend fun fetchRoms(
         baseUrl: String,
         authHeader: String,
         platformId: Int? = null,
         searchTerm: String? = null,
+        isFavoriteOnly: Boolean = false,
+        collectionId: Int? = null,
         limit: Int = 60,
         offset: Int = 0
     ): Result<RommRomsPage> = withContext(Dispatchers.IO) {
@@ -272,6 +302,8 @@ class RommClient(
                 platformParamName = "platform_ids",
                 platformId = platformId,
                 searchTerm = searchTerm,
+                isFavoriteOnly = isFavoriteOnly,
+                collectionId = collectionId,
                 limit = limit,
                 offset = offset
             )
@@ -283,6 +315,8 @@ class RommClient(
                     platformParamName = "platform_id",
                     platformId = platformId,
                     searchTerm = searchTerm,
+                    isFavoriteOnly = isFavoriteOnly,
+                    collectionId = collectionId,
                     limit = limit,
                     offset = offset
                 )
@@ -290,6 +324,9 @@ class RommClient(
                     error("HTTP ${retryResp.first}: ${retryResp.second}")
                 }
                 retryResp.second
+            } else if ((firstResp.first == 400 || firstResp.first == 422) && (isFavoriteOnly || collectionId != null)) {
+                // Older RomM server without is_favorite / collection_id filter support: degrade cleanly
+                return@runCatching RommRomsPage(emptyList(), 0, offset, limit)
             } else if (firstResp.first !in 200..299) {
                 error("HTTP ${firstResp.first}: ${firstResp.second}")
             } else {
@@ -305,6 +342,8 @@ class RommClient(
         platformParamName: String,
         platformId: Int?,
         searchTerm: String?,
+        isFavoriteOnly: Boolean,
+        collectionId: Int?,
         limit: Int,
         offset: Int
     ): Pair<Int, String> {
@@ -314,8 +353,14 @@ class RommClient(
             .addPathSegments("api/roms")
             .addQueryParameter("limit", limit.toString())
             .addQueryParameter("offset", offset.toString())
-        if (platformId != null) {
+        if (platformId != null && platformId > 0) {
             builder.addQueryParameter(platformParamName, platformId.toString())
+        }
+        if (collectionId != null && collectionId > 0) {
+            builder.addQueryParameter("collection_id", collectionId.toString())
+        }
+        if (isFavoriteOnly) {
+            builder.addQueryParameter("is_favorite", "true")
         }
         val cleanSearch = searchTerm?.trim().orEmpty()
         if (cleanSearch.isNotEmpty()) {
@@ -469,6 +514,30 @@ class RommClient(
                 romCount = romCount,
                 sizeBytes = sizeBytes,
                 logoUrl = resolveAssetUrl(baseUrl, rawLogo)
+            )
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    fun parseCollectionsJson(rawJson: String): List<RommCollection> {
+        val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() ?: return emptyList()
+        val array = when (root) {
+            is JsonArray -> root
+            is JsonObject -> root["items"]?.jsonArray ?: root["collections"]?.jsonArray ?: JsonArray(emptyList())
+            else -> JsonArray(emptyList())
+        }
+        return array.mapNotNull { elem ->
+            val obj = elem as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"]?.asIntSafe() ?: return@mapNotNull null
+            val name = obj["name"]?.asStringSafe()?.takeIf { it.isNotBlank() } ?: "Collection #$id"
+            val romCount = obj["rom_count"]?.asIntSafe()
+                ?: (obj["rom_ids"] as? JsonArray)?.size
+                ?: 0
+            val isVirtual = obj["is_virtual"]?.asBooleanSafe() ?: false
+            RommCollection(
+                id = id,
+                name = name,
+                romCount = romCount,
+                isVirtual = isVirtual
             )
         }.sortedBy { it.name.lowercase() }
     }

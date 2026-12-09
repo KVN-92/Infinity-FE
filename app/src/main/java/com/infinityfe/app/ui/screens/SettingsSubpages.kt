@@ -2439,34 +2439,22 @@ internal fun ManageAllEmulatorsSubpage(
             .neonAmbientBackdrop(accent)
             .testTag("settings_manage_all_emulators_page")
     ) {
-        // Top Controls Section: Back (touch), Owned Games Only Toggle, Search Bar & Quick Filters
+        // Top Controls Section: Owned Games Only Toggle, Search Bar & Quick Filters
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(
+                    horizontal = UiTokens.SettingsListHorizontalPadding,
+                    vertical = UiTokens.SettingsListVerticalPadding
+                ),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
         ) {
-            // Row 0: Touch Back + Controller-Focusable Owned Games Only Toggle + Search Bar
+            // Row 0: Controller-Focusable Owned Games Only Toggle + Search Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ConsoleOsActionButton(
-                    label = "Back",
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    accent = accent,
-                    primary = false,
-                    compact = true,
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onSelectSubcategory(null)
-                    },
-                    modifier = Modifier
-                        .focusProperties { canFocus = false }
-                        .testTag("settings_inline_back_button")
-                )
-
                 // Owned Games Only vs Show All controller-focusable toggle card (Slot 0)
                 val toggleFocused = detailFocusActive && safeFocusIdx == 0
                 val toggleShape = RoundedCornerShape(10.dp)
@@ -2487,7 +2475,7 @@ internal fun ManageAllEmulatorsSubpage(
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 42.dp)
+                        .heightIn(min = UiTokens.SettingsItemMinHeight)
                         .clip(toggleShape)
                         .focusProperties { canFocus = false }
                         .semantics {

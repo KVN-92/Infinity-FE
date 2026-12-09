@@ -217,14 +217,17 @@ fun SecondaryCompanionHost(
             )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = inActiveCompanion,
-                transitionSpec = { ConsoleMotion.crossfadeTransition() },
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                label = "companionActiveSessionSwitch"
-            ) { isCompanionMode ->
+                    .fillMaxWidth()
+            ) {
+                AnimatedContent(
+                    targetState = inActiveCompanion,
+                    transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "companionActiveSessionSwitch"
+                ) { isCompanionMode ->
                 if (isCompanionMode && activeSession != null) {
                     InGameCompanionScreen(
                         session = activeSession,
@@ -283,23 +286,24 @@ fun SecondaryCompanionHost(
                         }
                     }
                 }
+                }
+
+                if (coord.isBottomDockEditMode && !isCompanionBlackout) {
+                    val currentExitEdit by rememberUpdatedState(onSetBottomDockEditMode)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(1f)
+                            .pointerInput(Unit) {
+                                detectTapGestures { currentExitEdit(false) }
+                            }
+                    )
+                }
             }
 
             if (!isCompanionBlackout && !autoHideDock) {
                 renderBottomDock(Modifier)
             }
-        }
-
-        if (coord.isBottomDockEditMode && !isCompanionBlackout) {
-            val currentExitEdit by rememberUpdatedState(onSetBottomDockEditMode)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(1f)
-                    .pointerInput(Unit) {
-                        detectTapGestures { currentExitEdit(false) }
-                    }
-            )
         }
 
         AnimatedVisibility(
@@ -1055,6 +1059,7 @@ private fun CompanionConsoleOverview(
                         )
                         Text(
                             text = when (console.kind) {
+                                ConsoleTileKind.ALL_GAMES_FOLDER -> "${console.subtitle ?: "${console.gameCount} games"} • All local games"
                                 ConsoleTileKind.FAVORITES_FOLDER -> "${console.subtitle ?: "${console.gameCount} games"} • Favorites"
                                 ConsoleTileKind.RECENT_FOLDER -> "${console.subtitle ?: ""} • Recently launched"
                                 ConsoleTileKind.COLLECTIONS_FOLDER -> "${console.subtitle ?: ""} • Custom collections"
@@ -1424,17 +1429,28 @@ private fun CompanionRommOverview(
                 ) {
                     Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(highlighted.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val isQuickView = com.infinityfe.app.romm.isRommQuickViewId(highlighted.id)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            CompanionBadge(text = "${highlighted.romCount} ROMs", color = accent)
-                            CompanionBadge(text = formatBytes(highlighted.sizeBytes), color = InfinityColors.TextSecondary)
-                            CompanionBadge(
-                                text = "Local: ${matchedLocalPlatform?.gameCount ?: 0}",
-                                color = if ((matchedLocalPlatform?.gameCount ?: 0) > 0) InfinityColors.Success else InfinityColors.TextMuted
-                            )
-                            CompanionBadge(
-                                text = matchedLocalPlatform?.platform?.primaryEsdeFolder() ?: highlighted.fsSlug,
-                                color = InfinityColors.TextSecondary
-                            )
+                            if (isQuickView) {
+                                CompanionBadge(text = "QUICK VIEW", color = accent)
+                                if (highlighted.romCount > 0) {
+                                    CompanionBadge(text = "${highlighted.romCount} ROMs", color = InfinityColors.TextSecondary)
+                                }
+                                if (highlighted.sizeBytes > 0L) {
+                                    CompanionBadge(text = formatBytes(highlighted.sizeBytes), color = InfinityColors.TextSecondary)
+                                }
+                            } else {
+                                CompanionBadge(text = "${highlighted.romCount} ROMs", color = accent)
+                                CompanionBadge(text = formatBytes(highlighted.sizeBytes), color = InfinityColors.TextSecondary)
+                                CompanionBadge(
+                                    text = "Local: ${matchedLocalPlatform?.gameCount ?: 0}",
+                                    color = if ((matchedLocalPlatform?.gameCount ?: 0) > 0) InfinityColors.Success else InfinityColors.TextMuted
+                                )
+                                CompanionBadge(
+                                    text = matchedLocalPlatform?.platform?.primaryEsdeFolder() ?: highlighted.fsSlug,
+                                    color = InfinityColors.TextSecondary
+                                )
+                            }
                         }
                     }
                 }

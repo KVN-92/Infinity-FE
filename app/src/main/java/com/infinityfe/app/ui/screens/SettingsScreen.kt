@@ -74,7 +74,13 @@ data class SettingsActions(
     val onClearMediaRoot: () -> Unit,
     val onPickPlatformFolder: (platformId: String) -> Unit,
     val onClearPlatformFolder: (platformId: String) -> Unit = {},
+    val onRequestDefaultHomeRole: () -> Unit = {},
     val onRequestAllFilesAccess: () -> Unit,
+    val onRequestOverlayPermission: () -> Unit = {},
+    val onRequestUsageStatsPermission: () -> Unit = {},
+    val onRequestNotificationPermission: () -> Unit = {},
+    val onRequestUnrestrictedBattery: () -> Unit = {},
+    val onRefreshPermissions: () -> Unit = {},
     val onTriggerScan: () -> Unit,
     val onTriggerFullRescan: () -> Unit,
     val onCancelScan: () -> Unit,
@@ -451,18 +457,16 @@ fun SettingsHostScreen(
                 is SettingsDrillTarget.Options -> {
                     val parentCat = SettingsCategory.parentOf(target.subcategory)
                     Column(modifier = Modifier.fillMaxSize()) {
-                        if (target.subcategory != SettingsSubcategory.MANAGE_ALL_EMULATORS) {
-                            SettingsDetailTopHeader(
-                                parentCategory = parentCat,
-                                subcategory = target.subcategory,
-                                isControllerMode = isControllerMode,
-                                isEditingText = coord.activeTextEditId != null,
-                                onBackToSubcategories = {
-                                    actions.onTouchInput()
-                                    actions.onNavigateBack()
-                                }
-                            )
-                        }
+                        SettingsDetailTopHeader(
+                            parentCategory = parentCat,
+                            subcategory = target.subcategory,
+                            isControllerMode = isControllerMode,
+                            isEditingText = coord.activeTextEditId != null,
+                            onBackToSubcategories = {
+                                actions.onTouchInput()
+                                actions.onNavigateBack()
+                            }
+                        )
                         SettingsSubcategoryContent(
                             subcategory = target.subcategory,
                             uiState = uiState,

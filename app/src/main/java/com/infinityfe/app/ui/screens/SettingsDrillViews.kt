@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Tune
@@ -48,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -69,6 +71,7 @@ import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSubpageCardRow
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.UiTokens
@@ -99,6 +102,7 @@ internal fun settingsSubcategoryIcon(subcategory: SettingsSubcategory): ImageVec
     SettingsSubcategory.EMULATOR_AUTO_SETUP -> Icons.Rounded.AutoAwesome
     SettingsSubcategory.MANAGE_ALL_EMULATORS -> Icons.Rounded.SportsEsports
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> Icons.Rounded.Apps
+    SettingsSubcategory.SYSTEM_PERMISSIONS -> Icons.Rounded.Security
     SettingsSubcategory.SYSTEM_LAUNCHER -> Icons.Rounded.Home
     SettingsSubcategory.DIAGNOSTICS_LOGS -> Icons.Rounded.Description
     SettingsSubcategory.CONTROLLER_MAPPING -> Icons.Rounded.Gamepad
@@ -116,8 +120,15 @@ internal fun SettingsCategoriesView(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
+    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val categoryFocusActive = isActivePane && isControllerMode && !coord.settingsDetailFocused
     val scrollState = rememberScrollState()
+
+    LaunchedEffect(isActivePane, coord.settingsDetailFocused) {
+        if (isActivePane && !coord.settingsDetailFocused) {
+            actions.onUpdateFocusedSettingsMeta(null)
+        }
+    }
 
     val summaries = remember(
         uiState.allGamesCount,
@@ -239,7 +250,7 @@ internal fun SettingsCategoriesView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = UiTokens.SettingsItemMinHeight + 2.dp)
+                                .heightIn(min = UiTokens.SettingsItemMinHeight)
                                 .padding(
                                     horizontal = UiTokens.SettingsItemHorizontalPadding,
                                     vertical = UiTokens.SettingsItemVerticalPadding
@@ -292,13 +303,20 @@ internal fun SettingsCategoriesView(
                                 ConsoleActionBadge(
                                     text = summaries[category].orEmpty(),
                                     accent = accent,
-                                    solid = isFocused
+                                    solid = false
                                 )
                                 Text(
                                     text = "${category.subcategories.size} menus",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = InfinityColors.TextMuted,
                                     maxLines = 1
+                                )
+                            }
+                            if (isFocused) {
+                                ConsoleActionBadge(
+                                    text = "${glyphs.confirm} Open",
+                                    accent = accent,
+                                    solid = true
                                 )
                             }
                             Icon(
@@ -328,6 +346,7 @@ internal fun SettingsSubcategoriesView(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
+    val glyphs = buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
     val registry = remember(category) { SettingsDetailFocusRegistry() }
     val focusScope = remember(
         registry,
@@ -347,7 +366,9 @@ internal fun SettingsSubcategoriesView(
 
     val scrollState = rememberScrollState()
     LaunchedEffect(category) {
-        scrollState.scrollTo(0)
+        if (coord.focusedSettingsItemIndex == 0) {
+            scrollState.scrollTo(0)
+        }
     }
 
     Column(
@@ -404,8 +425,10 @@ internal fun SettingsSubcategoriesView(
                         title = sub.label,
                         subtitle = sub.description,
                         statusBadge = statusBadge,
+                        statusColor = subcategoryStatusColor(sub, uiState, accent),
                         icon = settingsSubcategoryIcon(sub),
                         isFocused = isFocused,
+                        confirmGlyph = glyphs.confirm,
                         onClick = {
                             actions.onTouchInput()
                             actions.onSelectSubcategory(sub)
@@ -505,16 +528,34 @@ private fun subcategoryMetaKey(sub: SettingsSubcategory): String = when (sub) {
     SettingsSubcategory.ARTWORK_SCRAPERS -> "acc_sub_scrapers"
     SettingsSubcategory.MANAGE_ALL_EMULATORS -> "emu_manage_all"
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> "sys_sub_android_apps"
+    SettingsSubcategory.SYSTEM_PERMISSIONS -> "sys_sub_permissions"
     SettingsSubcategory.DIAGNOSTICS_LOGS -> "sys_sub_logs"
     else -> "sub_${sub.name.lowercase()}"
+}
+
+private fun subcategoryStatusColor(
+    sub: SettingsSubcategory,
+    uiState: InfinityUiState,
+    defaultAccent: Color
+): Color = when (sub) {
+    SettingsSubcategory.SYSTEM_PERMISSIONS -> {
+        val perms = uiState.systemPermissions
+        when {
+            !perms.allFilesAccess -> InfinityColors.Warning
+            perms.grantedCount == perms.totalCount -> InfinityColors.Success
+            else -> defaultAccent
+        }
+    }
+    SettingsSubcategory.STORAGE_AND_FOLDERS -> {
+        if (!uiState.systemPermissions.allFilesAccess) InfinityColors.Warning else defaultAccent
+    }
+    else -> defaultAccent
 }
 
 private fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityUiState): String = when (sub) {
     SettingsSubcategory.STORAGE_AND_FOLDERS -> {
         val hasRom = uiState.settings.romRootPath != null || uiState.settings.romRootTreeUri != null
-        val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else true
+        val hasAllFiles = uiState.systemPermissions.allFilesAccess
         when {
             !hasAllFiles -> "Permission Needed"
             hasRom -> "Configured"
@@ -576,6 +617,14 @@ private fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityUi
         if (overrides > 0) "$overrides custom • ${uiState.platforms.size}" else "${uiState.platforms.size} consoles"
     }
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> "${uiState.androidApps.size} apps • ${uiState.appFolders.size} folders"
+    SettingsSubcategory.SYSTEM_PERMISSIONS -> {
+        val perms = uiState.systemPermissions
+        if (!perms.allFilesAccess) {
+            "Action Needed • ${perms.grantedCount}/${perms.totalCount}"
+        } else {
+            "${perms.grantedCount}/${perms.totalCount} Granted"
+        }
+    }
     SettingsSubcategory.SYSTEM_LAUNCHER -> if (uiState.isDefaultHomeLauncher) "Active Default" else "Not Default"
     SettingsSubcategory.DIAGNOSTICS_LOGS -> "${uiState.diagnosticLogs.size} events"
     SettingsSubcategory.CONTROLLER_MAPPING -> {

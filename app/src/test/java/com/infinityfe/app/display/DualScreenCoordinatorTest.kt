@@ -1312,4 +1312,63 @@ class DualScreenCoordinatorTest {
         assertNull(coordinator.state.value.openedConsoleId)
         assertEquals(LocalLibraryViewMode.CONSOLES, coordinator.state.value.localLibraryViewMode)
     }
+
+    @Test
+    fun permissionsSubcategoryAndStatusSummaryWorkInThreeTierSettings() {
+        assertTrue(SettingsSubcategory.SYSTEM_PERMISSIONS in SettingsCategory.EMULATORS.subcategories)
+        assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.SYSTEM_PERMISSIONS))
+
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_PERMISSIONS)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_PERMISSIONS, coordinator.state.value.selectedSettingsSubcategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+
+        assertTrue(coordinator.navigateSettingsBack())
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(
+            SettingsCategory.EMULATORS.subcategories.indexOf(SettingsSubcategory.SYSTEM_PERMISSIONS),
+            coordinator.state.value.focusedSettingsItemIndex
+        )
+
+        val emptyPerms = SystemPermissionsStatus()
+        assertEquals(0, emptyPerms.grantedCount)
+        assertEquals(6, emptyPerms.totalCount)
+        assertEquals(1, emptyPerms.requiredMissingCount)
+
+        val partialPerms = SystemPermissionsStatus(
+            defaultHomeLauncher = true,
+            allFilesAccess = true,
+            notifications = true
+        )
+        assertEquals(3, partialPerms.grantedCount)
+        assertEquals(0, partialPerms.requiredMissingCount)
+
+        val glyphs = buttonGlyphsFor(com.infinityfe.app.data.prefs.ButtonGlyphStyle.XBOX)
+        listOf(
+            "sys_sub_permissions",
+            "perm_all_files",
+            "perm_home_launcher",
+            "perm_overlay",
+            "perm_usage_stats",
+            "perm_notifications",
+            "perm_battery"
+        ).forEach { key ->
+            val guide = plainEnglishGuideFor(
+                category = SettingsCategory.EMULATORS,
+                subcategory = SettingsSubcategory.SYSTEM_PERMISSIONS,
+                focusedMeta = FocusedSettingsItemMeta(
+                    key = key,
+                    title = key,
+                    kind = SettingsControlKind.ACTION
+                ),
+                isDetailFocused = true,
+                isEditingText = false,
+                glyphs = glyphs
+            )
+            assertTrue(guide.explanation.length > 25)
+        }
+    }
 }

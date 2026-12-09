@@ -268,17 +268,30 @@ fun SingleScreenHomeScreen(
                         }
 
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            val isRommAtConsoleLevel1 = romm.openedPlatformId == null && romm.searchQuery.isBlank()
                             if (isDualScreenPrimary) {
                                 Box(modifier = Modifier.fillMaxSize()) { rommContent() }
                             } else if (showInlineSidePreview && romm.isConnected && rommDetailContent != null) {
-                                Row(modifier = Modifier.fillMaxSize()) {
-                                    Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { rommContent() }
-                                    VerticalDivider(
-                                        thickness = 1.dp,
-                                        color = InfinityColors.HairlineBorder,
-                                        modifier = Modifier.fillMaxHeight().width(1.dp)
-                                    )
-                                    Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { rommDetailContent() }
+                                if (isRommAtConsoleLevel1) {
+                                    Row(modifier = Modifier.fillMaxSize()) {
+                                        Box(modifier = Modifier.weight(0.36f).fillMaxHeight()) { rommDetailContent() }
+                                        VerticalDivider(
+                                            thickness = 1.dp,
+                                            color = InfinityColors.HairlineBorder,
+                                            modifier = Modifier.fillMaxHeight().width(1.dp)
+                                        )
+                                        Box(modifier = Modifier.weight(0.64f).fillMaxHeight()) { rommContent() }
+                                    }
+                                } else {
+                                    Row(modifier = Modifier.fillMaxSize()) {
+                                        Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { rommContent() }
+                                        VerticalDivider(
+                                            thickness = 1.dp,
+                                            color = InfinityColors.HairlineBorder,
+                                            modifier = Modifier.fillMaxHeight().width(1.dp)
+                                        )
+                                        Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { rommDetailContent() }
+                                    }
                                 }
                             } else {
                                 Box(modifier = Modifier.fillMaxSize()) { rommContent() }
@@ -416,7 +429,9 @@ fun SingleScreenHomeScreen(
                                         Box(modifier = Modifier.weight(0.64f).fillMaxHeight()) {
                                             ConsolesCarouselView(
                                                 consoles = uiState.consoleTiles,
+                                                consoleTiers = uiState.consoleTiers,
                                                 highlightedConsoleId = uiState.highlightedConsole?.id,
+                                                rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
                                                 allGamesCount = uiState.allGamesCount,
                                                 isControllerMode = isControllerMode,
                                                 buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
@@ -434,7 +449,9 @@ fun SingleScreenHomeScreen(
                                 } else {
                                     ConsolesCarouselView(
                                         consoles = uiState.consoleTiles,
+                                        consoleTiers = uiState.consoleTiers,
                                         highlightedConsoleId = uiState.highlightedConsole?.id,
+                                        rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
                                         allGamesCount = uiState.allGamesCount,
                                         isControllerMode = isControllerMode,
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,

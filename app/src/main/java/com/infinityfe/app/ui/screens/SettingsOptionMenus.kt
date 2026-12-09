@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -21,13 +22,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Icon
@@ -36,17 +42,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FocusedSettingsItemMeta
@@ -54,11 +71,14 @@ import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.emulator.formatReadableStoragePath
+import com.infinityfe.app.ui.components.ConsoleActionBadge
 import com.infinityfe.app.ui.components.ConsoleActionRow
+import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
+import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.ButtonGlyphLabels
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -174,6 +194,14 @@ internal fun SettingsOptionMenuPane(
                     accent = accent
                 )
 
+                SettingsSubcategory.SYSTEM_PERMISSIONS -> SystemPermissionsMenu(
+                    uiState = uiState,
+                    actions = actions,
+                    focusScope = focusScope,
+                    glyphs = glyphs,
+                    accent = accent
+                )
+
                 SettingsSubcategory.SYSTEM_LAUNCHER -> SystemLauncherMenu(
                     uiState = uiState,
                     actions = actions,
@@ -225,11 +253,7 @@ private fun StorageAndFoldersMenu(
     focusScope: DetailFocusScope,
     glyphs: ButtonGlyphLabels
 ) {
-    val hasAllFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        Environment.isExternalStorageManager()
-    } else {
-        true
-    }
+    val hasAllFiles = uiState.systemPermissions.allFilesAccess
     val romRootDisplay = remember(uiState.settings.romRootPath, uiState.settings.romRootTreeUri) {
         formatReadableStoragePath(uiState.settings.romRootPath, uiState.settings.romRootTreeUri, "Not configured")
     }
@@ -937,6 +961,326 @@ private fun EmulatorAutoSetupMenu(
         },
         modifier = Modifier.testTag("settings_auto_detect_emulators_btn")
     )
+}
+
+private data class PermissionEntrySpec(
+    val key: String,
+    val order: Int,
+    val title: String,
+    val required: Boolean,
+    val description: String,
+    val isGranted: Boolean,
+    val icon: ImageVector,
+    val onAction: () -> Unit
+)
+
+@Composable
+private fun SystemPermissionsMenu(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: ButtonGlyphLabels,
+    accent: Color
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentRefresh by rememberUpdatedState(actions.onRefreshPermissions)
+
+    LaunchedEffect(Unit) {
+        currentRefresh()
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                currentRefresh()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val perms = uiState.systemPermissions
+    val items = listOf(
+        PermissionEntrySpec(
+            key = "perm_all_files",
+            order = 10,
+            title = "All Files Access",
+            required = true,
+            description = "Direct POSIX filesystem access for scanning ROM folders, saves, and BIOS files.",
+            isGranted = perms.allFilesAccess,
+            icon = Icons.Rounded.FolderOpen,
+            onAction = actions.onRequestAllFilesAccess
+        ),
+        PermissionEntrySpec(
+            key = "perm_home_launcher",
+            order = 20,
+            title = "Default Home Launcher",
+            required = false,
+            description = "Set Infinity-FE as the system home launcher so pressing Home returns directly to Infinity-FE.",
+            isGranted = perms.defaultHomeLauncher,
+            icon = Icons.Rounded.Home,
+            onAction = actions.onRequestDefaultHomeRole
+        ),
+        PermissionEntrySpec(
+            key = "perm_overlay",
+            order = 30,
+            title = "Display Over Other Apps",
+            required = false,
+            description = "Allow floating quick-controls and overlays above running emulators.",
+            isGranted = perms.displayOverOtherApps,
+            icon = Icons.Rounded.Layers,
+            onAction = actions.onRequestOverlayPermission
+        ),
+        PermissionEntrySpec(
+            key = "perm_usage_stats",
+            order = 40,
+            title = "Usage Stats Access",
+            required = false,
+            description = "Accurate session playtime tracking and foreground emulator detection.",
+            isGranted = perms.usageStatsAccess,
+            icon = Icons.Rounded.QueryStats,
+            onAction = actions.onRequestUsageStatsPermission
+        ),
+        PermissionEntrySpec(
+            key = "perm_notifications",
+            order = 50,
+            title = "Notifications",
+            required = false,
+            description = "Background ROM download and media scraping progress alerts.",
+            isGranted = perms.notifications,
+            icon = Icons.Rounded.Notifications,
+            onAction = actions.onRequestNotificationPermission
+        ),
+        PermissionEntrySpec(
+            key = "perm_battery",
+            order = 60,
+            title = "Unrestricted Battery",
+            required = false,
+            description = "Prevent Android from killing background RomM downloads or dual-screen companion services.",
+            isGranted = perms.unrestrictedBattery,
+            icon = Icons.Rounded.BatteryChargingFull,
+            onAction = actions.onRequestUnrestrictedBattery
+        )
+    )
+
+    val requiredItems = items.filter { it.required }
+    val optionalItems = items.filterNot { it.required }
+
+    ConsoleSettingsSectionHeader(
+        title = "Required Permission",
+        subtitle = "${perms.grantedCount}/${perms.totalCount} granted • Refreshes automatically when returning to Infinity-FE"
+    )
+    requiredItems.forEach { entry ->
+        val statusLabel = if (entry.isGranted) "Granted" else "Not Granted"
+        val isFocused = focusScope.item(
+            key = entry.key,
+            order = entry.order,
+            meta = FocusedSettingsItemMeta(
+                key = entry.key,
+                title = entry.title,
+                description = entry.description,
+                currentValue = "Required • $statusLabel",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = if (entry.isGranted) "Manage" else "Grant"
+            )
+        ) { entry.onAction() }
+        ConsolePermissionRow(
+            entry = entry,
+            isFocused = isFocused,
+            accent = accent,
+            confirmGlyph = glyphs.confirm,
+            onClick = {
+                actions.onTouchInput()
+                entry.onAction()
+            }
+        )
+    }
+
+    ConsoleSettingsSectionHeader(
+        title = "Optional Permissions & Roles",
+        subtitle = "Enhance Home integration, playtime accuracy, overlays, alerts & background reliability"
+    )
+    optionalItems.forEach { entry ->
+        val statusLabel = if (entry.isGranted) "Granted" else "Not Granted"
+        val isFocused = focusScope.item(
+            key = entry.key,
+            order = entry.order,
+            meta = FocusedSettingsItemMeta(
+                key = entry.key,
+                title = entry.title,
+                description = entry.description,
+                currentValue = "Optional • $statusLabel",
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = if (entry.isGranted) "Manage" else "Grant"
+            )
+        ) { entry.onAction() }
+        ConsolePermissionRow(
+            entry = entry,
+            isFocused = isFocused,
+            accent = accent,
+            confirmGlyph = glyphs.confirm,
+            onClick = {
+                actions.onTouchInput()
+                entry.onAction()
+            }
+        )
+    }
+}
+
+@Composable
+private fun ConsolePermissionRow(
+    entry: PermissionEntrySpec,
+    isFocused: Boolean,
+    accent: Color,
+    confirmGlyph: String,
+    onClick: () -> Unit
+) {
+    val iconTint = when {
+        entry.isGranted -> InfinityColors.Success
+        entry.required -> InfinityColors.Warning
+        else -> accent
+    }
+    val statusColor = when {
+        entry.isGranted -> InfinityColors.Success
+        entry.required -> InfinityColors.Danger
+        else -> InfinityColors.Warning
+    }
+    val statusText = if (entry.isGranted) "Granted" else "Not Granted"
+    val tagText = if (entry.required) "Required" else "Optional"
+    val tagColor = if (entry.required) InfinityColors.Warning else InfinityColors.TextSecondary
+
+    ConsoleFocusRowShell(
+        isFocused = isFocused,
+        accent = accent,
+        onClick = onClick,
+        modifier = Modifier
+            .testTag("settings_permission_${entry.key}")
+            .semantics {
+                role = Role.Button
+                selected = isFocused
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = UiTokens.SettingsItemMinHeight)
+                .padding(
+                    horizontal = UiTokens.SettingsItemHorizontalPadding,
+                    vertical = UiTokens.SettingsItemVerticalPadding
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(7.dp),
+                color = if (isFocused) accent else iconTint.copy(alpha = 0.14f),
+                border = BorderStroke(
+                    1.dp,
+                    if (isFocused) accent else iconTint.copy(alpha = 0.45f)
+                )
+            ) {
+                Icon(
+                    imageVector = entry.icon,
+                    contentDescription = entry.title,
+                    tint = if (isFocused) highContrastOnAccent(accent) else iconTint,
+                    modifier = Modifier
+                        .padding(4.dp)
+                        .size(15.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = entry.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = if (entry.required) {
+                            InfinityColors.Warning.copy(alpha = 0.16f)
+                        } else {
+                            InfinityColors.SurfaceElevated
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (entry.required) {
+                                InfinityColors.Warning.copy(alpha = 0.55f)
+                            } else {
+                                InfinityColors.BorderSubtle
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = tagText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = tagColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = entry.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = statusColor.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    if (entry.isGranted) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = statusColor,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            if (isFocused) {
+                ConsoleActionBadge(
+                    text = "$confirmGlyph ${if (entry.isGranted) "Manage" else "Grant"}",
+                    accent = accent,
+                    solid = true
+                )
+            }
+        }
+    }
 }
 
 @Composable

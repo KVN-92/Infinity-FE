@@ -23,9 +23,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -85,25 +85,31 @@ import com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlots
+import com.infinityfe.app.data.prefs.swapBottomDockSlots
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.data.repository.resolveAppLaunchOnBottomScreen
 import com.infinityfe.app.data.repository.visibleAppDrawerApps
@@ -122,7 +128,6 @@ import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.appDisplayModeLabel
 import com.infinityfe.app.ui.viewmodel.buildAppQuickActions
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 fun drawableToImageBitmap(drawable: Drawable): ImageBitmap {
@@ -136,6 +141,88 @@ fun drawableToImageBitmap(drawable: Drawable): ImageBitmap {
     drawable.setBounds(0, 0, canvas.width, canvas.height)
     drawable.draw(canvas)
     return bitmap.asImageBitmap()
+}
+
+internal const val DOCK_EDIT_HOLD_TIMEOUT_MS = 550L
+private const val DOCK_EDIT_HOLD_VISUAL_DELAY_MS = 100L
+
+internal fun findDockSlotAtX(
+    x: Float,
+    slotBounds: Map<Int, Rect>,
+    slotCount: Int
+): Int? {
+    if (slotCount <= 0) return null
+    val validEntries = slotBounds.entries.filter { it.key in 0 until slotCount }
+    if (validEntries.isEmpty()) return null
+    validEntries.firstOrNull { x >= it.value.left && x <= it.value.right }?.let { return it.key }
+    val nearest = validEntries.minByOrNull { abs(it.value.center.x - x) } ?: return null
+    val tolerance = (nearest.value.width * 0.65f).coerceAtLeast(16f)
+    return if (abs(nearest.value.center.x - x) <= nearest.value.width * 0.5f + tolerance) {
+        nearest.key
+    } else {
+        null
+    }
+}
+
+internal fun resolveDockSwapTarget(
+    currentSlot: Int,
+    draggedCenterX: Float,
+    slotBounds: Map<Int, Rect>,
+    slotCount: Int,
+    hysteresisRatio: Float = 0.55f
+): Int? {
+    if (currentSlot !in 0 until slotCount) return null
+    val curRect = slotBounds[currentSlot] ?: return null
+    val curCenter = curRect.center.x
+    val nearest = slotBounds.entries
+        .filter { it.key in 0 until slotCount }
+        .minByOrNull { abs(it.value.center.x - draggedCenterX) }
+        ?: return null
+    if (nearest.key == currentSlot) return null
+    val targetCenter = nearest.value.center.x
+    val distBetween = abs(targetCenter - curCenter)
+    if (distBetween <= 0f) return null
+    val distFromCur = abs(draggedCenterX - curCenter)
+    return if (distFromCur >= distBetween * hysteresisRatio) nearest.key else null
+}
+
+private suspend fun AwaitPointerEventScope.trackDockSlotDrag(
+    initialSlot: Int,
+    downPos: Offset,
+    startPos: Offset,
+    pointerId: PointerId,
+    slotBoundsPx: Map<Int, Rect>,
+    activeSlotCount: Int,
+    onDragBegan: (slot: Int, fingerOffsetX: Float, pointerX: Float, pointerY: Float, startY: Float) -> Unit,
+    onDragMoved: (pointerX: Float, pointerY: Float) -> Unit,
+    onSwap: (fromSlot: Int, toSlot: Int) -> Unit,
+    onDragFinished: () -> Unit
+) {
+    val startCenterX = slotBoundsPx[initialSlot]?.center?.x ?: startPos.x
+    val fingerOffsetX = downPos.x - startCenterX
+    var activeDragSlot = initialSlot
+    onDragBegan(initialSlot, fingerOffsetX, startPos.x, startPos.y, downPos.y)
+    try {
+        drag(pointerId) { change ->
+            if (change.positionChanged()) {
+                change.consume()
+            }
+            onDragMoved(change.position.x, change.position.y)
+            val draggedCenterX = change.position.x - fingerOffsetX
+            val targetSlot = resolveDockSwapTarget(
+                currentSlot = activeDragSlot,
+                draggedCenterX = draggedCenterX,
+                slotBounds = slotBoundsPx,
+                slotCount = activeSlotCount
+            )
+            if (targetSlot != null && targetSlot != activeDragSlot) {
+                onSwap(activeDragSlot, targetSlot)
+                activeDragSlot = targetSlot
+            }
+        }
+    } finally {
+        onDragFinished()
+    }
 }
 
 @Composable
@@ -161,6 +248,7 @@ fun SecondaryBottomDock(
 ) {
     val accent = LocalAccentColor.current
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val activeSlotCount = slotCount.coerceIn(UiTokens.MIN_DOCK_SLOTS, UiTokens.MAX_DOCK_SLOTS)
     val normalizedSlots = remember(dockPackages, activeSlotCount) {
         normalizeBottomDockSlots(dockPackages, activeSlotCount)
@@ -184,10 +272,13 @@ fun SecondaryBottomDock(
     LaunchedEffect(holdingSlotIdx, isEditMode) {
         if (holdingSlotIdx >= 0 && !isEditMode) {
             holdProgress = 0f
-            delay(180L)
+            delay(DOCK_EDIT_HOLD_VISUAL_DELAY_MS)
             val start = System.currentTimeMillis()
+            val rampMs = (DOCK_EDIT_HOLD_TIMEOUT_MS - DOCK_EDIT_HOLD_VISUAL_DELAY_MS)
+                .coerceAtLeast(1L)
+                .toFloat()
             while (holdingSlotIdx >= 0 && !isEditMode) {
-                val frac = ((System.currentTimeMillis() - start).toFloat() / 1820f).coerceIn(0f, 1f)
+                val frac = ((System.currentTimeMillis() - start).toFloat() / rampMs).coerceIn(0f, 1f)
                 holdProgress = frac
                 if (frac >= 1f) break
                 delay(16L)
@@ -208,20 +299,52 @@ fun SecondaryBottomDock(
         label = "dockWiggleAngle"
     )
 
-    val slotCentersPx = remember(activeSlotCount) { mutableStateMapOf<Int, Float>() }
+    val slotBoundsPx = remember(activeSlotCount) { mutableStateMapOf<Int, Rect>() }
+    var workingSlots by remember(activeSlotCount) { mutableStateOf(normalizedSlots) }
+    var pendingPersistedSlots by remember(activeSlotCount) { mutableStateOf<List<String>?>(null) }
     var draggingSlotIdx by remember { mutableIntStateOf(-1) }
-    var dragTranslationX by remember { mutableFloatStateOf(0f) }
+    var dragPointerX by remember { mutableFloatStateOf(0f) }
+    var dragPointerY by remember { mutableFloatStateOf(0f) }
+    var dragStartY by remember { mutableFloatStateOf(0f) }
+    var dragFingerOffsetX by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(normalizedSlots, draggingSlotIdx) {
+        if (draggingSlotIdx < 0) {
+            val pending = pendingPersistedSlots
+            if (pending == null || normalizedSlots == pending) {
+                workingSlots = normalizedSlots
+                pendingPersistedSlots = null
+            }
+        }
+    }
+
+    LaunchedEffect(pendingPersistedSlots) {
+        if (pendingPersistedSlots != null) {
+            delay(650L)
+            if (draggingSlotIdx < 0) {
+                pendingPersistedSlots = null
+                workingSlots = normalizedSlots
+            }
+        }
+    }
 
     LaunchedEffect(isEditMode) {
         if (!isEditMode) {
             draggingSlotIdx = -1
-            dragTranslationX = 0f
         }
     }
 
+    val currentIsEditMode by rememberUpdatedState(isEditMode)
+    val currentAppsByPkg by rememberUpdatedState(appsByPkg)
+    val currentOnEnterEdit by rememberUpdatedState(onEnterEditMode)
     val currentOnExitEdit by rememberUpdatedState(onExitEditMode)
     val currentOnSwapSlots by rememberUpdatedState(onSwapDockSlots)
+    val currentOnClearSlot by rememberUpdatedState(onClearDockSlot)
+    val currentOnLaunch by rememberUpdatedState(onLaunchAppSmart)
+    val currentOnAssign by rememberUpdatedState(onOpenDockSlotAssign)
     val currentOnDockInteract by rememberUpdatedState(onDockInteraction)
+    val currentOnHideDock by rememberUpdatedState(onHideDock)
+    val currentOnOpenDrawerSwipe by rememberUpdatedState(onOpenAppDrawerSwipeUp)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -233,25 +356,24 @@ fun SecondaryBottomDock(
                         detectTapGestures { currentOnExitEdit() }
                     }
                 } else {
-                    Modifier
+                    Modifier.pointerInput(isDrawerOpen, onHideDock != null) {
+                        detectVerticalDragGestures(
+                            onDragStart = { accumulatedDrag = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                accumulatedDrag += dragAmount
+                                if (accumulatedDrag < -28f && !isDrawerOpen) {
+                                    accumulatedDrag = 0f
+                                    currentOnDockInteract()
+                                    currentOnOpenDrawerSwipe()
+                                } else if (accumulatedDrag > 26f && currentOnHideDock != null) {
+                                    accumulatedDrag = 0f
+                                    currentOnHideDock?.invoke()
+                                }
+                            }
+                        )
+                    }
                 }
             )
-            .pointerInput(isDrawerOpen, isEditMode, onHideDock != null) {
-                detectVerticalDragGestures(
-                    onDragStart = { accumulatedDrag = 0f },
-                    onVerticalDrag = { _, dragAmount ->
-                        accumulatedDrag += dragAmount
-                        if (!isEditMode && accumulatedDrag < -28f && !isDrawerOpen) {
-                            accumulatedDrag = 0f
-                            onDockInteraction()
-                            onOpenAppDrawerSwipeUp()
-                        } else if (!isEditMode && accumulatedDrag > 26f && onHideDock != null) {
-                            accumulatedDrag = 0f
-                            onHideDock()
-                        }
-                    }
-                )
-            }
             .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
         AnimatedVisibility(visible = isEditMode) {
@@ -282,6 +404,7 @@ fun SecondaryBottomDock(
             val maxSlotIcon = ((fixedDockWidth - UiTokens.BottomDockHorizontalPadding * 2 - 17.dp) / (activeSlotCount + 1) - 4.dp)
                 .coerceAtLeast(32.dp)
             val iconSize = minOf(baseIconSize, maxSlotIcon)
+            val iconSizePx = with(density) { iconSize.toPx() }
             val appIconInnerSize = minOf(baseAppIconInnerSize, (iconSize - 14.dp).coerceAtLeast(20.dp))
 
             Surface(
@@ -348,267 +471,342 @@ fun SecondaryBottomDock(
                             .height(30.dp)
                     )
 
-                    // Configurable circular app shortcut slots (2..6, default 5) distributed evenly across fixed dock bar width
+                    // Configurable circular app shortcut slots (2..6, default 5) distributed evenly across fixed dock bar width.
+                    // Pointer input runs on this stationary Row so slot hit-testing bounds never drift with icon translation.
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                for (slotIdx in 0 until activeSlotCount) {
-                    val pkg = normalizedSlots[slotIdx]
-                    val app = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
-                    val targetCueColor = if (app != null && isDualScreenActive) {
-                        val onBottom = resolveAppLaunchOnBottomScreen(app)
-                        if (onBottom) accent else InfinityColors.Success
-                    } else null
-                    val isDraggingThis = isEditMode && draggingSlotIdx == slotIdx
-                    val wiggleAngle = when {
-                        !isEditMode -> 0f
-                        isDraggingThis -> 0f
-                        slotIdx % 2 == 0 -> baseWiggleDeg
-                        else -> -baseWiggleDeg
-                    }
-                    val currentApp by rememberUpdatedState(app)
-                    val currentOnLaunch by rememberUpdatedState(onLaunchAppSmart)
-                    val currentOnAssign by rememberUpdatedState(onOpenDockSlotAssign)
-                    val currentOnEnterEdit by rememberUpdatedState(onEnterEditMode)
+                            .fillMaxHeight()
+                            .pointerInput(activeSlotCount) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    val startSlot = findDockSlotAtX(down.position.x, slotBoundsPx, activeSlotCount)
+                                        ?: return@awaitEachGesture
+                                    currentOnDockInteract()
 
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(iconSize)
-                            .zIndex(if (isDraggingThis) 10f else 0f)
-                            .onGloballyPositioned { coords ->
-                                val b = coords.boundsInParent()
-                                slotCentersPx[slotIdx] = (b.left + b.right) * 0.5f
-                            }
-                            .offset {
-                                IntOffset(
-                                    x = if (isDraggingThis) dragTranslationX.roundToInt() else 0,
-                                    y = 0
-                                )
-                            }
-                            .graphicsLayer {
-                                rotationZ = wiggleAngle
-                                val dragScale = if (isDraggingThis) 1.12f else 1f
-                                scaleX = dragScale
-                                scaleY = dragScale
-                            }
-                    ) {
-                        val isHoldingThis = !isEditMode && holdingSlotIdx == slotIdx && holdProgress > 0.02f
-                        Surface(
-                            shape = CircleShape,
-                            color = if (app != null) InfinityColors.SurfaceCard else InfinityColors.SurfaceElevated.copy(alpha = 0.55f),
-                            border = BorderStroke(
-                                width = when {
-                                    isHoldingThis -> 2.dp
-                                    isDraggingThis -> 2.dp
-                                    targetCueColor != null -> 1.5.dp
-                                    else -> 1.dp
-                                },
-                                color = when {
-                                    isHoldingThis -> accent
-                                    isDraggingThis -> accent
-                                    targetCueColor != null -> targetCueColor.copy(alpha = 0.80f)
-                                    app != null -> InfinityColors.BorderSubtle
-                                    else -> InfinityColors.BorderSubtle.copy(alpha = 0.45f)
-                                }
-                            ),
-                            modifier = Modifier
-                                .size(iconSize)
-                                .clip(CircleShape)
-                                .focusProperties { canFocus = false }
-                                .then(
-                                    if (!isEditMode) {
-                                        Modifier.pointerInput(slotIdx) {
-                                            awaitEachGesture {
-                                                val down = awaitFirstDown(requireUnconsumed = false)
-                                                currentOnDockInteract()
-                                                holdingSlotIdx = slotIdx
-                                                val slop = viewConfiguration.touchSlop
-                                                var releasedEarly = false
-                                                var movedTooFar = false
-                                                try {
-                                                    val timedOut = withTimeoutOrNull(2000L) {
-                                                        while (true) {
-                                                            val event = awaitPointerEvent()
-                                                            val change = event.changes.firstOrNull { it.id == down.id }
-                                                                ?: event.changes.firstOrNull()
-                                                            if (change == null || !change.pressed) {
-                                                                releasedEarly = true
-                                                                break
-                                                            }
-                                                            if ((change.position - down.position).getDistance() > slop) {
-                                                                movedTooFar = true
-                                                                break
-                                                            }
-                                                        }
-                                                    } == null
+                                    val onSwapLive: (Int, Int) -> Unit = { fromSlot, toSlot ->
+                                        val updated = swapBottomDockSlots(
+                                            slots = workingSlots,
+                                            fromIndex = fromSlot,
+                                            toIndex = toSlot,
+                                            slotCount = activeSlotCount
+                                        )
+                                        workingSlots = updated
+                                        pendingPersistedSlots = updated
+                                        currentOnSwapSlots(fromSlot, toSlot)
+                                        draggingSlotIdx = toSlot
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
 
-                                                    if (timedOut) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        currentOnEnterEdit()
-                                                        while (true) {
-                                                            val event = awaitPointerEvent()
-                                                            event.changes.forEach { it.consume() }
-                                                            if (event.changes.none { it.pressed }) break
-                                                        }
-                                                    } else if (releasedEarly && !movedTooFar) {
-                                                        val target = currentApp
-                                                        if (target != null) {
-                                                            currentOnLaunch(target.packageName)
-                                                        } else {
-                                                            currentOnAssign(slotIdx)
-                                                        }
+                                    if (!currentIsEditMode) {
+                                        holdingSlotIdx = startSlot
+                                        val slop = viewConfiguration.touchSlop
+                                        var releasedEarly = false
+                                        var movedTooFar = false
+                                        var lastPos = down.position
+                                        try {
+                                            val timedOut = withTimeoutOrNull(DOCK_EDIT_HOLD_TIMEOUT_MS) {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                                        ?: event.changes.firstOrNull()
+                                                    if (change == null || !change.pressed) {
+                                                        releasedEarly = true
+                                                        break
                                                     }
-                                                } finally {
-                                                    if (holdingSlotIdx == slotIdx) {
-                                                        holdingSlotIdx = -1
+                                                    lastPos = change.position
+                                                    if ((change.position - down.position).getDistance() > slop) {
+                                                        movedTooFar = true
+                                                        break
                                                     }
                                                 }
+                                            } == null
+
+                                            if (timedOut) {
+                                                holdingSlotIdx = -1
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                currentOnEnterEdit()
+                                                val startPkg = workingSlots.getOrNull(startSlot).orEmpty()
+                                                val hasApp = startPkg.isNotBlank() && currentAppsByPkg.containsKey(startPkg)
+                                                if (hasApp) {
+                                                    trackDockSlotDrag(
+                                                        initialSlot = startSlot,
+                                                        downPos = down.position,
+                                                        startPos = lastPos,
+                                                        pointerId = down.id,
+                                                        slotBoundsPx = slotBoundsPx,
+                                                        activeSlotCount = activeSlotCount,
+                                                        onDragBegan = { slot, fingerOff, px, py, sy ->
+                                                            draggingSlotIdx = slot
+                                                            dragFingerOffsetX = fingerOff
+                                                            dragPointerX = px
+                                                            dragPointerY = py
+                                                            dragStartY = sy
+                                                        },
+                                                        onDragMoved = { px, py ->
+                                                            currentOnDockInteract()
+                                                            dragPointerX = px
+                                                            dragPointerY = py
+                                                        },
+                                                        onSwap = onSwapLive,
+                                                        onDragFinished = { draggingSlotIdx = -1 }
+                                                    )
+                                                } else {
+                                                    while (true) {
+                                                        val event = awaitPointerEvent()
+                                                        event.changes.forEach { it.consume() }
+                                                        if (event.changes.none { it.pressed }) break
+                                                    }
+                                                }
+                                            } else if (releasedEarly && !movedTooFar) {
+                                                val pkg = workingSlots.getOrNull(startSlot).orEmpty()
+                                                val target = pkg.takeIf { it.isNotBlank() }?.let { currentAppsByPkg[it] }
+                                                if (target != null) {
+                                                    currentOnLaunch(target.packageName)
+                                                } else {
+                                                    currentOnAssign(startSlot)
+                                                }
+                                            }
+                                        } finally {
+                                            if (holdingSlotIdx == startSlot) {
+                                                holdingSlotIdx = -1
                                             }
                                         }
                                     } else {
-                                        Modifier
-                                            .pointerInput(slotIdx, activeSlotCount) {
-                                                var activeDragSlot = slotIdx
-                                                detectHorizontalDragGestures(
-                                                    onDragStart = {
-                                                        activeDragSlot = slotIdx
-                                                        draggingSlotIdx = slotIdx
-                                                        dragTranslationX = 0f
-                                                        currentOnDockInteract()
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    },
-                                                    onDragEnd = {
-                                                        draggingSlotIdx = -1
-                                                        dragTranslationX = 0f
-                                                    },
-                                                    onDragCancel = {
-                                                        draggingSlotIdx = -1
-                                                        dragTranslationX = 0f
-                                                    },
-                                                    onHorizontalDrag = { change, dragAmount ->
-                                                        change.consume()
-                                                        currentOnDockInteract()
-                                                        dragTranslationX += dragAmount
-                                                        val curCenter = slotCentersPx[activeDragSlot] ?: return@detectHorizontalDragGestures
-                                                        val virtualCenter = curCenter + dragTranslationX
-                                                        val nearest = slotCentersPx.entries
-                                                            .filter { it.key in 0 until activeSlotCount }
-                                                            .minByOrNull { abs(it.value - virtualCenter) }
-                                                        if (nearest != null && nearest.key != activeDragSlot) {
-                                                            val pitch = abs(nearest.value - curCenter)
-                                                            if (abs(virtualCenter - curCenter) >= pitch * 0.45f) {
-                                                                val targetSlot = nearest.key
-                                                                val deltaCenters = nearest.value - curCenter
-                                                                currentOnSwapSlots(activeDragSlot, targetSlot)
-                                                                activeDragSlot = targetSlot
-                                                                draggingSlotIdx = targetSlot
-                                                                dragTranslationX -= deltaCenters
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            }
-                                                        }
-                                                    }
-                                                )
-                                            }
-                                            .clickable {
+                                        val startPkg = workingSlots.getOrNull(startSlot).orEmpty()
+                                        val hasApp = startPkg.isNotBlank() && currentAppsByPkg.containsKey(startPkg)
+                                        if (!hasApp) return@awaitEachGesture
+                                        val dragStart = awaitTouchSlopOrCancellation(down.id) { change, _ ->
+                                            change.consume()
+                                        } ?: return@awaitEachGesture
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        trackDockSlotDrag(
+                                            initialSlot = startSlot,
+                                            downPos = down.position,
+                                            startPos = dragStart.position,
+                                            pointerId = dragStart.id,
+                                            slotBoundsPx = slotBoundsPx,
+                                            activeSlotCount = activeSlotCount,
+                                            onDragBegan = { slot, fingerOff, px, py, sy ->
+                                                draggingSlotIdx = slot
+                                                dragFingerOffsetX = fingerOff
+                                                dragPointerX = px
+                                                dragPointerY = py
+                                                dragStartY = sy
+                                            },
+                                            onDragMoved = { px, py ->
                                                 currentOnDockInteract()
-                                                if (currentApp == null) {
-                                                    currentOnAssign(slotIdx)
-                                                }
-                                            }
-                                    }
-                                )
-                                .testTag("dock_slot_$slotIdx")
-                        ) {
-                            if (app != null) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    val iconBitmap = remember(app.packageName, app.icon) {
-                                        app.icon?.let { drawableToImageBitmap(it) }
-                                    }
-                                    if (iconBitmap != null) {
-                                        Image(
-                                            bitmap = iconBitmap,
-                                            contentDescription = app.label,
-                                            modifier = Modifier
-                                                .size(appIconInnerSize)
-                                                .clip(CircleShape)
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SportsEsports,
-                                            contentDescription = app.label,
-                                            tint = accent,
-                                            modifier = Modifier.size((appIconInnerSize - 6.dp).coerceAtLeast(16.dp))
-                                        )
-                                    }
-                                    if (targetCueColor != null && !isEditMode) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(4.dp)
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(targetCueColor)
-                                                .border(1.dp, InfinityColors.SpaceBase, CircleShape)
+                                                dragPointerX = px
+                                                dragPointerY = py
+                                            },
+                                            onSwap = onSwapLive,
+                                            onDragFinished = { draggingSlotIdx = -1 }
                                         )
                                     }
                                 }
-                            } else {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "Pin App to Slot ${slotIdx + 1}",
-                                        tint = InfinityColors.TextMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
+                            },
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val minSlotCenterX = slotBoundsPx.entries
+                            .filter { it.key in 0 until activeSlotCount }
+                            .minOfOrNull { it.value.center.x }
+                        val maxSlotCenterX = slotBoundsPx.entries
+                            .filter { it.key in 0 until activeSlotCount }
+                            .maxOfOrNull { it.value.center.x }
 
-                        if (isEditMode && app != null) {
+                        for (slotIdx in 0 until activeSlotCount) {
+                            val pkg = workingSlots.getOrNull(slotIdx).orEmpty()
+                            val app = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
+                            val targetCueColor = if (app != null && isDualScreenActive) {
+                                val onBottom = resolveAppLaunchOnBottomScreen(app)
+                                if (onBottom) accent else InfinityColors.Success
+                            } else null
+                            val isDraggingThis = isEditMode && draggingSlotIdx == slotIdx
+                            val wiggleAngle = when {
+                                !isEditMode -> 0f
+                                isDraggingThis -> 0f
+                                slotIdx % 2 == 0 -> baseWiggleDeg
+                                else -> -baseWiggleDeg
+                            }
+                            val slotCenterX = slotBoundsPx[slotIdx]?.center?.x
+                            val visualTranslationX = if (isDraggingThis && slotCenterX != null) {
+                                val rawDesiredCenter = dragPointerX - dragFingerOffsetX
+                                val clampedCenter = if (minSlotCenterX != null && maxSlotCenterX != null) {
+                                    rawDesiredCenter.coerceIn(
+                                        minSlotCenterX - iconSizePx * 0.25f,
+                                        maxSlotCenterX + iconSizePx * 0.25f
+                                    )
+                                } else {
+                                    rawDesiredCenter
+                                }
+                                clampedCenter - slotCenterX
+                            } else {
+                                0f
+                            }
+                            val visualTranslationY = if (isDraggingThis) {
+                                ((dragPointerY - dragStartY) * 0.2f).coerceIn(-6f, 6f) - 2f
+                            } else {
+                                0f
+                            }
+                            val isHoldingThis = !isEditMode && holdingSlotIdx == slotIdx && holdProgress > 0.02f
+
+                            // Stationary anchor Box: records true resting bounds in the Row without drag offset.
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .zIndex(12f)
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        currentOnDockInteract()
-                                        onClearDockSlot(slotIdx)
+                                    .size(iconSize)
+                                    .zIndex(if (isDraggingThis) 10f else 0f)
+                                    .onGloballyPositioned { coords ->
+                                        slotBoundsPx[slotIdx] = coords.boundsInParent()
                                     }
-                                    .testTag("dock_slot_remove_$slotIdx")
                             ) {
+                                // Subtle slot drop target ring visible underneath the dragged icon
+                                if (isDraggingThis) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(iconSize)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = 1.5.dp,
+                                                color = accent.copy(alpha = 0.45f),
+                                                shape = CircleShape
+                                            )
+                                    )
+                                }
+
                                 Surface(
                                     shape = CircleShape,
-                                    color = InfinityColors.Danger,
-                                    border = BorderStroke(1.dp, InfinityColors.OledBlack),
-                                    modifier = Modifier.size(16.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Remove ${app.label} from Dock",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(11.dp)
+                                    color = if (app != null) InfinityColors.SurfaceCard else InfinityColors.SurfaceElevated.copy(alpha = 0.55f),
+                                    border = BorderStroke(
+                                        width = when {
+                                            isHoldingThis -> 2.dp
+                                            isDraggingThis -> 2.dp
+                                            targetCueColor != null -> 1.5.dp
+                                            else -> 1.dp
+                                        },
+                                        color = when {
+                                            isHoldingThis -> accent
+                                            isDraggingThis -> accent
+                                            targetCueColor != null -> targetCueColor.copy(alpha = 0.80f)
+                                            app != null -> InfinityColors.BorderSubtle
+                                            else -> InfinityColors.BorderSubtle.copy(alpha = 0.45f)
+                                        }
+                                    ),
+                                    modifier = Modifier
+                                        .size(iconSize)
+                                        .graphicsLayer {
+                                            translationX = visualTranslationX
+                                            translationY = visualTranslationY
+                                            rotationZ = wiggleAngle
+                                            val dragScale = if (isDraggingThis) 1.08f else 1f
+                                            scaleX = dragScale
+                                            scaleY = dragScale
+                                        }
+                                        .clip(CircleShape)
+                                        .focusProperties { canFocus = false }
+                                        .then(
+                                            if (isEditMode && app == null) {
+                                                Modifier.clickable {
+                                                    currentOnDockInteract()
+                                                    currentOnAssign(slotIdx)
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
                                         )
+                                        .testTag("dock_slot_$slotIdx")
+                                ) {
+                                    if (app != null) {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            val iconBitmap = remember(app.packageName, app.icon) {
+                                                app.icon?.let { drawableToImageBitmap(it) }
+                                            }
+                                            if (iconBitmap != null) {
+                                                Image(
+                                                    bitmap = iconBitmap,
+                                                    contentDescription = app.label,
+                                                    modifier = Modifier
+                                                        .size(appIconInnerSize)
+                                                        .clip(CircleShape)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.SportsEsports,
+                                                    contentDescription = app.label,
+                                                    tint = accent,
+                                                    modifier = Modifier.size((appIconInnerSize - 6.dp).coerceAtLeast(16.dp))
+                                                )
+                                            }
+                                            if (targetCueColor != null && !isEditMode) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(4.dp)
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(targetCueColor)
+                                                        .border(1.dp, InfinityColors.SpaceBase, CircleShape)
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Add,
+                                                contentDescription = "Pin App to Slot ${slotIdx + 1}",
+                                                tint = InfinityColors.TextMuted,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (isEditMode && app != null && !isDraggingThis) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .zIndex(12f)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                currentOnDockInteract()
+                                                val cleared = workingSlots.toMutableList().apply {
+                                                    if (slotIdx in indices) this[slotIdx] = ""
+                                                }
+                                                workingSlots = cleared
+                                                pendingPersistedSlots = cleared
+                                                currentOnClearSlot(slotIdx)
+                                            }
+                                            .testTag("dock_slot_remove_$slotIdx")
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = InfinityColors.Danger,
+                                            border = BorderStroke(1.dp, InfinityColors.OledBlack),
+                                            modifier = Modifier.size(16.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Remove ${app.label} from Dock",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                }
                 }
             }
         }

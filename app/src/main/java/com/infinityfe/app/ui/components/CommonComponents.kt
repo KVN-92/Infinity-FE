@@ -89,12 +89,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -1164,7 +1168,7 @@ fun contextButtonPromptsFor(
                     )
                 }
                 coord.openedConsoleId == null -> buildList {
-                    add(ButtonPrompt(l1r1Key, "Group"))
+                    add(ButtonPrompt(l1r1Key, "Tier"))
                     add(ButtonPrompt(l2r2Key, "Pages"))
                     add(ButtonPrompt(selectKey, "Apps"))
                     add(startPrompt)
@@ -1225,7 +1229,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.confirm, "Keyboard", highlighted = true)
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
-                    ButtonPrompt(l1r1Key, "Console"),
+                    ButtonPrompt(l1r1Key, "Tier"),
                     ButtonPrompt(l2r2Key, "Pages"),
                     ButtonPrompt(selectKey, "Apps"),
                     startPrompt,
@@ -1558,192 +1562,252 @@ fun ConsoleCard(
         label = "consoleBorderW"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isSelected) platColor else InfinityColors.BorderSubtle,
+        targetValue = if (isSelected) platColor else InfinityColors.HairlineBorder,
         animationSpec = ConsoleMotion.MicroColorSpec,
         label = "consoleBorderC"
     )
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "consoleGlowAlpha"
+    )
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) InfinityColors.ObsidianElevated else InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
-        border = BorderStroke(borderWidth, borderColor),
-        shadowElevation = 0.dp,
+    val cardRadius = 18.dp
+    val cardShape = RoundedCornerShape(cardRadius)
+
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .then(
-                if (isSelected) {
-                    Modifier.neonCornerBrackets(
-                        color = platColor,
-                        secondaryColor = InfinityColors.NeonViolet,
-                        strokeDp = 2.25.dp,
-                        bracketLengthDp = 13.dp
+            .aspectRatio(1f)
+            .drawBehind {
+                if (glowAlpha > 0.01f) {
+                    val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
+                    // Subtle outer luminous halo + tighter inner rim glow (pure OLED luminescence)
+                    drawRoundRect(
+                        color = platColor.copy(alpha = 0.16f * glowAlpha),
+                        cornerRadius = cr,
+                        style = Stroke(width = 9.dp.toPx())
                     )
-                } else {
-                    Modifier
+                    drawRoundRect(
+                        color = platColor.copy(alpha = 0.34f * glowAlpha),
+                        cornerRadius = cr,
+                        style = Stroke(width = 4.dp.toPx())
+                    )
                 }
-            )
-            .combinedClickable(
-                onClick = onClick,
-                onDoubleClick = onDoubleClickOrOpen
-            )
+            }
     ) {
-        Box(
+        Surface(
+            shape = cardShape,
+            color = if (isSelected) InfinityColors.ObsidianElevated else InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
+            border = BorderStroke(borderWidth, borderColor),
+            shadowElevation = 0.dp,
             modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            platColor.copy(alpha = if (isSelected) 0.30f else 0.12f),
-                            InfinityColors.SurfaceObsidian.copy(alpha = 0.94f)
+                .fillMaxSize()
+                .clip(cardShape)
+                .then(
+                    if (isSelected) {
+                        Modifier.neonCornerBrackets(
+                            color = platColor,
+                            secondaryColor = InfinityColors.NeonViolet,
+                            strokeDp = 2.dp,
+                            bracketLengthDp = 12.dp
                         )
-                    )
+                    } else {
+                        Modifier
+                    }
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onDoubleClick = onDoubleClickOrOpen
                 )
         ) {
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(if (compact) 10.dp else 14.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                platColor.copy(alpha = if (isSelected) 0.22f else 0.09f),
+                                InfinityColors.ObsidianContainer.copy(alpha = 0.96f),
+                                InfinityColors.ObsidianBase.copy(alpha = 0.98f)
+                            )
+                        )
+                    )
+                    .drawBehind {
+                        // Centered spotlight behind the hardware silhouette
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    platColor.copy(alpha = if (isSelected) 0.28f else 0.10f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.5f, size.height * 0.46f),
+                                radius = size.minDimension * 0.52f
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.46f),
+                            radius = size.minDimension * 0.52f
+                        )
+                    }
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                val tightCard = compact || maxWidth < 126.dp
+                val pad = if (tightCard) 7.dp else 10.dp
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(pad),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = platColor.copy(alpha = 0.24f),
-                        border = BorderStroke(1.dp, platColor.copy(alpha = 0.55f))
+                    // Top Bar: Platform short badge (left) + Game count pill (right)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = platColor.copy(alpha = if (isSelected) 0.28f else 0.18f),
+                            border = BorderStroke(1.dp, platColor.copy(alpha = if (isSelected) 0.70f else 0.40f))
                         ) {
-                            val badgeIcon = when (console.kind) {
-                                ConsoleTileKind.FAVORITES_FOLDER -> Icons.Rounded.Favorite
-                                ConsoleTileKind.RECENT_FOLDER -> Icons.Rounded.Schedule
-                                ConsoleTileKind.COLLECTIONS_FOLDER -> Icons.Rounded.FolderSpecial
-                                ConsoleTileKind.ANDROID_GAMES -> Icons.Rounded.Android
-                                ConsoleTileKind.CONSOLES_FOLDER -> Icons.Rounded.SportsEsports
-                                ConsoleTileKind.CONSOLE_CATEGORY -> Icons.Rounded.Folder
-                                ConsoleTileKind.CUSTOM_FOLDER -> Icons.Rounded.FolderSpecial
-                                ConsoleTileKind.ROM_PLATFORM -> null
-                            }
-                            if (badgeIcon != null) {
-                                Icon(
-                                    imageVector = badgeIcon,
-                                    contentDescription = null,
-                                    tint = platColor,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
                             Text(
                                 text = console.shortName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = platColor
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isSelected) InfinityColors.TextPrimary else platColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                modifier = Modifier.padding(
+                                    horizontal = if (tightCard) 5.dp else 7.dp,
+                                    vertical = 2.dp
+                                )
                             )
                         }
-                    }
 
-                    Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = InfinityColors.SurfaceElevated.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
-                    ) {
-                        val countLabel = when (console.kind) {
+                        val compactCount = when (console.kind) {
+                            ConsoleTileKind.ALL_GAMES_FOLDER,
                             ConsoleTileKind.FAVORITES_FOLDER,
                             ConsoleTileKind.RECENT_FOLDER,
                             ConsoleTileKind.COLLECTIONS_FOLDER,
                             ConsoleTileKind.CONSOLES_FOLDER,
                             ConsoleTileKind.CONSOLE_CATEGORY,
-                            ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
+                            ConsoleTileKind.CUSTOM_FOLDER -> if (tightCard) "${console.gameCount}" else (console.subtitle ?: "${console.gameCount}")
                             ConsoleTileKind.ANDROID_GAMES,
-                            ConsoleTileKind.ROM_PLATFORM -> "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
+                            ConsoleTileKind.ROM_PLATFORM -> if (tightCard) "${console.gameCount}" else (console.subtitle ?: "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}")
                         }
-                        Text(
-                            text = countLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (console.gameCount > 0) InfinityColors.TextPrimary else InfinityColors.TextMuted,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = InfinityColors.ObsidianBase.copy(alpha = 0.74f),
+                            border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
+                        ) {
+                            Text(
+                                text = compactCount,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                color = if (console.gameCount > 0) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(
+                                    horizontal = if (tightCard) 5.dp else 7.dp,
+                                    vertical = 2.dp
+                                )
+                            )
+                        }
+                    }
+
+                    // Center Hero: 100% Hardware-Accurate Console Silhouette
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = if (tightCard) 4.dp else 8.dp,
+                                vertical = if (tightCard) 2.dp else 4.dp
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ConsoleSilhouette(
+                            consoleId = console.silhouetteId,
+                            accentColor = platColor,
+                            isFocused = isSelected,
+                            kind = console.kind,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
-                }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = console.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val meta = when (console.kind) {
-                        ConsoleTileKind.FAVORITES_FOLDER -> "Pinned favorite games"
-                        ConsoleTileKind.RECENT_FOLDER -> "Recently launched titles"
-                        ConsoleTileKind.COLLECTIONS_FOLDER -> "Curated game collections"
-                        ConsoleTileKind.CONSOLES_FOLDER -> "${console.gameCount} games • ${console.manufacturer}"
-                        ConsoleTileKind.CONSOLE_CATEGORY -> "${console.gameCount} games • ${console.manufacturer}"
-                        ConsoleTileKind.ANDROID_GAMES -> "Detected Android Games & Selected Apps"
-                        ConsoleTileKind.CUSTOM_FOLDER -> "Custom App Folder"
-                        ConsoleTileKind.ROM_PLATFORM -> "${console.manufacturer} • ${console.releaseYear}" +
-                            if (console.usesDualScreen) " • Dual-Screen" else ""
-                    }
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (console.previewCovers.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = maxPreviewCoverHeight),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // Bottom Label: Console Name + Compact Year/Prompt Footer
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(if (tightCard) 1.dp else 2.dp)
                     ) {
-                        console.previewCovers.take(3).forEach { artPath ->
-                            val model = artworkModel(artPath)
-                            if (model != null) {
-                                AsyncImage(
-                                    model = model,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .aspectRatio(0.75f)
-                                        .heightIn(max = maxPreviewCoverHeight)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(InfinityColors.SurfaceElevated)
+                        Text(
+                            text = console.displayName,
+                            style = if (tightCard) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (isSelected && isControllerMode) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = platColor.copy(alpha = 0.24f),
+                                    border = BorderStroke(1.dp, platColor.copy(alpha = 0.65f))
+                                ) {
+                                    Text(
+                                        text = glyphs.confirm,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = InfinityMonoFont,
+                                        fontWeight = FontWeight.Black,
+                                        color = platColor,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "OPEN",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = InfinityMonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp,
+                                    color = platColor
                                 )
                             }
+                        } else {
+                            val subline = when (console.kind) {
+                                ConsoleTileKind.ALL_GAMES_FOLDER -> console.manufacturer.ifBlank { "All Games" }
+                                ConsoleTileKind.FAVORITES_FOLDER -> "Favorites"
+                                ConsoleTileKind.RECENT_FOLDER -> "Recently Played"
+                                ConsoleTileKind.COLLECTIONS_FOLDER -> "Collections"
+                                ConsoleTileKind.CONSOLES_FOLDER -> "All Systems"
+                                ConsoleTileKind.CONSOLE_CATEGORY -> console.manufacturer
+                                ConsoleTileKind.ANDROID_GAMES -> "Android"
+                                ConsoleTileKind.CUSTOM_FOLDER -> "Custom Folder"
+                                ConsoleTileKind.ROM_PLATFORM -> if (console.releaseYear > 0) {
+                                    "${console.manufacturer} • ${console.releaseYear}"
+                                } else {
+                                    console.manufacturer
+                                }
+                            }
+                            Text(
+                                text = subline,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.TextMuted,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        repeat((3 - console.previewCovers.size).coerceAtLeast(0)) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-
-                if (isSelected && isControllerMode) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = platColor.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, platColor.copy(alpha = 0.60f)),
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) {
-                        Text(
-                            text = "PRESS ${glyphs.confirm} TO OPEN",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp,
-                            color = platColor,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
                     }
                 }
             }

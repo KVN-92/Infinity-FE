@@ -191,10 +191,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private var hasRequestedNotificationPermission = false
+    private var openNotificationSettingsOnDenied = false
 
     private val requestNotificationsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { isLaunchingInternalExternalIntent = false }
+    ) { granted ->
+        isLaunchingInternalExternalIntent = false
+        val shouldFallback = openNotificationSettingsOnDenied
+        openNotificationSettingsOnDenied = false
+        viewModel.refreshSystemPermissions()
+        if (!granted && shouldFallback && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                isLaunchingInternalExternalIntent = true
+                appContainer.systemPermissionsManager.openNotificationSettings()
+            }
+        }
+    }
+
+    private val requestHomeRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        isLaunchingInternalExternalIntent = false
+        viewModel.refreshSystemPermissions()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -243,9 +262,29 @@ class MainActivity : ComponentActivity() {
                 isLaunchingInternalExternalIntent = true
                 pickCustomArtworkLauncher.launch(arrayOf("image/*"))
             },
+            onRequestDefaultHomeRole = {
+                isLaunchingInternalExternalIntent = true
+                requestDefaultHomeRoleOrSettings()
+            },
             onRequestAllFilesAccess = {
                 isLaunchingInternalExternalIntent = true
-                requestAllFilesPermission()
+                appContainer.systemPermissionsManager.openAllFilesAccessSettings()
+            },
+            onRequestOverlayPermission = {
+                isLaunchingInternalExternalIntent = true
+                appContainer.systemPermissionsManager.openOverlayPermissionSettings()
+            },
+            onRequestUsageStatsPermission = {
+                isLaunchingInternalExternalIntent = true
+                appContainer.systemPermissionsManager.openUsageStatsSettings()
+            },
+            onRequestNotificationPermission = {
+                isLaunchingInternalExternalIntent = true
+                requestNotificationsFromPermissionsScreen()
+            },
+            onRequestUnrestrictedBattery = {
+                isLaunchingInternalExternalIntent = true
+                appContainer.systemPermissionsManager.openUnrestrictedBatterySettings()
             },
             onExportBackup = {
                 isLaunchingInternalExternalIntent = true
@@ -529,7 +568,7 @@ class MainActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         isMainResumed = true
         resumeNonce++
-        viewModel.refreshDefaultHomeStatus()
+        viewModel.refreshSystemPermissions()
         viewModel.endActiveSession()
         lifecycleScope.launch {
             appContainer.refreshInstalledPackagesAndApps()
@@ -614,6 +653,13 @@ class MainActivity : ComponentActivity() {
                 return false
             }
             if (action == GamepadAction.BACK) {
+                clearFocusAndKeyboard?.invoke()
+                viewModel.endTextEdit()
+                return true
+            }
+            if (action == GamepadAction.SEARCH && event.repeatCount == 0 &&
+                state.coordinator.activeTextEditId == "emulator_picker_search"
+            ) {
                 clearFocusAndKeyboard?.invoke()
                 viewModel.endTextEdit()
                 return true
@@ -856,21 +902,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestAllFilesPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:$packageName")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun requestDefaultHomeRoleOrSettings() {
+        val roleIntent = appContainer.systemPermissionsManager.createHomeRoleRequestIntent()
+        if (roleIntent != null) {
+            runCatching { requestHomeRoleLauncher.launch(roleIntent) }.onFailure {
+                appContainer.systemPermissionsManager.openSystemHomeSettings()
             }
-            runCatching { startActivity(intent) }.onFailure {
-                val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                runCatching { startActivity(fallback) }
+        } else {
+            appContainer.systemPermissionsManager.openSystemHomeSettings()
+        }
+    }
+
+    private fun requestNotificationsFromPermissionsScreen() {
+        val alreadyGranted = appContainer.systemPermissionsManager.isNotificationsGranted()
+        if (!alreadyGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val runtimeGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!runtimeGranted) {
+                openNotificationSettingsOnDenied = true
+                requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                return
             }
         }
+        appContainer.systemPermissionsManager.openNotificationSettings()
     }
 
     companion object {

@@ -12,6 +12,7 @@ import com.infinityfe.app.display.DeviceTelemetryMonitor
 import com.infinityfe.app.display.DisplayTopologyManager
 import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.HomeLauncherManager
+import com.infinityfe.app.display.SystemPermissionsManager
 import com.infinityfe.app.downloads.RomDownloadManager
 import com.infinityfe.app.emulator.EmulatorLauncher
 import com.infinityfe.app.retroachievements.RetroAchievementsClient
@@ -55,6 +56,7 @@ class AppContainer(val appContext: Context) {
     val playtimeSessionTracker = PlaytimeSessionTracker(appContext)
     val deviceTelemetryMonitor = DeviceTelemetryMonitor(appContext)
     val homeLauncherManager = HomeLauncherManager(appContext)
+    val systemPermissionsManager = SystemPermissionsManager(appContext, homeLauncherManager)
     val emulatorLauncher = EmulatorLauncher(diagnostics = diagnosticsLogStore)
     val romScanner = RomScanner(
         context = appContext,

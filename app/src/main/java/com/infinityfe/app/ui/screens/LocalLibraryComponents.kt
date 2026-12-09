@@ -80,12 +80,15 @@ import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.deduplicateGameList
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ConsoleCategory
+import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
+import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.ui.components.ConsoleCard
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
+import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -102,7 +105,12 @@ import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -111,11 +119,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.ui.platform.LocalDensity
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
+import kotlin.math.sign
 
 @Composable
 fun ConsoleHierarchyBar(
@@ -171,6 +181,7 @@ fun ConsoleHierarchyBar(
 }
 
 fun formatConsoleHeaderCount(console: ConsoleTileInfo): String = when (console.kind) {
+    ConsoleTileKind.ALL_GAMES_FOLDER,
     ConsoleTileKind.FAVORITES_FOLDER,
     ConsoleTileKind.RECENT_FOLDER,
     ConsoleTileKind.COLLECTIONS_FOLDER,
@@ -452,7 +463,9 @@ fun ConsoleDetailHeaderBar(
 @Composable
 fun ConsolesCarouselView(
     consoles: List<ConsoleTileInfo>,
+    consoleTiers: List<ConsoleTierGroup> = remember(consoles) { groupConsolesIntoBrandTiers(consoles) },
     highlightedConsoleId: String?,
+    rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
     allGamesCount: Int,
     isControllerMode: Boolean,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
@@ -477,7 +490,7 @@ fun ConsolesCarouselView(
             )
         }
 
-        if (consoles.isEmpty()) {
+        if (consoleTiers.isEmpty()) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -562,187 +575,20 @@ fun ConsolesCarouselView(
             }
         }
 
-        val tierKey = "${inConsolesFolder}_${openedCategory?.id.orEmpty()}_${consoles.joinToString(",") { it.id }}"
-        key(tierKey) {
-            val initialIdx = consoles.indexOfFirst { it.id == highlightedConsoleId }.coerceAtLeast(0)
-            val pagerState = rememberPagerState(
-                initialPage = initialIdx,
-                pageCount = { consoles.size }
-            )
-            val coroutineScope = rememberCoroutineScope()
-            val latestConsoles by rememberUpdatedState(consoles)
-            val latestHighlightedId by rememberUpdatedState(highlightedConsoleId)
-
-            LaunchedEffect(highlightedConsoleId, consoles) {
-                val targetIdx = consoles.indexOfFirst { it.id == highlightedConsoleId }
-                if (targetIdx >= 0 && targetIdx != pagerState.currentPage) {
-                    pagerState.animateScrollToPage(
-                        page = targetIdx,
-                        animationSpec = ConsoleMotion.CarouselSnapSpring
-                    )
-                }
-            }
-
-            LaunchedEffect(pagerState) {
-                snapshotFlow { pagerState.settledPage to pagerState.isScrollInProgress }
-                    .collect { (settledPage, scrolling) ->
-                        if (!scrolling) {
-                            val settledTile = latestConsoles.getOrNull(settledPage)
-                            if (settledTile != null && settledTile.id != latestHighlightedId) {
-                                onHighlightConsole(settledTile.id)
-                            }
-                        }
-                    }
-            }
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .testTag("consoles_carousel")
-            ) {
-                val compactHeight = maxHeight < 290.dp
-                val isWideCanvas = maxWidth >= 540.dp &&
-                    (maxWidth.value / maxHeight.value.coerceAtLeast(1f)) >= 1.45f
-                val cardWidth = if (isWideCanvas) {
-                    (maxWidth * 0.42f).coerceIn(220.dp, 320.dp)
-                } else {
-                    (maxWidth * 0.62f).coerceIn(200.dp, 272.dp)
-                }
-                val sidePadding = ((maxWidth - cardWidth) / 2f).coerceAtLeast(16.dp)
-                val maxCoverHeight = when {
-                    maxHeight < 210.dp -> 48.dp
-                    maxHeight < 260.dp -> 64.dp
-                    maxHeight < 310.dp -> 80.dp
-                    else -> 100.dp
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    HorizontalPager(
-                        state = pagerState,
-                        pageSize = PageSize.Fixed(cardWidth),
-                        pageSpacing = 12.dp,
-                        contentPadding = PaddingValues(
-                            horizontal = sidePadding,
-                            vertical = if (compactHeight) 6.dp else 14.dp
-                        ),
-                        beyondViewportPageCount = 2,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) { page ->
-                        val console = consoles[page]
-                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
-                        val focusFraction = (1f - pageOffset.coerceIn(0f, 1f))
-                        val scale = lerp(0.84f, 1.06f, focusFraction)
-                        val liftPx = lerp(6f, if (compactHeight) -6f else -10f, focusFraction)
-                        val cardAlpha = lerp(0.55f, 1f, focusFraction)
-                        val isCentered = page == pagerState.currentPage &&
-                            pagerState.currentPageOffsetFraction.absoluteValue < 0.25f
-                        val cardFocusRequester = remember(console.id) { FocusRequester() }
-
-                        LaunchedEffect(isCentered, isControllerMode, pagerState.isScrollInProgress) {
-                            if (isControllerMode && isCentered && !pagerState.isScrollInProgress) {
-                                runCatching { cardFocusRequester.requestFocus() }
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .zIndex(focusFraction * 10f)
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                    translationY = liftPx
-                                    alpha = cardAlpha
-                                }
-                                .focusRequester(cardFocusRequester)
-                                .onFocusChanged { state ->
-                                    if (state.isFocused && console.id != latestHighlightedId) {
-                                        onHighlightConsole(console.id)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ConsoleCard(
-                                console = console,
-                                isSelected = isCentered,
-                                onClick = {
-                                    if (isCentered) {
-                                        onOpenConsole(console.id)
-                                    } else {
-                                        onHighlightConsole(console.id)
-                                        coroutineScope.launch {
-                                            pagerState.animateScrollToPage(
-                                                page = page,
-                                                animationSpec = ConsoleMotion.CarouselSnapSpring
-                                            )
-                                        }
-                                    }
-                                },
-                                onDoubleClickOrOpen = { onOpenConsole(console.id) },
-                                compact = compactHeight,
-                                maxPreviewCoverHeight = maxCoverHeight,
-                                isControllerMode = isControllerMode,
-                                buttonGlyphStyle = buttonGlyphStyle,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("carousel_card_${console.id}")
-                            )
-                        }
-                    }
-
-                    // Carousel position dots & active counter
-                    if (consoles.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .padding(bottom = if (compactHeight) 4.dp else 8.dp)
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val activeTile = consoles.getOrNull(pagerState.currentPage)
-                            val dotAccent = activeTile?.let { DynamicPaletteExtractor.parseColorSafe(it.accentHex, accent) } ?: accent
-                            if (consoles.size <= 14) {
-                                consoles.forEachIndexed { idx, tile ->
-                                    val active = idx == pagerState.currentPage
-                                    val dotWidth by animateDpAsState(
-                                        targetValue = if (active) 18.dp else 6.dp,
-                                        animationSpec = ConsoleMotion.DpContainerSpring,
-                                        label = "carouselDotW"
-                                    )
-                                    val dotColor by animateColorAsState(
-                                        targetValue = if (active) dotAccent else InfinityColors.BorderSubtle,
-                                        animationSpec = ConsoleMotion.MicroColorSpec,
-                                        label = "carouselDotC"
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .height(6.dp)
-                                            .width(dotWidth)
-                                            .clip(CircleShape)
-                                            .background(dotColor)
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = "${pagerState.currentPage + 1} / ${consoles.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = dotAccent
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        TieredConsolesCarouselView(
+            tiers = consoleTiers,
+            highlightedTileId = highlightedConsoleId,
+            rememberedTileIdByTier = rememberedConsoleIdByTier,
+            isControllerMode = isControllerMode,
+            buttonGlyphStyle = buttonGlyphStyle,
+            onHighlightTile = onHighlightConsole,
+            onOpenTile = onOpenConsole,
+            testTagPrefix = "local",
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("consoles_carousel")
+        )
     }
 }
 
@@ -827,6 +673,7 @@ fun ConsoleShowcaseTopContent(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     val badgeIcon = when (targetConsole.kind) {
+                                        ConsoleTileKind.ALL_GAMES_FOLDER -> Icons.Rounded.AllInclusive
                                         ConsoleTileKind.FAVORITES_FOLDER -> Icons.Rounded.Favorite
                                         ConsoleTileKind.RECENT_FOLDER -> Icons.Rounded.Schedule
                                         ConsoleTileKind.COLLECTIONS_FOLDER -> Icons.Rounded.FolderSpecial
@@ -880,6 +727,8 @@ fun ConsoleShowcaseTopContent(
                         )
 
                         val detailsLine = when (targetConsole.kind) {
+                            ConsoleTileKind.ALL_GAMES_FOLDER ->
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Entire local ROM collection"
                             ConsoleTileKind.FAVORITES_FOLDER ->
                                 "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Pinned favorite games"
                             ConsoleTileKind.RECENT_FOLDER ->
@@ -909,6 +758,7 @@ fun ConsoleShowcaseTopContent(
                         if (!isControllerMode) {
                             Spacer(Modifier.height(4.dp))
                             val openLabel = when (targetConsole.kind) {
+                                ConsoleTileKind.ALL_GAMES_FOLDER -> "Browse All Games"
                                 ConsoleTileKind.FAVORITES_FOLDER -> "Open Favorites"
                                 ConsoleTileKind.RECENT_FOLDER -> "Open Recent"
                                 ConsoleTileKind.COLLECTIONS_FOLDER -> "Browse Collections"
