@@ -36,7 +36,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -972,23 +975,53 @@ private fun RaLoginCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent)
+            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraGold)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(18.dp),
+            color = InfinityColors.GlassSurfaceBottom,
+            border = BorderStroke(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        InfinityColors.AuroraGold.copy(alpha = 0.72f),
+                        InfinityColors.AuroraEmerald.copy(alpha = 0.50f)
+                    )
+                )
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                InfinityColors.GlassSurfaceTop,
+                                InfinityColors.GlassSurfaceBottom
+                            )
+                        )
+                    )
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent)
-                    Text("Sign In to RetroAchievements", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EmojiEvents,
+                        contentDescription = null,
+                        tint = InfinityColors.AuroraGold,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = "Sign In to RetroAchievements",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = InfinityColors.TextPrimary
+                    )
                 }
                 Text(
                     text = "Find your Web API Key on RetroAchievements.org → Settings → Keys.",
@@ -1005,6 +1038,7 @@ private fun RaLoginCard(
                     onEndEdit = onEndTextEdit,
                     isFocused = isControllerMode && safeFocus == 0,
                     buttonGlyphStyle = buttonGlyphStyle,
+                    leadingIcon = Icons.Rounded.Person,
                     placeholder = "Enter RetroAchievements username",
                     onTouchInput = onTouchInput
                 )
@@ -1018,6 +1052,7 @@ private fun RaLoginCard(
                     onEndEdit = onEndTextEdit,
                     isFocused = isControllerMode && safeFocus == 1,
                     buttonGlyphStyle = buttonGlyphStyle,
+                    leadingIcon = Icons.Rounded.VpnKey,
                     isPassword = true,
                     placeholder = "Paste Web API Key",
                     onDone = {
@@ -1034,6 +1069,7 @@ private fun RaLoginCard(
                     title = if (isLoading) "Signing In..." else "Sign In & Sync Achievements",
                     subtitle = username.ifBlank { "Enter username and Web API Key above" },
                     icon = Icons.Rounded.EmojiEvents,
+                    accent = InfinityColors.AuroraGold,
                     isFocused = isControllerMode && safeFocus == 2,
                     enabled = !isLoading && username.isNotBlank() && apiKey.isNotBlank(),
                     actionBadgeLabel = "${glyphs.confirm} Sign In",

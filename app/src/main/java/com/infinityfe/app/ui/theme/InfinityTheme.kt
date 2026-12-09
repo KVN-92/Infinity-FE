@@ -28,10 +28,24 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 
 object InfinityColors {
     val OledBlack = Color(0xFF000000)
-    val ObsidianBase = Color(0xFF07080C)
-    val ObsidianContainer = Color(0xFF0B0D13)
-    val ObsidianElevated = Color(0xFF10131C)
-    val HairlineBorder = Color(0xFF1E2433)
+    val ObsidianBase = Color(0xFF060912)
+    val ObsidianContainer = Color(0xFF0B101D)
+    val ObsidianElevated = Color(0xFF101728)
+    val HairlineBorder = Color(0xFF1E2A42)
+
+    // Holographic Glass & Neon Aurora palette tokens
+    val GlassSurfaceTop = Color(0xD8152033)
+    val GlassSurfaceBottom = Color(0xE80B111E)
+    val GlassSurfaceFocusedTop = Color(0xE618273E)
+    val GlassSurfaceFocusedBottom = Color(0xF00D1524)
+    val GlassRimHighlight = Color(0x38FFFFFF)
+    val GlassRimShadow = Color(0x12FFFFFF)
+    val AuroraCyan = Color(0xFF00F0FF)
+    val AuroraEmerald = Color(0xFF10B981)
+    val AuroraViolet = Color(0xFFA855F7)
+    val AuroraGold = Color(0xFFF59E0B)
+    val AuroraLime = Color(0xFF22C55E)
+    val AuroraCoral = Color(0xFFF43F5E)
 
     // Semantic aliases preserved for existing callers mapped to Console OS Obsidian tokens
     val SpaceBase = ObsidianBase
@@ -43,12 +57,12 @@ object InfinityColors {
     val NeonLime = Color(0xFF4ADE80)
     val SurfaceObsidian = ObsidianContainer
     val SurfaceElevated = ObsidianElevated
-    val SurfaceCard = Color(0xFF141824)
+    val SurfaceCard = Color(0xFF131B2E)
     val BorderSubtle = HairlineBorder
     val BorderCyan = Color(0x8838BDF8)
     val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFFB4BED4)
-    val TextMuted = Color(0xFF7B87A6)
+    val TextSecondary = Color(0xFFB4C2DC)
+    val TextMuted = Color(0xFF7B8BA8)
     val Success = Color(0xFF22C55E)
     val Warning = Color(0xFFF59E0B)
     val Danger = Color(0xFFEF4444)
@@ -158,34 +172,125 @@ private val InfinityTypography = Typography(
 
 fun Modifier.neonAmbientBackdrop(
     accent: Color = InfinityColors.DefaultAccent,
+    secondaryAccent: Color = InfinityColors.AuroraEmerald,
     enabled: Boolean = true
 ): Modifier {
     if (!enabled) return this
     return this
         .background(InfinityColors.ObsidianBase)
         .drawBehind {
+            val w = size.width
+            val h = size.height
+            val maxDim = maxOf(w, h).coerceAtLeast(1f)
+
+            // 1. Primary top-left and bottom-right ambient aurora nebula clouds
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accent.copy(alpha = 0.16f),
+                        accent.copy(alpha = 0.20f),
+                        secondaryAccent.copy(alpha = 0.08f),
                         InfinityColors.ObsidianContainer.copy(alpha = 0.45f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.25f, size.height * 0.18f),
-                    radius = maxOf(size.width, size.height) * 0.78f
+                    center = Offset(w * 0.24f, h * 0.16f),
+                    radius = maxDim * 0.80f
                 )
             )
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accent.copy(alpha = 0.11f),
+                        secondaryAccent.copy(alpha = 0.16f),
+                        accent.copy(alpha = 0.09f),
                         InfinityColors.ObsidianElevated.copy(alpha = 0.35f),
                         Color.Transparent
                     ),
-                    center = Offset(size.width * 0.78f, size.height * 0.76f),
-                    radius = maxOf(size.width, size.height) * 0.72f
+                    center = Offset(w * 0.78f, h * 0.78f),
+                    radius = maxDim * 0.74f
                 )
             )
+
+            // 2. Subtle holographic perspective tech grid mesh
+            val gridCols = 14
+            val gridRows = 9
+            val gridLineColor = accent.copy(alpha = 0.055f)
+            val colStep = w / gridCols.toFloat()
+            val rowStep = h / gridRows.toFloat()
+            for (c in 1 until gridCols) {
+                val x = c * colStep
+                drawLine(
+                    color = gridLineColor,
+                    start = Offset(x, 0f),
+                    end = Offset(x, h),
+                    strokeWidth = 1f
+                )
+            }
+            for (r in 1 until gridRows) {
+                val y = r * rowStep
+                drawLine(
+                    color = gridLineColor,
+                    start = Offset(0f, y),
+                    end = Offset(w, y),
+                    strokeWidth = 1f
+                )
+            }
+
+            // 3. Sweeping diagonal aurora light ribbons
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        accent.copy(alpha = 0.15f),
+                        secondaryAccent.copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    start = Offset(0f, h * 0.82f),
+                    end = Offset(w, h * 0.18f)
+                ),
+                start = Offset(0f, h * 0.82f),
+                end = Offset(w, h * 0.18f),
+                strokeWidth = maxDim * 0.09f
+            )
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.09f),
+                        accent.copy(alpha = 0.22f),
+                        Color.Transparent
+                    ),
+                    start = Offset(w * 0.08f, h * 0.86f),
+                    end = Offset(w * 0.92f, h * 0.14f)
+                ),
+                start = Offset(w * 0.08f, h * 0.86f),
+                end = Offset(w * 0.92f, h * 0.14f),
+                strokeWidth = 1.5f
+            )
+
+            // 4. Subtle ambient stardust light nodes
+            val starNormalizedOffsets = arrayOf(
+                0.12f to 0.22f,
+                0.28f to 0.74f,
+                0.44f to 0.15f,
+                0.63f to 0.84f,
+                0.82f to 0.26f,
+                0.91f to 0.64f,
+                0.18f to 0.52f,
+                0.73f to 0.42f
+            )
+            for ((nx, ny) in starNormalizedOffsets) {
+                val sx = w * nx
+                val sy = h * ny
+                drawCircle(
+                    color = accent.copy(alpha = 0.20f),
+                    radius = 3.5f,
+                    center = Offset(sx, sy)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.42f),
+                    radius = 1.3f,
+                    center = Offset(sx, sy)
+                )
+            }
         }
 }
 

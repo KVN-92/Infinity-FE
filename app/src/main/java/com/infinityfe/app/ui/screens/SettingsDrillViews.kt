@@ -111,6 +111,14 @@ internal fun settingsSubcategoryIcon(subcategory: SettingsSubcategory): ImageVec
     SettingsSubcategory.APPEARANCE_AND_THEME -> Icons.Rounded.Palette
 }
 
+internal fun settingsCategoryAccentColor(category: SettingsCategory): Color = when (category) {
+    SettingsCategory.LIBRARY -> InfinityColors.AuroraLime
+    SettingsCategory.DISPLAY -> InfinityColors.NeonCyan
+    SettingsCategory.ACCOUNTS -> InfinityColors.NeonMagenta
+    SettingsCategory.EMULATORS -> InfinityColors.NeonViolet
+    SettingsCategory.CONTROLS -> InfinityColors.AuroraGold
+}
+
 @Composable
 internal fun SettingsCategoriesView(
     uiState: InfinityUiState,
@@ -168,48 +176,91 @@ internal fun SettingsCategoriesView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent)
+            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraEmerald)
     ) {
-        Surface(
-            color = InfinityColors.SurfaceObsidian,
-            modifier = Modifier.fillMaxWidth()
+        // Mockup Header Bar: Gear icon + SETTINGS • Choose a Category + subtitle + 5 CATEGORIES multi-icon pill
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = null,
+                tint = InfinityColors.TextSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(18.dp)
-                    )
                     Text(
-                        text = "Settings",
+                        text = "SETTINGS",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1
                     )
                     Text(
-                        text = "• Choose a category",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InfinityColors.TextMuted,
+                        text = "• Choose a Category",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ConsoleActionBadge(
-                        text = "${SettingsCategory.entries.size} CATEGORIES",
-                        accent = accent,
-                        solid = false
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
+                Text(
+                    text = "Configure your frontend experience",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = InfinityColors.GlassSurfaceBottom,
+                border = BorderStroke(1.2.dp, InfinityColors.AuroraEmerald.copy(alpha = 0.72f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SportsEsports,
+                        contentDescription = null,
+                        tint = InfinityColors.NeonViolet,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Devices,
+                        contentDescription = null,
+                        tint = InfinityColors.NeonCyan,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = InfinityColors.AuroraGold,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "${SettingsCategory.entries.size} CATEGORIES",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
@@ -225,15 +276,17 @@ internal fun SettingsCategoriesView(
                     .verticalScroll(scrollState)
                     .padding(
                         horizontal = UiTokens.SettingsListHorizontalPadding,
-                        vertical = UiTokens.SettingsListVerticalPadding
+                        vertical = 4.dp
                     ),
-                verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SettingsCategory.entries.forEach { category ->
                     val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
+                    val categoryColor = settingsCategoryAccentColor(category)
+                    val focusAccent = if (isFocused) InfinityColors.AuroraEmerald else categoryColor
                     ConsoleFocusRowShell(
                         isFocused = isFocused,
-                        accent = accent,
+                        accent = focusAccent,
                         onClick = {
                             actions.onTouchInput()
                             actions.onSelectCategory(category)
@@ -248,40 +301,38 @@ internal fun SettingsCategoriesView(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = UiTokens.SettingsItemMinHeight)
-                                .padding(
-                                    horizontal = UiTokens.SettingsItemHorizontalPadding,
-                                    vertical = UiTokens.SettingsItemVerticalPadding
-                                ),
+                                .heightIn(min = 54.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            // Colorful 3D-style frosted glass category icon tile
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                color = categoryColor.copy(alpha = if (isFocused) 0.24f else 0.16f),
                                 border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (isFocused) accent.copy(alpha = 0.85f) else InfinityColors.BorderSubtle
+                                    width = 1.2.dp,
+                                    color = categoryColor.copy(alpha = if (isFocused) 0.90f else 0.55f)
                                 ),
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(38.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = settingsCategoryIcon(category),
                                         contentDescription = category.label,
-                                        tint = if (isFocused) accent else InfinityColors.TextSecondary,
-                                        modifier = Modifier.size(17.dp)
+                                        tint = categoryColor,
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
                             }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
                                     text = category.label,
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = InfinityColors.TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -289,40 +340,72 @@ internal fun SettingsCategoriesView(
                                 Text(
                                     text = category.description,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = InfinityColors.TextMuted,
+                                    color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Column(
                                 horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                ConsoleActionBadge(
-                                    text = summaries[category].orEmpty(),
-                                    accent = accent,
-                                    solid = false
-                                )
-                                Text(
-                                    text = "${category.subcategories.size} menus",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinityColors.TextMuted,
-                                    maxLines = 1
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(7.dp),
+                                    color = categoryColor.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, categoryColor.copy(alpha = 0.55f))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = settingsCategoryIcon(category),
+                                            contentDescription = null,
+                                            tint = categoryColor,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                        Text(
+                                            text = summaries[category].orEmpty(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = categoryColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = null,
+                                        tint = InfinityColors.TextMuted,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = "${category.subcategories.size} menus",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InfinityColors.TextSecondary,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                             if (isFocused) {
                                 ConsoleActionBadge(
-                                    text = "${glyphs.confirm} Open",
-                                    accent = accent,
+                                    text = "${glyphs.confirm} Open →",
+                                    accent = focusAccent,
                                     solid = true
                                 )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Open ${category.label}",
+                                    tint = InfinityColors.TextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = "Open ${category.label}",
-                                tint = if (isFocused) accent else InfinityColors.TextMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }

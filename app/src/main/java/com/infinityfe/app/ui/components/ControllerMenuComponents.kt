@@ -480,7 +480,7 @@ fun ConsoleActionBadge(
 ) {
     val glyphGeneration = LocalButtonGlyphGeneration.current
     val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
-    val contentColor = if (solid) highContrastOnAccent(accent) else accent
+    val contentColor = if (solid) InfinityColors.TextPrimary else accent
     val trimmed = text.trim()
 
     val parsedBadge = remember(trimmed, glyphGeneration) {
@@ -513,17 +513,20 @@ fun ConsoleActionBadge(
     }
 
     Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = if (solid) accent else accent.copy(alpha = 0.16f),
-        border = if (solid) null else BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(8.dp),
+        color = if (solid) accent.copy(alpha = 0.24f) else accent.copy(alpha = 0.15f),
+        border = BorderStroke(
+            width = if (solid) 1.35.dp else 1.dp,
+            color = if (solid) accent.copy(alpha = 0.92f) else accent.copy(alpha = 0.55f)
+        ),
         modifier = modifier
     ) {
         if (parsedBadge != null) {
             val (prefixLabel, glyphKey, restText) = parsedBadge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
             ) {
                 if (prefixLabel.isNotEmpty()) {
                     Text(
@@ -558,7 +561,7 @@ fun ConsoleActionBadge(
                 Text(
                     text = restText,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.Bold,
                     color = contentColor,
                     maxLines = 1,
                     softWrap = false
@@ -568,11 +571,11 @@ fun ConsoleActionBadge(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black,
+                fontWeight = FontWeight.Bold,
                 color = contentColor,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
             )
         }
     }
@@ -609,7 +612,8 @@ fun ConsoleFocusRowShell(
         label = "rowFocusProgress"
     )
 
-    val shape = RoundedCornerShape(10.dp)
+    val cornerRadiusDp = 12.dp
+    val shape = RoundedCornerShape(cornerRadiusDp)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -619,25 +623,44 @@ fun ConsoleFocusRowShell(
                 scaleY = s
             }
             .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                if (p > 0.01f) {
+                    val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
+                    // Outer holographic neon halo
+                    drawRoundRect(
+                        color = accent.copy(alpha = 0.22f * p),
+                        cornerRadius = cr,
+                        style = Stroke(width = 6.dp.toPx())
+                    )
+                }
+            }
             .clip(shape)
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                val bg = lerp(
-                    InfinityColors.SurfaceObsidian.copy(alpha = 0.90f),
-                    accent.copy(alpha = 0.22f),
-                    p
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            lerp(InfinityColors.GlassSurfaceTop, accent.copy(alpha = 0.20f), p * 0.65f),
+                            lerp(InfinityColors.GlassSurfaceBottom, InfinityColors.GlassSurfaceFocusedBottom, p)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    )
                 )
-                drawRect(color = bg)
                 if (p > 0.01f) {
-                    val railW = 4.dp.toPx() * p
-                    val railH = lerpFloat(10.dp.toPx(), 26.dp.toPx(), p).coerceAtMost(size.height)
-                    val topY = (size.height - railH) / 2f
-                    val corner = 3.dp.toPx()
-                    drawRoundRect(
-                        color = accent.copy(alpha = p),
-                        topLeft = Offset(0f, topY),
-                        size = Size(railW, railH),
-                        cornerRadius = CornerRadius(corner, corner)
+                    // Subtle radial inner glow along the bottom-center / left of focused row
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.16f * p),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.35f, size.height * 0.85f),
+                            radius = size.width * 0.45f
+                        ),
+                        center = Offset(size.width * 0.35f, size.height * 0.85f),
+                        radius = size.width * 0.45f
                     )
                 }
             }
@@ -645,13 +668,29 @@ fun ConsoleFocusRowShell(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.dp.toPx(), 1.8.dp.toPx(), p)
-                val borderColor = lerp(InfinityColors.BorderSubtle, accent, p)
+                val borderW = lerpFloat(1.dp.toPx(), 1.85.dp.toPx(), p)
+                val borderColor = lerp(InfinityColors.BorderSubtle.copy(alpha = 0.9f), accent, p)
                 drawOutline(
                     outline = outline,
                     color = borderColor,
                     style = Stroke(width = borderW)
                 )
+                if (p > 0.05f) {
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.50f * p),
+                                accent.copy(alpha = 0.85f * p),
+                                Color.Transparent
+                            )
+                        ),
+                        start = Offset(size.width * 0.12f, 1.dp.toPx()),
+                        end = Offset(size.width * 0.88f, 1.dp.toPx()),
+                        strokeWidth = 1.5.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
             }
             .focusProperties { canFocus = false }
             .then(
@@ -949,6 +988,7 @@ fun ConsoleStepperRow(
     isFocused: Boolean = false,
     accent: Color = LocalAccentColor.current,
     swatchColor: Color? = null,
+    leadingIcon: ImageVector? = null,
     secondaryBadgeLabel: String? = null,
     bringIntoViewOnFocus: Boolean = true,
     onStep: (Int) -> Unit,
@@ -976,8 +1016,28 @@ fun ConsoleStepperRow(
                 .heightIn(min = UiTokens.SettingsItemMinHeight)
                 .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (leadingIcon != null) {
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isFocused) accent.copy(alpha = 0.24f) else InfinityColors.ObsidianElevated.copy(alpha = 0.85f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (isFocused) accent.copy(alpha = 0.75f) else InfinityColors.BorderSubtle
+                    ),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = leadingIcon,
+                            contentDescription = null,
+                            tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = title,
@@ -1282,16 +1342,22 @@ fun ControllerTextFieldRow(
             ) {
                 if (leadingIcon != null) {
                     Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = if (isFocused) accent else accent.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
+                        shape = RoundedCornerShape(9.dp),
+                        color = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianElevated.copy(alpha = 0.85f),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isFocused) accent.copy(alpha = 0.75f) else InfinityColors.BorderSubtle
+                        ),
+                        modifier = Modifier.size(34.dp)
                     ) {
-                        Icon(
-                            imageVector = leadingIcon,
-                            contentDescription = null,
-                            tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                            modifier = Modifier.padding(5.dp).size(16.dp)
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = leadingIcon,
+                                contentDescription = null,
+                                tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                     }
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1299,7 +1365,7 @@ fun ControllerTextFieldRow(
                         text = label,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (isFocused) accent else InfinityColors.TextSecondary,
+                        color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

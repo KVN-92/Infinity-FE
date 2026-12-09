@@ -259,7 +259,14 @@ fun ConsoleCornerHud(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(InfinityColors.ObsidianBase.copy(alpha = 0.88f))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        InfinityColors.ObsidianBase.copy(alpha = 0.92f),
+                        InfinityColors.ObsidianContainer.copy(alpha = 0.78f)
+                    )
+                )
+            )
             .testTag("console_corner_hud")
     ) {
         BoxWithConstraints(
@@ -271,7 +278,7 @@ fun ConsoleCornerHud(
             val measuredCenterWidthDp = if (centerRailWidthPx > 0) {
                 with(density) { centerRailWidthPx.toDp() }
             } else {
-                if (ultraCompact) 216.dp else if (compact) 248.dp else 292.dp
+                if (ultraCompact) 224.dp else if (compact) 258.dp else 308.dp
             }
             val availableLeftWidth = ((maxWidth - measuredCenterWidthDp) / 2f - UiTokens.TopHeaderSlotSpacing)
                 .coerceAtLeast(logoSize)
@@ -279,170 +286,210 @@ fun ConsoleCornerHud(
             val glyphGeneration = LocalButtonGlyphGeneration.current
             val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
 
-            // Center: Trigger + animated icon-only / active icon+title tabs + Trigger (Horizontally centered relative to full display width)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
+            // Center: Frosted glass stadium rail housing LT + 5-page tabs + RT
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = InfinityColors.GlassSurfaceBottom,
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            InfinityColors.GlassRimHighlight,
+                            InfinityColors.HairlineBorder.copy(alpha = 0.85f)
+                        )
+                    )
+                ),
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .onSizeChanged { centerRailWidthPx = it.width }
                     .testTag("bottom_deck_tab_rail")
             ) {
-                HudTriggerBadge(
-                    label = glyphs.leftTrigger,
-                    style = glyphStyle,
-                    generation = glyphGeneration,
-                    accent = accent,
-                    compact = ultraCompact
-                )
-
-                LazyRow(
-                    state = sectionListState,
-                    modifier = Modifier
-                        .focusProperties { canFocus = false },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.padding(
+                        horizontal = if (ultraCompact) 6.dp else 8.dp,
+                        vertical = if (ultraCompact) 3.dp else 4.dp
+                    )
                 ) {
-                    items(FrontendSection.entries, key = { it.name }) { section ->
-                        val isTabSelected = section == activeSection
-                        val bgColor by animateColorAsState(
-                            targetValue = if (isTabSelected) accent else InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
-                            animationSpec = ConsoleMotion.MicroColorSpec,
-                            label = "topTabBg"
-                        )
-                        val borderColor by animateColorAsState(
-                            targetValue = if (isTabSelected) accent else InfinityColors.HairlineBorder,
-                            animationSpec = ConsoleMotion.MicroColorSpec,
-                            label = "topTabBorder"
-                        )
-                        val contentColor by animateColorAsState(
-                            targetValue = if (isTabSelected) highContrastOnAccent(accent) else InfinityColors.TextSecondary,
-                            animationSpec = ConsoleMotion.MicroColorSpec,
-                            label = "topTabContent"
-                        )
-                        val tabScaleState = animateFloatAsState(
-                            targetValue = if (isTabSelected) 1.03f else 1f,
-                            animationSpec = ConsoleMotion.FocusSpring,
-                            label = "topTabScale"
-                        )
-                        val iconPopState = animateFloatAsState(
-                            targetValue = if (isTabSelected) 1.08f else 0.96f,
-                            animationSpec = ConsoleMotion.FocusSpring,
-                            label = "topTabIconPop"
-                        )
-                        val icon = when (section) {
-                            FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
-                            FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
-                            FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
-                            FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
-                            FrontendSection.SETTINGS -> Icons.Rounded.Settings
-                        }
+                    HudTriggerBadge(
+                        label = glyphs.leftTrigger,
+                        style = glyphStyle,
+                        generation = glyphGeneration,
+                        accent = accent,
+                        compact = ultraCompact
+                    )
 
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = bgColor,
-                            border = BorderStroke(if (isTabSelected) 1.5.dp else 1.dp, borderColor),
-                            shadowElevation = 0.dp,
-                            modifier = Modifier
-                                .testTag("hud_section_${section.name.lowercase()}")
-                                .graphicsLayer {
-                                    val s = tabScaleState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                                .clip(RoundedCornerShape(999.dp))
-                                .animateContentSize(animationSpec = ConsoleMotion.IntSizeSpring)
-                                .semantics {
-                                    role = Role.Tab
-                                    selected = isTabSelected
-                                    contentDescription = section.label
-                                }
-                                .focusProperties { canFocus = false }
-                                .clickable { onSelectSection(section) }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(
-                                    horizontal = when {
-                                        isTabSelected && ultraCompact -> 8.dp
-                                        isTabSelected && compact -> 10.dp
-                                        isTabSelected -> 12.dp
-                                        ultraCompact -> 6.dp
-                                        compact -> 7.dp
-                                        else -> 8.dp
-                                    },
-                                    vertical = if (ultraCompact) 4.dp else if (compact) 5.dp else 6.dp
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = if (isTabSelected) null else section.label,
-                                    tint = contentColor,
-                                    modifier = Modifier
-                                        .size(if (ultraCompact) 14.dp else 15.dp)
-                                        .graphicsLayer {
-                                            val p = iconPopState.value
-                                            scaleX = p
-                                            scaleY = p
-                                        }
-                                )
+                    LazyRow(
+                        state = sectionListState,
+                        modifier = Modifier
+                            .focusProperties { canFocus = false },
+                        horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 4.dp else 6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(FrontendSection.entries, key = { it.name }) { section ->
+                            val isTabSelected = section == activeSection
+                            val sectionSignatureColor = when (section) {
+                                FrontendSection.LOCAL_LIBRARY -> InfinityColors.AuroraCyan
+                                FrontendSection.ROMM_SERVER -> Color(0xFF38BDF8)
+                                FrontendSection.RETRO_ACHIEVEMENTS -> InfinityColors.AuroraGold
+                                FrontendSection.DOWNLOADS -> InfinityColors.AuroraLime
+                                FrontendSection.SETTINGS -> InfinityColors.AuroraEmerald
+                            }
+                            val activeTabAccent = if (isTabSelected) accent else sectionSignatureColor
+                            val bgColor by animateColorAsState(
+                                targetValue = if (isTabSelected) {
+                                    activeTabAccent.copy(alpha = 0.24f)
+                                } else {
+                                    InfinityColors.ObsidianElevated.copy(alpha = 0.72f)
+                                },
+                                animationSpec = ConsoleMotion.MicroColorSpec,
+                                label = "topTabBg"
+                            )
+                            val borderColor by animateColorAsState(
+                                targetValue = if (isTabSelected) activeTabAccent else InfinityColors.HairlineBorder.copy(alpha = 0.75f),
+                                animationSpec = ConsoleMotion.MicroColorSpec,
+                                label = "topTabBorder"
+                            )
+                            val iconTint by animateColorAsState(
+                                targetValue = if (isTabSelected) activeTabAccent else sectionSignatureColor.copy(alpha = 0.82f),
+                                animationSpec = ConsoleMotion.MicroColorSpec,
+                                label = "topTabIconTint"
+                            )
+                            val tabScaleState = animateFloatAsState(
+                                targetValue = if (isTabSelected) 1.04f else 1f,
+                                animationSpec = ConsoleMotion.FocusSpring,
+                                label = "topTabScale"
+                            )
+                            val iconPopState = animateFloatAsState(
+                                targetValue = if (isTabSelected) 1.10f else 0.96f,
+                                animationSpec = ConsoleMotion.FocusSpring,
+                                label = "topTabIconPop"
+                            )
+                            val icon = when (section) {
+                                FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
+                                FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
+                                FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
+                                FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
+                                FrontendSection.SETTINGS -> Icons.Rounded.Settings
+                            }
 
-                                AnimatedVisibility(
-                                    visible = isTabSelected,
-                                    enter = expandHorizontally(
-                                        animationSpec = ConsoleMotion.IntSizeSpring,
-                                        expandFrom = Alignment.Start
-                                    ) + fadeIn(animationSpec = ConsoleMotion.FastFadeSpec),
-                                    exit = shrinkHorizontally(
-                                        animationSpec = ConsoleMotion.IntSizeSpring,
-                                        shrinkTowards = Alignment.Start
-                                    ) + fadeOut(animationSpec = tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Spacer(Modifier.width(5.dp))
-                                        Text(
-                                            text = if (compact || ultraCompact) section.shortLabel else section.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = contentColor,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = bgColor,
+                                border = BorderStroke(if (isTabSelected) 1.6.dp else 1.dp, borderColor),
+                                shadowElevation = 0.dp,
+                                modifier = Modifier
+                                    .testTag("hud_section_${section.name.lowercase()}")
+                                    .graphicsLayer {
+                                        val s = tabScaleState.value
+                                        scaleX = s
+                                        scaleY = s
                                     }
-                                }
+                                    .drawBehind {
+                                        if (isTabSelected) {
+                                            drawRoundRect(
+                                                color = activeTabAccent.copy(alpha = 0.22f),
+                                                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                                                style = Stroke(width = 5.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .animateContentSize(animationSpec = ConsoleMotion.IntSizeSpring)
+                                    .semantics {
+                                        role = Role.Tab
+                                        selected = isTabSelected
+                                        contentDescription = section.label
+                                    }
+                                    .focusProperties { canFocus = false }
+                                    .clickable { onSelectSection(section) }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(
+                                        horizontal = when {
+                                            isTabSelected && ultraCompact -> 9.dp
+                                            isTabSelected && compact -> 11.dp
+                                            isTabSelected -> 13.dp
+                                            ultraCompact -> 6.dp
+                                            compact -> 7.dp
+                                            else -> 8.dp
+                                        },
+                                        vertical = if (ultraCompact) 4.dp else if (compact) 5.dp else 6.dp
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = if (isTabSelected) null else section.label,
+                                        tint = iconTint,
+                                        modifier = Modifier
+                                            .size(if (ultraCompact) 14.dp else 15.dp)
+                                            .graphicsLayer {
+                                                val p = iconPopState.value
+                                                scaleX = p
+                                                scaleY = p
+                                            }
+                                    )
 
-                                if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
-                                    Spacer(Modifier.width(4.dp))
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (isTabSelected) InfinityColors.ObsidianBase else accent
+                                    AnimatedVisibility(
+                                        visible = isTabSelected,
+                                        enter = expandHorizontally(
+                                            animationSpec = ConsoleMotion.IntSizeSpring,
+                                            expandFrom = Alignment.Start
+                                        ) + fadeIn(animationSpec = ConsoleMotion.FastFadeSpec),
+                                        exit = shrinkHorizontally(
+                                            animationSpec = ConsoleMotion.IntSizeSpring,
+                                            shrinkTowards = Alignment.Start
+                                        ) + fadeOut(animationSpec = tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                                     ) {
-                                        Text(
-                                            text = "$activeActivityCount",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontFamily = InfinityMonoFont,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isTabSelected) accent else highContrastOnAccent(accent),
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = if (compact || ultraCompact) section.shortLabel else section.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = InfinityColors.TextPrimary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+
+                                    if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
+                                        Spacer(Modifier.width(4.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = activeTabAccent
+                                        ) {
+                                            Text(
+                                                text = "$activeActivityCount",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = InfinityMonoFont,
+                                                fontWeight = FontWeight.Bold,
+                                                color = highContrastOnAccent(activeTabAccent),
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                HudTriggerBadge(
-                    label = glyphs.rightTrigger,
-                    style = glyphStyle,
-                    generation = glyphGeneration,
-                    accent = accent,
-                    compact = ultraCompact
-                )
+                    HudTriggerBadge(
+                        label = glyphs.rightTrigger,
+                        style = glyphStyle,
+                        generation = glyphGeneration,
+                        accent = accent,
+                        compact = ultraCompact
+                    )
+                }
             }
 
-            // Left: Compact Infinity emblem + folder/platform title & count (to the left of centered LT/RT tabs)
+            // Left: Luminous Infinity emblem + INFINITY FE wordmark (or folder/platform title & count)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing),
@@ -452,8 +499,13 @@ fun ConsoleCornerHud(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
-                    border = BorderStroke(1.dp, logoAccent.copy(alpha = 0.48f)),
+                    color = InfinityColors.GlassSurfaceTop,
+                    border = BorderStroke(
+                        width = 1.25.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(InfinityColors.AuroraCyan, InfinityColors.AuroraViolet)
+                        )
+                    ),
                     modifier = Modifier.size(logoSize)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -461,7 +513,7 @@ fun ConsoleCornerHud(
                             imageVector = Icons.Rounded.AllInclusive,
                             contentDescription = "Infinity FE",
                             tint = logoAccent,
-                            modifier = Modifier.size(if (ultraCompact) 14.dp else if (compact) 16.dp else 18.dp)
+                            modifier = Modifier.size(if (ultraCompact) 15.dp else if (compact) 17.dp else 19.dp)
                         )
                     }
                 }
@@ -523,6 +575,25 @@ fun ConsoleCornerHud(
                             }
                         }
                     }
+                } else if (yHoldProgress <= 0.01f && headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 76.dp) {
+                    Text(
+                        text = "INFINITY FE",
+                        style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
+                            fontFamily = InfinityDisplayFont,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    InfinityColors.AuroraCyan,
+                                    logoAccent,
+                                    InfinityColors.AuroraViolet
+                                )
+                            )
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 AnimatedVisibility(
@@ -562,19 +633,27 @@ fun ConsoleCornerHud(
                 }
             }
 
-            // Right: Translucent Telemetry Capsule (Apps, Wi-Fi, Battery, Clock)
+            // Right: Frosted Glass Telemetry Capsule (Apps, Wi-Fi, Battery, Clock)
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.ObsidianContainer.copy(alpha = 0.84f),
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                color = InfinityColors.GlassSurfaceBottom,
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            InfinityColors.GlassRimHighlight,
+                            InfinityColors.HairlineBorder
+                        )
+                    )
+                ),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 5.dp else if (compact) 7.dp else 9.dp),
                     modifier = Modifier.padding(
-                        horizontal = if (ultraCompact) 7.dp else if (compact) 9.dp else 11.dp,
-                        vertical = if (ultraCompact) 4.dp else 5.dp
+                        horizontal = if (ultraCompact) 8.dp else if (compact) 10.dp else 12.dp,
+                        vertical = if (ultraCompact) 4.dp else 5.5.dp
                     )
                 ) {
                     if (onOpenAppDrawer != null && inputMode == InputMode.TOUCH && !ultraCompact) {
@@ -592,30 +671,29 @@ fun ConsoleCornerHud(
                     Icon(
                         imageVector = if (telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
                         contentDescription = if (telemetry.isWifiConnected) "Wi-Fi Connected" else "Wi-Fi Offline",
-                        tint = if (telemetry.isWifiConnected) accent else InfinityColors.TextMuted,
+                        tint = if (telemetry.isWifiConnected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
                         modifier = Modifier.size(if (ultraCompact) 12.dp else 14.dp)
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
                             imageVector = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
                             contentDescription = "Battery",
                             tint = when {
                                 telemetry.batteryPercent <= 15 -> InfinityColors.Danger
-                                telemetry.isCharging -> InfinityColors.Success
-                                else -> InfinityColors.TextSecondary
+                                else -> InfinityColors.Success
                             },
-                            modifier = Modifier.size(if (ultraCompact) 12.dp else 14.dp)
+                            modifier = Modifier.size(if (ultraCompact) 13.dp else 15.dp)
                         )
                         if (metrics.widthDp >= 340) {
                             Text(
                                 text = "${telemetry.batteryPercent}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InfinityColors.TextSecondary
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary
                             )
                         }
                     }
@@ -624,7 +702,7 @@ fun ConsoleCornerHud(
                             text = telemetry.clockText,
                             style = if (ultraCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                             fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             color = InfinityColors.TextPrimary
                         )
                     }
@@ -646,7 +724,17 @@ fun ConsoleCornerHud(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(InfinityColors.HairlineBorder)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                InfinityColors.HairlineBorder,
+                                accent.copy(alpha = 0.45f),
+                                InfinityColors.HairlineBorder,
+                                Color.Transparent
+                            )
+                        )
+                    )
             )
         }
     }
@@ -1801,13 +1889,30 @@ fun ButtonPromptBar(
                 contentDescription = orderedPrompts.joinToString(", ") { "${it.key}: ${it.label}" }
             }
             .fillMaxWidth()
-            .background(InfinityColors.ObsidianBase.copy(alpha = 0.94f))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.96f)
+                    )
+                )
+            )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.dp)
-                .background(InfinityColors.HairlineBorder)
+                .height(1.5.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            InfinityColors.HairlineBorder.copy(alpha = 0.45f),
+                            accent.copy(alpha = 0.65f),
+                            Color.White.copy(alpha = 0.72f),
+                            accent.copy(alpha = 0.65f),
+                            InfinityColors.HairlineBorder.copy(alpha = 0.45f)
+                        )
+                    )
+                )
         )
         BoxWithConstraints(
             modifier = Modifier
@@ -1996,7 +2101,7 @@ fun ConsoleCard(
         label = "consoleGlowAlpha"
     )
 
-    val cardRadius = 18.dp
+    val cardRadius = 20.dp
     val cardShape = RoundedCornerShape(cardRadius)
 
     Box(
@@ -2006,16 +2111,26 @@ fun ConsoleCard(
                 val glowAlpha = glowAlphaState.value.coerceIn(0f, 1f)
                 if (glowAlpha > 0.01f) {
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
-                    // Subtle outer luminous halo + tighter inner rim glow (pure OLED luminescence)
+                    // Holographic outer aurora bloom + crisp dual-tone neon halo
                     drawRoundRect(
-                        color = platColor.copy(alpha = 0.16f * glowAlpha),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                platColor.copy(alpha = 0.24f * glowAlpha),
+                                cornerSecondaryColor.copy(alpha = 0.20f * glowAlpha)
+                            )
+                        ),
                         cornerRadius = cr,
-                        style = Stroke(width = 9.dp.toPx())
+                        style = Stroke(width = 11.dp.toPx())
                     )
                     drawRoundRect(
-                        color = platColor.copy(alpha = 0.34f * glowAlpha),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                platColor.copy(alpha = 0.45f * glowAlpha),
+                                cornerSecondaryColor.copy(alpha = 0.38f * glowAlpha)
+                            )
+                        ),
                         cornerRadius = cr,
-                        style = Stroke(width = 4.dp.toPx())
+                        style = Stroke(width = 4.5.dp.toPx())
                     )
                 }
             }
@@ -2027,10 +2142,13 @@ fun ConsoleCard(
                 .drawBehind {
                     val p = glowAlphaState.value.coerceIn(0f, 1f)
                     drawRect(
-                        color = lerp(
-                            InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
-                            InfinityColors.ObsidianElevated,
-                            p
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                lerp(InfinityColors.GlassSurfaceTop, InfinityColors.GlassSurfaceFocusedTop, p),
+                                lerp(InfinityColors.GlassSurfaceBottom, InfinityColors.GlassSurfaceFocusedBottom, p)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
                         )
                     )
                 }
@@ -2039,18 +2157,42 @@ fun ConsoleCard(
                     val p = glowAlphaState.value.coerceIn(0f, 1f)
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
                     drawRoundRect(
-                        color = lerp(InfinityColors.HairlineBorder, platColor, p),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                lerp(InfinityColors.GlassRimHighlight, platColor, p),
+                                lerp(InfinityColors.HairlineBorder, cornerSecondaryColor, p)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
+                        ),
                         cornerRadius = cr,
-                        style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
+                        style = Stroke(width = lerpFloat(1.2.dp.toPx(), 2.2.dp.toPx(), p))
                     )
+                    if (p > 0.05f) {
+                        // Top specular glass highlight bar
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.55f * p),
+                                    platColor.copy(alpha = 0.80f * p),
+                                    Color.Transparent
+                                )
+                            ),
+                            start = Offset(size.width * 0.16f, 1.5.dp.toPx()),
+                            end = Offset(size.width * 0.84f, 1.5.dp.toPx()),
+                            strokeWidth = 1.8.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
                 }
                 .then(
                     if (isSelected) {
                         Modifier.neonCornerBrackets(
                             color = platColor,
                             secondaryColor = cornerSecondaryColor,
-                            strokeDp = 2.dp,
-                            bracketLengthDp = 12.dp
+                            strokeDp = 2.2.dp,
+                            bracketLengthDp = 14.dp
                         )
                     } else {
                         Modifier
@@ -2067,25 +2209,26 @@ fun ConsoleCard(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                platColor.copy(alpha = if (isSelected) 0.22f else 0.09f),
-                                InfinityColors.ObsidianContainer.copy(alpha = 0.96f),
-                                InfinityColors.ObsidianBase.copy(alpha = 0.98f)
+                                platColor.copy(alpha = if (isSelected) 0.26f else 0.11f),
+                                InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
+                                InfinityColors.ObsidianBase.copy(alpha = 0.95f)
                             )
                         )
                     )
                     .drawBehind {
-                        // Centered spotlight behind the hardware silhouette
+                        // Holographic 3D radial aura behind the centered hardware silhouette
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    platColor.copy(alpha = if (isSelected) 0.28f else 0.10f),
+                                    platColor.copy(alpha = if (isSelected) 0.36f else 0.14f),
+                                    cornerSecondaryColor.copy(alpha = if (isSelected) 0.14f else 0.04f),
                                     Color.Transparent
                                 ),
-                                center = Offset(size.width * 0.5f, size.height * 0.46f),
-                                radius = size.minDimension * 0.52f
+                                center = Offset(size.width * 0.5f, size.height * 0.45f),
+                                radius = size.minDimension * 0.56f
                             ),
-                            center = Offset(size.width * 0.5f, size.height * 0.46f),
-                            radius = size.minDimension * 0.52f
+                            center = Offset(size.width * 0.5f, size.height * 0.45f),
+                            radius = size.minDimension * 0.56f
                         )
                     }
             ) {

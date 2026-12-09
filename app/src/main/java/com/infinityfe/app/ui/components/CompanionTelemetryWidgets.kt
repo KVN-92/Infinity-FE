@@ -239,21 +239,44 @@ fun LiveDownloadSpeedGraphCard(
     val effectiveCurrent = if (currentBytesPerSec > 0L) currentBytesPerSec else summary.currentBytesPerSec
     val effectivePeak = maxOf(summary.peakBytesPerSec, effectiveCurrent)
     val scaleCeiling = maxOf(effectivePeak, 1024L * 1024L).toFloat() // Minimum 1 MB/s scale ceiling for calm baseline
+    val hasLiveSamples = effectiveCurrent > 0L || effectivePeak > 0L
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = InfinityColors.SurfaceObsidian,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
         border = BorderStroke(
-            width = 1.dp,
-            color = if (isActive) accent.copy(alpha = 0.55f) else InfinityColors.BorderSubtle
+            width = 1.25.dp,
+            brush = Brush.linearGradient(
+                colors = if (isActive) {
+                    listOf(
+                        InfinityColors.AuroraCyan.copy(alpha = 0.75f),
+                        InfinityColors.AuroraEmerald.copy(alpha = 0.55f)
+                    )
+                } else {
+                    listOf(
+                        InfinityColors.GlassRimHighlight,
+                        InfinityColors.AuroraCyan.copy(alpha = 0.28f),
+                        InfinityColors.GlassRimShadow
+                    )
+                }
+            )
         ),
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        InfinityColors.GlassSurfaceTop,
+                        InfinityColors.GlassSurfaceBottom
+                    )
+                )
+            )
             .testTag("companion_download_speed_graph")
     ) {
         Column(
-            modifier = Modifier.padding(if (compact) 8.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+            modifier = Modifier.padding(if (compact) 9.dp else 11.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -267,7 +290,7 @@ fun LiveDownloadSpeedGraphCard(
                     Icon(
                         imageVector = Icons.Rounded.Speed,
                         contentDescription = null,
-                        tint = if (isActive) accent else InfinityColors.TextMuted,
+                        tint = InfinityColors.AuroraCyan,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -290,11 +313,19 @@ fun LiveDownloadSpeedGraphCard(
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (effectiveCurrent > 0L) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
+                        shape = RoundedCornerShape(7.dp),
+                        color = if (effectiveCurrent > 0L) {
+                            InfinityColors.AuroraCyan.copy(alpha = 0.22f)
+                        } else {
+                            InfinityColors.GlassSurfaceTop
+                        },
                         border = BorderStroke(
                             1.dp,
-                            if (effectiveCurrent > 0L) accent.copy(alpha = 0.65f) else InfinityColors.BorderSubtle
+                            if (effectiveCurrent > 0L) {
+                                InfinityColors.AuroraCyan.copy(alpha = 0.75f)
+                            } else {
+                                InfinityColors.GlassRimHighlight
+                            }
                         )
                     ) {
                         Text(
@@ -302,8 +333,8 @@ fun LiveDownloadSpeedGraphCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.Bold,
-                            color = if (effectiveCurrent > 0L) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            color = if (effectiveCurrent > 0L) InfinityColors.AuroraCyan else InfinityColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -312,18 +343,18 @@ fun LiveDownloadSpeedGraphCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (compact) 48.dp else 74.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(InfinityColors.ObsidianBase)
+                    .height(if (compact) 50.dp else 74.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(InfinityColors.ObsidianBase.copy(alpha = 0.72f))
                     .padding(horizontal = 6.dp, vertical = if (compact) 4.dp else 6.dp)
             ) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(if (compact) 40.dp else 62.dp)) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(if (compact) 42.dp else 62.dp)) {
                     val w = size.width
                     val h = size.height
                     if (w <= 1f || h <= 1f) return@Canvas
 
-                    // Subtle horizontal reference gridlines
-                    val gridColor = InfinityColors.HairlineBorder.copy(alpha = 0.7f)
+                    // Holographic horizontal & vertical reference grid mesh
+                    val gridColor = InfinityColors.AuroraCyan.copy(alpha = 0.09f)
                     listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { frac ->
                         val y = h * frac
                         drawLine(
@@ -333,10 +364,28 @@ fun LiveDownloadSpeedGraphCard(
                             strokeWidth = 1.dp.toPx()
                         )
                     }
+                    val vCols = 8
+                    for (c in 1 until vCols) {
+                        val x = w * (c.toFloat() / vCols.toFloat())
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, h),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
 
                     val stepX = w / (plotSamples.size - 1).coerceAtLeast(1)
                     val points = plotSamples.mapIndexed { idx, bps ->
-                        val norm = (bps.toFloat() / scaleCeiling).coerceIn(0f, 1f)
+                        val norm = if (hasLiveSamples) {
+                            (bps.toFloat() / scaleCeiling).coerceIn(0f, 1f)
+                        } else {
+                            // Subtle ambient telemetry wave when idle
+                            val t = idx.toFloat() / (plotSamples.size - 1).coerceAtLeast(1).toFloat()
+                            val wave = kotlin.math.sin(t * Math.PI * 2.4).toFloat() * 0.14f +
+                                kotlin.math.cos(t * Math.PI * 1.2).toFloat() * 0.08f
+                            (0.28f + wave).coerceIn(0.10f, 0.52f)
+                        }
                         val x = idx * stepX
                         val y = h - (norm * (h - 4.dp.toPx())) - 2.dp.toPx()
                         Offset(x, y)
@@ -359,13 +408,14 @@ fun LiveDownloadSpeedGraphCard(
                         close()
                     }
 
-                    val lineColor = if (effectiveCurrent > 0L || effectivePeak > 0L) accent else InfinityColors.TextMuted.copy(alpha = 0.55f)
+                    val primaryWaveColor = if (hasLiveSamples) InfinityColors.AuroraCyan else InfinityColors.AuroraCyan.copy(alpha = 0.62f)
+                    val secondaryWaveColor = if (hasLiveSamples) InfinityColors.AuroraEmerald else InfinityColors.AuroraEmerald.copy(alpha = 0.55f)
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                lineColor.copy(alpha = 0.34f),
-                                lineColor.copy(alpha = 0.02f)
+                                primaryWaveColor.copy(alpha = if (hasLiveSamples) 0.36f else 0.22f),
+                                secondaryWaveColor.copy(alpha = 0.02f)
                             ),
                             startY = 0f,
                             endY = h
@@ -373,7 +423,9 @@ fun LiveDownloadSpeedGraphCard(
                     )
                     drawPath(
                         path = linePath,
-                        color = lineColor,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(secondaryWaveColor, primaryWaveColor)
+                        ),
                         style = Stroke(
                             width = 2.25.dp.toPx(),
                             cap = StrokeCap.Round,
@@ -384,12 +436,12 @@ fun LiveDownloadSpeedGraphCard(
                     val head = points.last()
                     if (effectiveCurrent > 0L) {
                         drawCircle(
-                            color = accent.copy(alpha = 0.30f),
+                            color = InfinityColors.AuroraCyan.copy(alpha = 0.32f),
                             radius = 6.dp.toPx(),
                             center = head
                         )
                         drawCircle(
-                            color = accent,
+                            color = InfinityColors.AuroraCyan,
                             radius = 3.2.dp.toPx(),
                             center = head
                         )
@@ -412,16 +464,34 @@ fun MultiStorageVolumesCard(
 ) {
     if (volumes.isEmpty()) return
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = InfinityColors.SurfaceObsidian,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.25.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    InfinityColors.GlassRimHighlight,
+                    InfinityColors.AuroraEmerald.copy(alpha = 0.32f),
+                    InfinityColors.GlassRimShadow
+                )
+            )
+        ),
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        InfinityColors.GlassSurfaceTop,
+                        InfinityColors.GlassSurfaceBottom
+                    )
+                )
+            )
             .testTag("companion_storage_volumes_card")
     ) {
         Column(
-            modifier = Modifier.padding(if (compact) 8.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+            modifier = Modifier.padding(if (compact) 9.dp else 11.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -430,7 +500,7 @@ fun MultiStorageVolumesCard(
                 Icon(
                     imageVector = Icons.Rounded.Storage,
                     contentDescription = null,
-                    tint = accent,
+                    tint = InfinityColors.AuroraEmerald,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
@@ -445,9 +515,20 @@ fun MultiStorageVolumesCard(
                 val barColor = when (vol.healthLevel) {
                     StorageHealthLevel.CRITICAL -> InfinityColors.Danger
                     StorageHealthLevel.WARNING -> InfinityColors.Warning
-                    StorageHealthLevel.NORMAL -> if (vol.isRemovable) InfinityColors.Success else accent
+                    StorageHealthLevel.NORMAL -> if (vol.isRemovable) InfinityColors.AuroraEmerald else InfinityColors.AuroraCyan
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val barBrush = when (vol.healthLevel) {
+                    StorageHealthLevel.CRITICAL -> Brush.horizontalGradient(
+                        listOf(InfinityColors.Warning, InfinityColors.Danger)
+                    )
+                    StorageHealthLevel.WARNING -> Brush.horizontalGradient(
+                        listOf(InfinityColors.AuroraGold, InfinityColors.Warning)
+                    )
+                    StorageHealthLevel.NORMAL -> Brush.horizontalGradient(
+                        listOf(InfinityColors.AuroraCyan, InfinityColors.AuroraEmerald)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -469,16 +550,16 @@ fun MultiStorageVolumesCard(
                         )
                         if (vol.isRomRoot) {
                             Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = accent.copy(alpha = 0.2f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                                shape = RoundedCornerShape(6.dp),
+                                color = InfinityColors.AuroraEmerald.copy(alpha = 0.22f),
+                                border = BorderStroke(1.dp, InfinityColors.AuroraEmerald.copy(alpha = 0.72f))
                             ) {
                                 Text(
                                     text = "ROM ROOT",
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accent,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = InfinityColors.AuroraEmerald,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
                         }
@@ -492,20 +573,20 @@ fun MultiStorageVolumesCard(
                         )
                     }
 
-                    // Custom crisp OLED usage bar
+                    // Luminous cyan-to-emerald gradient storage bar
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(8.dp)
                             .clip(CircleShape)
-                            .background(InfinityColors.ObsidianBase)
+                            .background(InfinityColors.ObsidianBase.copy(alpha = 0.85f))
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(vol.usedFraction.coerceIn(0.02f, 1f))
-                                .height(7.dp)
+                                .fillMaxWidth(vol.usedFraction.coerceIn(0.03f, 1f))
+                                .height(8.dp)
                                 .clip(CircleShape)
-                                .background(barColor)
+                                .background(barBrush)
                         )
                     }
 

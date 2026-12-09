@@ -46,10 +46,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,6 +62,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -73,8 +79,11 @@ import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun DownloadsNavigatorPane(
@@ -103,8 +112,8 @@ fun DownloadsNavigatorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.ObsidianBase)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraLime)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Filter Tabs
@@ -112,14 +121,14 @@ fun DownloadsNavigatorPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DownloadsFilterTab.entries.forEach { tab ->
                 ConsoleOsPill(
                     label = tab.label,
                     selected = activeTab == tab,
-                    accent = accent,
+                    accent = InfinityColors.AuroraLime,
                     onClick = { onSelectTab(tab) }
                 )
             }
@@ -197,13 +206,28 @@ fun DownloadsNavigatorPane(
 
             if (!anyContent) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Rounded.Downloading, contentDescription = null, tint = InfinityColors.TextMuted, modifier = Modifier.size(44.dp))
-                        Text("No active downloads or media scraping", style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextSecondary)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        DownloadsHolographicPortal(
+                            primaryColor = InfinityColors.AuroraCyan,
+                            secondaryColor = InfinityColors.AuroraLime,
+                            modifier = Modifier.size(132.dp)
+                        )
+                        Text(
+                            text = "No active downloads or media scraping",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InfinityColors.TextPrimary,
+                            textAlign = TextAlign.Center
+                        )
                         Text(
                             text = "Download ROMs from the RomM Server tab or start a batch artwork scrape above.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = InfinityColors.TextMuted
+                            color = InfinityColors.TextSecondary,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -699,7 +723,7 @@ private fun DownloadStatusBadge(status: DownloadStatus) {
 private fun DownloadStatCard(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = InfinityColors.SurfaceObsidian,
+        color = InfinityColors.GlassSurfaceBottom,
         border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
         modifier = modifier
     ) {
@@ -707,5 +731,124 @@ private fun DownloadStatCard(label: String, value: String, color: Color, modifie
             Text(label, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
         }
+    }
+}
+
+@Composable
+private fun DownloadsHolographicPortal(
+    primaryColor: Color,
+    secondaryColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val maxR = size.minDimension * 0.48f
+
+            // Ambient radial nebula glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        primaryColor.copy(alpha = 0.28f),
+                        secondaryColor.copy(alpha = 0.14f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = maxR * 1.05f
+                ),
+                radius = maxR * 1.05f,
+                center = Offset(cx, cy)
+            )
+
+            // Outer tech ring + segmented telemetry arcs
+            drawCircle(
+                color = primaryColor.copy(alpha = 0.30f),
+                radius = maxR * 0.92f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+            val arcRadius = maxR * 0.84f
+            val arcTopLeft = Offset(cx - arcRadius, cy - arcRadius)
+            val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
+            for (angle in listOf(-40f, 55f, 145f, 230f)) {
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(primaryColor, secondaryColor, primaryColor)
+                    ),
+                    startAngle = angle,
+                    sweepAngle = 52f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+
+            // Radial compass tick marks
+            val tickCount = 24
+            for (i in 0 until tickCount) {
+                val rad = Math.toRadians((i * (360.0 / tickCount)))
+                val innerR = maxR * (if (i % 3 == 0) 0.66f else 0.70f)
+                val outerR = maxR * 0.76f
+                drawLine(
+                    color = if (i % 3 == 0) secondaryColor.copy(alpha = 0.78f) else primaryColor.copy(alpha = 0.38f),
+                    start = Offset(
+                        cx + (innerR * cos(rad)).toFloat(),
+                        cy + (innerR * sin(rad)).toFloat()
+                    ),
+                    end = Offset(
+                        cx + (outerR * cos(rad)).toFloat(),
+                        cy + (outerR * sin(rad)).toFloat()
+                    ),
+                    strokeWidth = if (i % 3 == 0) 1.8.dp.toPx() else 1.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Inner glowing glass core ring
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        InfinityColors.ObsidianElevated.copy(alpha = 0.92f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.96f)
+                    ),
+                    center = Offset(cx, cy),
+                    radius = maxR * 0.56f
+                ),
+                radius = maxR * 0.56f,
+                center = Offset(cx, cy)
+            )
+            drawCircle(
+                brush = Brush.linearGradient(
+                    colors = listOf(primaryColor, secondaryColor)
+                ),
+                radius = maxR * 0.56f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 2.2.dp.toPx())
+            )
+
+            // 4 cardinal light flares
+            for (deg in listOf(0.0, 90.0, 180.0, 270.0)) {
+                val rad = Math.toRadians(deg)
+                val fx = cx + (maxR * 0.84f * cos(rad)).toFloat()
+                val fy = cy + (maxR * 0.84f * sin(rad)).toFloat()
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.85f),
+                    radius = 2.4.dp.toPx(),
+                    center = Offset(fx, fy)
+                )
+            }
+        }
+
+        Icon(
+            imageVector = Icons.Rounded.Downloading,
+            contentDescription = null,
+            tint = InfinityColors.TextPrimary,
+            modifier = Modifier.size(38.dp)
+        )
     }
 }

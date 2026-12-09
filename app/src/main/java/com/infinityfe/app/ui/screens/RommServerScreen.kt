@@ -41,9 +41,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1181,24 +1186,54 @@ private fun RommLoginCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent)
+            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraEmerald)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(18.dp),
+            color = InfinityColors.GlassSurfaceBottom,
+            border = BorderStroke(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        InfinityColors.AuroraCyan.copy(alpha = 0.72f),
+                        InfinityColors.AuroraEmerald.copy(alpha = 0.50f)
+                    )
+                )
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                InfinityColors.GlassSurfaceTop,
+                                InfinityColors.GlassSurfaceBottom
+                            )
+                        )
+                    )
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = accent)
-                    Text("Connect to RomM Server", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudDownload,
+                        contentDescription = null,
+                        tint = InfinityColors.AuroraCyan,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Text(
+                        text = "Connect to RomM Server",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = InfinityColors.TextPrimary
+                    )
                 }
                 Text(
                     text = "Enter your self-hosted RomM server address and credentials or a Client API Token (rmm_...).",
@@ -1216,6 +1251,7 @@ private fun RommLoginCard(
                     onEndEdit = onEndTextEdit,
                     isFocused = isControllerMode && safeFocus == 0,
                     buttonGlyphStyle = buttonGlyphStyle,
+                    leadingIcon = Icons.Rounded.Edit,
                     placeholder = UiTokens.RommUrlPlaceholder,
                     onTouchInput = onTouchInput
                 )
@@ -1225,6 +1261,8 @@ private fun RommLoginCard(
                     title = "Authentication Mode",
                     currentValue = authLabel,
                     subtitle = "Left / Right toggles password vs API token",
+                    leadingIcon = Icons.Rounded.Security,
+                    accent = InfinityColors.AuroraEmerald,
                     isFocused = isControllerMode && safeFocus == 1,
                     onStep = {
                         onTouchInput()
@@ -1243,6 +1281,7 @@ private fun RommLoginCard(
                         onEndEdit = onEndTextEdit,
                         isFocused = isControllerMode && safeFocus == 2,
                         buttonGlyphStyle = buttonGlyphStyle,
+                        leadingIcon = Icons.Rounded.Person,
                         placeholder = "RomM username",
                         onTouchInput = onTouchInput
                     )
@@ -1256,6 +1295,7 @@ private fun RommLoginCard(
                         onEndEdit = onEndTextEdit,
                         isFocused = isControllerMode && safeFocus == 3,
                         buttonGlyphStyle = buttonGlyphStyle,
+                        leadingIcon = Icons.Rounded.Lock,
                         isPassword = true,
                         placeholder = "Enter password",
                         onDone = { onConnect(serverUrl, authMode, username, password, apiToken) },
@@ -1272,6 +1312,7 @@ private fun RommLoginCard(
                         onEndEdit = onEndTextEdit,
                         isFocused = isControllerMode && safeFocus == 2,
                         buttonGlyphStyle = buttonGlyphStyle,
+                        leadingIcon = Icons.Rounded.VpnKey,
                         isPassword = true,
                         placeholder = "rmm_...",
                         onDone = { onConnect(serverUrl, authMode, username, password, apiToken) },
@@ -1292,6 +1333,7 @@ private fun RommLoginCard(
                     title = if (isConnecting) "Connecting to RomM..." else "Connect to RomM",
                     subtitle = serverUrl.ifBlank { "Enter your RomM server URL above" },
                     icon = Icons.Rounded.CloudDownload,
+                    accent = InfinityColors.AuroraEmerald,
                     isFocused = isControllerMode && safeFocus == connectIdx,
                     enabled = !isConnecting && serverUrl.isNotBlank(),
                     actionBadgeLabel = "${glyphs.confirm} Connect",

@@ -157,13 +157,7 @@ fun SingleScreenHomeScreen(
         FrontendSection.LOCAL_LIBRARY -> {
             val openedId = coord.openedConsoleId
             if (openedId == null) {
-                val title = if (coord.inConsolesFolder && coord.openedConsoleCategory != null) {
-                    coord.openedConsoleCategory.displayName
-                } else {
-                    "Consoles"
-                }
-                val subtitle = "${uiState.allGamesCount} ${if (uiState.allGamesCount == 1) "game" else "games"}"
-                Triple(title, subtitle, accent)
+                Triple(null, null, null)
             } else {
                 val openedTile = uiState.openedFolderTile
                     ?: uiState.consoleTiles.firstOrNull { it.id == openedId }
@@ -181,7 +175,7 @@ fun SingleScreenHomeScreen(
         FrontendSection.ROMM_SERVER -> {
             val romm = uiState.rommState
             if (!romm.isConnected) {
-                Triple("RomM Library", "Sign In", accent)
+                Triple(null, null, null)
             } else {
                 val openedPlat = romm.openedPlatform
                 val hasClientFilter = coord.rommFilterOnlyLocal || coord.rommFilterRegion != null
