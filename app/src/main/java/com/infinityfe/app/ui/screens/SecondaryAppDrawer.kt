@@ -534,7 +534,7 @@ fun SecondaryBottomDock(
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
-                                imageVector = if (isDrawerOpen) Icons.Rounded.GridView else Icons.Rounded.SportsEsports,
+                                imageVector = Icons.Rounded.GridView,
                                 contentDescription = "App Drawer",
                                 tint = Color.White,
                                 modifier = Modifier.size((appIconInnerSize - 3.dp).coerceAtLeast(22.dp))
@@ -724,14 +724,6 @@ fun SecondaryBottomDock(
                                     }
                             ) {
                                 val slotShape = RoundedCornerShape(14.dp)
-                                val (slotTopColor, slotBottomColor, slotDefaultIcon) = when (slotIdx % 6) {
-                                    0 -> Triple(Color(0xFF7B8BA3), Color(0xFF475569), Icons.Rounded.Settings)
-                                    1 -> Triple(Color(0xFF38BDF8), Color(0xFF0284C7), Icons.Rounded.Folder)
-                                    2 -> Triple(Color(0xFFFB7185), Color(0xFFE11D48), Icons.Rounded.MusicNote)
-                                    3 -> Triple(Color(0xFFFBBF24), Color(0xFFD97706), Icons.Rounded.ShoppingBag)
-                                    4 -> Triple(Color(0xFF38BDF8), Color(0xFFA855F7), Icons.Rounded.Brush)
-                                    else -> Triple(Color(0xFF60A5FA), Color(0xFF2563EB), Icons.Rounded.Language)
-                                }
 
                                 // Subtle slot drop target ring visible underneath the dragged icon
                                 if (isDraggingThis) {
@@ -758,11 +750,17 @@ fun SecondaryBottomDock(
                                             InfinityColors.GlassRimShadow
                                         )
                                     )
+                                    app != null -> Brush.linearGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.55f),
+                                            InfinityColors.GlassRimHighlight,
+                                            InfinityColors.GlassRimShadow
+                                        )
+                                    )
                                     else -> Brush.linearGradient(
                                         listOf(
-                                            Color.White.copy(alpha = 0.62f),
-                                            slotTopColor.copy(alpha = 0.75f),
-                                            slotBottomColor.copy(alpha = 0.85f)
+                                            InfinityColors.GlassRimHighlight,
+                                            InfinityColors.HairlineBorder.copy(alpha = 0.72f)
                                         )
                                     )
                                 }
@@ -775,7 +773,8 @@ fun SecondaryBottomDock(
                                             isHoldingThis -> 2.dp
                                             isDraggingThis -> 2.dp
                                             targetCueColor != null -> 1.6.dp
-                                            else -> 1.35.dp
+                                            app != null -> 1.35.dp
+                                            else -> 1.dp
                                         },
                                         brush = squircleBorderBrush
                                     ),
@@ -825,8 +824,8 @@ fun SecondaryBottomDock(
                                                     )
                                                 } else {
                                                     listOf(
-                                                        slotTopColor,
-                                                        slotBottomColor
+                                                        InfinityColors.GlassSurfaceTop,
+                                                        InfinityColors.GlassSurfaceBottom
                                                     )
                                                 },
                                                 start = Offset.Zero,
@@ -834,17 +833,19 @@ fun SecondaryBottomDock(
                                             )
                                         )
                                         .drawBehind {
-                                            // Top glossy specular highlight arc across squircle
-                                            drawCircle(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = 0.28f),
-                                                        Color.Transparent
-                                                    ),
-                                                    center = Offset(size.width * 0.35f, size.height * 0.18f),
-                                                    radius = size.minDimension * 0.68f
+                                            if (app != null) {
+                                                // Top glossy specular highlight arc across populated squircle
+                                                drawCircle(
+                                                    brush = Brush.radialGradient(
+                                                        colors = listOf(
+                                                            Color.White.copy(alpha = 0.28f),
+                                                            Color.Transparent
+                                                        ),
+                                                        center = Offset(size.width * 0.35f, size.height * 0.18f),
+                                                        radius = size.minDimension * 0.68f
+                                                    )
                                                 )
-                                            )
+                                            }
                                         }
                                         .focusProperties { canFocus = false }
                                         .then(
@@ -895,16 +896,16 @@ fun SecondaryBottomDock(
                                                 )
                                             }
                                         }
-                                    } else {
+                                    } else if (isEditMode) {
                                         Box(
                                             modifier = Modifier.fillMaxSize(),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = if (isEditMode) Icons.Rounded.Add else slotDefaultIcon,
+                                                imageVector = Icons.Rounded.Add,
                                                 contentDescription = "Pin App to Slot ${slotIdx + 1}",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(22.dp)
+                                                tint = InfinityColors.TextSecondary,
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }

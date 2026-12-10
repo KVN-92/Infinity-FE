@@ -2,11 +2,28 @@ package com.infinityfe.app.session
 
 import android.content.Context
 import android.os.SystemClock
+import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.display.ActiveGameSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
+
+data class DayOfWeekPlaytimeBucket(
+    val dayOfWeekIso: Int,
+    val shortLabel: String,
+    val dateIso: String,
+    val playtimeSeconds: Long,
+    val isToday: Boolean
+)
 
 @Serializable
 data class PersistedPlaySession(
@@ -115,6 +132,17 @@ class PlaytimeSessionTracker(
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+    private val dailyLedgerFile: File
+        get() = File(storageFile.parentFile ?: File("."), DAILY_PLAYTIME_FILE_NAME)
+
+    init {
+        synchronized(lock) {
+            val loaded = readDailyLedgerUnlocked()
+            if (loaded.isNotEmpty()) {
+                _globalDailyPlaytimeFlow.value = loaded
+            }
+        }
+    }
 
     fun startSession(
         gameId: Long,
@@ -189,6 +217,10 @@ class PlaytimeSessionTracker(
         if (!PlaytimePolicy.isRecordable(computed.totalSeconds)) {
             return null
         }
+        recordDailyPlaytimeUnlocked(
+            seconds = computed.totalSeconds,
+            timestampMs = persisted.lastHeartbeatWallMs.takeIf { it > 0L } ?: wall
+        )
         RecoveredSessionPlaytime(
             gameId = persisted.gameId,
             title = persisted.title,
@@ -198,8 +230,59 @@ class PlaytimeSessionTracker(
         )
     }
 
+    fun recordDailyPlaytime(seconds: Long, timestampMs: Long = wallClockMs()) = synchronized(lock) {
+        if (!PlaytimePolicy.isRecordable(seconds)) return@synchronized
+        recordDailyPlaytimeUnlocked(seconds, timestampMs)
+    }
+
+    fun loadDailyPlaytimeLedger(): Map<String, Long> = synchronized(lock) {
+        readDailyLedgerUnlocked()
+    }
+
     fun clearSession() = synchronized(lock) {
         deleteFilesUnlocked()
+    }
+
+    private fun recordDailyPlaytimeUnlocked(seconds: Long, timestampMs: Long) {
+        val zone = ZoneId.systemDefault()
+        val dateKey = Instant.ofEpochMilli(timestampMs).atZone(zone).toLocalDate().toString()
+        val current = readDailyLedgerUnlocked().toMutableMap()
+        current[dateKey] = (current[dateKey] ?: 0L) + seconds.coerceAtLeast(0L)
+        // Prune entries older than 30 days to keep file compact
+        val cutoffDate = Instant.ofEpochMilli(wallClockMs())
+            .atZone(zone)
+            .toLocalDate()
+            .minusDays(30)
+            .toString()
+        val pruned = current.filterKeys { it >= cutoffDate }
+        writeDailyLedgerUnlocked(pruned)
+        _globalDailyPlaytimeFlow.value = pruned
+    }
+
+    private fun readDailyLedgerUnlocked(): Map<String, Long> {
+        val file = dailyLedgerFile
+        if (!file.exists() || !file.isFile) return emptyMap()
+        return runCatching {
+            val raw = file.readText()
+            if (raw.isBlank()) emptyMap() else json.decodeFromString<Map<String, Long>>(raw)
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeDailyLedgerUnlocked(ledger: Map<String, Long>) {
+        val file = dailyLedgerFile
+        val parent = file.parentFile
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs()
+        }
+        val tmp = File(parent, "${file.name}.tmp")
+        val serialized = json.encodeToString(ledger)
+        runCatching {
+            tmp.writeText(serialized)
+            if (!tmp.renameTo(file)) {
+                file.writeText(serialized)
+                tmp.delete()
+            }
+        }
     }
 
     private fun resolvedElapsed(wallMs: Long): Long {
@@ -236,5 +319,46 @@ class PlaytimeSessionTracker(
 
     companion object {
         const val SESSION_FILE_NAME = "active_session.json"
+        const val DAILY_PLAYTIME_FILE_NAME = "daily_playtime.json"
+        private val DAY_SHORT_LABELS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+        private val _globalDailyPlaytimeFlow = MutableStateFlow<Map<String, Long>>(emptyMap())
+        val globalDailyPlaytimeFlow: StateFlow<Map<String, Long>> = _globalDailyPlaytimeFlow.asStateFlow()
+
+        fun computeCurrentWeekPlaytime(
+            dailyLedger: Map<String, Long>,
+            allGames: List<GameEntity>,
+            nowMs: Long = System.currentTimeMillis()
+        ): List<DayOfWeekPlaytimeBucket> {
+            val zone = ZoneId.systemDefault()
+            val today: LocalDate = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+            val monday: LocalDate = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+            // Backfill from GameEntity.lastPlayedAt for games played this week when ledger has no entry for that date
+            val backfilledByDate = mutableMapOf<String, Long>()
+            for (game in allGames) {
+                val playedAt = game.lastPlayedAt ?: continue
+                if (playedAt <= 0L || game.playtimeSeconds <= 0L) continue
+                val playedDate = Instant.ofEpochMilli(playedAt).atZone(zone).toLocalDate()
+                if (!playedDate.isBefore(monday) && !playedDate.isAfter(monday.plusDays(6))) {
+                    val key = playedDate.toString()
+                    backfilledByDate[key] = (backfilledByDate[key] ?: 0L) + game.playtimeSeconds
+                }
+            }
+
+            return (0 until 7).map { offset ->
+                val date = monday.plusDays(offset.toLong())
+                val key = date.toString()
+                val recorded = dailyLedger[key] ?: 0L
+                val totalForDay = if (recorded > 0L) recorded else (backfilledByDate[key] ?: 0L)
+                DayOfWeekPlaytimeBucket(
+                    dayOfWeekIso = offset + 1,
+                    shortLabel = DAY_SHORT_LABELS[offset],
+                    dateIso = key,
+                    playtimeSeconds = totalForDay,
+                    isToday = date == today
+                )
+            }
+        }
     }
 }

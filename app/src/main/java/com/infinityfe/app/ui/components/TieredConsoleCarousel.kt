@@ -302,14 +302,6 @@ fun TieredConsolesCarouselView(
             val currentTiers = latestTiers
             val group = currentTiers.getOrNull(tierIdx) ?: return@VerticalPager
             val isTierActive = tierIdx == activeTierIndex
-            val isDisplayedTier by remember(tierIdx, verticalPagerState) {
-                derivedStateOf {
-                    val verticalOffset = ((verticalPagerState.currentPage - tierIdx) +
-                        verticalPagerState.currentPageOffsetFraction).absoluteValue
-                    tierIdx == verticalPagerState.currentPage && verticalOffset < 0.35f
-                }
-            }
-
             val rememberedId = latestRememberedByTier[group.tier.id]
             val currentHighlight = latestHighlightedTileId
             val preferredId = if (isTierActive) currentHighlight else rememberedId
@@ -333,7 +325,7 @@ fun TieredConsolesCarouselView(
             ) {
                 TierCarouselSection(
                     group = group,
-                    isTierActive = isDisplayedTier,
+                    isTierActive = isTierActive,
                     tierCount = currentTiers.size,
                     activeIndexInTier = activeIndexInTier,
                     highlightedTileId = currentHighlight,
@@ -683,6 +675,11 @@ private fun TierCarouselSection(
             val density = LocalDensity.current
             val cardSizePx = with(density) { cardSize.toPx() }
             val activeLiftPx = with(density) { (if (compactHeight) -2.dp else -3.dp).toPx() }
+            val hoverDampingState = animateFloatAsState(
+                targetValue = if (pagerState.isScrollInProgress) 0.15f else 1f,
+                animationSpec = ConsoleMotion.MicroFloatSpec,
+                label = "carouselHoverDamp"
+            )
 
             Box(
                 modifier = Modifier
@@ -707,18 +704,8 @@ private fun TierCarouselSection(
                         .testTag("${testTagPrefix}_tier_pager_${group.tier.id}")
                 ) { page ->
                     val console = latestTiles.getOrNull(page) ?: return@HorizontalPager
-                    val isCentered by remember(page, pagerState) {
-                        derivedStateOf {
-                            page == pagerState.currentPage &&
-                                pagerState.currentPageOffsetFraction.absoluteValue < 0.25f
-                        }
-                    }
-                    val zOrderIndex by remember(page, pagerState) {
-                        derivedStateOf {
-                            val absOffset = ((page - pagerState.currentPage) - pagerState.currentPageOffsetFraction).absoluteValue
-                            (3f - absOffset.coerceAtMost(3f)) * 10f
-                        }
-                    }
+                    val isCentered = page == activeIndexInTier
+                    val zOrderIndex = (3 - (page - activeIndexInTier).absoluteValue.coerceAtMost(3)) * 10f
                     val isFocusedCard = isTierActive && isCentered
                     val cardFocusRequester = remember(console.id) { FocusRequester() }
 
@@ -795,7 +782,7 @@ private fun TierCarouselSection(
                                         else -> -signedOffset.sign * cardSizePx * (0.24f + (absOffset - 2f).coerceAtMost(1f) * 0.24f)
                                     }
 
-                                    val floatWeight = focusFraction * focusFraction * tierFocusFactor
+                                    val floatWeight = focusFraction * focusFraction * tierFocusFactor * hoverDampingState.value
                                     val floatBobPx = floatBobDpState.value * density.density
                                     val hoverTranslationY = (activeLiftPx + floatBobPx) * floatWeight
                                     val hoverRotationZ = floatTiltDegState.value * floatWeight
@@ -809,7 +796,7 @@ private fun TierCarouselSection(
                                 }
                                 .focusRequester(cardFocusRequester)
                                 .onFocusChanged { state ->
-                                    if (state.isFocused && console.id != latestHighlightedId) {
+                                    if (state.isFocused && !pagerState.isScrollInProgress && console.id != latestHighlightedId) {
                                         onHighlightTile(console.id)
                                     }
                                 },
@@ -886,9 +873,7 @@ private fun TierCarouselSection(
 
             // Compact position indicator dots for the active tier
             if (tiles.size > 1) {
-                val settledOrCurrentPage by remember(pagerState, tiles.size) {
-                    derivedStateOf { pagerState.currentPage.coerceIn(0, (tiles.size - 1).coerceAtLeast(0)) }
-                }
+                val settledOrCurrentPage = activeIndexInTier.coerceIn(0, (tiles.size - 1).coerceAtLeast(0))
                 val dotsBottomPad = when {
                     compactHeight && tierCount > 1 -> 22.dp
                     compactHeight -> 3.dp

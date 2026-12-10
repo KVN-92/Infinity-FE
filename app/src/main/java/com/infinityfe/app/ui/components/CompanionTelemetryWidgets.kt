@@ -6,6 +6,12 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -29,6 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -240,6 +249,20 @@ fun LiveDownloadSpeedGraphCard(
     val effectivePeak = maxOf(summary.peakBytesPerSec, effectiveCurrent)
     val scaleCeiling = maxOf(effectivePeak, 1024L * 1024L).toFloat() // Minimum 1 MB/s scale ceiling for calm baseline
     val hasLiveSamples = effectiveCurrent > 0L || effectivePeak > 0L
+    val idleWavePhaseState: State<Float> = if (!hasLiveSamples) {
+        val transition = rememberInfiniteTransition(label = "idleDownloadWaveTransition")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (Math.PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "idleDownloadWavePhase"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -376,14 +399,15 @@ fun LiveDownloadSpeedGraphCard(
                     }
 
                     val stepX = w / (plotSamples.size - 1).coerceAtLeast(1)
+                    val idlePhase = idleWavePhaseState.value.toDouble()
                     val points = plotSamples.mapIndexed { idx, bps ->
                         val norm = if (hasLiveSamples) {
                             (bps.toFloat() / scaleCeiling).coerceIn(0f, 1f)
                         } else {
-                            // Subtle ambient telemetry wave when idle
+                            // Smooth continuous left-to-right sinusoidal wave drift when idle
                             val t = idx.toFloat() / (plotSamples.size - 1).coerceAtLeast(1).toFloat()
-                            val wave = kotlin.math.sin(t * Math.PI * 2.4).toFloat() * 0.14f +
-                                kotlin.math.cos(t * Math.PI * 1.2).toFloat() * 0.08f
+                            val wave = kotlin.math.sin(t * Math.PI * 2.4 - idlePhase).toFloat() * 0.14f +
+                                kotlin.math.cos(t * Math.PI * 1.2 - idlePhase * 0.5).toFloat() * 0.08f
                             (0.28f + wave).coerceIn(0.10f, 0.52f)
                         }
                         val x = idx * stepX

@@ -18,7 +18,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -30,149 +29,140 @@ import kotlin.math.abs
 
 /**
  * Shared Console OS motion tokens and smart centering helpers for Infinity FE.
- * Tuned for AYN Thor snappy controller responsiveness with crisp spring overshoot.
+ * Tuned for AYN Thor 120Hz controller responsiveness with zero mid-flight lag or jitter.
  */
 object ConsoleMotion {
     val FocusSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = 520f
     )
 
     val DpFocusSpring: SpringSpec<Dp> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = 520f
     )
 
     val ContainerSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = 480f
     )
 
     val DpContainerSpring: SpringSpec<Dp> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = 480f
     )
 
     val IntOffsetSpring: SpringSpec<IntOffset> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = 500f
     )
 
     val IntSizeSpring: SpringSpec<IntSize> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = 520f
     )
 
     val CarouselSnapSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
+        stiffness = 480f
     )
 
     val ScrollSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium
+        stiffness = 680f
     )
 
-    val MicroColorSpec: TweenSpec<Color> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-    val MicroFloatSpec: TweenSpec<Float> = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-    val MicroDpSpec: TweenSpec<Dp> = tween(durationMillis = 200, easing = FastOutSlowInEasing)
-    val FastFadeSpec: TweenSpec<Float> = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+    val MicroColorSpec: TweenSpec<Color> = tween(durationMillis = 165, easing = FastOutSlowInEasing)
+    val MicroFloatSpec: TweenSpec<Float> = tween(durationMillis = 175, easing = FastOutSlowInEasing)
+    val MicroDpSpec: TweenSpec<Dp> = tween(durationMillis = 165, easing = FastOutSlowInEasing)
+    val FastFadeSpec: TweenSpec<Float> = tween(durationMillis = 170, easing = FastOutSlowInEasing)
 
     fun directionalPageTransition(forward: Boolean): ContentTransform {
         val enterShift: (Int) -> Int = { width ->
-            val offset = (width * 0.08f).toInt().coerceAtLeast(20)
+            val offset = (width * 0.055f).toInt().coerceAtLeast(14)
             if (forward) offset else -offset
         }
         val exitShift: (Int) -> Int = { width ->
-            val offset = (width * 0.06f).toInt().coerceAtLeast(16)
+            val offset = (width * 0.045f).toInt().coerceAtLeast(12)
             if (forward) -offset else offset
         }
         return ContentTransform(
             targetContentEnter = slideInHorizontally(
-                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
                 initialOffsetX = enterShift
-            ) + fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+            ) + fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing)),
             initialContentExit = slideOutHorizontally(
-                animationSpec = tween(200, easing = FastOutSlowInEasing),
+                animationSpec = tween(165, easing = FastOutSlowInEasing),
                 targetOffsetX = exitShift
-            ) + fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+            ) + fadeOut(animationSpec = tween(145, easing = FastOutSlowInEasing)),
             sizeTransform = SizeTransform(clip = false)
         )
     }
 
     fun drillTransition(forward: Boolean): ContentTransform {
-        return if (forward) {
-            ContentTransform(
-                targetContentEnter = slideInHorizontally(
-                    animationSpec = tween(220, easing = FastOutSlowInEasing)
-                ) { (it * 0.08f).toInt().coerceAtLeast(16) } +
-                    scaleIn(initialScale = 0.975f, animationSpec = ContainerSpring) +
-                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
-                initialContentExit = scaleOut(
-                    targetScale = 1.02f,
-                    animationSpec = tween(200, easing = FastOutSlowInEasing)
-                ) + fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
-                sizeTransform = SizeTransform(clip = false)
-            )
-        } else {
-            ContentTransform(
-                targetContentEnter = slideInHorizontally(
-                    animationSpec = tween(220, easing = FastOutSlowInEasing)
-                ) { -(it * 0.07f).toInt().coerceAtLeast(14) } +
-                    scaleIn(initialScale = 1.02f, animationSpec = ContainerSpring) +
-                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
-                initialContentExit = slideOutHorizontally(
-                    animationSpec = tween(200, easing = FastOutSlowInEasing)
-                ) { (it * 0.08f).toInt().coerceAtLeast(16) } +
-                    fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
-                sizeTransform = SizeTransform(clip = false)
-            )
+        val enterShift: (Int) -> Int = { width ->
+            val offset = (width * 0.055f).toInt().coerceAtLeast(14)
+            if (forward) offset else -offset
         }
+        val exitShift: (Int) -> Int = { width ->
+            val offset = (width * 0.045f).toInt().coerceAtLeast(12)
+            if (forward) -offset else offset
+        }
+        return ContentTransform(
+            targetContentEnter = slideInHorizontally(
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                initialOffsetX = enterShift
+            ) + fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing)),
+            initialContentExit = slideOutHorizontally(
+                animationSpec = tween(165, easing = FastOutSlowInEasing),
+                targetOffsetX = exitShift
+            ) + fadeOut(animationSpec = tween(145, easing = FastOutSlowInEasing)),
+            sizeTransform = SizeTransform(clip = false)
+        )
     }
 
     fun crossfadeTransition(): ContentTransform {
         return ContentTransform(
-            targetContentEnter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                scaleIn(initialScale = 0.985f, animationSpec = ContainerSpring),
-            initialContentExit = fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+            targetContentEnter = fadeIn(animationSpec = tween(170, easing = FastOutSlowInEasing)),
+            initialContentExit = fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing)),
             sizeTransform = SizeTransform(clip = false)
         )
     }
 
     fun modalEnterTransition(): EnterTransition {
-        return fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+        return fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing)) +
             scaleIn(
-                initialScale = 0.95f,
+                initialScale = 0.96f,
                 animationSpec = ContainerSpring
             )
     }
 
     fun modalExitTransition(): ExitTransition {
-        return fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(180, easing = FastOutSlowInEasing))
+        return fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 0.97f, animationSpec = tween(150, easing = FastOutSlowInEasing))
     }
 
     fun backdropEnterTransition(): EnterTransition =
-        fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
+        fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing))
 
     fun backdropExitTransition(): ExitTransition =
-        fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+        fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
 
     fun sheetSlideEnterTransition(): EnterTransition {
-        return slideInVertically(animationSpec = IntOffsetSpring) { (it * 0.28f).toInt() } +
-            fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
+        return slideInVertically(animationSpec = IntOffsetSpring) { (it * 0.24f).toInt() } +
+            fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing))
     }
 
     fun sheetSlideExitTransition(): ExitTransition {
-        return slideOutVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) { (it * 0.24f).toInt() } +
-            fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
+        return slideOutVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) { (it * 0.20f).toInt() } +
+            fadeOut(animationSpec = tween(145, easing = FastOutSlowInEasing))
     }
 }
 
 suspend fun LazyListState.smartCenterScrollToItem(
     targetIndex: Int,
-    centerDeadzoneFraction: Float = 0.20f,
-    snapDistanceThreshold: Int = 5
+    centerDeadzoneFraction: Float = 0.26f,
+    snapDistanceThreshold: Int = 4
 ) {
     val totalCount = layoutInfo.totalItemsCount
     if (totalCount <= 0) return
@@ -213,7 +203,7 @@ suspend fun LazyListState.smartCenterScrollToItem(
         ?: 120f
     val itemsBeforeCenter = ((viewportLength * 0.42f) / avgSize).toInt().coerceAtLeast(0)
     val scrollTarget = (clamped - itemsBeforeCenter).coerceIn(0, totalCount - 1)
-    if (distance > snapDistanceThreshold) {
+    if (distance > snapDistanceThreshold || isScrollInProgress) {
         scrollToItem(scrollTarget)
     } else {
         animateScrollToItem(scrollTarget)
@@ -222,8 +212,8 @@ suspend fun LazyListState.smartCenterScrollToItem(
 
 suspend fun LazyGridState.smartCenterScrollToItem(
     targetIndex: Int,
-    centerDeadzoneFraction: Float = 0.22f,
-    snapDistanceThreshold: Int = 6
+    centerDeadzoneFraction: Float = 0.26f,
+    snapDistanceThreshold: Int = 4
 ) {
     val totalCount = layoutInfo.totalItemsCount
     if (totalCount <= 0) return
@@ -258,7 +248,7 @@ suspend fun LazyGridState.smartCenterScrollToItem(
         clamped > lastVisible -> clamped - lastVisible
         else -> 0
     }
-    if (distance > snapDistanceThreshold) {
+    if (distance > snapDistanceThreshold || isScrollInProgress) {
         scrollToItem(clamped)
     } else {
         animateScrollToItem(clamped)

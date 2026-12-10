@@ -596,7 +596,8 @@ fun ConsoleFocusRowShell(
     if (bringIntoViewOnFocus) {
         LaunchedEffect(isFocused) {
             if (isFocused) {
-                requester.bringIntoView()
+                androidx.compose.runtime.withFrameNanos { }
+                runCatching { requester.bringIntoView() }
             }
         }
     }

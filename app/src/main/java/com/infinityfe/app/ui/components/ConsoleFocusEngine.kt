@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +88,7 @@ fun ConsoleFocusItem(
     containerColor: Color = InfinityColors.GlassSurfaceTop,
     focusedContainerColor: Color = InfinityColors.GlassSurfaceFocusedTop,
     canAutoRequestFocus: Boolean = true,
-    bringIntoViewOnFocus: Boolean = true,
+    bringIntoViewOnFocus: Boolean = false,
     onFocused: (() -> Unit)? = null,
     content: @Composable BoxScope.(isFocused: Boolean) -> Unit
 ) {
@@ -98,6 +99,7 @@ fun ConsoleFocusItem(
 
     LaunchedEffect(isSelected, isControllerMode, canAutoRequestFocus) {
         if (isControllerMode && isSelected && canAutoRequestFocus) {
+            withFrameNanos { }
             if (bringIntoViewOnFocus) {
                 runCatching { bringIntoViewRequester.bringIntoView() }
             }

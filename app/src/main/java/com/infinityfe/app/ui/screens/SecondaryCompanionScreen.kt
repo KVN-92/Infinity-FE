@@ -76,6 +76,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -1014,28 +1015,15 @@ private fun CompanionConsoleOverview(
     val maxSystemGames = remember(topSystems) {
         topSystems.maxOfOrNull { it.gameCount }?.coerceAtLeast(1) ?: 1
     }
-    val chartBars = remember(uiState.allGames, topSystems) {
-        val sortedByPlaytime = uiState.allGames
-            .filter { it.playtimeSeconds > 0L }
-            .sortedByDescending { it.playtimeSeconds }
-            .take(14)
-        if (sortedByPlaytime.size >= 4) {
-            val maxSec = sortedByPlaytime.maxOf { it.playtimeSeconds }.coerceAtLeast(1L).toFloat()
-            List(14) { idx ->
-                val sample = sortedByPlaytime.getOrNull(idx)?.playtimeSeconds?.toFloat()
-                if (sample != null) {
-                    (sample / maxSec).coerceIn(0.16f, 1f)
-                } else {
-                    (0.18f + (idx % 5) * 0.11f).coerceIn(0.16f, 0.85f)
-                }
-            }
-        } else {
-            // Balanced 14-bar skyline profile inspired by the reference dashboard
-            listOf(
-                0.22f, 0.56f, 0.64f, 0.20f, 0.42f, 0.18f, 0.34f,
-                0.50f, 0.46f, 0.72f, 0.84f, 0.60f, 0.76f, 0.94f
-            )
-        }
+    val dailyPlaytimeLedger by com.infinityfe.app.session.PlaytimeSessionTracker.globalDailyPlaytimeFlow.collectAsState()
+    val weeklyPlaytimeBuckets = remember(dailyPlaytimeLedger, uiState.allGames) {
+        com.infinityfe.app.session.PlaytimeSessionTracker.computeCurrentWeekPlaytime(
+            dailyLedger = dailyPlaytimeLedger,
+            allGames = uiState.allGames
+        )
+    }
+    val maxDaySeconds = remember(weeklyPlaytimeBuckets) {
+        weeklyPlaytimeBuckets.maxOfOrNull { it.playtimeSeconds }?.coerceAtLeast(1L) ?: 1L
     }
 
     var isGridViewSelected by remember { mutableStateOf(true) }
@@ -1344,54 +1332,116 @@ private fun CompanionConsoleOverview(
                                 )
                             }
 
-                            // 14-Bar Vertical Cyan-to-Violet Gradient Bar Chart
-                            Canvas(
+                            // 7-Bar Mon–Sun Day-of-the-Week Playtime Chart
+                            Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .padding(top = 2.dp, bottom = 1.dp)
+                                    .padding(top = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                val count = chartBars.size.coerceAtLeast(1)
-                                val spacing = size.width * 0.025f
-                                val barWidth = ((size.width - spacing * (count - 1)) / count).coerceAtLeast(3f)
-                                val maxBarHeight = (size.height - 4f).coerceAtLeast(8f)
+                                Canvas(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) {
+                                    val count = weeklyPlaytimeBuckets.size.coerceAtLeast(1)
+                                    val slotWidth = size.width / count.toFloat()
+                                    val barWidth = (slotWidth * 0.54f).coerceAtLeast(4f)
+                                    val maxBarHeight = (size.height - 3f).coerceAtLeast(8f)
 
-                                // Subtle horizontal grid lines
-                                for (step in 1..2) {
-                                    val y = size.height * (step / 3f)
-                                    drawLine(
-                                        color = InfinityColors.HairlineBorder.copy(alpha = 0.45f),
-                                        start = Offset(0f, y),
-                                        end = Offset(size.width, y),
-                                        strokeWidth = 1f
-                                    )
+                                    // Subtle horizontal grid lines
+                                    for (step in 1..2) {
+                                        val y = size.height * (step / 3f)
+                                        drawLine(
+                                            color = InfinityColors.HairlineBorder.copy(alpha = 0.45f),
+                                            start = Offset(0f, y),
+                                            end = Offset(size.width, y),
+                                            strokeWidth = 1f
+                                        )
+                                    }
+
+                                    weeklyPlaytimeBuckets.forEachIndexed { idx, bucket ->
+                                        val hasTime = bucket.playtimeSeconds > 0L
+                                        val ratio = if (hasTime) {
+                                            (bucket.playtimeSeconds.toFloat() / maxDaySeconds.toFloat())
+                                                .coerceIn(0.18f, 1f)
+                                        } else {
+                                            0.09f
+                                        }
+                                        val h = maxBarHeight * ratio
+                                        val x = idx * slotWidth + (slotWidth - barWidth) * 0.5f
+                                        val topY = size.height - h
+                                        val barBrush = when {
+                                            bucket.isToday && hasTime -> Brush.verticalGradient(
+                                                colors = listOf(
+                                                    InfinityColors.AuroraCyan,
+                                                    InfinityColors.AuroraMagenta.copy(alpha = 0.92f),
+                                                    InfinityColors.AuroraViolet.copy(alpha = 0.65f)
+                                                ),
+                                                startY = topY,
+                                                endY = size.height
+                                            )
+                                            hasTime -> Brush.verticalGradient(
+                                                colors = listOf(
+                                                    InfinityColors.AuroraCyan.copy(alpha = 0.92f),
+                                                    InfinityColors.AuroraViolet.copy(alpha = 0.85f),
+                                                    InfinityColors.AuroraCyan.copy(alpha = 0.40f)
+                                                ),
+                                                startY = topY,
+                                                endY = size.height
+                                            )
+                                            bucket.isToday -> Brush.verticalGradient(
+                                                colors = listOf(
+                                                    InfinityColors.AuroraCyan.copy(alpha = 0.55f),
+                                                    InfinityColors.AuroraViolet.copy(alpha = 0.35f)
+                                                ),
+                                                startY = topY,
+                                                endY = size.height
+                                            )
+                                            else -> Brush.verticalGradient(
+                                                colors = listOf(
+                                                    InfinityColors.HairlineBorder.copy(alpha = 0.75f),
+                                                    InfinityColors.HairlineBorder.copy(alpha = 0.35f)
+                                                ),
+                                                startY = topY,
+                                                endY = size.height
+                                            )
+                                        }
+                                        drawRoundRect(
+                                            brush = barBrush,
+                                            topLeft = Offset(x, topY),
+                                            size = Size(barWidth, h),
+                                            cornerRadius = CornerRadius(barWidth * 0.42f, barWidth * 0.42f)
+                                        )
+                                    }
                                 }
 
-                                chartBars.forEachIndexed { idx, norm ->
-                                    val ratio = norm.coerceIn(0.12f, 1f)
-                                    val h = maxBarHeight * ratio
-                                    val x = idx * (barWidth + spacing)
-                                    val topY = size.height - h
-                                    val t = idx.toFloat() / (count - 1).coerceAtLeast(1)
-                                    val topColor = if (t < 0.55f) {
-                                        InfinityColors.AuroraCyan
-                                    } else {
-                                        InfinityColors.AuroraMagenta
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    weeklyPlaytimeBuckets.forEach { bucket ->
+                                        Box(
+                                            modifier = Modifier.weight(1f),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = bucket.shortLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 8.5.sp,
+                                                    lineHeight = 10.sp
+                                                ),
+                                                fontWeight = if (bucket.isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                                color = when {
+                                                    bucket.isToday -> InfinityColors.AuroraCyan
+                                                    bucket.playtimeSeconds > 0L -> InfinityColors.TextPrimary
+                                                    else -> InfinityColors.TextMuted
+                                                },
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                topColor,
-                                                InfinityColors.AuroraViolet.copy(alpha = 0.85f),
-                                                InfinityColors.AuroraCyan.copy(alpha = 0.45f)
-                                            ),
-                                            startY = topY,
-                                            endY = size.height
-                                        ),
-                                        topLeft = Offset(x, topY),
-                                        size = Size(barWidth, h),
-                                        cornerRadius = CornerRadius(barWidth * 0.42f, barWidth * 0.42f)
-                                    )
                                 }
                             }
 

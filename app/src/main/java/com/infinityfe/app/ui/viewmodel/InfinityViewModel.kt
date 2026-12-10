@@ -996,33 +996,33 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             uiState
                 .map { state ->
-                    val isRommSection = state.coordinator.activeSection == FrontendSection.ROMM_SERVER
-                    val onConsoleLevel1 = state.coordinator.activeSection == FrontendSection.LOCAL_LIBRARY &&
+                    val activeSection = state.coordinator.activeSection
+                    val onConsoleLevel1 = activeSection == FrontendSection.LOCAL_LIBRARY &&
                         state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
                         state.coordinator.openedConsoleId == null
                     val artPath = when {
-                        isRommSection -> null
+                        activeSection != FrontendSection.LOCAL_LIBRARY -> null
                         onConsoleLevel1 -> state.highlightedConsole?.previewCovers?.firstOrNull()
                         else -> state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
                     }
                     val consoleAccent = when {
-                        isRommSection -> "#F59E0B"
+                        activeSection != FrontendSection.LOCAL_LIBRARY -> null
                         onConsoleLevel1 -> state.highlightedConsole?.accentHex
                         else -> state.selectedPlatform?.accentHex
                     }
-                    Triple(isRommSection, artPath, consoleAccent) to
+                    Triple(activeSection, artPath, consoleAccent) to
                         Pair(state.settings.dynamicAccentEnabled, state.settings.fixedAccentHex)
                 }
                 .distinctUntilChanged()
                 .collectLatest { (tuple, accentSettings) ->
-                    val (isRommSection, artPath, platformAccent) = tuple
-                    if (isRommSection) {
-                        coordinator.setDynamicAccentColor(InfinityColors.RommAccentArgb)
+                    val (activeSection, artPath, platformAccent) = tuple
+                    if (activeSection != FrontendSection.LOCAL_LIBRARY) {
+                        coordinator.setDynamicAccentColor(InfinityColors.sectionSignatureArgb(activeSection))
                         return@collectLatest
                     }
                     val (dynamicEnabled, fixedHex) = accentSettings
-                    if (dynamicEnabled && !artPath.isNullOrBlank()) {
-                        kotlinx.coroutines.delay(75L)
+                    if (dynamicEnabled) {
+                        kotlinx.coroutines.delay(110L)
                     }
                     val fallback = if (dynamicEnabled) (platformAccent ?: fixedHex) else fixedHex
                     val argb = DynamicPaletteExtractor.extractAccentArgb(
@@ -2413,6 +2413,7 @@ class InfinityViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             container.playtimeSessionTracker.clearSession()
             if (PlaytimePolicy.isRecordable(completed.elapsedSeconds)) {
+                container.playtimeSessionTracker.recordDailyPlaytime(completed.elapsedSeconds)
                 libraryRepo.addPlaytime(completed.gameId, completed.elapsedSeconds)
             }
         }
