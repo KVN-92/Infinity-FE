@@ -218,7 +218,7 @@ fun LocalLibraryHeaderBar(
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onTouchInput: () -> Unit = {},
     searchFieldId: String = "library_search",
-    searchPlaceholder: String = "Search ROMs...",
+    searchPlaceholder: String = "Search games...",
     accentColor: Color = LocalAccentColor.current,
     overlayFloatingSearch: Boolean = false,
     modifier: Modifier = Modifier,
@@ -503,7 +503,7 @@ fun ConsoleDetailHeaderBar(
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onTouchInput: () -> Unit = {},
     searchFieldId: String = "library_search",
-    searchPlaceholder: String = "Search ROMs...",
+    searchPlaceholder: String = "Search games...",
     showInlineTitle: Boolean = false,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
@@ -773,25 +773,25 @@ fun ConsoleShowcaseTopContent(
 
                         val detailsLine = when (targetConsole.kind) {
                             ConsoleTileKind.ALL_GAMES_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Entire local ROM collection"
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • All games on your device"
                             ConsoleTileKind.FAVORITES_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Pinned favorite games"
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Your favorited games"
                             ConsoleTileKind.RECENT_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • Recently launched titles"
+                                "${targetConsole.subtitle ?: ""} • Games you played recently"
                             ConsoleTileKind.COLLECTIONS_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • Curated custom game sets"
+                                "${targetConsole.subtitle ?: ""} • Your custom game lists"
                             ConsoleTileKind.CONSOLES_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} total local games"
+                                "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} total games on your device"
                             ConsoleTileKind.CONSOLE_CATEGORY ->
                                 "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} games • ${targetConsole.manufacturer}"
                             ConsoleTileKind.ANDROID_GAMES ->
-                                "${targetConsole.gameCount} Android games • Launch on Top or Bottom screen"
+                                "${targetConsole.gameCount} Android games • Open on Top or Bottom screen"
                             ConsoleTileKind.CUSTOM_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} apps"} • Custom Console Menu Folder"
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} apps"} • Custom App Folder"
                             ConsoleTileKind.ROM_PLATFORM -> listOfNotNull(
-                                "${targetConsole.gameCount} local games",
+                                "${targetConsole.gameCount} games on device",
                                 if (targetConsole.totalPlaytimeSeconds > 0L) "Playtime: ${formatPlaytime(targetConsole.totalPlaytimeSeconds)}" else null,
-                                defaultEmu?.let { "Default: ${it.name}" }
+                                defaultEmu?.let { "Player: ${it.name}" }
                             ).joinToString("  •  ")
                         }
                         Text(

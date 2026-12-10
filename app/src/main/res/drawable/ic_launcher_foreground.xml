@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/infinity_launcher_mark_1796927732174"
+        android:drawable="@drawable/ic_infinity_dualscreen_emblem_1796934597353"
         android:gravity="center" />
 </layer-list>

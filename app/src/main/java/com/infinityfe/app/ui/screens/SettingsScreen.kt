@@ -1,6 +1,7 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,10 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,27 +42,27 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
-import com.infinityfe.app.ui.components.ConsoleActionBadge
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.CYBERPUNK_THEME_SWATCHES
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.RESTRAINED_THEME_SWATCHES
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
-internal val NEON_THEME_SWATCHES: List<Pair<String, String>> = RESTRAINED_THEME_SWATCHES
+internal val NEON_THEME_SWATCHES: List<Pair<String, String>> = CYBERPUNK_THEME_SWATCHES
 
 data class SettingsActions(
     val onSelectCategory: (SettingsCategory?) -> Unit,
@@ -74,6 +77,7 @@ data class SettingsActions(
     val onClearMediaRoot: () -> Unit,
     val onPickPlatformFolder: (platformId: String) -> Unit,
     val onClearPlatformFolder: (platformId: String) -> Unit = {},
+    val onSetUseSortedConsolesFolder: (Boolean) -> Unit = {},
     val onRequestDefaultHomeRole: () -> Unit = {},
     val onRequestAllFilesAccess: () -> Unit,
     val onRequestOverlayPermission: () -> Unit = {},
@@ -105,6 +109,7 @@ data class SettingsActions(
     val onAutoDetectEmulators: () -> Unit = {},
     val onAssignManualAppToPlatform: (platformId: String, app: AndroidAppInfo) -> Unit = { _, _ -> },
     val onAssignManualCoreToPlatform: (platformId: String, corePath: String, coreLabel: String?) -> Unit = { _, _, _ -> },
+    val onResetAllPlatformEmulatorOverrides: () -> Unit = {},
     val onRefreshInstalledApps: () -> Unit,
     val onSetAppPinnedGame: (packageName: String, pinned: Boolean) -> Unit,
     val onToggleAppHidden: (packageName: String) -> Unit,
@@ -126,6 +131,10 @@ data class SettingsActions(
     val onSetRommAutoScrapeAfterDownload: (Boolean) -> Unit,
     val onLoginRa: (String, String) -> Unit,
     val onLogoutRa: () -> Unit,
+    val onRefreshRa: () -> Unit = {},
+    val onRetryDownload: (Long) -> Unit = {},
+    val onClearFinishedDownloads: () -> Unit = {},
+    val onClearScrapeHistory: () -> Unit = {},
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit,
     val onExportDiagnosticsLog: () -> Unit,
@@ -136,7 +145,13 @@ data class SettingsActions(
     val onUpdateFocusedSettingsMeta: (FocusedSettingsItemMeta?) -> Unit = {},
     val onUpdateSettingsGridPositions: (Map<Int, Pair<Int, Int>>?) -> Unit = {},
     val onSetActiveOverlayModal: (String?) -> Unit = {},
-    val onResetAndRerunWizard: () -> Unit = {}
+    val onResetAndRerunWizard: () -> Unit = {},
+    val onOpenSettingsSearch: () -> Unit = {},
+    val onCloseSettingsSearch: () -> Unit = {},
+    val onSetSettingsSearchQuery: (String) -> Unit = {},
+    val onSetSettingsSearchFocusIndex: (Int, Int) -> Unit = { _, _ -> },
+    val onMoveSettingsSearchFocus: (Int, Int) -> Unit = { _, _ -> },
+    val onJumpToSettingsSearchSubcategory: (SettingsSubcategory) -> Unit = {}
 )
 
 internal data class RowOptionsState(
@@ -397,22 +412,26 @@ fun SettingsHostScreen(
     actions: SettingsActions,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAccentColor.current
+    val accent = InfinityColors.SettingsAccent
     val coord = uiState.coordinator
     val selectedCategory = coord.selectedSettingsCategory
     val selectedSubcategory = coord.selectedSettingsSubcategory
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
+    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
 
     // Unified modal host across all 3 Settings levels
     var showCreateFolder by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
     var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
     var rowOptions by remember { mutableStateOf<RowOptionsState?>(null) }
+    var pendingConfirm by remember { mutableStateOf<SettingsConfirmRequest?>(null) }
 
     val modalOverlayActive = showCreateFolder ||
         editingFolder != null ||
         pickingAppsForFolderId != null ||
-        rowOptions != null
+        rowOptions != null ||
+        pendingConfirm != null ||
+        coord.isSettingsSearchOpen
 
     val drillTarget: SettingsDrillTarget = when {
         selectedSubcategory != null -> SettingsDrillTarget.Options(selectedSubcategory)
@@ -423,7 +442,7 @@ fun SettingsHostScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent)
+            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.SettingsSecondary)
     ) {
         AnimatedContent(
             targetState = drillTarget,
@@ -465,6 +484,11 @@ fun SettingsHostScreen(
                             subcategory = target.subcategory,
                             isControllerMode = isControllerMode,
                             isEditingText = coord.activeTextEditId != null,
+                            searchGlyph = glyphs.search,
+                            onOpenSearch = {
+                                actions.onTouchInput()
+                                actions.onOpenSettingsSearch()
+                            },
                             onBackToSubcategories = {
                                 actions.onTouchInput()
                                 actions.onNavigateBack()
@@ -480,6 +504,7 @@ fun SettingsHostScreen(
                             onEditFolder = { editingFolder = it },
                             onPickFolderApps = { pickingAppsForFolderId = it },
                             onShowRowOptions = { rowOptions = it },
+                            onRequestConfirm = { pendingConfirm = it },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
@@ -496,12 +521,15 @@ fun SettingsHostScreen(
             editingFolder = editingFolder,
             pickingAppsForFolderId = pickingAppsForFolderId,
             rowOptions = rowOptions,
+            pendingConfirm = pendingConfirm,
+            includeGlobalSearch = true,
             onDismissFolderEditor = {
                 showCreateFolder = false
                 editingFolder = null
             },
             onDismissFolderPicker = { pickingAppsForFolderId = null },
-            onDismissRowOptions = { rowOptions = null }
+            onDismissRowOptions = { rowOptions = null },
+            onDismissConfirm = { pendingConfirm = null }
         )
     }
 }
@@ -528,11 +556,14 @@ fun SettingsSubcategoryDetailPane(
     var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
     var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
     var rowOptions by remember { mutableStateOf<RowOptionsState?>(null) }
+    var pendingConfirm by remember { mutableStateOf<SettingsConfirmRequest?>(null) }
 
     val modalOverlayActive = showCreateFolder ||
         editingFolder != null ||
         pickingAppsForFolderId != null ||
-        rowOptions != null
+        rowOptions != null ||
+        pendingConfirm != null ||
+        uiState.coordinator.isSettingsSearchOpen
 
     Box(modifier = modifier.fillMaxSize()) {
         SettingsSubcategoryContent(
@@ -545,6 +576,7 @@ fun SettingsSubcategoryDetailPane(
             onEditFolder = { editingFolder = it },
             onPickFolderApps = { pickingAppsForFolderId = it },
             onShowRowOptions = { rowOptions = it },
+            onRequestConfirm = { pendingConfirm = it },
             modifier = Modifier.fillMaxSize()
         )
         SettingsModalsOverlay(
@@ -554,12 +586,15 @@ fun SettingsSubcategoryDetailPane(
             editingFolder = editingFolder,
             pickingAppsForFolderId = pickingAppsForFolderId,
             rowOptions = rowOptions,
+            pendingConfirm = pendingConfirm,
+            includeGlobalSearch = false,
             onDismissFolderEditor = {
                 showCreateFolder = false
                 editingFolder = null
             },
             onDismissFolderPicker = { pickingAppsForFolderId = null },
-            onDismissRowOptions = { rowOptions = null }
+            onDismissRowOptions = { rowOptions = null },
+            onDismissConfirm = { pendingConfirm = null }
         )
     }
 }
@@ -575,6 +610,7 @@ private fun SettingsSubcategoryContent(
     onEditFolder: (AppFolderInfo) -> Unit,
     onPickFolderApps: (Long) -> Unit,
     onShowRowOptions: (RowOptionsState) -> Unit,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (subcategory) {
@@ -590,43 +626,105 @@ private fun SettingsSubcategoryContent(
 
         SettingsSubcategory.PLATFORM_FOLDERS,
         SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
-        SettingsSubcategory.DIAGNOSTICS_LOGS -> {
+        SettingsSubcategory.HIDDEN_SYSTEM_APPS,
+        SettingsSubcategory.PINNED_ANDROID_GAMES,
+        SettingsSubcategory.CUSTOM_APP_FOLDERS,
+        SettingsSubcategory.DIAGNOSTICS_LOGS,
+        SettingsSubcategory.EMULATOR_LAUNCH_LOGS,
+        SettingsSubcategory.SCANNER_SCRAPER_LOGS,
+        SettingsSubcategory.CLOUD_SYNC_LOGS -> {
+            val initialAppFilter = when (subcategory) {
+                SettingsSubcategory.HIDDEN_SYSTEM_APPS -> InstalledAppScopeFilter.HIDDEN
+                SettingsSubcategory.PINNED_ANDROID_GAMES -> InstalledAppScopeFilter.GAMES_PINNED
+                else -> InstalledAppScopeFilter.ALL
+            }
+            val initialLogFilter = when (subcategory) {
+                SettingsSubcategory.EMULATOR_LAUNCH_LOGS -> LogCategory.LAUNCH
+                SettingsSubcategory.SCANNER_SCRAPER_LOGS -> LogCategory.SCAN
+                SettingsSubcategory.CLOUD_SYNC_LOGS -> LogCategory.ROMM
+                else -> null
+            }
             SettingsLazyDetailSubcategory(
                 subcategory = subcategory,
                 uiState = uiState,
                 actions = actions,
                 isActivePane = isActivePane,
                 modalOverlayActive = modalOverlayActive,
+                initialAppFilter = initialAppFilter,
+                initialLogFilter = initialLogFilter,
                 onShowCreateFolder = onShowCreateFolder,
                 onEditFolder = onEditFolder,
                 onPickFolderApps = onPickFolderApps,
                 onShowRowOptions = onShowRowOptions,
+                onRequestConfirm = onRequestConfirm,
                 modifier = modifier
             )
         }
 
         SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
+        SettingsSubcategory.DOCK_SLOTS_1_TO_3,
+        SettingsSubcategory.DOCK_SLOTS_4_TO_6,
         SettingsSubcategory.DISPLAY_DIAGNOSTICS,
         SettingsSubcategory.ROMM_ACCOUNT,
+        SettingsSubcategory.ROMM_TOKEN_AUTH,
         SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT,
-        SettingsSubcategory.ARTWORK_SCRAPERS -> {
+        SettingsSubcategory.ARTWORK_SCRAPERS,
+        SettingsSubcategory.STEAMGRIDDB_SCRAPER -> {
             SettingsStandardDetailSubcategory(
                 subcategory = subcategory,
                 uiState = uiState,
                 actions = actions,
                 isActivePane = isActivePane,
                 modalOverlayActive = modalOverlayActive,
+                onRequestConfirm = onRequestConfirm,
                 modifier = modifier
             )
         }
 
-        else -> {
+        SettingsSubcategory.STORAGE_AND_FOLDERS,
+        SettingsSubcategory.MEDIA_STORAGE,
+        SettingsSubcategory.LIBRARY_SCANNING,
+        SettingsSubcategory.LIBRARY_VISIBILITY,
+        SettingsSubcategory.BACKUP_AND_RESTORE,
+        SettingsSubcategory.DISPLAY_MODE,
+        SettingsSubcategory.SCREEN_SWAP,
+        SettingsSubcategory.IN_GAME_COMPANION,
+        SettingsSubcategory.OLED_PROTECTION,
+        SettingsSubcategory.ROMM_SYNC_OPTIONS,
+        SettingsSubcategory.ARTWORK_AND_SCRAPING,
+        SettingsSubcategory.EMULATOR_AUTO_SETUP,
+        SettingsSubcategory.SYSTEM_PERMISSIONS,
+        SettingsSubcategory.SYSTEM_LAUNCHER,
+        SettingsSubcategory.CONTROLLER_MAPPING,
+        SettingsSubcategory.INPUT_AND_HAPTICS,
+        SettingsSubcategory.ANALOG_SENSITIVITY,
+        SettingsSubcategory.APPEARANCE_AND_THEME,
+        SettingsSubcategory.DYNAMIC_BACKDROP_GLOW,
+        SettingsSubcategory.SETUP_WIZARD_RESET,
+        SettingsSubcategory.ABOUT_APP_VERSION,
+        SettingsSubcategory.ABOUT_LIBRARY_STATS,
+        SettingsSubcategory.ABOUT_DEVICE_TELEMETRY,
+        SettingsSubcategory.ABOUT_CRASH_LOGS,
+        SettingsSubcategory.ABOUT_STORAGE_HEALTH -> {
             SettingsOptionMenuPane(
                 subcategory = subcategory,
                 uiState = uiState,
                 actions = actions,
                 isActivePane = isActivePane,
                 modalOverlayActive = modalOverlayActive,
+                onRequestConfirm = onRequestConfirm,
+                modifier = modifier
+            )
+        }
+
+        else -> {
+            SettingsExpandedSubmenuPane(
+                subcategory = subcategory,
+                uiState = uiState,
+                actions = actions,
+                isActivePane = isActivePane,
+                modalOverlayActive = modalOverlayActive,
+                onRequestConfirm = onRequestConfirm,
                 modifier = modifier
             )
         }
@@ -641,9 +739,12 @@ private fun SettingsModalsOverlay(
     editingFolder: AppFolderInfo?,
     pickingAppsForFolderId: Long?,
     rowOptions: RowOptionsState?,
+    pendingConfirm: SettingsConfirmRequest?,
+    includeGlobalSearch: Boolean,
     onDismissFolderEditor: () -> Unit,
     onDismissFolderPicker: () -> Unit,
-    onDismissRowOptions: () -> Unit
+    onDismissRowOptions: () -> Unit,
+    onDismissConfirm: () -> Unit
 ) {
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
@@ -739,6 +840,23 @@ private fun SettingsModalsOverlay(
             onTouchInput = actions.onTouchInput
         )
     }
+
+    val activeConfirm = pendingConfirm
+    if (activeConfirm != null) {
+        SettingsConfirmActionOverlay(
+            request = activeConfirm,
+            uiState = uiState,
+            actions = actions,
+            onDismiss = onDismissConfirm
+        )
+    }
+
+    if (includeGlobalSearch && coord.isSettingsSearchOpen) {
+        SettingsSearchOverlay(
+            uiState = uiState,
+            actions = actions
+        )
+    }
 }
 
 @Composable
@@ -747,9 +865,12 @@ private fun SettingsDetailTopHeader(
     subcategory: SettingsSubcategory,
     isControllerMode: Boolean,
     isEditingText: Boolean,
+    searchGlyph: String,
+    onOpenSearch: () -> Unit,
     onBackToSubcategories: () -> Unit
 ) {
-    val accent = LocalAccentColor.current
+    val accent = InfinityColors.SettingsAccent
+    val secondary = InfinityColors.SettingsSecondary
     Surface(
         color = InfinityColors.GlassSurfaceTop,
         modifier = Modifier.fillMaxWidth()
@@ -774,7 +895,7 @@ private fun SettingsDetailTopHeader(
                     )
                 }
                 InfinityIconBadge(
-                    icon = Icons.Rounded.Settings,
+                    icon = settingsCategoryIcon(parentCategory),
                     accent = accent,
                     size = 24.dp,
                     iconSize = 14.dp,
@@ -783,13 +904,13 @@ private fun SettingsDetailTopHeader(
                 Text(
                     text = parentCategory.label,
                     style = MaterialTheme.typography.labelLarge,
-                    color = InfinityColors.TextSecondary,
+                    color = accent.copy(alpha = 0.90f),
                     maxLines = 1
                 )
                 Icon(
                     Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = InfinityColors.TextMuted,
+                    tint = secondary.copy(alpha = 0.72f),
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
@@ -802,7 +923,33 @@ private fun SettingsDetailTopHeader(
                     modifier = Modifier.weight(1f)
                 )
                 if (isEditingText) {
-                    InfinityPillBadge(text = "EDITING", accent = accent, filled = true)
+                    InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
+                } else {
+                    Surface(
+                        color = InfinityColors.ObsidianCapsule,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier
+                            .focusProperties { canFocus = false }
+                            .clickable(onClick = onOpenSearch)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search Settings",
+                                tint = accent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "$searchGlyph Search",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = InfinityColors.TextPrimary
+                            )
+                        }
+                    }
                 }
             }
             HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)

@@ -99,6 +99,7 @@ import com.infinityfe.app.ui.components.ButtonPrompt
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.InfinityBrandMark
+import com.infinityfe.app.ui.components.InfinityStylizedWordmark
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
@@ -146,13 +147,13 @@ internal fun wizardStepMetaFor(
     step: Int,
     accent: Color = InfinityColors.DefaultAccent
 ): WizardStepMeta = when (step.coerceIn(1, 7)) {
-    1 -> WizardStepMeta(1, "Welcome", "Infinity Console Setup", accent, Icons.Rounded.AllInclusive)
-    2 -> WizardStepMeta(2, "Display & Home", "Screen layout, dock & launcher role", accent, Icons.Rounded.DisplaySettings)
-    3 -> WizardStepMeta(3, "Permissions", "Required file access & enhancements", accent, Icons.Rounded.Security)
-    4 -> WizardStepMeta(4, "Game Storage", "ROMs & scraped media directories", accent, Icons.Rounded.FolderCopy)
-    5 -> WizardStepMeta(5, "Emulators & Cores", "Detected systems & RetroArch cores", accent, Icons.Rounded.SportsEsports)
-    6 -> WizardStepMeta(6, "Online Services", "Optional RomM & RetroAchievements", accent, Icons.Rounded.CloudDone)
-    else -> WizardStepMeta(7, "Ready to Play", "Review selections & launch library", accent, Icons.Rounded.RocketLaunch)
+    1 -> WizardStepMeta(1, "Welcome", "Easy Console Setup", accent, Icons.Rounded.AllInclusive)
+    2 -> WizardStepMeta(2, "Screens & Home", "How your screens and home bar work", accent, Icons.Rounded.DisplaySettings)
+    3 -> WizardStepMeta(3, "Permissions", "Needed folder access & helpful extras", accent, Icons.Rounded.Security)
+    4 -> WizardStepMeta(4, "Game Folders", "Where your games and artwork live", accent, Icons.Rounded.FolderCopy)
+    5 -> WizardStepMeta(5, "Game Players", "Found consoles & installed game players", accent, Icons.Rounded.SportsEsports)
+    6 -> WizardStepMeta(6, "Online Accounts", "Optional RomM & RetroAchievements", accent, Icons.Rounded.CloudDone)
+    else -> WizardStepMeta(7, "Ready to Play", "Check your choices & open your library", accent, Icons.Rounded.RocketLaunch)
 }
 
 @Composable
@@ -424,16 +425,21 @@ private fun SetupWizardTopBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = if (step == 1) "INFINITY" else meta.title,
-                        style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(
-                            letterSpacing = if (step == 1) 1.6.sp else 0.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (step == 1) {
+                        InfinityStylizedWordmark(
+                            letterHeight = if (compact) 13.dp else 15.dp,
+                            glowColor = meta.accent
+                        )
+                    } else {
+                        Text(
+                            text = meta.title,
+                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (step > 1) {
                         InfinityPillBadge(
                             text = "STEP $step / 7",
@@ -639,7 +645,7 @@ private fun WizardWelcomeStep(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "Dual-screen console OS for your handheld library, RetroAchievements, and cloud ROM sync. Let's configure your device in 7 quick steps.",
+                        text = "A dual-screen console home for your game collection, achievements, and online library. Let's set up your device in 7 easy steps.",
                         style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                         color = InfinityColors.TextSecondary,
                         textAlign = TextAlign.Center
@@ -742,7 +748,7 @@ private fun WizardDisplayAndHomeStep(
             DisplayModeOptionCard(
                 focusKey = "wiz_disp_dual",
                 title = "Dual-Screen Mode",
-                description = "6.0\" showcase top + 3.92\" companion deck bottom",
+                description = "Top 6.0\" game showcase + Bottom 3.92\" touch guide",
                 isDual = true,
                 active = isDualSelected,
                 isFocused = focusDual,
@@ -766,7 +772,7 @@ private fun WizardDisplayAndHomeStep(
             DisplayModeOptionCard(
                 focusKey = "wiz_disp_single",
                 title = "Single-Screen Mode",
-                description = "Split-pane showcase & metadata on one screen",
+                description = "Game art & details side-by-side on one screen",
                 isDual = false,
                 active = !isDualSelected,
                 isFocused = focusSingle,
@@ -785,15 +791,15 @@ private fun WizardDisplayAndHomeStep(
             )
         }
 
-        // Row 1 (or Rows 1 & 2 stacked full-width on 3.92"): Auto-Hide Dock + Default Home Launcher
+        // Row 1 (or Rows 1 & 2 stacked full-width on 3.92"): Auto-Hide Bottom Bar + Default Home App
         if (compactWidth) {
             val (idxDock, focusDock) = scope.register("disp_autohide_dock", row = 1, col = 0) {
                 onToggleAutoHideDock(!autoHideDock)
             }
             WizardCompactToggleCard(
                 focusKey = "wiz_autohide_dock",
-                title = "Auto-Hide Bottom Dock In-Game",
-                subtitle = "Fades companion dock after idle during play",
+                title = "Auto-Hide Bottom Bar In-Game",
+                subtitle = "Fades away the bottom shortcut bar while you play",
                 icon = Icons.Rounded.Layers,
                 checked = autoHideDock,
                 isFocused = focusDock,
@@ -836,8 +842,8 @@ private fun WizardDisplayAndHomeStep(
                 }
                 WizardCompactToggleCard(
                     focusKey = "wiz_autohide_dock",
-                    title = "Auto-Hide Bottom Dock In-Game",
-                    subtitle = "Fades companion dock after idle during play",
+                    title = "Auto-Hide Bottom Bar In-Game",
+                    subtitle = "Fades away the bottom shortcut bar while you play",
                     icon = Icons.Rounded.Layers,
                     checked = autoHideDock,
                     isFocused = focusDock,
@@ -1006,7 +1012,7 @@ private fun DefaultHomeLauncherOptionCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Default Home Launcher",
+                    text = "Default Home App",
                     style = MaterialTheme.typography.labelLarge.copy(
                         lineHeight = if (compact) 15.sp else 16.sp
                     ),
@@ -1014,7 +1020,7 @@ private fun DefaultHomeLauncherOptionCard(
                     color = InfinityColors.TextPrimary
                 )
                 Text(
-                    text = "Return straight to Infinity FE on Home",
+                    text = "Pressing Home brings you back to Infinity-FE",
                     style = MaterialTheme.typography.labelSmall.copy(
                         lineHeight = if (compact) 13.5.sp else 14.5.sp
                     ),
@@ -1130,9 +1136,9 @@ private fun WizardPermissionsStep(
             ) {
                 Text(
                     text = if (allFilesGranted) {
-                        "All required permissions granted (${perms.grantedCount}/${perms.totalCount} total)"
+                        "Needed permissions ready (${perms.grantedCount}/${perms.totalCount} allowed)"
                     } else {
-                        "All Files Access is required before continuing"
+                        "Full Folder Access is needed before continuing"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                     color = if (allFilesGranted) InfinityColors.Success else InfinityColors.TextMuted,
@@ -1150,7 +1156,7 @@ private fun WizardPermissionsStep(
                     onFocused = { scope.onSelectIndex(idxNext) }
                 ) {
                     NeonGradientActionPill(
-                        label = if (allFilesGranted) "Continue to Storage" else "Grant All Files First",
+                        label = if (allFilesGranted) "Continue to Folders" else "Allow Folder Access First",
                         buttonGlyph = glyphConfirm,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                         accent = if (allFilesGranted) accent else InfinityColors.Warning,
@@ -1173,16 +1179,16 @@ private fun WizardPermissionsStep(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 InfinityPillBadge(
-                    text = "REQUIRED (1)",
+                    text = "NEEDED (1)",
                     accent = if (allFilesGranted) InfinityColors.Success else InfinityColors.Warning,
                     filled = true,
                     compact = true
                 )
                 Text(
                     text = if (allFilesGranted) {
-                        "Infinity FE folders initialized at /storage/emulated/0/Infinity FE"
+                        "Infinity FE folders created at /storage/emulated/0/Infinity FE"
                     } else {
-                        "Grant All Files Access to auto-create Infinity FE folders"
+                        "Allow Full Folder Access so Infinity FE can create your game folders"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
                     color = if (allFilesGranted) InfinityColors.Success else InfinityColors.Warning,
@@ -1195,9 +1201,9 @@ private fun WizardPermissionsStep(
             }
             PermissionDetailCard(
                 focusKey = "wiz_perm_all_files",
-                title = "All Files Access",
-                whyLine = "Why: Direct access to ROMs, BIOS, saves, and ES-DE media across storage.",
-                whenEnabledLine = "Enabled: Auto-creates Infinity FE/{ROMs, Media, Saves, BIOS, Config, Logs}.",
+                title = "Full Folder Access",
+                whyLine = "Why: Lets the app find your games, save files, and cover art anywhere on storage.",
+                whenEnabledLine = "When allowed: Creates your Games, Art, Saves, System, and Backup folders.",
                 icon = Icons.Rounded.LockOpen,
                 granted = allFilesGranted,
                 isFocused = focusReq,
@@ -1214,10 +1220,10 @@ private fun WizardPermissionsStep(
             )
         }
 
-        // Group 2: Optional Enhancements (4) — 2x2 on 6.0" wide, stacked full-width on 3.92" compact
+        // Group 2: Optional Helpful Extras (4) — 2x2 on 6.0" wide, stacked full-width on 3.92" compact
         Column(verticalArrangement = Arrangement.spacedBy(UiTokens.wizardSectionSpacing(compact))) {
             InfinityPillBadge(
-                text = "OPTIONAL ENHANCEMENTS (4)",
+                text = "OPTIONAL EXTRAS (4)",
                 accent = accent,
                 compact = true
             )
@@ -1227,9 +1233,9 @@ private fun WizardPermissionsStep(
                 }
                 PermissionDetailCard(
                     focusKey = "wiz_perm_overlay",
-                    title = "Display Over Other Apps",
-                    whyLine = "Why: Lets companion overlays float cleanly above games.",
-                    whenEnabledLine = "Enabled: In-game quick deck & status alerts.",
+                    title = "Show Over Other Apps",
+                    whyLine = "Why: Lets quick controls appear neatly over running games.",
+                    whenEnabledLine = "When allowed: Unlocks quick in-game shortcuts & alerts.",
                     icon = Icons.Rounded.TouchApp,
                     granted = perms.displayOverOtherApps,
                     isFocused = focusOverlay,
@@ -1250,9 +1256,9 @@ private fun WizardPermissionsStep(
                 }
                 PermissionDetailCard(
                     focusKey = "wiz_perm_usage",
-                    title = "Usage Stats Access",
-                    whyLine = "Why: Detects active emulator foreground sessions.",
-                    whenEnabledLine = "Enabled: Accurate playtime tracking & screen yield.",
+                    title = "Playtime Tracking Access",
+                    whyLine = "Why: Sees which game player is open on your screen.",
+                    whenEnabledLine = "When allowed: Tracks playtime accurately & shares screens cleanly.",
                     icon = Icons.Rounded.QueryStats,
                     granted = perms.usageStatsAccess,
                     isFocused = focusUsage,
@@ -1274,8 +1280,8 @@ private fun WizardPermissionsStep(
                 PermissionDetailCard(
                     focusKey = "wiz_perm_notif",
                     title = "Notifications",
-                    whyLine = "Why: Surfaces progress while scraping & downloading.",
-                    whenEnabledLine = "Enabled: Live ROM transfer & scrape alerts.",
+                    whyLine = "Why: Shows progress bars while downloading games & artwork.",
+                    whenEnabledLine = "When allowed: Live game download & artwork alerts.",
                     icon = Icons.Rounded.Notifications,
                     granted = perms.notifications,
                     isFocused = focusNotif,
@@ -1296,9 +1302,9 @@ private fun WizardPermissionsStep(
                 }
                 PermissionDetailCard(
                     focusKey = "wiz_perm_battery",
-                    title = "Unrestricted Battery",
-                    whyLine = "Why: Keeps Android from throttling background jobs.",
-                    whenEnabledLine = "Enabled: Reliable large ROM downloads & scrapes.",
+                    title = "Keep Downloads Running",
+                    whyLine = "Why: Stops battery-saving pauses during background work.",
+                    whenEnabledLine = "When allowed: Smooth large game downloads & art searches.",
                     icon = Icons.Rounded.BatteryChargingFull,
                     granted = perms.unrestrictedBattery,
                     isFocused = focusBatt,
@@ -1324,9 +1330,9 @@ private fun WizardPermissionsStep(
                     }
                     PermissionDetailCard(
                         focusKey = "wiz_perm_overlay",
-                        title = "Display Over Other Apps",
-                        whyLine = "Why: Lets companion overlays float cleanly above games.",
-                        whenEnabledLine = "Enabled: In-game quick deck & status alerts.",
+                        title = "Show Over Other Apps",
+                        whyLine = "Why: Lets quick controls appear neatly over running games.",
+                        whenEnabledLine = "When allowed: Unlocks quick in-game shortcuts & alerts.",
                         icon = Icons.Rounded.TouchApp,
                         granted = perms.displayOverOtherApps,
                         isFocused = focusOverlay,
@@ -1348,9 +1354,9 @@ private fun WizardPermissionsStep(
                     }
                     PermissionDetailCard(
                         focusKey = "wiz_perm_usage",
-                        title = "Usage Stats Access",
-                        whyLine = "Why: Detects active emulator foreground sessions.",
-                        whenEnabledLine = "Enabled: Accurate playtime tracking & screen yield.",
+                        title = "Playtime Tracking Access",
+                        whyLine = "Why: Sees which game player is open on your screen.",
+                        whenEnabledLine = "When allowed: Tracks playtime accurately & shares screens cleanly.",
                         icon = Icons.Rounded.QueryStats,
                         granted = perms.usageStatsAccess,
                         isFocused = focusUsage,
@@ -1378,8 +1384,8 @@ private fun WizardPermissionsStep(
                     PermissionDetailCard(
                         focusKey = "wiz_perm_notif",
                         title = "Notifications",
-                        whyLine = "Why: Surfaces progress while scraping & downloading.",
-                        whenEnabledLine = "Enabled: Live ROM transfer & scrape alerts.",
+                        whyLine = "Why: Shows progress bars while downloading games & artwork.",
+                        whenEnabledLine = "When allowed: Live game download & artwork alerts.",
                         icon = Icons.Rounded.Notifications,
                         granted = perms.notifications,
                         isFocused = focusNotif,
@@ -1401,9 +1407,9 @@ private fun WizardPermissionsStep(
                     }
                     PermissionDetailCard(
                         focusKey = "wiz_perm_battery",
-                        title = "Unrestricted Battery",
-                        whyLine = "Why: Keeps Android from throttling background jobs.",
-                        whenEnabledLine = "Enabled: Reliable large ROM downloads & scrapes.",
+                        title = "Keep Downloads Running",
+                        whyLine = "Why: Stops battery-saving pauses during background work.",
+                        whenEnabledLine = "When allowed: Smooth large game downloads & art searches.",
                         icon = Icons.Rounded.BatteryChargingFull,
                         granted = perms.unrestrictedBattery,
                         isFocused = focusBatt,
@@ -1504,7 +1510,7 @@ private fun PermissionDetailCard(
                             .padding(end = 6.dp)
                     )
                     InfinityPillBadge(
-                        text = if (granted) "GRANTED" else "NOT GRANTED",
+                        text = if (granted) "ALLOWED" else "NOT ALLOWED",
                         accent = if (granted) InfinityColors.Success else if (required) InfinityColors.Warning else InfinityColors.TextMuted,
                         filled = granted,
                         compact = true

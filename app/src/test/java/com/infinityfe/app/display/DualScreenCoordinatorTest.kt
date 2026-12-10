@@ -223,15 +223,15 @@ class DualScreenCoordinatorTest {
         assertEquals(202, coordinator.state.value.selectedRaAchievementId)
         assertEquals(303, coordinator.state.value.selectedPlannedAchievementId)
 
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.ROM_FOLDERS, coordinator.state.value.focusedSettingsCategory)
         coordinator.moveFocusedSettingsCategory(1)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
         coordinator.enterSettingsDetailFocus()
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        coordinator.setSettingsDetailItemCount(4)
+        coordinator.setSettingsDetailItemCount(6)
         coordinator.moveSettingsDetailFocus(1)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
@@ -240,12 +240,12 @@ class DualScreenCoordinatorTest {
 
         // L1/R1 flips categories while staying focused in subcategories and keeping row memory
         coordinator.cycleSettingsCategoryWhileInDetail(1)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
         coordinator.cycleSettingsCategoryWhileInDetail(-1)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
         assertTrue(coordinator.navigateSettingsBack())
@@ -333,7 +333,7 @@ class DualScreenCoordinatorTest {
         assertEquals(ConsoleCategory.COMPUTERS_PORTS, ConsoleCategory.categoryForPlatform("scummvm"))
         assertEquals(ConsoleCategory.COMPUTERS_PORTS, ConsoleCategory.categoryForPlatform("pico8"))
         assertEquals(
-            "No Games Detected. Add games in settings by selecting a Rom directory.",
+            "No games found yet. Pick your main games folder in Settings to get started.",
             EMPTY_GAMES_MESSAGE
         )
     }
@@ -466,7 +466,8 @@ class DualScreenCoordinatorTest {
         assertFalse(rootPrompts.any { it.key == "L2/R2" })
         assertFalse(rootPrompts.any { it.key == "B" })
         assertEquals("Open", rootPrompts.first { it.highlighted }.label)
-        assertTrue(rootPrompts.any { it.key == "LB/RB" && it.label == "Group" })
+        assertTrue(rootPrompts.any { it.key == "LB/RB" && it.label == "Page" })
+        assertTrue(rootPrompts.any { it.key == "Y" && it.label == "Search" })
         assertTrue(rootPrompts.any { it.key == "View" && it.label == "Apps" })
 
         // State 2: Subcategories panel focused
@@ -707,7 +708,7 @@ class DualScreenCoordinatorTest {
             ),
             inDetailModal = true
         )
-        assertEquals("Choose Emu", emuPrompts.first { it.highlighted }.label)
+        assertEquals("Pick Player", emuPrompts.first { it.highlighted }.label)
 
         coordinator.moveDetailModalFocus(1, 5)
         val detailPrompts = contextButtonPromptsFor(
@@ -718,7 +719,7 @@ class DualScreenCoordinatorTest {
             ),
             inDetailModal = true
         )
-        assertEquals("Verify ROM", detailPrompts.first { it.highlighted }.label)
+        assertEquals("Check File", detailPrompts.first { it.highlighted }.label)
     }
 
     @Test
@@ -1423,21 +1424,21 @@ class DualScreenCoordinatorTest {
 
     @Test
     fun permissionsSubcategoryAndStatusSummaryWorkInThreeTierSettings() {
-        assertTrue(SettingsSubcategory.SYSTEM_PERMISSIONS in SettingsCategory.EMULATORS.subcategories)
-        assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.SYSTEM_PERMISSIONS))
+        assertTrue(SettingsSubcategory.SYSTEM_PERMISSIONS in SettingsCategory.PERMISSIONS_ROLES.subcategories)
+        assertEquals(SettingsCategory.PERMISSIONS_ROLES, SettingsCategory.parentOf(SettingsSubcategory.SYSTEM_PERMISSIONS))
 
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_PERMISSIONS)
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.PERMISSIONS_ROLES, coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsSubcategory.SYSTEM_PERMISSIONS, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
         assertTrue(coordinator.navigateSettingsBack())
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.PERMISSIONS_ROLES, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(
-            SettingsCategory.EMULATORS.subcategories.indexOf(SettingsSubcategory.SYSTEM_PERMISSIONS),
+            SettingsCategory.PERMISSIONS_ROLES.subcategories.indexOf(SettingsSubcategory.SYSTEM_PERMISSIONS),
             coordinator.state.value.focusedSettingsItemIndex
         )
 
@@ -1465,7 +1466,7 @@ class DualScreenCoordinatorTest {
             "perm_battery"
         ).forEach { key ->
             val guide = plainEnglishGuideFor(
-                category = SettingsCategory.EMULATORS,
+                category = SettingsCategory.PERMISSIONS_ROLES,
                 subcategory = SettingsSubcategory.SYSTEM_PERMISSIONS,
                 focusedMeta = FocusedSettingsItemMeta(
                     key = key,

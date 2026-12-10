@@ -1,8 +1,6 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -48,18 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +74,7 @@ import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -147,7 +140,7 @@ fun DownloadsNavigatorPane(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ConsoleOsActionButton(
-                    label = "Scrape Missing Media",
+                    label = "Find Missing Art",
                     leadingIcon = Icons.Rounded.AutoAwesome,
                     accent = accent,
                     primary = true,
@@ -156,7 +149,7 @@ fun DownloadsNavigatorPane(
                     onClick = { onTriggerBatchScrape(true) }
                 )
                 ConsoleOsActionButton(
-                    label = "Rescrape All",
+                    label = "Refresh All Art",
                     accent = accent,
                     primary = false,
                     compact = true,
@@ -165,7 +158,7 @@ fun DownloadsNavigatorPane(
                 )
                 if (scrape.isScraping) {
                     ConsoleOsActionButton(
-                        label = "Cancel Scrape",
+                        label = "Stop Art Search",
                         accent = InfinityColors.Danger,
                         primary = false,
                         compact = true,
@@ -216,17 +209,18 @@ fun DownloadsNavigatorPane(
                     ) {
                         DownloadsHolographicPortal(
                             primaryColor = accent,
+                            secondaryColor = LocalSecondaryAccentColor.current,
                             modifier = Modifier.size(132.dp)
                         )
                         Text(
-                            text = "No active downloads or media scraping",
+                            text = "Nothing downloading right now",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = InfinityColors.TextPrimary,
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = "Download ROMs from the RomM Server tab or start a batch artwork scrape above.",
+                            text = "Download games from the RomM tab or search for missing box art above.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = InfinityColors.TextSecondary,
                             textAlign = TextAlign.Center
@@ -253,7 +247,7 @@ fun DownloadsNavigatorPane(
                     if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) {
                         item(key = "header_dl") {
                             Text(
-                                text = "ROM Downloads (${deduplicatedDownloads.size})",
+                                text = "Game Downloads (${deduplicatedDownloads.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = InfinityColors.TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -282,7 +276,7 @@ fun DownloadsNavigatorPane(
                         item(key = "header_scrape") {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                                 Text(
-                                    text = "Media Scraping",
+                                    text = "Artwork Search",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = InfinityColors.TextPrimary,
                                     fontWeight = FontWeight.Bold
@@ -303,7 +297,7 @@ fun DownloadsNavigatorPane(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
-                                                text = "Scraping ${scrape.completed}/${scrape.total} (${scrape.succeeded} updated): ${scrape.currentTitle}",
+                                                text = "Finding art ${scrape.completed}/${scrape.total} (${scrape.succeeded} updated): ${scrape.currentTitle}",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = accent
                                             )
@@ -385,7 +379,7 @@ fun DownloadsTopShowcasePane(
                 ) {
                     Icon(Icons.Rounded.Downloading, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                     Text(
-                        text = "Background WorkManager active — transfers survive sleep & game launches",
+                        text = "Downloading in background — keeps going even while playing or asleep",
                         style = MaterialTheme.typography.labelMedium,
                         color = accent,
                         fontWeight = FontWeight.SemiBold
@@ -395,17 +389,18 @@ fun DownloadsTopShowcasePane(
         }
 
         // Live Telemetry Tiles
+        val secondary = LocalSecondaryAccentColor.current
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            DownloadStatCard("Active ROMs", "$activeCount", accent, Modifier.weight(1f))
-            DownloadStatCard("Speed", if (combinedSpeed > 0L) "${formatBytes(combinedSpeed)}/s" else "Idle", InfinityColors.TextPrimary, Modifier.weight(1f))
+            DownloadStatCard("Downloading", "$activeCount", accent, Modifier.weight(1f))
+            DownloadStatCard("Speed", if (combinedSpeed > 0L) "${formatBytes(combinedSpeed)}/s" else "Idle", secondary, Modifier.weight(1f))
             DownloadStatCard("Completed", "$completedCount", InfinityColors.Success, Modifier.weight(1f))
             DownloadStatCard(
-                label = "Scraper",
+                label = "Artwork",
                 value = if (scrape.isScraping) "${scrape.completed}/${scrape.total}" else "Ready",
-                color = if (scrape.isScraping) accent else InfinityColors.TextSecondary,
+                color = if (scrape.isScraping) InfinityColors.RaAccent else InfinityColors.LocalLibrarySecondary,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -417,11 +412,11 @@ fun DownloadsTopShowcasePane(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ROM Download Destination", style = MaterialTheme.typography.labelMedium, color = InfinityColors.TextMuted)
+                Text("Where Downloaded Games Are Saved", style = MaterialTheme.typography.labelMedium, color = InfinityColors.TextMuted)
                 Text(
                     text = uiState.settings.romRootPath
                         ?: uiState.settings.romRootTreeUri
-                        ?: "App External Storage (/ROMs/<console>)",
+                        ?: "App Storage (sorted into console folders)",
                     style = MaterialTheme.typography.bodyLarge,
                     color = InfinityColors.TextPrimary,
                     maxLines = 2,
@@ -646,8 +641,8 @@ private fun DownloadRowCard(
 private fun ScrapeItemCard(item: ScrapeJobItem) {
     val accent = LocalAccentColor.current
     val (label, color) = when (item.status) {
-        ScrapeItemStatus.QUEUED -> "QUEUED" to InfinityColors.TextMuted
-        ScrapeItemStatus.SCRAPING -> "SCRAPING" to accent
+        ScrapeItemStatus.QUEUED -> "WAITING" to InfinityColors.TextMuted
+        ScrapeItemStatus.SCRAPING -> "FINDING" to accent
         ScrapeItemStatus.SUCCEEDED -> "UPDATED" to InfinityColors.Success
         ScrapeItemStatus.NO_MATCH -> "NO MATCH" to InfinityColors.Warning
         ScrapeItemStatus.FAILED -> "FAILED" to InfinityColors.Danger
@@ -731,6 +726,7 @@ private fun DownloadStatCard(label: String, value: String, color: Color, modifie
 @Composable
 private fun DownloadsHolographicPortal(
     primaryColor: Color,
+    secondaryColor: Color = InfinityColors.DownloadsSecondary,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -742,51 +738,53 @@ private fun DownloadsHolographicPortal(
             val cy = size.height * 0.5f
             val maxR = size.minDimension * 0.48f
 
-            // Subtle single-tone radial wash
+            // Dual-tone electric cyberpunk radial aura
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.16f),
-                        InfinityColors.BrushedSilverMid.copy(alpha = 0.06f),
+                        primaryColor.copy(alpha = 0.28f),
+                        secondaryColor.copy(alpha = 0.14f),
                         Color.Transparent
                     ),
                     center = Offset(cx, cy),
-                    radius = maxR * 1.05f
+                    radius = maxR * 1.08f
                 ),
-                radius = maxR * 1.05f,
+                radius = maxR * 1.08f,
                 center = Offset(cx, cy)
             )
 
-            // Outer brushed-graphite ring + crisp single-accent telemetry arcs
+            // Outer glowing ring + dual-tone telemetry arcs
             drawCircle(
-                color = InfinityColors.HairlineBorderFocus.copy(alpha = 0.65f),
+                brush = Brush.sweepGradient(listOf(primaryColor, secondaryColor, InfinityColors.LocalLibraryAccent, primaryColor)),
                 radius = maxR * 0.92f,
                 center = Offset(cx, cy),
-                style = Stroke(width = 1.25.dp.toPx())
+                style = Stroke(width = 1.4.dp.toPx())
             )
             val arcRadius = maxR * 0.84f
             val arcTopLeft = Offset(cx - arcRadius, cy - arcRadius)
             val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
-            for (angle in listOf(-40f, 55f, 145f, 230f)) {
+            val arcAngles = listOf(-40f, 55f, 145f, 230f)
+            val arcColors = listOf(primaryColor, secondaryColor, InfinityColors.LocalLibraryAccent, InfinityColors.SettingsAccent)
+            arcAngles.forEachIndexed { idx, angle ->
                 drawArc(
-                    color = primaryColor.copy(alpha = 0.72f),
+                    color = arcColors[idx].copy(alpha = 0.86f),
                     startAngle = angle,
                     sweepAngle = 52f,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
-                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
-            // Radial compass tick marks in neutral graphite & silver
+            // Radial compass tick marks with cyberpunk highlights
             val tickCount = 24
             for (i in 0 until tickCount) {
                 val rad = Math.toRadians((i * (360.0 / tickCount)))
                 val innerR = maxR * (if (i % 3 == 0) 0.66f else 0.70f)
                 val outerR = maxR * 0.76f
                 drawLine(
-                    color = if (i % 3 == 0) InfinityColors.BrushedSilverMid.copy(alpha = 0.72f) else InfinityColors.HairlineBorderFocus.copy(alpha = 0.55f),
+                    color = if (i % 3 == 0) primaryColor.copy(alpha = 0.80f) else secondaryColor.copy(alpha = 0.36f),
                     start = Offset(
                         cx + (innerR * cos(rad)).toFloat(),
                         cy + (innerR * sin(rad)).toFloat()
@@ -800,7 +798,7 @@ private fun DownloadsHolographicPortal(
                 )
             }
 
-            // Inner smoked glass core ring with hairline accent rim
+            // Inner midnight glass core with gradient rim
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -814,20 +812,21 @@ private fun DownloadsHolographicPortal(
                 center = Offset(cx, cy)
             )
             drawCircle(
-                color = primaryColor.copy(alpha = 0.85f),
+                brush = Brush.linearGradient(listOf(primaryColor, secondaryColor)),
                 radius = maxR * 0.56f,
                 center = Offset(cx, cy),
-                style = Stroke(width = 1.6.dp.toPx())
+                style = Stroke(width = 1.8.dp.toPx())
             )
 
-            // 4 cardinal brushed-silver nodes
-            for (deg in listOf(0.0, 90.0, 180.0, 270.0)) {
+            // 4 cardinal prismatic nodes
+            val cardinalColors = InfinityColors.PrismaticRibbonColors
+            listOf(0.0, 90.0, 180.0, 270.0).forEachIndexed { idx, deg ->
                 val rad = Math.toRadians(deg)
                 val fx = cx + (maxR * 0.84f * cos(rad)).toFloat()
                 val fy = cy + (maxR * 0.84f * sin(rad)).toFloat()
                 drawCircle(
-                    color = InfinityColors.BrushedSilverLight.copy(alpha = 0.85f),
-                    radius = 2.dp.toPx(),
+                    color = cardinalColors[idx % cardinalColors.size],
+                    radius = 2.4.dp.toPx(),
                     center = Offset(fx, fy)
                 )
             }
@@ -836,7 +835,7 @@ private fun DownloadsHolographicPortal(
         Icon(
             imageVector = Icons.Rounded.Downloading,
             contentDescription = null,
-            tint = InfinityColors.TextPrimary,
+            tint = primaryColor,
             modifier = Modifier.size(36.dp)
         )
     }

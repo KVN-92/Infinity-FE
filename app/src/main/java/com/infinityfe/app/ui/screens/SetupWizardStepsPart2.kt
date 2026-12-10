@@ -128,14 +128,14 @@ internal fun WizardStorageStep(
         formatReadableStoragePath(
             settings.romRootPath ?: InfinityViewModel.DEFAULT_ROM_ROOT_PATH,
             settings.romRootTreeUri,
-            "Internal Storage / Infinity FE / ROMs"
+            "Internal Storage / Infinity FE / Games"
         )
     }
     val mediaDisplay = remember(settings.mediaRootPath, settings.mediaRootTreeUri) {
         formatReadableStoragePath(
             settings.mediaRootPath ?: InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH,
             settings.mediaRootTreeUri,
-            "Internal Storage / Infinity FE / Media"
+            "Internal Storage / Infinity FE / Art"
         )
     }
 
@@ -161,7 +161,7 @@ internal fun WizardStorageStep(
                         onFocused = { scope.onSelectIndex(idxNext) }
                     ) {
                         NeonGradientActionPill(
-                            label = "Scan & Next",
+                            label = "Scan & Continue",
                             buttonGlyph = glyphs.confirm,
                             leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                             accent = accent,
@@ -184,8 +184,8 @@ internal fun WizardStorageStep(
                     }
                     WizardCompactToggleCard(
                         focusKey = "wiz_subfolders_toggle",
-                        title = "Create Console Subfolders",
-                        subtitle = "snes, gba, psx, nds, n3ds, psp inside ROMs",
+                        title = "Make a Folder for Each Console",
+                        subtitle = "Sets up folders like snes, gba, psx, nds, n3ds, psp automatically",
                         icon = Icons.Rounded.CreateNewFolder,
                         checked = wiz.createConsoleSubfolders,
                         isFocused = focusSubfolders,
@@ -214,7 +214,7 @@ internal fun WizardStorageStep(
                         onFocused = { scope.onSelectIndex(idxNext) }
                     ) {
                         NeonGradientActionPill(
-                            label = "Scan & Next",
+                            label = "Scan & Continue",
                             buttonGlyph = glyphs.confirm,
                             leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                             accent = accent,
@@ -229,9 +229,9 @@ internal fun WizardStorageStep(
             }
         }
     ) {
-        // Card 1: ROMs Folder
+        // Card 1: Games Folder
         StorageDirectoryChoiceCard(
-            title = "ROMs Folder",
+            title = "Games Folder",
             pathLabel = romDisplay,
             icon = Icons.Rounded.FolderOpen,
             accent = accent,
@@ -248,9 +248,9 @@ internal fun WizardStorageStep(
             onResetDefault = { viewModel.resetWizardStoragePath(isRom = true) }
         )
 
-        // Card 2: Downloaded Scraped Media Folder
+        // Card 2: Downloaded Artwork Folder
         StorageDirectoryChoiceCard(
-            title = "Downloaded Scraped Media",
+            title = "Downloaded Artwork Folder",
             pathLabel = mediaDisplay,
             icon = Icons.Rounded.PhotoLibrary,
             accent = accent,
@@ -273,8 +273,8 @@ internal fun WizardStorageStep(
             }
             WizardCompactToggleCard(
                 focusKey = "wiz_subfolders_toggle",
-                title = "Create Console Subfolders",
-                subtitle = "snes, gba, psx, nds, n3ds, psp inside ROMs",
+                title = "Make a Folder for Each Console",
+                subtitle = "Sets up folders like snes, gba, psx, nds, n3ds, psp automatically",
                 icon = Icons.Rounded.CreateNewFolder,
                 checked = wiz.createConsoleSubfolders,
                 isFocused = focusSubfolders,
@@ -554,7 +554,7 @@ internal fun WizardEmulatorsStep(
                     }
                     WizardCompactActionChip(
                         focusKey = "wiz_emu_rescan_btn",
-                        label = "Re-scan Cores & ROMs",
+                        label = "Re-scan Games & Players",
                         compactLabel = "Re-scan",
                         icon = Icons.Rounded.Refresh,
                         accent = accent,
@@ -588,12 +588,36 @@ internal fun WizardEmulatorsStep(
                                 viewModel.onTouchInput()
                                 scope.onSelectIndex(iPage)
                                 page = (safePage + 1) % pageCount
-                            }
+                            },
+                            modifier = Modifier.padding(end = 2.dp)
                         )
                     }
+
+                    val skipCol = if (pageCount > 1) 2 else 1
+                    val (iSkip, fSkip) = scope.register("wiz_emu_skip", row = bottomRowIndex, col = skipCol) {
+                        viewModel.advanceWizardStep(skipOptional = true)
+                    }
+                    WizardCompactActionChip(
+                        focusKey = "wiz_emu_skip_btn",
+                        label = "Skip This Step",
+                        compactLabel = "Skip",
+                        icon = Icons.Rounded.Close,
+                        accent = InfinityColors.TextSecondary,
+                        isFocused = fSkip,
+                        isControllerMode = scope.isControllerMode,
+                        compact = compactWidth,
+                        onFocused = { scope.onSelectIndex(iSkip) },
+                        onClick = {
+                            viewModel.onTouchInput()
+                            scope.onSelectIndex(iSkip)
+                            viewModel.advanceWizardStep(skipOptional = true)
+                        },
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
                 }
 
-                val nextCol = if (pageCount > 1) 2 else 1
+                val skipCol = if (pageCount > 1) 2 else 1
+                val nextCol = skipCol + 1
                 val (iNext, fNext) = scope.register("wiz_emu_continue", row = bottomRowIndex, col = nextCol) {
                     viewModel.advanceWizardStep()
                 }
@@ -607,7 +631,7 @@ internal fun WizardEmulatorsStep(
                     onFocused = { scope.onSelectIndex(iNext) }
                 ) {
                     NeonGradientActionPill(
-                        label = "Continue to Online",
+                        label = "Continue to Accounts",
                         buttonGlyph = glyphs.confirm,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                         accent = accent,
@@ -633,16 +657,16 @@ internal fun WizardEmulatorsStep(
             ) {
                 InfinityPillBadge(
                     text = if (uiState.scanProgress.isScanning || uiState.isScanningEmulators) {
-                        "SCANNING CORES & ROMS..."
+                        "FINDING GAMES & PLAYERS..."
                     } else {
-                        "${detectedPlatforms.size} DETECTED CONSOLES"
+                        "${detectedPlatforms.size} CONSOLES FOUND"
                     },
                     accent = accent,
                     filled = uiState.scanProgress.isScanning,
                     compact = true
                 )
                 Text(
-                    text = "Press [${glyphs.confirm}] on any console to change core/app",
+                    text = "Press [${glyphs.confirm}] on any console to pick its game player",
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
                     color = InfinityColors.TextSecondary,
                     modifier = Modifier.weight(1f)
@@ -682,13 +706,13 @@ internal fun WizardEmulatorsStep(
                         modifier = Modifier.size(34.dp)
                     )
                     Text(
-                        text = "No ROMs Detected Yet",
+                        text = "No Games Found Yet",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
                     )
                     Text(
-                        text = "Add ROMs to Infinity FE/ROMs/<console> anytime and Infinity FE will auto-detect RetroArch cores & standalone emulators.",
+                        text = "Add game files to your console folders anytime and Infinity FE will automatically match them with your installed game players.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InfinityColors.TextSecondary,
                         textAlign = TextAlign.Center
@@ -777,7 +801,7 @@ internal fun WizardEmulatorsStep(
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 lineHeight = if (compact) 13.5.sp else 14.5.sp
                                             ),
-                                            color = if (assignedLabel == "Not Assigned") InfinityColors.Warning else InfinityColors.Success
+                                            color = if (assignedLabel == "Not Picked Yet") InfinityColors.Warning else InfinityColors.Success
                                         )
                                     }
                                     InfinityPillBadge(
@@ -807,7 +831,7 @@ private fun resolveWizardPlatformEmulatorLabel(
         customEmulators = uiState.customEmulators,
         installedPackages = uiState.installedPackages,
         platformDefaultId = null,
-        autoTitle = "Auto-Detect",
+        autoTitle = "Auto-Pick",
         scanResult = uiState.emulatorScanResult
     )
     val selected = pwc.platform.defaultEmulatorId?.let { options.findItem(it) } ?: options.resolvedAutoItem
@@ -818,7 +842,7 @@ private fun resolveWizardPlatformEmulatorLabel(
             selected.profile.name
         }
     } else {
-        "Not Assigned"
+        "Not Picked Yet"
     }
 }
 
@@ -842,7 +866,7 @@ private fun WizardInlinePlatformEmulatorModal(
             customEmulators = uiState.customEmulators,
             installedPackages = uiState.installedPackages,
             platformDefaultId = null,
-            autoTitle = "Auto-Detect (Core → App)",
+            autoTitle = "Auto-Pick (Best Match)",
             scanResult = uiState.emulatorScanResult
         )
     }
@@ -870,19 +894,19 @@ private fun WizardInlinePlatformEmulatorModal(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = "$pwcDisplayName — Assign Emulator",
+                        text = "$pwcDisplayName — Pick Game Player",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
                     )
                     Text(
-                        text = "Pick Auto-Detect, an installed option, or browse all RetroArch cores",
+                        text = "Pick Auto-Pick, an installed player, or see all available options",
                         style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
                         color = InfinityColors.TextSecondary
                     )
                 }
                 InfinityPillBadge(
-                    text = "INLINE EDITOR",
+                    text = "QUICK PICK",
                     accent = accent,
                     compact = true
                 )
@@ -901,8 +925,8 @@ private fun WizardInlinePlatformEmulatorModal(
                 }
                 InlineEmulatorChoiceRow(
                     focusKey = "wiz_inline_emu_auto",
-                    title = "Auto-Detect (${options.resolvedAutoItem?.profile?.name ?: "Best Available"})",
-                    subtitle = "Automatically selects detected RetroArch core or standalone app",
+                    title = "Auto-Pick (${options.resolvedAutoItem?.profile?.name ?: "Best Match"})",
+                    subtitle = "Automatically uses the best built-in game player or app found on your device",
                     selected = currentDefaultId == null,
                     isFocused = fAuto,
                     isControllerMode = scope.isControllerMode,
@@ -923,7 +947,7 @@ private fun WizardInlinePlatformEmulatorModal(
                     InlineEmulatorChoiceRow(
                         focusKey = "wiz_inline_emu_${item.profile.id}",
                         title = item.coreDisplayName?.let { "${item.profile.name} ($it)" } ?: item.profile.name,
-                        subtitle = if (item.isInstalled || item.isCoreDetectedOnDisk) "Installed / Detected" else "Not currently installed",
+                        subtitle = if (item.isInstalled || item.isCoreDetectedOnDisk) "Ready to use on this device" else "Not installed yet",
                         selected = currentDefaultId == item.profile.id,
                         isFocused = fItem,
                         isControllerMode = scope.isControllerMode,
@@ -964,8 +988,8 @@ private fun WizardInlinePlatformEmulatorModal(
                 val (iAll, fAll) = scope.register("inline_emu_all", row = footerRow, col = 1, action = onOpenFullPicker)
                 WizardCompactActionChip(
                     focusKey = "wiz_inline_emu_all",
-                    label = "Browse All Cores & Apps...",
-                    compactLabel = "All Cores & Apps...",
+                    label = "See All Players & Apps...",
+                    compactLabel = "All Players...",
                     icon = Icons.Rounded.Tune,
                     accent = accent,
                     isFocused = fAll,
@@ -1145,12 +1169,12 @@ internal fun WizardOnlineServicesStep(
                 description = if (rommConnected) {
                     "Connected to ${uiState.rommState.serverUrl}"
                 } else {
-                    "Browse, sync collections, and download ROMs directly from your self-hosted RomM server."
+                    "Browse your collections and download games directly from your home RomM server."
                 },
                 icon = Icons.Rounded.CloudQueue,
                 accent = accent,
                 connected = rommConnected,
-                actionLabel = if (rommConnected) "Manage" else "Configure",
+                actionLabel = if (rommConnected) "Manage" else "Set Up",
                 glyphConfirm = glyphs.confirm,
                 isFocused = fRomm,
                 isControllerMode = scope.isControllerMode,
@@ -1173,12 +1197,12 @@ internal fun WizardOnlineServicesStep(
                 description = if (raConnected) {
                     "Signed in as ${uiState.raState.username}"
                 } else {
-                    "Track classic console achievements, completion mastery badges, and Next Up plans."
+                    "Track classic console achievements, completion badges, and games you want to play next."
                 },
                 icon = Icons.Rounded.EmojiEvents,
                 accent = accent,
                 connected = raConnected,
-                actionLabel = if (raConnected) "Manage" else "Configure",
+                actionLabel = if (raConnected) "Manage" else "Set Up",
                 glyphConfirm = glyphs.confirm,
                 isFocused = fRa,
                 isControllerMode = scope.isControllerMode,
@@ -1206,12 +1230,12 @@ internal fun WizardOnlineServicesStep(
                     description = if (rommConnected) {
                         "Connected to ${uiState.rommState.serverUrl}"
                     } else {
-                        "Browse, sync collections, and download ROMs directly from your self-hosted RomM server."
+                        "Browse your collections and download games directly from your home RomM server."
                     },
                     icon = Icons.Rounded.CloudQueue,
                     accent = accent,
                     connected = rommConnected,
-                    actionLabel = if (rommConnected) "Manage" else "Configure",
+                    actionLabel = if (rommConnected) "Manage" else "Set Up",
                     glyphConfirm = glyphs.confirm,
                     isFocused = fRomm,
                     isControllerMode = scope.isControllerMode,
@@ -1235,12 +1259,12 @@ internal fun WizardOnlineServicesStep(
                     description = if (raConnected) {
                         "Signed in as ${uiState.raState.username}"
                     } else {
-                        "Track classic console achievements, completion mastery badges, and Next Up plans."
+                        "Track classic console achievements, completion badges, and games you want to play next."
                     },
                     icon = Icons.Rounded.EmojiEvents,
                     accent = accent,
                     connected = raConnected,
-                    actionLabel = if (raConnected) "Manage" else "Configure",
+                    actionLabel = if (raConnected) "Manage" else "Set Up",
                     glyphConfirm = glyphs.confirm,
                     isFocused = fRa,
                     isControllerMode = scope.isControllerMode,
@@ -1377,7 +1401,7 @@ private fun WizardInlineRommModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Configure RomM Server",
+                    text = "Connect RomM Server",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary
@@ -1403,7 +1427,7 @@ private fun WizardInlineRommModal(
                 }
                 ControllerTextFieldRow(
                     fieldId = "wiz_romm_url",
-                    label = "Server URL",
+                    label = "Server Web Address",
                     value = url,
                     onValueChange = { url = it },
                     activeTextEditId = activeTextEditId,
@@ -1543,7 +1567,7 @@ private fun WizardInlineRaModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Configure RetroAchievements",
+                    text = "Connect RetroAchievements",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary
@@ -1569,7 +1593,7 @@ private fun WizardInlineRaModal(
                 }
                 ControllerTextFieldRow(
                     fieldId = "wiz_ra_user",
-                    label = "RA Username",
+                    label = "Username",
                     value = username,
                     onValueChange = { username = it },
                     activeTextEditId = activeTextEditId,
@@ -1589,7 +1613,7 @@ private fun WizardInlineRaModal(
                 }
                 ControllerTextFieldRow(
                     fieldId = "wiz_ra_key",
-                    label = "Web API Key",
+                    label = "Personal Sign-In Key",
                     value = apiKey,
                     onValueChange = { apiKey = it },
                     activeTextEditId = activeTextEditId,
@@ -1597,7 +1621,7 @@ private fun WizardInlineRaModal(
                     onEndEdit = { viewModel.endTextEdit(it) },
                     isFocused = fKey,
                     buttonGlyphStyle = glyphStyle,
-                    placeholder = "From retroachievements.org/controlpanel.php",
+                    placeholder = "Copy from your RetroAchievements account settings",
                     isPassword = true,
                     bringIntoViewOnFocus = true,
                     onTouchInput = {
@@ -1680,12 +1704,12 @@ internal fun WizardSummaryStep(
 
     val displayDetail = buildString {
         append(if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single-Screen")
-        append(if (settings.autoHideBottomDock) " • Dock Auto-Hide" else " • Dock Pinned")
+        append(if (settings.autoHideBottomDock) " • Bottom Bar Auto-Hide" else " • Bottom Bar Always On")
         append(if (uiState.isDefaultHomeLauncher) " • Home" else "")
     }
-    val permsDetail = "All Files: ${if (perms.allFilesAccess) "Granted" else "Missing"} • ${perms.grantedCount}/${perms.totalCount} total"
-    val storageDetail = "ROMs: $romDisplay • Media: $mediaDisplay"
-    val onlineDetail = "$detectedCount active console(s) • RomM: ${if (uiState.rommState.isConnected) "On" else "Off"} • RA: ${if (uiState.raState.isLoggedIn) "On" else "Off"}"
+    val permsDetail = "Folder Access: ${if (perms.allFilesAccess) "Allowed" else "Needed"} • ${perms.grantedCount}/${perms.totalCount} total"
+    val storageDetail = "Games: $romDisplay • Art: $mediaDisplay"
+    val onlineDetail = "$detectedCount console(s) ready • RomM: ${if (uiState.rommState.isConnected) "On" else "Off"} • RA: ${if (uiState.raState.isLoggedIn) "On" else "Off"}"
 
     WizardStepScaffold(
         compact = compact,
@@ -1804,8 +1828,8 @@ internal fun WizardSummaryStep(
             }
             WizardCompactToggleCard(
                 focusKey = "wiz_sum_scan",
-                title = "Scan Library & Scrape Artwork on Launch",
-                subtitle = "Runs incremental ROM scan & fetches missing covers",
+                title = "Find Games & Cover Art on Start",
+                subtitle = "Scans your folders and downloads missing box art automatically",
                 icon = Icons.Rounded.Refresh,
                 checked = wiz.scanAndScrapeOnLaunch,
                 isFocused = fScan,
@@ -1826,8 +1850,8 @@ internal fun WizardSummaryStep(
             }
             WizardCompactToggleCard(
                 focusKey = "wiz_sum_backup",
-                title = "Save Config Backup to Infinity FE/Config",
-                subtitle = wiz.lastBackupSavedMessage ?: "Writes infinity-fe-backup.json safely",
+                title = "Save Settings Backup to Config Folder",
+                subtitle = wiz.lastBackupSavedMessage ?: "Saves a portable settings backup safely",
                 icon = Icons.Rounded.Backup,
                 checked = wiz.saveConfigBackupOnLaunch,
                 isFocused = fBackup,
@@ -1940,8 +1964,8 @@ internal fun WizardSummaryStep(
                 }
                 WizardCompactToggleCard(
                     focusKey = "wiz_sum_scan",
-                    title = "Scan Library & Scrape Artwork on Launch",
-                    subtitle = "Runs incremental ROM scan & fetches missing covers",
+                    title = "Find Games & Cover Art on Start",
+                    subtitle = "Scans your folders and downloads missing box art automatically",
                     icon = Icons.Rounded.Refresh,
                     checked = wiz.scanAndScrapeOnLaunch,
                     isFocused = fScan,
@@ -1963,8 +1987,8 @@ internal fun WizardSummaryStep(
                 }
                 WizardCompactToggleCard(
                     focusKey = "wiz_sum_backup",
-                    title = "Save Config Backup to Infinity FE/Config",
-                    subtitle = wiz.lastBackupSavedMessage ?: "Writes infinity-fe-backup.json safely",
+                    title = "Save Settings Backup to Config Folder",
+                    subtitle = wiz.lastBackupSavedMessage ?: "Saves a portable settings backup safely",
                     icon = Icons.Rounded.Backup,
                     checked = wiz.saveConfigBackupOnLaunch,
                     isFocused = fBackup,

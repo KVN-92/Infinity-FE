@@ -189,9 +189,9 @@ internal fun FolderEditorDialog(
                 )
 
                 ConsoleStepperRow(
-                    title = "Accent Color",
+                    title = "Highlight Color",
                     currentValue = currentColorTuple.second,
-                    subtitle = currentColorTuple.first,
+                    subtitle = "Choose a color tag for this folder",
                     swatchColor = DynamicPaletteExtractor.parseColorSafe(currentColorTuple.first, accent),
                     isFocused = isControllerMode && focusIndex == 1,
                     onStep = { delta ->

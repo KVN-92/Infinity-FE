@@ -1002,6 +1002,7 @@ fun rememberSettingsActions(
             onClearMediaRoot = viewModel::clearMediaRoot,
             onPickPlatformFolder = callbacks.onPickPlatformFolder,
             onClearPlatformFolder = viewModel::clearPlatformCustomFolder,
+            onSetUseSortedConsolesFolder = viewModel::setUseSortedConsolesFolder,
             onRequestDefaultHomeRole = callbacks.onRequestDefaultHomeRole,
             onRequestAllFilesAccess = callbacks.onRequestAllFilesAccess,
             onRequestOverlayPermission = callbacks.onRequestOverlayPermission,
@@ -1040,6 +1041,7 @@ fun rememberSettingsActions(
             onAutoDetectEmulators = viewModel::autoDetectAndAssignEmulators,
             onAssignManualAppToPlatform = viewModel::assignManualAppToPlatform,
             onAssignManualCoreToPlatform = viewModel::assignManualCoreToPlatform,
+            onResetAllPlatformEmulatorOverrides = viewModel::resetAllPlatformEmulatorOverrides,
             onRefreshInstalledApps = viewModel::refreshAndroidApps,
             onSetAppPinnedGame = viewModel::setAppPinnedGame,
             onToggleAppHidden = viewModel::toggleAppHidden,
@@ -1061,6 +1063,10 @@ fun rememberSettingsActions(
             onSetRommAutoScrapeAfterDownload = viewModel::setRommAutoScrapeAfterDownload,
             onLoginRa = viewModel::loginRetroAchievements,
             onLogoutRa = viewModel::logoutRetroAchievements,
+            onRefreshRa = viewModel::refreshRetroAchievements,
+            onRetryDownload = viewModel::retryDownload,
+            onClearFinishedDownloads = viewModel::clearFinishedDownloads,
+            onClearScrapeHistory = viewModel::clearScrapeHistory,
             onExportBackup = callbacks.onExportBackup,
             onImportBackup = callbacks.onImportBackup,
             onExportDiagnosticsLog = callbacks.onExportDiagnosticsLog,
@@ -1071,7 +1077,13 @@ fun rememberSettingsActions(
             onUpdateFocusedSettingsMeta = viewModel::setFocusedSettingsItemMeta,
             onUpdateSettingsGridPositions = viewModel::setSettingsGridPositions,
             onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
-            onResetAndRerunWizard = viewModel::resetAndRerunSetupWizard
+            onResetAndRerunWizard = viewModel::resetAndRerunSetupWizard,
+            onOpenSettingsSearch = viewModel::openSettingsSearch,
+            onCloseSettingsSearch = viewModel::closeSettingsSearch,
+            onSetSettingsSearchQuery = viewModel::setSettingsSearchQuery,
+            onSetSettingsSearchFocusIndex = viewModel::setSettingsSearchFocusIndex,
+            onMoveSettingsSearchFocus = viewModel::moveSettingsSearchFocus,
+            onJumpToSettingsSearchSubcategory = viewModel::jumpToSettingsSearchSubcategory
         )
     }
 }

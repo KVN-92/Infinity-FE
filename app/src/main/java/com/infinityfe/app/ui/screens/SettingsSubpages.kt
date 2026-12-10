@@ -90,6 +90,7 @@ internal fun SettingsStandardDetailSubcategory(
     actions: SettingsActions,
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -141,16 +142,16 @@ internal fun SettingsStandardDetailSubcategory(
                 )
                 val autoHide = uiState.settings.autoHideBottomDock
                 ConsoleSettingsSectionHeader(
-                    title = "Secondary Bottom Deck ($slotCount Shortcuts)",
-                    subtitle = "Configure auto-hide, ${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS} dock slots, and tap a slot to open the Top-screen app picker"
+                    title = "Bottom App Bar ($slotCount Shortcuts)",
+                    subtitle = "Hide automatically when idle, pick ${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS} shortcut spots, and tap any spot to pick an app"
                 )
 
                 val fAutoHide = focusScope.item(
                     "dock_auto_hide", 5,
                     meta = FocusedSettingsItemMeta(
                         key = "dock_auto_hide",
-                        title = "Auto-Hide Dock",
-                        description = "Automatically hides the bottom shortcut dock after brief inactivity; swipe up or tap the bottom pill to reveal.",
+                        title = "Auto-Hide App Bar",
+                        description = "Hides the bottom shortcut bar after a short pause; swipe up or tap the bottom pill to bring it back.",
                         currentValue = if (autoHide) "Enabled" else "Always Visible",
                         kind = SettingsControlKind.TOGGLE,
                         confirmLabel = "Toggle"
@@ -158,8 +159,8 @@ internal fun SettingsStandardDetailSubcategory(
                     onStep = { _ -> actions.onSetAutoHideBottomDock(!autoHide) }
                 ) { actions.onSetAutoHideBottomDock(!autoHide) }
                 ConsoleToggleRow(
-                    title = "Auto-Hide Dock",
-                    subtitle = "Fades out the bottom dock when idle; tap or swipe up the edge pill to reveal",
+                    title = "Auto-Hide App Bar",
+                    subtitle = "Fades out the bottom bar when idle; tap or swipe up the edge pill to show it",
                     checked = autoHide,
                     onCheckedChange = { enabled ->
                         actions.onTouchInput()
@@ -174,11 +175,11 @@ internal fun SettingsStandardDetailSubcategory(
                     "dock_slot_count", 7,
                     meta = FocusedSettingsItemMeta(
                         key = "dock_slot_count",
-                        title = "Dock Slot Count",
-                        description = "Choose between ${UiTokens.MIN_DOCK_SLOTS} and ${UiTokens.MAX_DOCK_SLOTS} customizable app shortcut slots (default ${UiTokens.DEFAULT_DOCK_SLOTS}).",
-                        currentValue = "$slotCount slots",
+                        title = "Number of Shortcuts",
+                        description = "Choose between ${UiTokens.MIN_DOCK_SLOTS} and ${UiTokens.MAX_DOCK_SLOTS} quick-launch app spots (default ${UiTokens.DEFAULT_DOCK_SLOTS}).",
+                        currentValue = "$slotCount spots",
                         kind = SettingsControlKind.STEPPER,
-                        confirmLabel = "+1 Slot"
+                        confirmLabel = "+1 Spot"
                     ),
                     onStep = { delta ->
                         val next = (slotCount + delta).coerceIn(
@@ -196,9 +197,9 @@ internal fun SettingsStandardDetailSubcategory(
                     actions.onSetBottomDockSlotCount(next)
                 }
                 ConsoleStepperRow(
-                    title = "Dock Slot Count",
-                    currentValue = "$slotCount slots",
-                    subtitle = "Active circular shortcut slots shown beside Apps (${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS}, default ${UiTokens.DEFAULT_DOCK_SLOTS})",
+                    title = "Number of Shortcuts",
+                    currentValue = "$slotCount spots",
+                    subtitle = "Quick-launch circles shown beside Apps (${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS}, default ${UiTokens.DEFAULT_DOCK_SLOTS})",
                     isFocused = fSlotCount,
                     onStep = { delta ->
                         actions.onTouchInput()
@@ -223,19 +224,19 @@ internal fun SettingsStandardDetailSubcategory(
                         "dock_slot_$slot", 10 + slot * 5,
                         meta = FocusedSettingsItemMeta(
                             key = "dock_slot_$slot",
-                            title = "Bottom Dock Slot ${slot + 1}",
-                            description = "Press ${glyphs.confirm} to open the Top-screen App Picker and pin an app to Slot ${slot + 1}.",
+                            title = "Bottom Bar Spot ${slot + 1}",
+                            description = "Press ${glyphs.confirm} to pick an app on the Top screen and pin it to Spot ${slot + 1}.",
                             currentValue = appLabel,
                             kind = SettingsControlKind.ACTION,
                             confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
-                            secondaryLabel = if (pkg.isNotBlank()) "Clear Slot" else null
+                            secondaryLabel = if (pkg.isNotBlank()) "Clear Spot" else null
                         ),
                         onSecondary = if (pkg.isNotBlank()) { -> actions.onClearBottomDockSlot(slot) } else null
                     ) { actions.onOpenDockSlotPicker(slot) }
 
                     ConsoleActionRow(
-                        title = "Slot ${slot + 1}: $appLabel",
-                        subtitle = pkg.ifBlank { "No shortcut assigned • Opens picker on Top screen" },
+                        title = "Spot ${slot + 1}: $appLabel",
+                        subtitle = if (pkg.isNotBlank()) "Pinned to bottom app bar" else "No shortcut yet • Opens app list on Top screen",
                         valueBadge = if (pkg.isNotBlank()) "Pinned" else "Empty",
                         icon = Icons.Rounded.Apps,
                         isFocused = fSlot,
@@ -250,27 +251,127 @@ internal fun SettingsStandardDetailSubcategory(
                 }
 
                 if (dockSlots.any { it.isNotBlank() }) {
+                    val confirmClearAll = {
+                        onRequestConfirm(
+                            SettingsConfirmRequest(
+                                title = "Clear All App Shortcuts",
+                                message = "Remove every pinned app shortcut from the bottom app bar?",
+                                confirmLabel = "Clear All",
+                                isDestructive = true,
+                                onConfirm = actions.onClearAllBottomDockSlots
+                            )
+                        )
+                    }
                     val fClearAll = focusScope.item(
                         "dock_clear_all", 100,
                         meta = FocusedSettingsItemMeta(
                             key = "dock_clear_all",
-                            title = "Clear All Dock Shortcuts",
-                            description = "Empties every customizable shortcut slot on the Secondary Bottom Deck.",
+                            title = "Clear All App Shortcuts",
+                            description = "Empties every shortcut spot on the bottom app bar.",
                             currentValue = "${dockSlots.count { it.isNotBlank() }} pinned",
                             kind = SettingsControlKind.ACTION,
                             confirmLabel = "Clear All"
                         )
-                    ) { actions.onClearAllBottomDockSlots() }
+                    ) { confirmClearAll() }
                     ConsoleActionRow(
-                        title = "Clear All Dock Shortcuts",
-                        subtitle = "Remove every pinned shortcut from the bottom deck",
+                        title = "Clear All App Shortcuts",
+                        subtitle = "Remove every pinned shortcut from the bottom bar",
                         icon = Icons.Rounded.Delete,
                         isFocused = fClearAll,
                         isDestructive = true,
                         actionBadgeLabel = "${glyphs.confirm} Clear All",
                         onClick = {
                             actions.onTouchInput()
-                            actions.onClearAllBottomDockSlots()
+                            confirmClearAll()
+                        }
+                    )
+                }
+            }
+
+            SettingsSubcategory.DOCK_SLOTS_1_TO_3,
+            SettingsSubcategory.DOCK_SLOTS_4_TO_6 -> {
+                val slotCount = uiState.settings.bottomDockSlotCount.coerceIn(
+                    UiTokens.MIN_DOCK_SLOTS,
+                    UiTokens.MAX_DOCK_SLOTS
+                )
+                val isFirstBank = subcategory == SettingsSubcategory.DOCK_SLOTS_1_TO_3
+                val slotRange = if (isFirstBank) 0..2 else 3..5
+                val appsByPkg = remember(uiState.androidApps) {
+                    uiState.androidApps.associateBy { it.packageName }
+                }
+                ConsoleSettingsSectionHeader(
+                    title = if (isFirstBank) "Left Shortcut Spots 1–3" else "Right Shortcut Spots 4–6",
+                    subtitle = if (isFirstBank) {
+                        "Pick quick-launch apps for the left side • $slotCount of ${UiTokens.MAX_DOCK_SLOTS} spots currently shown"
+                    } else {
+                        "Pick quick-launch apps for the right side • $slotCount of ${UiTokens.MAX_DOCK_SLOTS} spots currently shown"
+                    }
+                )
+                slotRange.forEach { slot ->
+                    val pkg = uiState.settings.bottomDockPackages.getOrNull(slot).orEmpty()
+                    val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
+                    val appLabel = assignedApp?.label ?: pkg.ifBlank { "Empty" }
+                    val isVisibleOnDock = slot < slotCount
+                    val statusBadge = when {
+                        !isVisibleOnDock && pkg.isNotBlank() -> "Hidden (Spot > $slotCount)"
+                        !isVisibleOnDock -> "Hidden ($slotCount active)"
+                        pkg.isNotBlank() -> "Pinned"
+                        else -> "Empty"
+                    }
+                    val fSlot = focusScope.item(
+                        "dock_bank_slot_$slot", 10 + slot * 5,
+                        meta = FocusedSettingsItemMeta(
+                            key = "dock_slot_$slot",
+                            title = "Bottom Bar Spot ${slot + 1}",
+                            description = if (isVisibleOnDock) {
+                                "Press ${glyphs.confirm} to pin an Android app to Spot ${slot + 1}."
+                            } else {
+                                "Spot ${slot + 1} is hidden while Shortcut Count is $slotCount. Raise Shortcut Count to ${slot + 1} or more to show it."
+                            },
+                            currentValue = appLabel,
+                            kind = SettingsControlKind.ACTION,
+                            confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
+                            secondaryLabel = if (pkg.isNotBlank()) "Clear Spot" else null
+                        ),
+                        onSecondary = if (pkg.isNotBlank()) { -> actions.onClearBottomDockSlot(slot) } else null
+                    ) { actions.onOpenDockSlotPicker(slot) }
+
+                    ConsoleActionRow(
+                        title = "Spot ${slot + 1}: $appLabel",
+                        subtitle = if (pkg.isNotBlank()) "Pinned to bottom app bar" else "No shortcut yet • Opens app list on Top screen",
+                        valueBadge = statusBadge,
+                        icon = Icons.Rounded.Apps,
+                        isFocused = fSlot,
+                        actionBadgeLabel = "${glyphs.confirm} ${if (pkg.isNotBlank()) "Change" else "Pin"}",
+                        secondaryBadgeLabel = if (pkg.isNotBlank()) "${glyphs.favorite} Clear" else null,
+                        onClick = {
+                            actions.onTouchInput()
+                            actions.onOpenDockSlotPicker(slot)
+                        }
+                    )
+                }
+                if (!isFirstBank && slotCount < UiTokens.MAX_DOCK_SLOTS) {
+                    val fExpand = focusScope.item(
+                        "dock_bank_expand", 100,
+                        meta = FocusedSettingsItemMeta(
+                            key = "dock_slot_count",
+                            title = "Show All 6 Shortcut Spots",
+                            description = "Expands the bottom app bar from $slotCount to ${UiTokens.MAX_DOCK_SLOTS} shortcut spots.",
+                            currentValue = "$slotCount / 6 active",
+                            kind = SettingsControlKind.ACTION,
+                            confirmLabel = "Enable 6 Spots"
+                        )
+                    ) { actions.onSetBottomDockSlotCount(UiTokens.MAX_DOCK_SLOTS) }
+                    ConsoleActionRow(
+                        title = "Show All 6 Spots on Bottom Bar",
+                        subtitle = "Currently showing $slotCount spots; tap to expand the bar to 6 shortcuts",
+                        valueBadge = "$slotCount → 6",
+                        icon = Icons.Rounded.Add,
+                        isFocused = fExpand,
+                        actionBadgeLabel = "${glyphs.confirm} Enable 6",
+                        onClick = {
+                            actions.onTouchInput()
+                            actions.onSetBottomDockSlotCount(UiTokens.MAX_DOCK_SLOTS)
                         }
                     )
                 }
@@ -288,41 +389,41 @@ internal fun SettingsStandardDetailSubcategory(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Viewport: ${metrics.widthDp}×${metrics.heightDp} dp • ${metrics.screenClass.label}" +
-                                if (uiState.isVerticalTestActive) " • Portrait Dual Test" else "",
+                            text = "Screen Size: ${metrics.widthDp}×${metrics.heightDp} • ${metrics.screenClass.label}" +
+                                if (uiState.isVerticalTestActive) " • Tall Test Layout" else "",
                             style = MaterialTheme.typography.labelLarge,
                             color = accent,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Bottom Screen Status: ${if (secAlive) "Active" else "Inactive"}",
+                            text = "Bottom Screen Status: ${if (secAlive) "Active" else "Waiting"}",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (secAlive) InfinityColors.Success else InfinityColors.Warning
                         )
                     }
                 }
 
-                ConsoleSettingsSectionHeader(title = "Detected Hardware Displays")
+                ConsoleSettingsSectionHeader(title = "Screens Found on This Device")
                 if (uiState.topology.allDisplays.isEmpty()) {
-                    Text("Detecting displays...", color = InfinityColors.TextMuted)
+                    Text("Checking connected screens...", color = InfinityColors.TextMuted)
                 } else {
                     uiState.topology.allDisplays.forEachIndexed { idx, d ->
                         val isChosenSecondary = uiState.topology.secondaryDisplay?.id == d.id
                         val thorRole = classifyThorDisplay(d)
-                        val title = "Display ${d.id}: ${d.name}" +
-                            (if (d.isDefault) " [PRIMARY]" else "") +
-                            (if (isChosenSecondary) " [ACTIVE 2ND]" else "")
-                        val spec = "${d.landscapeWidthPx}×${d.landscapeHeightPx} (${d.aspectLabel}) @ ${d.refreshRateHz.toInt()}Hz • ${d.densityDpi}dpi • ${if (d.isOn) "ON" else "OFF"}"
+                        val title = "Screen ${d.id}: ${d.name}" +
+                            (if (d.isDefault) " [MAIN]" else "") +
+                            (if (isChosenSecondary) " [BOTTOM ACTIVE]" else "")
+                        val spec = "${d.landscapeWidthPx}×${d.landscapeHeightPx} (${d.aspectLabel}) • ${d.refreshRateHz.toInt()}Hz • ${if (d.isOn) "ON" else "OFF"}"
                         val dispFocused = if (!d.isDefault) {
                             focusScope.item(
                                 "disp_${d.id}", idx,
                                 meta = FocusedSettingsItemMeta(
                                     key = "disp_${d.id}",
                                     title = title,
-                                    description = "Press Confirm to lock SecondaryDisplayActivity onto Display ${d.id}.",
+                                    description = "Press Confirm to lock the Bottom Companion onto Screen ${d.id}.",
                                     currentValue = thorRole.label,
                                     kind = SettingsControlKind.ACTION,
-                                    confirmLabel = "Select 2nd"
+                                    confirmLabel = "Use Screen"
                                 )
                             ) { actions.onSetPreferredSecondaryDisplayId(d.id) }
                         } else false
@@ -345,21 +446,21 @@ internal fun SettingsStandardDetailSubcategory(
                     }
                 }
 
-                ConsoleSettingsSectionHeader(title = "Secondary Screen Controls")
+                ConsoleSettingsSectionHeader(title = "Bottom Screen Controls")
                 val fAuto = focusScope.item(
                     "disp_auto_2nd", 1000,
                     meta = FocusedSettingsItemMeta(
                         key = "disp_auto_2nd",
-                        title = "Auto Select 2nd Display",
-                        description = "Clears any preferred display ID override so the system chooses the active built-in/external 2nd panel automatically.",
-                        currentValue = uiState.settings.preferredSecondaryDisplayId?.let { "Display $it" } ?: "Auto",
+                        title = "Pick Bottom Screen Automatically",
+                        description = "Clears any manual screen choice so Infinity picks the right second screen for you automatically.",
+                        currentValue = uiState.settings.preferredSecondaryDisplayId?.let { "Screen $it" } ?: "Auto",
                         kind = SettingsControlKind.ACTION,
                         confirmLabel = "Reset"
                     )
                 ) { actions.onSetPreferredSecondaryDisplayId(null) }
                 ConsoleActionRow(
-                    title = "Auto Select 2nd Display",
-                    subtitle = "Clear manual secondary display override",
+                    title = "Pick Bottom Screen Automatically",
+                    subtitle = "Clear any manual second-screen choice",
                     icon = Icons.Rounded.Devices,
                     isFocused = fAuto,
                     actionBadgeLabel = "${glyphs.confirm} Auto",
@@ -373,16 +474,16 @@ internal fun SettingsStandardDetailSubcategory(
                     "disp_reopen_bottom", 1010,
                     meta = FocusedSettingsItemMeta(
                         key = "disp_reopen_bottom",
-                        title = "Reopen Bottom Screen",
-                        description = "Re-launches SecondaryDisplayActivity on the secondary OLED panel if closed or sleeping.",
-                        currentValue = if (secAlive) "Active" else "Inactive",
+                        title = "Wake Up Bottom Screen",
+                        description = "Reopens the companion screen on the bottom panel if it closed or fell asleep.",
+                        currentValue = if (secAlive) "Active" else "Sleeping",
                         kind = SettingsControlKind.ACTION,
                         confirmLabel = "Reopen"
                     )
                 ) { actions.onReopenSecondaryScreen() }
                 ConsoleActionRow(
-                    title = "Reopen Bottom Screen",
-                    subtitle = "Force-reassert SecondaryDisplayActivity on the 2nd panel",
+                    title = "Wake Up Bottom Screen",
+                    subtitle = "Reopen the companion view on the bottom screen",
                     icon = Icons.Rounded.Refresh,
                     isFocused = fReopen,
                     actionBadgeLabel = "${glyphs.confirm} Reopen",
@@ -393,18 +494,28 @@ internal fun SettingsStandardDetailSubcategory(
                 )
             }
 
-            SettingsSubcategory.ROMM_ACCOUNT -> {
+            SettingsSubcategory.ROMM_ACCOUNT,
+            SettingsSubcategory.ROMM_TOKEN_AUTH -> {
                 var serverUrl by remember(uiState.settings.rommServerUrl) {
                     mutableStateOf(uiState.settings.rommServerUrl)
                 }
-                var authMode by remember(uiState.settings.rommAuthMode) { mutableStateOf(uiState.settings.rommAuthMode) }
+                val defaultAuthMode = if (subcategory == SettingsSubcategory.ROMM_TOKEN_AUTH) {
+                    RommAuthMode.API_TOKEN
+                } else {
+                    uiState.settings.rommAuthMode
+                }
+                var authMode by remember(subcategory, uiState.settings.rommAuthMode) { mutableStateOf(defaultAuthMode) }
                 var username by remember(uiState.settings.rommUsername) { mutableStateOf(uiState.settings.rommUsername) }
                 var password by remember(uiState.settings.rommPassword) { mutableStateOf(uiState.settings.rommPassword) }
                 var token by remember(uiState.settings.rommApiToken) { mutableStateOf(uiState.settings.rommApiToken) }
                 val romm = uiState.rommState
 
                 ConsoleSettingsSectionHeader(
-                    title = "RomM Server Connection",
+                    title = if (subcategory == SettingsSubcategory.ROMM_TOKEN_AUTH) {
+                        "RomM Sign-In Code"
+                    } else {
+                        "RomM Home Library Connection"
+                    },
                     subtitle = if (romm.isConnected) "Connected as ${romm.user?.username ?: "User"} (${romm.serverUrl})" else "Not connected"
                 )
 
@@ -412,18 +523,18 @@ internal fun SettingsStandardDetailSubcategory(
                     "romm_url_field", 10,
                     meta = FocusedSettingsItemMeta(
                         key = "romm_url_field",
-                        title = "RomM Server URL",
-                        description = "Base URL of your self-hosted RomM instance.",
+                        title = "RomM Web Address",
+                        description = "The web address where your personal RomM game library lives.",
                         currentValue = serverUrl.ifBlank { "Not set" },
                         kind = SettingsControlKind.TEXT_FIELD,
                         confirmLabel = "Keyboard",
-                        hint = "Example: ${UiTokens.RommUrlPlaceholder} (bare IP/host:port allowed) or https://romm.domain.com",
+                        hint = "Example: ${UiTokens.RommUrlPlaceholder} or https://romm.domain.com",
                         fieldId = "settings_romm_url"
                     )
                 ) { actions.onBeginTextEdit("settings_romm_url") }
                 ControllerTextFieldRow(
                     fieldId = "settings_romm_url",
-                    label = "RomM Server URL",
+                    label = "RomM Web Address",
                     value = serverUrl,
                     onValueChange = { serverUrl = it },
                     activeTextEditId = coord.activeTextEditId,
@@ -436,16 +547,16 @@ internal fun SettingsStandardDetailSubcategory(
                 )
 
                 val authModes = RommAuthMode.entries
-                val authLabel = if (authMode == RommAuthMode.CREDENTIALS) "Username & Password" else "Client API Token"
+                val authLabel = if (authMode == RommAuthMode.CREDENTIALS) "Username & Password" else "Personal Access Code"
                 val fAuth = focusScope.item(
                     "romm_auth_mode", 20,
                     meta = FocusedSettingsItemMeta(
                         key = "romm_auth_mode",
-                        title = "Authentication Mode",
-                        description = "Choose OAuth2/Basic username login or a RomM Client API Token (rmm_...).",
+                        title = "Sign-In Method",
+                        description = "Choose between your regular username and password or a RomM personal access code.",
                         currentValue = authLabel,
                         kind = SettingsControlKind.STEPPER,
-                        confirmLabel = "Switch Mode"
+                        confirmLabel = "Switch Method"
                     ),
                     onStep = { delta ->
                         authMode = authModes[(authModes.indexOf(authMode) + delta).mod(authModes.size)]
@@ -454,9 +565,9 @@ internal fun SettingsStandardDetailSubcategory(
                     authMode = authModes[(authModes.indexOf(authMode) + 1).mod(authModes.size)]
                 }
                 ConsoleStepperRow(
-                    title = "Authentication Mode",
+                    title = "Sign-In Method",
                     currentValue = authLabel,
-                    subtitle = "Left / Right toggles Credentials vs API Token",
+                    subtitle = "Press Left or Right to switch between Password and Access Code",
                     isFocused = fAuth,
                     onStep = { delta ->
                         actions.onTouchInput()
@@ -496,8 +607,8 @@ internal fun SettingsStandardDetailSubcategory(
                         meta = FocusedSettingsItemMeta(
                             key = "romm_pass_field",
                             title = "RomM Password",
-                            description = "Stored encrypted with AES-256-GCM in Android Keystore.",
-                            currentValue = if (password.isNotEmpty()) "Configured" else "Empty",
+                            description = "Locked safely in your device's encrypted password vault.",
+                            currentValue = if (password.isNotEmpty()) "Saved" else "Empty",
                             kind = SettingsControlKind.TEXT_FIELD,
                             confirmLabel = "Keyboard",
                             fieldId = "settings_romm_pass"
@@ -523,18 +634,18 @@ internal fun SettingsStandardDetailSubcategory(
                         "romm_token_field", 30,
                         meta = FocusedSettingsItemMeta(
                             key = "romm_token_field",
-                            title = "Client API Token",
-                            description = "Paste or type a RomM Client API Token (rmm_...). Encrypted at rest.",
-                            currentValue = if (token.isNotEmpty()) "Configured" else "Empty",
+                            title = "Personal Access Code",
+                            description = "Paste or type a RomM access code. Kept locked safely on your device.",
+                            currentValue = if (token.isNotEmpty()) "Saved" else "Empty",
                             kind = SettingsControlKind.TEXT_FIELD,
                             confirmLabel = "Keyboard",
-                            hint = "Create in RomM Web UI -> Profile -> API Tokens",
+                            hint = "Create one on the RomM website under Profile -> Access Codes",
                             fieldId = "settings_romm_token"
                         )
                     ) { actions.onBeginTextEdit("settings_romm_token") }
                     ControllerTextFieldRow(
                         fieldId = "settings_romm_token",
-                        label = "Client API Token",
+                        label = "Personal Access Code",
                         value = token,
                         onValueChange = { token = it },
                         activeTextEditId = coord.activeTextEditId,
@@ -543,7 +654,7 @@ internal fun SettingsStandardDetailSubcategory(
                         isFocused = fTok,
                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                         isPassword = true,
-                        placeholder = "rmm_...",
+                        placeholder = "Paste access code",
                         onDone = { actions.onConnectRomm(serverUrl, authMode, username, password, token) },
                         onTouchInput = actions.onTouchInput
                     )
@@ -553,11 +664,11 @@ internal fun SettingsStandardDetailSubcategory(
                     "romm_connect", 60,
                     meta = FocusedSettingsItemMeta(
                         key = "romm_connect",
-                        title = if (romm.isConnected) "Reconnect RomM Server" else "Connect to RomM Server",
+                        title = if (romm.isConnected) "Reconnect RomM Library" else "Connect to RomM Library",
                         description = if (serverUrl.isNotBlank()) {
-                            "Authenticates against $serverUrl and refreshes your remote platforms."
+                            "Signs into $serverUrl and loads your online game consoles."
                         } else {
-                            "Enter your RomM server URL (${UiTokens.RommUrlPlaceholder}) to connect."
+                            "Enter your RomM web address (${UiTokens.RommUrlPlaceholder}) to connect."
                         },
                         currentValue = serverUrl.ifBlank { "Not set" },
                         kind = SettingsControlKind.ACTION,
@@ -565,8 +676,8 @@ internal fun SettingsStandardDetailSubcategory(
                     )
                 ) { actions.onConnectRomm(serverUrl, authMode, username, password, token) }
                 ConsoleActionRow(
-                    title = if (romm.isConnected) "Reconnect RomM Server" else "Connect to RomM Server",
-                    subtitle = serverUrl.ifBlank { "Enter your RomM server URL above" },
+                    title = if (romm.isConnected) "Reconnect RomM Library" else "Connect to RomM Library",
+                    subtitle = serverUrl.ifBlank { "Enter your RomM web address above" },
                     icon = Icons.Rounded.AccountCircle,
                     isFocused = fConnect,
                     actionBadgeLabel = "${glyphs.confirm} ${if (romm.isConnected) "Reconnect" else "Connect"}",
@@ -577,27 +688,38 @@ internal fun SettingsStandardDetailSubcategory(
                 )
 
                 if (romm.isConnected) {
+                    val confirmDisconnect = {
+                        onRequestConfirm(
+                            SettingsConfirmRequest(
+                                title = "Sign Out of RomM",
+                                message = "Sign out of ${romm.serverUrl.ifBlank { "your RomM library" }} and forget your active login?",
+                                confirmLabel = "Sign Out",
+                                isDestructive = true,
+                                onConfirm = actions.onDisconnectRomm
+                            )
+                        )
+                    }
                     val fDisconnect = focusScope.item(
                         "romm_disconnect", 70,
                         meta = FocusedSettingsItemMeta(
                             key = "romm_disconnect",
-                            title = "Disconnect RomM Server",
-                            description = "Clears active session state from RomM Server.",
+                            title = "Sign Out of RomM",
+                            description = "Signs you out of your RomM home library.",
                             currentValue = "Connected",
                             kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Disconnect"
+                            confirmLabel = "Sign Out"
                         )
-                    ) { actions.onDisconnectRomm() }
+                    ) { confirmDisconnect() }
                     ConsoleActionRow(
-                        title = "Disconnect",
-                        subtitle = "Sign out of RomM Server",
+                        title = "Sign Out",
+                        subtitle = "Disconnect from your RomM library",
                         icon = Icons.Rounded.Close,
                         isFocused = fDisconnect,
                         isDestructive = true,
-                        actionBadgeLabel = "${glyphs.confirm} Disconnect",
+                        actionBadgeLabel = "${glyphs.confirm} Sign Out",
                         onClick = {
                             actions.onTouchInput()
-                            actions.onDisconnectRomm()
+                            confirmDisconnect()
                         }
                     )
                 }
@@ -606,16 +728,16 @@ internal fun SettingsStandardDetailSubcategory(
                     "romm_auto_scrape", 80,
                     meta = FocusedSettingsItemMeta(
                         key = "romm_auto_scrape",
-                        title = "Auto-Scrape Media After ROM Download",
-                        description = "Automatically enriches downloaded ROMs with covers and hero art into your Scraped Media folder.",
+                        title = "Auto-Fetch Art After Downloading",
+                        description = "Automatically downloads box art and wide banners into your artwork folder right after a game finishes downloading.",
                         currentValue = if (uiState.settings.rommAutoScrapeAfterDownload) "On" else "Off",
                         kind = SettingsControlKind.TOGGLE,
                         confirmLabel = "Toggle"
                     )
                 ) { actions.onSetRommAutoScrapeAfterDownload(!uiState.settings.rommAutoScrapeAfterDownload) }
                 ConsoleToggleRow(
-                    title = "Auto-scrape media after ROM download",
-                    subtitle = "Enriches newly downloaded RomM games with missing covers & heroes",
+                    title = "Auto-fetch artwork after download",
+                    subtitle = "Automatically adds box art and banners to newly downloaded games",
                     checked = uiState.settings.rommAutoScrapeAfterDownload,
                     onCheckedChange = {
                         actions.onTouchInput()
@@ -641,11 +763,11 @@ internal fun SettingsStandardDetailSubcategory(
                     meta = FocusedSettingsItemMeta(
                         key = "ra_user_field",
                         title = "RetroAchievements Username",
-                        description = "Your public RetroAchievements.org account name.",
+                        description = "Your RetroAchievements.org account name.",
                         currentValue = raUser.ifBlank { "Empty" },
                         kind = SettingsControlKind.TEXT_FIELD,
                         confirmLabel = "Keyboard",
-                        hint = "Case-insensitive RetroAchievements username",
+                        hint = "Your RetroAchievements username",
                         fieldId = "settings_ra_user"
                     )
                 ) { actions.onBeginTextEdit("settings_ra_user") }
@@ -667,18 +789,18 @@ internal fun SettingsStandardDetailSubcategory(
                     "ra_key_field", 20,
                     meta = FocusedSettingsItemMeta(
                         key = "ra_key_field",
-                        title = "Web API Key",
-                        description = "Encrypted in Android Keystore and never included in backups.",
-                        currentValue = if (raKey.isNotEmpty()) "Configured" else "Empty",
+                        title = "Personal Sign-In Key",
+                        description = "Kept locked safely on your device and never included in backups.",
+                        currentValue = if (raKey.isNotEmpty()) "Saved" else "Empty",
                         kind = SettingsControlKind.TEXT_FIELD,
                         confirmLabel = "Keyboard",
-                        hint = "Found at RetroAchievements.org -> Settings -> Keys",
+                        hint = "Found at RetroAchievements.org under Settings -> Keys",
                         fieldId = "settings_ra_key"
                     )
                 ) { actions.onBeginTextEdit("settings_ra_key") }
                 ControllerTextFieldRow(
                     fieldId = "settings_ra_key",
-                    label = "Web API Key",
+                    label = "Personal Sign-In Key",
                     value = raKey,
                     onValueChange = { raKey = it },
                     activeTextEditId = coord.activeTextEditId,
@@ -687,7 +809,7 @@ internal fun SettingsStandardDetailSubcategory(
                     isFocused = fRaKey,
                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                     isPassword = true,
-                    placeholder = "Paste Web API Key",
+                    placeholder = "Paste personal sign-in key",
                     onDone = { actions.onLoginRa(raUser, raKey) },
                     onTouchInput = actions.onTouchInput
                 )
@@ -696,19 +818,19 @@ internal fun SettingsStandardDetailSubcategory(
                     "ra_login", 30,
                     meta = FocusedSettingsItemMeta(
                         key = "ra_login",
-                        title = if (ra.isLoggedIn) "Re-sync RetroAchievements" else "Sign In",
-                        description = "Authenticates and syncs your completion progress and Want to Play list.",
+                        title = if (ra.isLoggedIn) "Refresh RetroAchievements" else "Sign In",
+                        description = "Signs in and updates your trophy progress and Want to Play list.",
                         currentValue = raUser.ifBlank { "Sign In" },
                         kind = SettingsControlKind.ACTION,
-                        confirmLabel = if (ra.isLoggedIn) "Sync" else "Sign In"
+                        confirmLabel = if (ra.isLoggedIn) "Refresh" else "Sign In"
                     )
                 ) { actions.onLoginRa(raUser, raKey) }
                 ConsoleActionRow(
-                    title = if (ra.isLoggedIn) "Re-sync Account" else "Sign In",
-                    subtitle = if (ra.isLoggedIn) "Refresh points, completion & planner sync" else "Connect to RetroAchievements.org",
+                    title = if (ra.isLoggedIn) "Refresh Account" else "Sign In",
+                    subtitle = if (ra.isLoggedIn) "Update your points, trophies, and play list" else "Connect to RetroAchievements.org",
                     icon = Icons.Rounded.AccountCircle,
                     isFocused = fLogin,
-                    actionBadgeLabel = "${glyphs.confirm} ${if (ra.isLoggedIn) "Sync" else "Sign In"}",
+                    actionBadgeLabel = "${glyphs.confirm} ${if (ra.isLoggedIn) "Refresh" else "Sign In"}",
                     onClick = {
                         actions.onTouchInput()
                         actions.onLoginRa(raUser, raKey)
@@ -716,27 +838,38 @@ internal fun SettingsStandardDetailSubcategory(
                 )
 
                 if (ra.isLoggedIn) {
+                    val confirmLogout = {
+                        onRequestConfirm(
+                            SettingsConfirmRequest(
+                                title = "Sign Out of RetroAchievements",
+                                message = "Sign out of \"${ra.username}\" and remove your saved sign-in key?",
+                                confirmLabel = "Sign Out",
+                                isDestructive = true,
+                                onConfirm = actions.onLogoutRa
+                            )
+                        )
+                    }
                     val fLogout = focusScope.item(
                         "ra_logout", 40,
                         meta = FocusedSettingsItemMeta(
                             key = "ra_logout",
                             title = "Sign Out",
-                            description = "Disconnects your RetroAchievements session.",
+                            description = "Disconnects your RetroAchievements account.",
                             currentValue = ra.username,
                             kind = SettingsControlKind.ACTION,
                             confirmLabel = "Sign Out"
                         )
-                    ) { actions.onLogoutRa() }
+                    ) { confirmLogout() }
                     ConsoleActionRow(
                         title = "Sign Out",
-                        subtitle = "Clear stored RetroAchievements credentials",
+                        subtitle = "Forget saved RetroAchievements login",
                         icon = Icons.Rounded.Close,
                         isFocused = fLogout,
                         isDestructive = true,
                         actionBadgeLabel = "${glyphs.confirm} Sign Out",
                         onClick = {
                             actions.onTouchInput()
-                            actions.onLogoutRa()
+                            confirmLogout()
                         }
                     )
                 }
@@ -748,26 +881,26 @@ internal fun SettingsStandardDetailSubcategory(
                 var ssPass by remember(uiState.settings.screenScraperPassword) { mutableStateOf(uiState.settings.screenScraperPassword) }
 
                 ConsoleSettingsSectionHeader(
-                    title = "Online Scraper API Credentials",
-                    subtitle = "Libretro Thumbnails works zero-config. Optional keys unlock SteamGridDB & ScreenScraper."
+                    title = "Optional Artwork Accounts",
+                    subtitle = "Basic box art works automatically. Add SteamGridDB or ScreenScraper for wide banners and game summaries."
                 )
 
                 val fSgdb = focusScope.item(
                     "scraper_sgdb_field", 10,
                     meta = FocusedSettingsItemMeta(
                         key = "scraper_sgdb_field",
-                        title = "SteamGridDB API Key (optional)",
-                        description = "Unlocks wide 16:9 hero banners and transparent game logos.",
-                        currentValue = if (sgdbKey.isNotEmpty()) "Configured" else "Unset",
+                        title = "SteamGridDB Key (optional)",
+                        description = "Unlocks wide background banners and clear game logos.",
+                        currentValue = if (sgdbKey.isNotEmpty()) "Saved" else "Not set",
                         kind = SettingsControlKind.TEXT_FIELD,
                         confirmLabel = "Keyboard",
-                        hint = "Generate under SteamGridDB.com -> Preferences -> API",
+                        hint = "Find yours at SteamGridDB.com under Preferences",
                         fieldId = "settings_sgdb_key"
                     )
                 ) { actions.onBeginTextEdit("settings_sgdb_key") }
                 ControllerTextFieldRow(
                     fieldId = "settings_sgdb_key",
-                    label = "SteamGridDB API Key (optional)",
+                    label = "SteamGridDB Key (optional)",
                     value = sgdbKey,
                     onValueChange = { sgdbKey = it },
                     activeTextEditId = coord.activeTextEditId,
@@ -776,7 +909,7 @@ internal fun SettingsStandardDetailSubcategory(
                     isFocused = fSgdb,
                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                     isPassword = true,
-                    placeholder = "Optional API key",
+                    placeholder = "Optional key",
                     onTouchInput = actions.onTouchInput
                 )
 
@@ -785,8 +918,8 @@ internal fun SettingsStandardDetailSubcategory(
                     meta = FocusedSettingsItemMeta(
                         key = "scraper_ss_user_field",
                         title = "ScreenScraper Username (optional)",
-                        description = "Enables hash/name metadata, synopsis, and region lookup via ScreenScraper.fr.",
-                        currentValue = ssUser.ifBlank { "Unset" },
+                        description = "Adds game descriptions, release years, and creators from ScreenScraper.fr.",
+                        currentValue = ssUser.ifBlank { "Not set" },
                         kind = SettingsControlKind.TEXT_FIELD,
                         confirmLabel = "Keyboard",
                         fieldId = "settings_ss_user"
@@ -811,8 +944,8 @@ internal fun SettingsStandardDetailSubcategory(
                     meta = FocusedSettingsItemMeta(
                         key = "scraper_ss_pass_field",
                         title = "ScreenScraper Password (optional)",
-                        description = "Stored encrypted inside Android Keystore.",
-                        currentValue = if (ssPass.isNotEmpty()) "Configured" else "Unset",
+                        description = "Locked safely in your device's password vault.",
+                        currentValue = if (ssPass.isNotEmpty()) "Saved" else "Not set",
                         kind = SettingsControlKind.TEXT_FIELD,
                         confirmLabel = "Keyboard",
                         fieldId = "settings_ss_pass"
@@ -838,18 +971,84 @@ internal fun SettingsStandardDetailSubcategory(
                     "scraper_save_creds", 40,
                     meta = FocusedSettingsItemMeta(
                         key = "scraper_save_creds",
-                        title = "Save Scraper Credentials",
-                        description = "Encrypts and persists your SteamGridDB & ScreenScraper keys.",
-                        currentValue = "Keystore Encrypted",
+                        title = "Save Artwork Logins",
+                        description = "Locks and saves your SteamGridDB and ScreenScraper details.",
+                        currentValue = "Locked Safely",
                         kind = SettingsControlKind.ACTION,
                         confirmLabel = "Save"
                     )
                 ) { actions.onSaveScraperCredentials(sgdbKey, ssUser, ssPass) }
                 ConsoleActionRow(
-                    title = "Save Credentials",
-                    subtitle = "Store SteamGridDB & ScreenScraper keys securely",
+                    title = "Save Logins",
+                    subtitle = "Save SteamGridDB & ScreenScraper details safely",
                     icon = Icons.Rounded.Save,
                     isFocused = fSaveCred,
+                    actionBadgeLabel = "${glyphs.confirm} Save",
+                    onClick = {
+                        actions.onTouchInput()
+                        actions.onSaveScraperCredentials(sgdbKey, ssUser, ssPass)
+                    }
+                )
+            }
+
+            SettingsSubcategory.STEAMGRIDDB_SCRAPER -> {
+                var sgdbKey by remember(uiState.settings.steamGridDbApiKey) {
+                    mutableStateOf(uiState.settings.steamGridDbApiKey)
+                }
+                val ssUser = uiState.settings.screenScraperUser
+                val ssPass = uiState.settings.screenScraperPassword
+
+                ConsoleSettingsSectionHeader(
+                    title = "SteamGridDB High-Res Artwork",
+                    subtitle = if (sgdbKey.isNotBlank()) "Key saved — wide banners and clear game logos are turned on" else "Optional free key for wide background banners and clear logos"
+                )
+
+                val fSgdb = focusScope.item(
+                    "sgdb_only_key_field", 10,
+                    meta = FocusedSettingsItemMeta(
+                        key = "sgdb_only_key_field",
+                        title = "SteamGridDB Key",
+                        description = "Unlocks wide background banners, tall box covers, and clear game logos alongside standard box art.",
+                        currentValue = if (sgdbKey.isNotEmpty()) "Saved" else "Not set",
+                        kind = SettingsControlKind.TEXT_FIELD,
+                        confirmLabel = "Keyboard",
+                        hint = "Find yours at SteamGridDB.com under Preferences",
+                        fieldId = "settings_sgdb_dedicated_key"
+                    )
+                ) { actions.onBeginTextEdit("settings_sgdb_dedicated_key") }
+                ControllerTextFieldRow(
+                    fieldId = "settings_sgdb_dedicated_key",
+                    label = "SteamGridDB Key",
+                    value = sgdbKey,
+                    onValueChange = { sgdbKey = it },
+                    activeTextEditId = coord.activeTextEditId,
+                    onBeginEdit = actions.onBeginTextEdit,
+                    onEndEdit = actions.onEndTextEdit,
+                    isFocused = fSgdb,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    isPassword = true,
+                    placeholder = "Paste SteamGridDB key",
+                    onDone = { actions.onSaveScraperCredentials(sgdbKey, ssUser, ssPass) },
+                    onTouchInput = actions.onTouchInput
+                )
+
+                val fSaveSgdb = focusScope.item(
+                    "sgdb_only_save", 20,
+                    meta = FocusedSettingsItemMeta(
+                        key = "sgdb_only_save",
+                        title = "Save SteamGridDB Key",
+                        description = "Locks and saves your SteamGridDB key on your device.",
+                        currentValue = if (sgdbKey.isNotBlank()) "Saved Safely" else "Cleared",
+                        kind = SettingsControlKind.ACTION,
+                        confirmLabel = "Save"
+                    )
+                ) { actions.onSaveScraperCredentials(sgdbKey, ssUser, ssPass) }
+                ConsoleActionRow(
+                    title = "Save SteamGridDB Key",
+                    subtitle = "Save and lock key on this device",
+                    valueBadge = if (sgdbKey.isNotBlank()) "Saved" else "Optional",
+                    icon = Icons.Rounded.Save,
+                    isFocused = fSaveSgdb,
                     actionBadgeLabel = "${glyphs.confirm} Save",
                     onClick = {
                         actions.onTouchInput()

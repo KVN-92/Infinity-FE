@@ -940,9 +940,9 @@ fun AppDrawerSheetContent(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (assignSlot != null) {
-                            "Pin App to Dock Slot ${assignSlot + 1}"
+                            "Pin App to Shortcut ${assignSlot + 1}"
                         } else {
-                            "App Drawer"
+                            "All Apps"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
@@ -950,9 +950,9 @@ fun AppDrawerSheetContent(
                     )
                     Text(
                         text = if (assignSlot != null) {
-                            "Tap or press Confirm on an app to assign shortcut"
+                            "Tap or press Confirm on an app to pin it"
                         } else {
-                            "${visibleApps.size} apps • Long-press or Y for display & dock options"
+                            "${visibleApps.size} apps • Long-press or Y for screen & shortcut options"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = InfinityColors.TextSecondary,
@@ -1103,7 +1103,7 @@ fun AppDrawerSheetContent(
                 ) {
                     Text(
                         text = if (searchQuery.isBlank()) {
-                            "No installed launcher apps detected yet."
+                            "No apps found on your device yet."
                         } else {
                             "No apps matching \"$searchQuery\""
                         },
@@ -1378,7 +1378,7 @@ fun AppQuickActionOverlay(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Dock:",
+                        text = "Shortcuts:",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextSecondary

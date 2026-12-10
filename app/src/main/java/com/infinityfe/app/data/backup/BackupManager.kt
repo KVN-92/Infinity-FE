@@ -51,7 +51,7 @@ data class BackupSettingsSnapshot(
     val hapticFeedbackEnabled: Boolean = true,
     val analogDeadzone: Float = 0.55f,
     val dynamicAccentEnabled: Boolean = true,
-    val fixedAccentHex: String = "#7DD3FC",
+    val fixedAccentHex: String = "AUTO",
     val autoImportLocalMedia: Boolean = true,
     val screenScraperUser: String = "",
     val homeLauncherEnabled: Boolean = false,

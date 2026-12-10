@@ -114,7 +114,7 @@ import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 
 enum class EmulatorPickerTab(val label: String, val tagSuffix: String) {
-    CORE_SELECTOR("RetroArch Cores", "core_selector"),
+    CORE_SELECTOR("RetroArch Players", "core_selector"),
     APP_PICKER("Installed Apps", "app_picker")
 }
 
@@ -295,18 +295,18 @@ fun EmulatorPickerScreen(
                 EmulatorPickerTab.CORE_SELECTOR -> {
                     val detectedCount = compatibleCores.count { it.isDetectedOnDisk }
                     val coreSubtitle = when {
-                        compatibleCores.isEmpty() -> "No RetroArch cores mapped for this console"
+                        compatibleCores.isEmpty() -> "No RetroArch players fit this console"
                         detectedCount > 0 && scanResult.hasRetroArchInstalled ->
-                            "$detectedCount detected • ${compatibleCores.size} compatible"
+                            "$detectedCount ready • ${compatibleCores.size} compatible"
                         scanResult.hasRetroArchInstalled ->
                             "RetroArch installed • ${compatibleCores.size} compatible"
                         else ->
-                            "${compatibleCores.size} compatible (Install RetroArch to run)"
+                            "${compatibleCores.size} compatible (Install RetroArch to play)"
                     }
                     add(
                         PickerGridItem.SectionHeader(
                             id = "compatible_cores",
-                            title = "RetroArch Cores",
+                            title = "RetroArch Players",
                             subtitle = coreSubtitle
                         )
                     )
@@ -322,9 +322,9 @@ fun EmulatorPickerScreen(
                             PickerGridItem.InfoBanner(
                                 id = "empty_cores",
                                 message = if (searchQuery.isNotBlank()) {
-                                    "No compatible RetroArch cores match \"$searchQuery\"."
+                                    "No compatible RetroArch players match \"$searchQuery\"."
                                 } else {
-                                    "No compatible RetroArch cores apply to this console. Switch to Installed Apps (R1) to pick a standalone app."
+                                    "No RetroArch players fit this console. Switch to Installed Apps (R1) to pick a standalone app."
                                 }
                             )
                         )
@@ -335,7 +335,7 @@ fun EmulatorPickerScreen(
                     val appsSubtitle = if (showAllApps) {
                         "All ${filteredApps.size} installed apps"
                     } else {
-                        "$capableAppsCount capable emulator app${if (capableAppsCount == 1) "" else "s"}"
+                        "$capableAppsCount compatible game app${if (capableAppsCount == 1) "" else "s"}"
                     }
                     add(
                         PickerGridItem.SectionHeader(
@@ -358,11 +358,11 @@ fun EmulatorPickerScreen(
                                 id = "empty_apps",
                                 message = when {
                                     searchQuery.isNotBlank() && !showAllApps ->
-                                        "No compatible emulator apps match \"$searchQuery\". Turn on 'Show All Installed Apps' above to search every installed app."
+                                        "No compatible game apps match \"$searchQuery\". Turn on 'Show All Installed Apps' above to search every app on your device."
                                     searchQuery.isNotBlank() ->
                                         "No installed apps match \"$searchQuery\"."
                                     else ->
-                                        "No compatible standalone emulator apps detected. Turn on 'Show All Installed Apps' above to pick any installed Android app."
+                                        "No compatible standalone game apps found. Turn on 'Show All Installed Apps' above to pick any installed Android app."
                                 }
                             )
                         )
@@ -584,11 +584,11 @@ fun EmulatorPickerScreen(
             )
         } else {
             when (val item = focusedItem) {
-                is PickerGridItem.AutoRow -> onFocusedItemChanged(options.autoTitle, "Auto-Detect Core or Standalone App")
+                is PickerGridItem.AutoRow -> onFocusedItemChanged(options.autoTitle, "Auto-Pick Best Player or App")
                 is PickerGridItem.CompatibleCoreTile -> onFocusedItemChanged(item.coreOption.displayName, item.coreOption.coreFileName)
                 is PickerGridItem.ShowAllAppsToggleRow -> onFocusedItemChanged(
                     "Show All Installed Apps",
-                    if (showAllApps) "Showing all installed Android apps" else "Filtered to capable emulator apps"
+                    if (showAllApps) "Showing all installed Android apps" else "Showing compatible game apps"
                 )
                 is PickerGridItem.FilteredAppTile -> onFocusedItemChanged(
                     item.appOption.app.label.ifBlank { item.appOption.app.packageName },
@@ -783,7 +783,7 @@ fun EmulatorPickerScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.semantics { heading() }
                             )
-                            val summaryLine = "$subtitle • ${compatibleCores.size} core${if (compatibleCores.size == 1) "" else "s"} • $capableAppsCount capable app${if (capableAppsCount == 1) "" else "s"}"
+                            val summaryLine = "$subtitle • ${compatibleCores.size} player${if (compatibleCores.size == 1) "" else "s"} • $capableAppsCount game app${if (capableAppsCount == 1) "" else "s"}"
                             Text(
                                 text = summaryLine,
                                 style = MaterialTheme.typography.labelSmall,
@@ -802,7 +802,7 @@ fun EmulatorPickerScreen(
                                 .testTag("emulator_picker_active_pill")
                         ) {
                             Text(
-                                text = "Assigned: $currentAssignedSummary",
+                                text = "Using: $currentAssignedSummary",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = accent,
@@ -885,11 +885,11 @@ fun EmulatorPickerScreen(
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
                                 placeholder = when (activeTab) {
-                                    EmulatorPickerTab.CORE_SELECTOR -> "Search compatible RetroArch cores..."
+                                    EmulatorPickerTab.CORE_SELECTOR -> "Search compatible RetroArch players..."
                                     EmulatorPickerTab.APP_PICKER -> if (showAllApps) {
                                         "Search all installed Android apps..."
                                     } else {
-                                        "Search capable emulator apps..."
+                                        "Search compatible game apps..."
                                     }
                                 },
                                 activeTextEditId = activeTextEditId,
@@ -1077,15 +1077,15 @@ fun EmulatorPickerScreen(
                                 val resolved = options.resolvedAutoItem
                                 val resolvedSubtitle = when {
                                     resolved != null && resolved.isCoreDetectedOnDisk ->
-                                        "Auto Core: ${resolved.profile.name} ✓"
+                                        "Auto Player: ${resolved.profile.name} ✓"
                                     resolved != null && resolved.isInstalled ->
                                         "Auto App: ${resolved.profile.name} ✓"
-                                    else -> "None (No cores or emulators installed)"
+                                    else -> "None (No game players installed)"
                                 }
                                 val primaryBadge = when {
                                     isSelected -> "ACTIVE" to accent
                                     resolved?.detectionSource == DetectionSource.RETROARCH_CORE ->
-                                        "DETECTED" to InfinityColors.Success
+                                        "READY" to InfinityColors.Success
                                     resolved?.detectionSource == DetectionSource.STANDALONE_APP ->
                                         "STANDALONE" to accent
                                     resolved?.isInstalled == true -> "READY" to InfinityColors.Success
@@ -1119,7 +1119,7 @@ fun EmulatorPickerScreen(
                                     subtitle = if (showAllApps) {
                                         "Showing all ${filteredApps.size} installed Android apps"
                                     } else {
-                                        "Filtered to $capableAppsCount capable emulator app${if (capableAppsCount == 1) "" else "s"}"
+                                        "Showing $capableAppsCount compatible game app${if (capableAppsCount == 1) "" else "s"}"
                                     },
                                     isFocused = isFocused,
                                     accent = accent,
@@ -1153,9 +1153,9 @@ fun EmulatorPickerScreen(
                                     (activeSelectedCoreBase != null && activeSelectedCoreBase.equals(coreOpt.coreBaseName, ignoreCase = true))
                                 val statusBadge: Pair<String, Color> = when {
                                     isSelected -> "ACTIVE" to accent
-                                    coreOpt.isDetectedOnDisk -> "DETECTED" to InfinityColors.Success
-                                    scanResult.hasRetroArchInstalled -> "CORE" to accent
-                                    else -> "NO RA" to InfinityColors.TextMuted
+                                    coreOpt.isDetectedOnDisk -> "READY" to InfinityColors.Success
+                                    scanResult.hasRetroArchInstalled -> "PLAYER" to accent
+                                    else -> "NEED RA" to InfinityColors.TextMuted
                                 }
                                 EmulatorPickerGridCard(
                                     title = coreOpt.displayName,
@@ -1185,7 +1185,7 @@ fun EmulatorPickerScreen(
                                         app.packageName in activeSelectedItem.profile.allCandidatePackages())
                                 val statusBadge: Pair<String, Color> = when {
                                     isSelected -> "ACTIVE" to accent
-                                    appOpt.isCapableForPlatform -> "COMPAT" to accent
+                                    appOpt.isCapableForPlatform -> "FIT" to accent
                                     else -> "APP" to InfinityColors.TextSecondary
                                 }
                                 EmulatorPickerGridCard(

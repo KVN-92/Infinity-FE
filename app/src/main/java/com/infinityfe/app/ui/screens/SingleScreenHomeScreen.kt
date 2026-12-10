@@ -731,7 +731,7 @@ fun SingleScreenHomeScreen(
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                         onTouchInput = onTouchInput,
                                         searchFieldId = "library_search",
-                                        searchPlaceholder = "Search ROMs..."
+                                        searchPlaceholder = "Search games..."
                                     )
                                 }
                                 if (tier.openedConsoleId == COLLECTIONS_FOLDER_ID ||
@@ -1035,7 +1035,7 @@ private fun SingleScreenLandscapeShowcasePane(
         if (targetGame == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "Select a game on the left to preview artwork and metadata",
+                    text = "Pick a game on the left to see its cover and details",
                     style = MaterialTheme.typography.bodyMedium,
                     color = InfinityColors.TextMuted,
                     textAlign = TextAlign.Center

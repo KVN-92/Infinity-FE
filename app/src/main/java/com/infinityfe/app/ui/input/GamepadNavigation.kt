@@ -903,11 +903,11 @@ fun handleSettingsGamepadAction(
                 true
             }
             GamepadAction.PREV_PLATFORM -> {
-                coordinator.moveFocusedSettingsCategory(-1)
+                coordinator.moveFocusedSettingsCategoryPage(-1)
                 true
             }
             GamepadAction.NEXT_PLATFORM -> {
-                coordinator.moveFocusedSettingsCategory(1)
+                coordinator.moveFocusedSettingsCategoryPage(1)
                 true
             }
             GamepadAction.CONFIRM -> {

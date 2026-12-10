@@ -162,9 +162,12 @@ data class DualScreenUiState(
     val selectedPlannedAchievementId: Int? = null,
     val selectedSettingsCategory: SettingsCategory? = null,
     val selectedSettingsSubcategory: SettingsSubcategory? = null,
-    val focusedSettingsCategory: SettingsCategory = SettingsCategory.LIBRARY,
+    val focusedSettingsCategory: SettingsCategory = SettingsCategory.ROM_FOLDERS,
     val settingsCategoryGridColumns: Int = 3,
     val settingsDetailFocused: Boolean = false,
+    val isSettingsSearchOpen: Boolean = false,
+    val settingsSearchQuery: String = "",
+    val settingsSearchFocusIndex: Int = 0,
     val focusedSettingsItemIndex: Int = 0,
     val settingsDetailItemCount: Int = 0,
     val settingsActivateNonce: Int = 0,
@@ -218,8 +221,9 @@ data class DualScreenUiState(
     val appDrawerActionMenuSlotIndex: Int? = null,
     val appDrawerActionMenuFocusIndex: Int = 0,
     val appDrawerAssigningDockSlot: Int? = null,
-    val unifiedAccentColorArgb: Long = 0xFF7DD3FCL,
-    val dynamicAccentColorArgb: Long = 0xFF7DD3FCL,
+    val unifiedAccentColorArgb: Long = 0xFF9366E8L,
+    val secondaryAccentColorArgb: Long = 0xFFC084FCL,
+    val dynamicAccentColorArgb: Long = 0xFF9366E8L,
     val yHoldProgress: Float = 0f,
     val isPortraitTestMode: Boolean = false,
     val focusedEmulatorPickerTitle: String? = null,
@@ -895,6 +899,96 @@ class DualScreenCoordinator(
                 )
             }
         }
+    }
+
+    fun moveFocusedSettingsCategoryPage(deltaPage: Int, visibleRows: Int = 2) {
+        val categories = SettingsCategory.entries
+        if (categories.isEmpty()) return
+        _state.update { current ->
+            val cols = current.settingsCategoryGridColumns.coerceAtLeast(1)
+            val pageSize = (cols * visibleRows.coerceAtLeast(1)).coerceAtLeast(1)
+            val totalPages = ((categories.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+            val idx = categories.indexOf(current.focusedSettingsCategory).coerceAtLeast(0)
+            val curPage = idx / pageSize
+            val offsetInPage = idx % pageSize
+            val nextPage = (curPage + deltaPage).mod(totalPages)
+            val nextIdx = (nextPage * pageSize + offsetInPage).coerceIn(0, categories.size - 1)
+            val next = categories[nextIdx]
+            current.copy(
+                focusedSettingsCategory = next,
+                selectedSettingsCategory = null,
+                selectedSettingsSubcategory = null,
+                settingsDetailFocused = false,
+                settingsDetailItemCount = 0,
+                focusedSettingsItemIndex = 0,
+                focusedSettingsItemMeta = null,
+                settingsGridPositions = null,
+                activeTextEditId = null
+            )
+        }
+    }
+
+    fun openSettingsSearch() {
+        _state.update { current ->
+            current.copy(
+                isSettingsSearchOpen = true,
+                settingsSearchQuery = "",
+                settingsSearchFocusIndex = 0,
+                activeOverlayModalKey = "settings_search_modal",
+                activeTextEditId = null
+            )
+        }
+    }
+
+    fun closeSettingsSearch() {
+        _state.update { current ->
+            current.copy(
+                isSettingsSearchOpen = false,
+                settingsSearchQuery = "",
+                settingsSearchFocusIndex = 0,
+                activeOverlayModalKey = if (current.activeOverlayModalKey == "settings_search_modal") {
+                    null
+                } else {
+                    current.activeOverlayModalKey
+                },
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) {
+                    current.textEditCloseNonce + 1
+                } else {
+                    current.textEditCloseNonce
+                }
+            )
+        }
+    }
+
+    fun setSettingsSearchQuery(query: String) {
+        _state.update { current ->
+            current.copy(
+                settingsSearchQuery = query,
+                settingsSearchFocusIndex = 0
+            )
+        }
+    }
+
+    fun setSettingsSearchFocusIndex(index: Int, totalCount: Int) {
+        _state.update { current ->
+            val clamped = if (totalCount <= 0) 0 else index.coerceIn(0, totalCount - 1)
+            if (current.settingsSearchFocusIndex == clamped) current
+            else current.copy(settingsSearchFocusIndex = clamped)
+        }
+    }
+
+    fun moveSettingsSearchFocus(delta: Int, totalCount: Int) {
+        if (totalCount <= 0) return
+        _state.update { current ->
+            val next = (current.settingsSearchFocusIndex + delta).mod(totalCount)
+            current.copy(settingsSearchFocusIndex = next)
+        }
+    }
+
+    fun jumpToSettingsSearchSubcategory(subcategory: SettingsSubcategory) {
+        closeSettingsSearch()
+        selectSettingsSubcategory(subcategory)
     }
 
     fun cycleSettingsCategoryWhileInDetail(delta: Int) {
@@ -1598,15 +1692,21 @@ class DualScreenCoordinator(
         _state.update { it.copy(dynamicAccentColorArgb = argb) }
     }
 
-    fun setAccentColors(unifiedArgb: Long, backdropGlowArgb: Long) {
+    fun setAccentColors(
+        unifiedArgb: Long,
+        secondaryArgb: Long = unifiedArgb,
+        backdropGlowArgb: Long = unifiedArgb
+    ) {
         _state.update { current ->
             if (current.unifiedAccentColorArgb == unifiedArgb &&
+                current.secondaryAccentColorArgb == secondaryArgb &&
                 current.dynamicAccentColorArgb == backdropGlowArgb
             ) {
                 current
             } else {
                 current.copy(
                     unifiedAccentColorArgb = unifiedArgb,
+                    secondaryAccentColorArgb = secondaryArgb,
                     dynamicAccentColorArgb = backdropGlowArgb
                 )
             }

@@ -22,8 +22,10 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private data class CategoryArtPalette(
+internal data class CategoryArtPalette(
     val primary: Color,
+    val secondary: Color,
+    val tertiary: Color,
     val silverLight: Color,
     val silverMid: Color,
     val highlight: Color,
@@ -35,18 +37,44 @@ private data class CategoryArtPalette(
     val isFocused: Boolean
 )
 
+internal fun categoryColorTriad(category: SettingsCategory): Triple<Color, Color, Color> = when (category) {
+    SettingsCategory.ROM_FOLDERS -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent, InfinityColors.RaAccent)
+    SettingsCategory.LIBRARY -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.LocalLibrarySecondary, InfinityColors.DownloadsAccent)
+    SettingsCategory.EMULATORS -> Triple(InfinityColors.RaAccent, InfinityColors.RaSecondary, InfinityColors.SettingsAccent)
+    SettingsCategory.DISPLAY -> Triple(InfinityColors.DownloadsAccent, InfinityColors.DownloadsSecondary, InfinityColors.LocalLibraryAccent)
+    SettingsCategory.BOTTOM_DOCK -> Triple(InfinityColors.DownloadsAccent, InfinityColors.SettingsAccent, InfinityColors.LocalLibraryAccent)
+    SettingsCategory.CONTROLS -> Triple(InfinityColors.LocalLibrarySecondary, InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent)
+    SettingsCategory.THEME_VISUALS -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.RommAccent, InfinityColors.DownloadsAccent)
+    SettingsCategory.ANDROID_APPS -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.LocalLibraryAccent)
+    SettingsCategory.ACCOUNTS -> Triple(InfinityColors.RommAccent, InfinityColors.RommSecondary, InfinityColors.DownloadsAccent)
+    SettingsCategory.RETROACHIEVEMENTS -> Triple(InfinityColors.RaAccent, InfinityColors.RaSecondary, InfinityColors.RommAccent)
+    SettingsCategory.ARTWORK_SCRAPERS -> Triple(InfinityColors.RommAccent, InfinityColors.RaAccent, InfinityColors.DownloadsAccent)
+    SettingsCategory.LAUNCHER_SETUP -> Triple(InfinityColors.DownloadsAccent, InfinityColors.SettingsAccent, InfinityColors.RaAccent)
+    SettingsCategory.PERMISSIONS_ROLES -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.RaAccent)
+    SettingsCategory.BACKUPS_VAULT -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent)
+    SettingsCategory.DOWNLOADS_NETWORK -> Triple(InfinityColors.DownloadsAccent, InfinityColors.DownloadsSecondary, InfinityColors.SettingsAccent)
+    SettingsCategory.DEVICE_TELEMETRY -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.RaAccent)
+    SettingsCategory.DIAGNOSTICS_LOGS -> Triple(InfinityColors.RaAccent, InfinityColors.RommAccent, InfinityColors.DownloadsAccent)
+    SettingsCategory.ABOUT -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.LocalLibraryAccent)
+}
+
 /**
- * Bespoke charcoal-and-silver duotone Canvas illustrations with a single unified accent
- * highlight for each Level 1 Settings category card.
- * Scales responsively from DrawScope bounds across 6.0" primary and 3.92" compact displays.
+ * Multi-tone calibrated Canvas illustrations for each of the
+ * 18 Level 1 Settings category cards across 3x2 views.
+ * Scales responsively across 6.0" primary and 3.92" compact displays.
  */
 @Composable
 fun SettingsCategoryIllustration(
     category: SettingsCategory,
     accentColor: Color,
     isFocused: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    secondaryColor: Color = Color.Unspecified
 ) {
+    val (defaultPrimary, defaultSecondary, defaultTertiary) = categoryColorTriad(category)
+    val resolvedPrimary = if (accentColor != Color.Unspecified) accentColor else defaultPrimary
+    val resolvedSecondary = if (secondaryColor != Color.Unspecified) secondaryColor else defaultSecondary
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -56,45 +84,63 @@ fun SettingsCategoryIllustration(
         val cx = w * 0.5f
         val cy = h * 0.5f
 
+        val alphaBoost = if (isFocused) 1f else 0.84f
         val palette = CategoryArtPalette(
-            primary = if (isFocused) accentColor else accentColor.copy(alpha = 0.78f),
-            silverLight = if (isFocused) InfinityColors.BrushedSilverLight else InfinityColors.BrushedSilverLight.copy(alpha = 0.78f),
-            silverMid = if (isFocused) InfinityColors.BrushedSilverMid else InfinityColors.BrushedSilverMid.copy(alpha = 0.72f),
-            highlight = Color.White.copy(alpha = if (isFocused) 0.76f else 0.42f),
-            shellTop = if (isFocused) Color(0xFF282B34) else Color(0xFF1F222A),
-            shellBottom = Color(0xFF101218),
-            recess = Color(0xFF07080B),
-            rim = if (isFocused) InfinityColors.BrushedSilverLight.copy(alpha = 0.62f) else InfinityColors.BrushedSilverMid.copy(alpha = 0.34f),
-            strokePx = (unit * 0.022f).coerceIn(1.3f, 2.3f),
+            primary = resolvedPrimary.copy(alpha = alphaBoost),
+            secondary = resolvedSecondary.copy(alpha = alphaBoost),
+            tertiary = defaultTertiary.copy(alpha = if (isFocused) 0.94f else 0.76f),
+            silverLight = if (isFocused) InfinityColors.BrushedSilverLight else InfinityColors.BrushedSilverLight.copy(alpha = 0.80f),
+            silverMid = if (isFocused) InfinityColors.BrushedSilverMid else InfinityColors.BrushedSilverMid.copy(alpha = 0.74f),
+            highlight = Color.White.copy(alpha = if (isFocused) 0.84f else 0.50f),
+            shellTop = lerp(Color(0xFF20253A), resolvedPrimary, if (isFocused) 0.16f else 0.09f),
+            shellBottom = Color(0xFF0A0D18),
+            recess = Color(0xFF060711),
+            rim = lerp(InfinityColors.BrushedSilverMid, resolvedPrimary, if (isFocused) 0.42f else 0.25f)
+                .copy(alpha = if (isFocused) 0.78f else 0.46f),
+            strokePx = (unit * 0.023f).coerceIn(1.3f, 2.3f),
             isFocused = isFocused
         )
 
-        // Subtle single-tone ambient wash anchored behind every pictured artwork
+        // Dual-tone electric cyberpunk radial aura behind artwork
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.primary.copy(alpha = if (isFocused) 0.16f else 0.06f),
+                    palette.primary.copy(alpha = if (isFocused) 0.26f else 0.12f),
+                    palette.secondary.copy(alpha = if (isFocused) 0.12f else 0.05f),
                     Color.Transparent
                 ),
-                center = Offset(cx, cy),
-                radius = unit * 0.74f
+                center = Offset(cx - unit * 0.08f, cy - unit * 0.06f),
+                radius = unit * 0.78f
             ),
-            radius = unit * 0.74f,
-            center = Offset(cx, cy)
+            radius = unit * 0.78f,
+            center = Offset(cx - unit * 0.08f, cy - unit * 0.06f)
         )
 
         when (category) {
+            SettingsCategory.ROM_FOLDERS -> drawRomFoldersCategoryArt(cx, cy, unit, palette)
             SettingsCategory.LIBRARY -> drawLibraryStorageArt(cx, cy, unit, palette)
-            SettingsCategory.DISPLAY -> drawDualScreenClamshellArt(cx, cy, unit, palette)
-            SettingsCategory.ACCOUNTS -> drawCloudTrophyShieldArt(cx, cy, unit, palette)
             SettingsCategory.EMULATORS -> drawChipAndroidGearArt(cx, cy, unit, palette)
+            SettingsCategory.DISPLAY -> drawDualScreenClamshellArt(cx, cy, unit, palette)
+            SettingsCategory.BOTTOM_DOCK -> drawBottomDockCategoryArt(cx, cy, unit, palette)
             SettingsCategory.CONTROLS -> drawGamepadSwatchesArt(cx, cy, unit, palette)
+            SettingsCategory.THEME_VISUALS -> drawThemeVisualsCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.ANDROID_APPS -> drawAndroidAppsCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.ACCOUNTS -> drawCloudTrophyShieldArt(cx, cy, unit, palette)
+            SettingsCategory.RETROACHIEVEMENTS -> drawRetroAchievementsCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.ARTWORK_SCRAPERS -> drawArtworkScrapersCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.LAUNCHER_SETUP -> drawLauncherSetupCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.PERMISSIONS_ROLES -> drawPermissionsRolesCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.BACKUPS_VAULT -> drawBackupsVaultCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.DOWNLOADS_NETWORK -> drawDownloadsNetworkCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.DEVICE_TELEMETRY -> drawDeviceTelemetryCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.DIAGNOSTICS_LOGS -> drawDiagnosticsLogsCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.ABOUT -> drawAboutDiagnosticsArt(cx, cy, unit, palette)
         }
     }
 }
 
 /**
- * Library & Storage: Charcoal & silver game cartridge + SD storage card + folder stack.
+ * 1. Library & Storage: Electric Violet/Magenta cartridge + Cyan microSD card + neon folder stack.
  */
 private fun DrawScope.drawLibraryStorageArt(
     cx: Float,
@@ -102,7 +148,6 @@ private fun DrawScope.drawLibraryStorageArt(
     u: Float,
     p: CategoryArtPalette
 ) {
-    // 1. Back-left: Layered Folder Stack
     val folderLeft = cx - u * 0.62f
     val folderTop = cy - u * 0.26f
     val folderW = u * 0.56f
@@ -123,14 +168,14 @@ private fun DrawScope.drawLibraryStorageArt(
     drawPath(
         path = backTabPath,
         brush = Brush.verticalGradient(
-            colors = listOf(p.shellTop.copy(alpha = 0.85f), p.shellBottom.copy(alpha = 0.92f)),
+            colors = listOf(lerp(p.shellTop, p.tertiary, 0.22f), p.shellBottom),
             startY = folderTop - u * 0.08f,
             endY = folderTop + folderH
         )
     )
     drawPath(
         path = backTabPath,
-        color = p.rim.copy(alpha = 0.40f),
+        color = p.tertiary.copy(alpha = 0.56f),
         style = Stroke(width = p.strokePx * 0.85f, join = StrokeJoin.Round)
     )
 
@@ -149,7 +194,7 @@ private fun DrawScope.drawLibraryStorageArt(
     drawPath(
         path = frontFolderPath,
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF2D313C), p.shellBottom),
+            colors = listOf(lerp(p.shellTop, p.primary, 0.26f), p.shellBottom),
             startY = folderTop,
             endY = folderTop + folderH
         )
@@ -157,21 +202,21 @@ private fun DrawScope.drawLibraryStorageArt(
     drawPath(
         path = frontFolderPath,
         brush = Brush.linearGradient(
-            colors = listOf(p.silverLight, p.silverMid, p.rim.copy(alpha = 0.4f)),
+            colors = listOf(p.secondary, p.primary, p.tertiary),
             start = Offset(folderLeft, folderTop),
             end = Offset(folderLeft + folderW, folderTop + folderH)
         ),
         style = Stroke(width = p.strokePx, join = StrokeJoin.Round)
     )
     drawLine(
-        color = p.silverLight.copy(alpha = 0.48f),
+        brush = Brush.horizontalGradient(listOf(p.tertiary, p.secondary)),
         start = Offset(folderLeft + folderW * 0.14f, folderTop + folderH * 0.34f),
         end = Offset(folderLeft + folderW * 0.78f, folderTop + folderH * 0.34f),
-        strokeWidth = p.strokePx * 0.9f,
+        strokeWidth = p.strokePx * 1.1f,
         cap = StrokeCap.Round
     )
 
-    // 2. Center Hero: Stylized Retro Game Cartridge
+    // Center Hero: Cyberpunk Game Cartridge
     val cartW = u * 0.62f
     val cartH = u * 0.74f
     val cartLeft = cx - cartW * 0.52f
@@ -190,7 +235,7 @@ private fun DrawScope.drawLibraryStorageArt(
         close()
     }
     drawRoundRect(
-        color = Color.Black.copy(alpha = 0.52f),
+        color = Color.Black.copy(alpha = 0.54f),
         topLeft = Offset(cartLeft - u * 0.02f, cartTop + u * 0.04f),
         size = Size(cartW + u * 0.04f, cartH),
         cornerRadius = CornerRadius(u * 0.06f)
@@ -206,25 +251,21 @@ private fun DrawScope.drawLibraryStorageArt(
     for (i in 0..2) {
         val gy = cartTop + u * (0.065f + i * 0.042f)
         drawLine(
-            color = p.silverMid.copy(alpha = 0.52f),
+            color = if (i == 0) p.primary.copy(alpha = 0.75f) else p.silverMid.copy(alpha = 0.55f),
             start = Offset(cartLeft + u * 0.08f, gy),
             end = Offset(cartLeft + cartW - notch - u * 0.04f, gy),
-            strokeWidth = p.strokePx * 0.8f,
+            strokeWidth = p.strokePx * 0.85f,
             cap = StrokeCap.Round
         )
     }
-    // Recessed duotone cartridge label with single unified accent highlight
+
     val lblX = cartLeft + u * 0.08f
     val lblY = cartTop + u * 0.22f
     val lblW = cartW - u * 0.16f
     val lblH = cartH * 0.46f
     drawRoundRect(
         brush = Brush.linearGradient(
-            colors = listOf(
-                p.primary.copy(alpha = if (p.isFocused) 0.86f else 0.62f),
-                lerp(p.shellTop, p.primary, 0.28f),
-                p.recess
-            ),
+            colors = listOf(p.primary, p.secondary, p.tertiary.copy(alpha = 0.88f)),
             start = Offset(lblX, lblY),
             end = Offset(lblX + lblW, lblY + lblH)
         ),
@@ -233,31 +274,32 @@ private fun DrawScope.drawLibraryStorageArt(
         cornerRadius = CornerRadius(u * 0.045f)
     )
     drawRoundRect(
-        color = p.recess.copy(alpha = 0.45f),
+        color = p.recess.copy(alpha = 0.46f),
         topLeft = Offset(lblX + lblW * 0.08f, lblY + lblH * 0.56f),
         size = Size(lblW * 0.84f, lblH * 0.32f),
         cornerRadius = CornerRadius(u * 0.02f)
     )
     drawCircle(
-        color = p.silverLight.copy(alpha = 0.90f),
+        color = InfinityColors.RaAccent.copy(alpha = 0.94f),
         radius = lblH * 0.16f,
         center = Offset(lblX + lblW * 0.28f, lblY + lblH * 0.34f)
     )
     drawLine(
-        color = p.silverLight.copy(alpha = 0.78f),
+        color = Color.White.copy(alpha = 0.92f),
         start = Offset(lblX + lblW * 0.50f, lblY + lblH * 0.28f),
         end = Offset(lblX + lblW * 0.86f, lblY + lblH * 0.28f),
-        strokeWidth = p.strokePx * 1.1f,
+        strokeWidth = p.strokePx * 1.15f,
         cap = StrokeCap.Round
     )
     drawLine(
-        color = p.silverMid.copy(alpha = 0.65f),
+        color = p.silverLight.copy(alpha = 0.80f),
         start = Offset(lblX + lblW * 0.50f, lblY + lblH * 0.44f),
         end = Offset(lblX + lblW * 0.76f, lblY + lblH * 0.44f),
         strokeWidth = p.strokePx * 0.9f,
         cap = StrokeCap.Round
     )
-    // Brushed silver connector pin strip
+
+    // Gold-plated cartridge pins
     val pinStripY = cartTop + cartH - u * 0.11f
     val pinCount = 6
     val pinSpan = cartW - u * 0.20f
@@ -265,7 +307,7 @@ private fun DrawScope.drawLibraryStorageArt(
     for (i in 0 until pinCount) {
         val px = cartLeft + u * 0.11f + i * pinStep
         drawRoundRect(
-            color = p.silverLight.copy(alpha = if (p.isFocused) 0.84f else 0.56f),
+            brush = Brush.verticalGradient(listOf(InfinityColors.RaAccent, InfinityColors.RaSecondary)),
             topLeft = Offset(px, pinStripY),
             size = Size(pinStep * 0.58f, u * 0.08f),
             cornerRadius = CornerRadius(u * 0.015f)
@@ -274,14 +316,14 @@ private fun DrawScope.drawLibraryStorageArt(
     drawPath(
         path = cartPath,
         brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverMid, p.rim),
+            colors = listOf(p.highlight, p.secondary, p.primary),
             start = Offset(cartLeft, cartTop),
             end = Offset(cartLeft + cartW, cartTop + cartH)
         ),
-        style = Stroke(width = p.strokePx * 1.05f, join = StrokeJoin.Round)
+        style = Stroke(width = p.strokePx * 1.1f, join = StrokeJoin.Round)
     )
 
-    // 3. Front-right overlap: Stylized SD Storage Card
+    // Front-right overlap: Electric Cyan microSD Card
     val sdW = u * 0.42f
     val sdH = u * 0.52f
     val sdLeft = cx + u * 0.20f
@@ -312,7 +354,7 @@ private fun DrawScope.drawLibraryStorageArt(
     drawPath(
         path = sdPath,
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF23262F), Color(0xFF0C0E13)),
+            colors = listOf(lerp(p.shellTop, p.tertiary, 0.22f), Color(0xFF0A0D18)),
             startY = sdTop,
             endY = sdTop + sdH
         )
@@ -320,29 +362,27 @@ private fun DrawScope.drawLibraryStorageArt(
     for (i in 0..3) {
         val cxPin = sdLeft + u * 0.065f + i * (sdW * 0.155f)
         drawRoundRect(
-            color = p.silverLight.copy(alpha = 0.85f),
+            brush = Brush.verticalGradient(listOf(InfinityColors.RaAccent, InfinityColors.RaSecondary)),
             topLeft = Offset(cxPin, sdTop + u * 0.05f),
             size = Size(sdW * 0.095f, sdH * 0.18f),
             cornerRadius = CornerRadius(u * 0.015f)
         )
     }
     drawRoundRect(
-        brush = Brush.horizontalGradient(
-            colors = listOf(p.primary.copy(alpha = 0.85f), p.silverMid)
-        ),
+        brush = Brush.horizontalGradient(colors = listOf(p.tertiary, p.primary, p.secondary)),
         topLeft = Offset(sdLeft + u * 0.06f, sdTop + sdH * 0.48f),
         size = Size(sdW - u * 0.12f, sdH * 0.36f),
         cornerRadius = CornerRadius(u * 0.03f)
     )
     drawLine(
-        color = p.recess.copy(alpha = 0.78f),
+        color = Color.White.copy(alpha = 0.85f),
         start = Offset(sdLeft + u * 0.11f, sdTop + sdH * 0.61f),
         end = Offset(sdLeft + sdW - u * 0.11f, sdTop + sdH * 0.61f),
         strokeWidth = p.strokePx * 1.1f,
         cap = StrokeCap.Round
     )
     drawLine(
-        color = p.recess.copy(alpha = 0.56f),
+        color = Color.White.copy(alpha = 0.60f),
         start = Offset(sdLeft + u * 0.11f, sdTop + sdH * 0.73f),
         end = Offset(sdLeft + sdW - u * 0.19f, sdTop + sdH * 0.73f),
         strokeWidth = p.strokePx * 0.9f,
@@ -351,7 +391,7 @@ private fun DrawScope.drawLibraryStorageArt(
     drawPath(
         path = sdPath,
         brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverLight, p.primary.copy(alpha = 0.75f)),
+            colors = listOf(p.highlight, p.tertiary, p.secondary),
             start = Offset(sdLeft, sdTop),
             end = Offset(sdLeft + sdW, sdTop + sdH)
         ),
@@ -360,7 +400,7 @@ private fun DrawScope.drawLibraryStorageArt(
 }
 
 /**
- * Display & Dual-Screen: Charcoal & silver dual-screen clamshell with unified accent displays.
+ * 2. Display & Dual-Screen: High-voltage Cyan/Plasma clamshell with multi-color card showcase & RGB ABXY.
  */
 private fun DrawScope.drawDualScreenClamshellArt(
     cx: Float,
@@ -384,17 +424,16 @@ private fun DrawScope.drawDualScreenClamshellArt(
     )
     drawRoundRect(
         brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverMid, p.rim),
+            colors = listOf(p.highlight, p.primary, p.secondary, p.tertiary),
             start = topLeft,
             end = Offset(topLeft.x + topShellW, topLeft.y + topShellH)
         ),
         topLeft = topLeft,
         size = Size(topShellW, topShellH),
         cornerRadius = CornerRadius(u * 0.09f),
-        style = Stroke(width = p.strokePx * 1.05f)
+        style = Stroke(width = p.strokePx * 1.1f)
     )
 
-    // Top 16:9 Screen
     val topScrPadX = u * 0.08f
     val topScrPadY = u * 0.055f
     val topScrPos = Offset(topLeft.x + topScrPadX, topLeft.y + topScrPadY)
@@ -403,8 +442,8 @@ private fun DrawScope.drawDualScreenClamshellArt(
         brush = Brush.linearGradient(
             colors = listOf(
                 p.recess,
-                lerp(p.recess, p.primary, if (p.isFocused) 0.36f else 0.18f),
-                p.recess
+                lerp(p.recess, p.primary, if (p.isFocused) 0.34f else 0.20f),
+                lerp(p.recess, p.tertiary, if (p.isFocused) 0.24f else 0.14f)
             ),
             start = topScrPos,
             end = Offset(topScrPos.x + topScrSize.width, topScrPos.y + topScrSize.height)
@@ -414,37 +453,39 @@ private fun DrawScope.drawDualScreenClamshellArt(
         cornerRadius = CornerRadius(u * 0.045f)
     )
     drawRoundRect(
-        color = p.primary.copy(alpha = if (p.isFocused) 0.72f else 0.36f),
+        brush = Brush.horizontalGradient(listOf(p.primary, p.secondary, p.tertiary)),
         topLeft = topScrPos,
         size = topScrSize,
         cornerRadius = CornerRadius(u * 0.045f),
-        style = Stroke(width = p.strokePx * 0.75f)
+        style = Stroke(width = p.strokePx * 0.85f)
     )
     val miniCardH = topScrSize.height * 0.56f
     val miniCardW = topScrSize.width * 0.22f
     val miniY = topScrPos.y + topScrSize.height * 0.24f
+    val cardAccents = listOf(InfinityColors.LocalLibraryAccent, p.primary, InfinityColors.RommAccent)
     for (i in -1..1) {
         val isCenter = i == 0
-        val cardScale = if (isCenter) 1.15f else 0.86f
+        val cardScale = if (isCenter) 1.16f else 0.88f
         val cw = miniCardW * cardScale
         val ch = miniCardH * cardScale
         val mx = cx + i * (miniCardW * 1.25f) - cw * 0.5f
         val my = miniY + (miniCardH - ch) * 0.5f
+        val cCol = cardAccents[i + 1]
         drawRoundRect(
-            color = if (isCenter) p.primary.copy(alpha = 0.88f) else p.silverMid.copy(alpha = 0.34f),
+            brush = Brush.verticalGradient(listOf(lerp(cCol, Color.White, 0.2f), cCol.copy(alpha = 0.72f))),
             topLeft = Offset(mx, my),
             size = Size(cw, ch),
             cornerRadius = CornerRadius(u * 0.022f)
         )
     }
 
-    // Central Cylindrical Clamshell Hinge
+    // Central Cylindrical Hinge
     val hingeW = topShellW * 0.90f
     val hingeH = u * 0.085f
     val hingePos = Offset(cx - hingeW * 0.5f, topLeft.y + topShellH - u * 0.01f)
     drawRoundRect(
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF3A3E4A), Color(0xFF1D2028), Color(0xFF0E1015)),
+            colors = listOf(lerp(Color(0xFF333C56), p.primary, 0.20f), Color(0xFF151A2B), Color(0xFF0A0D18)),
             startY = hingePos.y,
             endY = hingePos.y + hingeH
         ),
@@ -453,22 +494,14 @@ private fun DrawScope.drawDualScreenClamshellArt(
         cornerRadius = CornerRadius(hingeH * 0.5f)
     )
     drawLine(
-        color = p.silverLight.copy(alpha = 0.50f),
+        brush = Brush.horizontalGradient(listOf(p.primary.copy(alpha = 0.65f), p.silverLight, p.tertiary.copy(alpha = 0.65f))),
         start = Offset(hingePos.x + u * 0.08f, hingePos.y + hingeH * 0.30f),
         end = Offset(hingePos.x + hingeW - u * 0.08f, hingePos.y + hingeH * 0.30f),
-        strokeWidth = p.strokePx * 0.65f,
+        strokeWidth = p.strokePx * 0.7f,
         cap = StrokeCap.Round
     )
-    drawCircle(
-        color = p.primary,
-        radius = u * 0.020f,
-        center = Offset(hingePos.x + hingeW - u * 0.08f, hingePos.y + hingeH * 0.52f)
-    )
-    drawCircle(
-        color = p.silverLight.copy(alpha = 0.65f),
-        radius = u * 0.016f,
-        center = Offset(hingePos.x + hingeW - u * 0.14f, hingePos.y + hingeH * 0.52f)
-    )
+    drawCircle(p.primary, u * 0.022f, Offset(hingePos.x + hingeW - u * 0.08f, hingePos.y + hingeH * 0.52f))
+    drawCircle(InfinityColors.SettingsAccent, u * 0.018f, Offset(hingePos.x + hingeW - u * 0.14f, hingePos.y + hingeH * 0.52f))
 
     // Bottom Clamshell Deck
     val botShellW = u * 1.14f
@@ -486,7 +519,7 @@ private fun DrawScope.drawDualScreenClamshellArt(
     )
     drawRoundRect(
         brush = Brush.linearGradient(
-            colors = listOf(p.rim, p.silverMid, p.rim.copy(alpha = 0.5f)),
+            colors = listOf(p.secondary, p.primary, p.tertiary),
             start = botLeft,
             end = Offset(botLeft.x + botShellW, botLeft.y + botShellH)
         ),
@@ -496,16 +529,13 @@ private fun DrawScope.drawDualScreenClamshellArt(
         style = Stroke(width = p.strokePx * 1.05f)
     )
 
-    // Bottom 31:27 Companion Screen
+    // Bottom 31:27 Companion Screen with multi-color bento tiles
     val botScrW = botShellW * 0.44f
     val botScrH = botShellH * 0.78f
     val botScrPos = Offset(cx - botScrW * 0.5f, botLeft.y + (botShellH - botScrH) * 0.5f)
     drawRoundRect(
         brush = Brush.linearGradient(
-            colors = listOf(
-                p.recess,
-                lerp(p.recess, p.primary, if (p.isFocused) 0.28f else 0.14f)
-            ),
+            colors = listOf(p.recess, lerp(p.recess, p.secondary, 0.24f)),
             start = botScrPos,
             end = Offset(botScrPos.x + botScrW, botScrPos.y + botScrH)
         ),
@@ -514,20 +544,27 @@ private fun DrawScope.drawDualScreenClamshellArt(
         cornerRadius = CornerRadius(u * 0.04f)
     )
     drawRoundRect(
-        color = p.silverMid.copy(alpha = 0.55f),
+        color = p.primary.copy(alpha = 0.75f),
         topLeft = botScrPos,
         size = Size(botScrW, botScrH),
         cornerRadius = CornerRadius(u * 0.04f),
-        style = Stroke(width = p.strokePx * 0.7f)
+        style = Stroke(width = p.strokePx * 0.75f)
     )
     val tileW = botScrW * 0.39f
     val tileH = botScrH * 0.34f
     val tilePadX = botScrW * 0.08f
     val tilePadY = botScrH * 0.11f
+    val bentoColors = listOf(
+        p.primary,
+        InfinityColors.LocalLibraryAccent,
+        InfinityColors.RommAccent,
+        InfinityColors.SettingsAccent
+    )
     for (r in 0..1) {
         for (c in 0..1) {
+            val col = bentoColors[r * 2 + c]
             drawRoundRect(
-                color = if (r == 0 && c == 0) p.primary.copy(alpha = 0.85f) else p.silverMid.copy(alpha = 0.38f),
+                brush = Brush.verticalGradient(listOf(col, col.copy(alpha = 0.55f))),
                 topLeft = Offset(
                     botScrPos.x + tilePadX + c * (tileW + botScrW * 0.06f),
                     botScrPos.y + tilePadY + r * (tileH + botScrH * 0.09f)
@@ -538,59 +575,33 @@ private fun DrawScope.drawDualScreenClamshellArt(
         }
     }
 
-    // Left controls: Silver D-pad + Analog Stick
+    // Left controls
     val leftControlX = botLeft.x + botShellW * 0.145f
     val dpadY = botLeft.y + botShellH * 0.36f
     val arm = u * 0.075f
     val thick = u * 0.032f
-    drawRoundRect(
-        color = p.silverLight,
-        topLeft = Offset(leftControlX - arm, dpadY - thick * 0.5f),
-        size = Size(arm * 2f, thick),
-        cornerRadius = CornerRadius(thick * 0.35f)
-    )
-    drawRoundRect(
-        color = p.silverLight,
-        topLeft = Offset(leftControlX - thick * 0.5f, dpadY - arm),
-        size = Size(thick, arm * 2f),
-        cornerRadius = CornerRadius(thick * 0.35f)
-    )
-    drawCircle(
-        color = p.recess,
-        radius = u * 0.056f,
-        center = Offset(leftControlX + u * 0.055f, botLeft.y + botShellH * 0.72f)
-    )
-    drawCircle(
-        color = p.silverLight.copy(alpha = 0.78f),
-        radius = u * 0.056f,
-        center = Offset(leftControlX + u * 0.055f, botLeft.y + botShellH * 0.72f),
-        style = Stroke(width = p.strokePx * 0.8f)
-    )
+    drawRoundRect(p.silverLight, Offset(leftControlX - arm, dpadY - thick * 0.5f), Size(arm * 2f, thick), CornerRadius(thick * 0.35f))
+    drawRoundRect(p.silverLight, Offset(leftControlX - thick * 0.5f, dpadY - arm), Size(thick, arm * 2f), CornerRadius(thick * 0.35f))
+    val leftStickCenter = Offset(leftControlX + u * 0.055f, botLeft.y + botShellH * 0.72f)
+    drawCircle(p.recess, u * 0.056f, leftStickCenter)
+    drawCircle(p.primary, u * 0.056f, leftStickCenter, style = Stroke(width = p.strokePx * 0.9f))
 
-    // Right controls: Brushed silver ABXY cluster + Analog Stick
+    // Right controls: Multi-color cyberpunk ABXY + neon ring stick
     val rightControlX = botLeft.x + botShellW * 0.855f
     val abxyY = botLeft.y + botShellH * 0.36f
     val btnR = u * 0.025f
     val btnSpread = u * 0.060f
-    drawCircle(p.silverMid, btnR, Offset(rightControlX, abxyY - btnSpread))
-    drawCircle(p.primary, btnR, Offset(rightControlX, abxyY + btnSpread))
-    drawCircle(p.silverLight, btnR, Offset(rightControlX - btnSpread, abxyY))
-    drawCircle(p.silverMid, btnR, Offset(rightControlX + btnSpread, abxyY))
-    drawCircle(
-        color = p.recess,
-        radius = u * 0.056f,
-        center = Offset(rightControlX - u * 0.055f, botLeft.y + botShellH * 0.72f)
-    )
-    drawCircle(
-        color = p.silverLight.copy(alpha = 0.78f),
-        radius = u * 0.056f,
-        center = Offset(rightControlX - u * 0.055f, botLeft.y + botShellH * 0.72f),
-        style = Stroke(width = p.strokePx * 0.8f)
-    )
+    drawCircle(InfinityColors.RaAccent, btnR, Offset(rightControlX, abxyY - btnSpread))
+    drawCircle(InfinityColors.SettingsAccent, btnR, Offset(rightControlX, abxyY + btnSpread))
+    drawCircle(InfinityColors.DownloadsSecondary, btnR, Offset(rightControlX - btnSpread, abxyY))
+    drawCircle(InfinityColors.RommAccent, btnR, Offset(rightControlX + btnSpread, abxyY))
+    val rightStickCenter = Offset(rightControlX - u * 0.055f, botLeft.y + botShellH * 0.72f)
+    drawCircle(p.recess, u * 0.056f, rightStickCenter)
+    drawCircle(p.tertiary, u * 0.056f, rightStickCenter, style = Stroke(width = p.strokePx * 0.9f))
 }
 
 /**
- * Accounts & Services: Charcoal cloud server + brushed silver trophy shield with accent detail.
+ * 3. Accounts & Services: Coral-Orange/Amber cloud rack + glowing Trophy Gold shield & chalice.
  */
 private fun DrawScope.drawCloudTrophyShieldArt(
     cx: Float,
@@ -606,13 +617,13 @@ private fun DrawScope.drawCloudTrophyShieldArt(
     for (i in 0..1) {
         val arcR = u * (0.14f + i * 0.085f)
         drawArc(
-            color = p.primary.copy(alpha = (0.72f - i * 0.25f) * if (p.isFocused) 1f else 0.65f),
+            color = if (i == 0) p.tertiary else p.primary.copy(alpha = 0.72f),
             startAngle = 205f,
             sweepAngle = 55f,
             useCenter = false,
             topLeft = Offset(cloudCx - cloudW * 0.42f - arcR * 0.5f, cloudCy - cloudH * 0.52f - arcR * 0.5f),
             size = Size(arcR, arcR),
-            style = Stroke(width = p.strokePx * 0.9f, cap = StrokeCap.Round)
+            style = Stroke(width = p.strokePx * 1.0f, cap = StrokeCap.Round)
         )
     }
 
@@ -622,26 +633,10 @@ private fun DrawScope.drawCloudTrophyShieldArt(
         val rightX = cloudCx + cloudW * 0.42f
         moveTo(leftX + u * 0.12f, baseY)
         lineTo(rightX - u * 0.10f, baseY)
-        cubicTo(
-            rightX + u * 0.08f, baseY,
-            rightX + u * 0.08f, baseY - u * 0.24f,
-            rightX - u * 0.10f, baseY - u * 0.26f
-        )
-        cubicTo(
-            rightX - u * 0.08f, cloudCy - cloudH * 0.46f,
-            cloudCx + u * 0.08f, cloudCy - cloudH * 0.54f,
-            cloudCx - u * 0.04f, cloudCy - cloudH * 0.38f
-        )
-        cubicTo(
-            cloudCx - u * 0.24f, cloudCy - cloudH * 0.52f,
-            leftX + u * 0.02f, cloudCy - cloudH * 0.24f,
-            leftX + u * 0.04f, baseY - u * 0.22f
-        )
-        cubicTo(
-            leftX - u * 0.10f, baseY - u * 0.20f,
-            leftX - u * 0.10f, baseY,
-            leftX + u * 0.12f, baseY
-        )
+        cubicTo(rightX + u * 0.08f, baseY, rightX + u * 0.08f, baseY - u * 0.24f, rightX - u * 0.10f, baseY - u * 0.26f)
+        cubicTo(rightX - u * 0.08f, cloudCy - cloudH * 0.46f, cloudCx + u * 0.08f, cloudCy - cloudH * 0.54f, cloudCx - u * 0.04f, cloudCy - cloudH * 0.38f)
+        cubicTo(cloudCx - u * 0.24f, cloudCy - cloudH * 0.52f, leftX + u * 0.02f, cloudCy - cloudH * 0.24f, leftX + u * 0.04f, baseY - u * 0.22f)
+        cubicTo(leftX - u * 0.10f, baseY - u * 0.20f, leftX - u * 0.10f, baseY, leftX + u * 0.12f, baseY)
         close()
     }
     drawPath(
@@ -655,47 +650,33 @@ private fun DrawScope.drawCloudTrophyShieldArt(
     drawPath(
         path = cloudPath,
         brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverLight, p.silverMid),
+            colors = listOf(p.primary, p.secondary, p.tertiary),
             start = Offset(cloudCx - cloudW * 0.5f, cloudCy - cloudH * 0.5f),
             end = Offset(cloudCx + cloudW * 0.5f, cloudCy + cloudH * 0.4f)
         ),
-        style = Stroke(width = p.strokePx * 1.05f, join = StrokeJoin.Round)
+        style = Stroke(width = p.strokePx * 1.1f, join = StrokeJoin.Round)
     )
 
-    // Dual-rack server blades inside the cloud
     val rackW = u * 0.52f
     val rackH = u * 0.13f
     val rackX = cloudCx - rackW * 0.56f
     for (r in 0..1) {
         val ry = cloudCy - u * 0.09f + r * (rackH + u * 0.055f)
+        drawRoundRect(p.recess.copy(alpha = 0.90f), Offset(rackX, ry), Size(rackW, rackH), CornerRadius(u * 0.03f))
         drawRoundRect(
-            color = p.recess.copy(alpha = 0.88f),
-            topLeft = Offset(rackX, ry),
-            size = Size(rackW, rackH),
-            cornerRadius = CornerRadius(u * 0.03f)
-        )
-        drawRoundRect(
-            color = p.rim.copy(alpha = 0.45f),
+            color = if (r == 0) p.primary.copy(alpha = 0.60f) else p.tertiary.copy(alpha = 0.55f),
             topLeft = Offset(rackX, ry),
             size = Size(rackW, rackH),
             cornerRadius = CornerRadius(u * 0.03f),
-            style = Stroke(width = p.strokePx * 0.65f)
+            style = Stroke(width = p.strokePx * 0.7f)
         )
-        drawCircle(
-            color = if (r == 0) p.primary else p.silverLight,
-            radius = u * 0.022f,
-            center = Offset(rackX + u * 0.065f, ry + rackH * 0.5f)
-        )
-        drawCircle(
-            color = p.silverMid,
-            radius = u * 0.017f,
-            center = Offset(rackX + u * 0.125f, ry + rackH * 0.5f)
-        )
+        drawCircle(if (r == 0) p.primary else p.tertiary, u * 0.022f, Offset(rackX + u * 0.065f, ry + rackH * 0.5f))
+        drawCircle(InfinityColors.SettingsAccent, u * 0.017f, Offset(rackX + u * 0.125f, ry + rackH * 0.5f))
         drawLine(
-            color = p.silverMid.copy(alpha = 0.55f),
+            brush = Brush.horizontalGradient(listOf(p.secondary.copy(alpha = 0.72f), p.silverMid.copy(alpha = 0.4f))),
             start = Offset(rackX + u * 0.20f, ry + rackH * 0.5f),
             end = Offset(rackX + rackW - u * 0.06f, ry + rackH * 0.5f),
-            strokeWidth = p.strokePx * 0.85f,
+            strokeWidth = p.strokePx * 0.9f,
             cap = StrokeCap.Round
         )
     }
@@ -711,28 +692,16 @@ private fun DrawScope.drawCloudTrophyShieldArt(
         moveTo(shCx, topY)
         lineTo(shCx + shW * 0.48f, topY + shH * 0.14f)
         lineTo(shCx + shW * 0.44f, shCy + shH * 0.08f)
-        cubicTo(
-            shCx + shW * 0.38f, shCy + shH * 0.34f,
-            shCx + shW * 0.14f, shCy + shH * 0.44f,
-            shCx, shCy + shH * 0.52f
-        )
-        cubicTo(
-            shCx - shW * 0.14f, shCy + shH * 0.44f,
-            shCx - shW * 0.38f, shCy + shH * 0.34f,
-            shCx - shW * 0.44f, shCy + shH * 0.08f
-        )
+        cubicTo(shCx + shW * 0.38f, shCy + shH * 0.34f, shCx + shW * 0.14f, shCy + shH * 0.44f, shCx, shCy + shH * 0.52f)
+        cubicTo(shCx - shW * 0.14f, shCy + shH * 0.44f, shCx - shW * 0.38f, shCy + shH * 0.34f, shCx - shW * 0.44f, shCy + shH * 0.08f)
         lineTo(shCx - shW * 0.48f, topY + shH * 0.14f)
         close()
     }
-    drawCircle(
-        color = Color.Black.copy(alpha = 0.52f),
-        radius = shW * 0.54f,
-        center = Offset(shCx - u * 0.02f, shCy + u * 0.03f)
-    )
+    drawCircle(Color.Black.copy(alpha = 0.54f), shW * 0.54f, Offset(shCx - u * 0.02f, shCy + u * 0.03f))
     drawPath(
         path = shieldPath,
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF23262F), Color(0xFF0E1015)),
+            colors = listOf(lerp(Color(0xFF232638), p.primary, 0.20f), Color(0xFF0A0D18)),
             startY = shCy - shH * 0.5f,
             endY = shCy + shH * 0.52f
         )
@@ -740,74 +709,67 @@ private fun DrawScope.drawCloudTrophyShieldArt(
     drawPath(
         path = shieldPath,
         brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverLight, p.primary),
+            colors = listOf(p.highlight, InfinityColors.RaAccent, p.primary),
             start = Offset(shCx - shW * 0.45f, shCy - shH * 0.45f),
             end = Offset(shCx + shW * 0.45f, shCy + shH * 0.50f)
         ),
-        style = Stroke(width = p.strokePx * 1.15f, join = StrokeJoin.Round)
+        style = Stroke(width = p.strokePx * 1.2f, join = StrokeJoin.Round)
     )
 
-    // Brushed Silver Trophy Chalice with accent sheen
+    // Radiant Gold Trophy Chalice
     val cupTop = shCy - shH * 0.24f
     val cupW = shW * 0.42f
     val cupH = shH * 0.27f
-    val chaliceBrush = Brush.verticalGradient(
-        colors = listOf(Color.White.copy(alpha = 0.92f), p.silverLight, p.silverMid),
+    val goldBrush = Brush.verticalGradient(
+        colors = listOf(Color(0xFFFFF3B0), InfinityColors.RaAccent, InfinityColors.RommSecondary),
         startY = cupTop,
         endY = shCy + shH * 0.30f
     )
     drawArc(
-        brush = chaliceBrush,
+        brush = goldBrush,
         startAngle = 90f,
         sweepAngle = 180f,
         useCenter = false,
         topLeft = Offset(shCx - cupW * 0.82f, cupTop + cupH * 0.10f),
         size = Size(cupW * 0.42f, cupH * 0.62f),
-        style = Stroke(width = p.strokePx * 0.95f, cap = StrokeCap.Round)
+        style = Stroke(width = p.strokePx * 1.0f, cap = StrokeCap.Round)
     )
     drawArc(
-        brush = chaliceBrush,
+        brush = goldBrush,
         startAngle = -90f,
         sweepAngle = 180f,
         useCenter = false,
         topLeft = Offset(shCx + cupW * 0.40f, cupTop + cupH * 0.10f),
         size = Size(cupW * 0.42f, cupH * 0.62f),
-        style = Stroke(width = p.strokePx * 0.95f, cap = StrokeCap.Round)
+        style = Stroke(width = p.strokePx * 1.0f, cap = StrokeCap.Round)
     )
     val cupPath = Path().apply {
         moveTo(shCx - cupW * 0.5f, cupTop)
         lineTo(shCx + cupW * 0.5f, cupTop)
         lineTo(shCx + cupW * 0.36f, cupTop + cupH * 0.72f)
-        cubicTo(
-            shCx + cupW * 0.26f, cupTop + cupH,
-            shCx - cupW * 0.26f, cupTop + cupH,
-            shCx - cupW * 0.36f, cupTop + cupH * 0.72f
-        )
+        cubicTo(shCx + cupW * 0.26f, cupTop + cupH, shCx - cupW * 0.26f, cupTop + cupH, shCx - cupW * 0.36f, cupTop + cupH * 0.72f)
         close()
     }
-    drawPath(path = cupPath, brush = chaliceBrush)
+    drawPath(path = cupPath, brush = goldBrush)
     drawLine(
-        brush = chaliceBrush,
+        brush = goldBrush,
         start = Offset(shCx, cupTop + cupH * 0.95f),
         end = Offset(shCx, cupTop + cupH * 1.48f),
         strokeWidth = p.strokePx * 1.6f,
         cap = StrokeCap.Round
     )
     drawRoundRect(
-        brush = chaliceBrush,
+        brush = goldBrush,
         topLeft = Offset(shCx - cupW * 0.38f, cupTop + cupH * 1.42f),
         size = Size(cupW * 0.76f, u * 0.055f),
         cornerRadius = CornerRadius(u * 0.02f)
     )
-    drawSparkleStar(
-        center = Offset(shCx + shW * 0.44f, shCy - shH * 0.42f),
-        radius = u * 0.075f,
-        color = p.primary
-    )
+    drawSparkleStar(Offset(shCx + shW * 0.44f, shCy - shH * 0.42f), u * 0.085f, InfinityColors.RaAccent)
+    drawSparkleStar(Offset(cloudCx - cloudW * 0.44f, cloudCy - cloudH * 0.20f), u * 0.06f, p.tertiary)
 }
 
 /**
- * Emulators & Android: Brushed charcoal processor chip with unified accent core + silver Android gear badge.
+ * 4. Emulators & Android: Gold-plated silicon processor + Cyber Emerald Android gear badge.
  */
 private fun DrawScope.drawChipAndroidGearArt(
     cx: Float,
@@ -825,46 +787,34 @@ private fun DrawScope.drawChipAndroidGearArt(
     val pinLen = u * 0.095f
     val pinStep = (chipSize * 0.66f) / (pinCount - 1).coerceAtLeast(1)
     val pinStartOffset = chipSize * 0.17f
-    val pinColor = p.silverMid
+    val pinBrush = Brush.linearGradient(listOf(p.primary, p.secondary))
     for (i in 0 until pinCount) {
         val offset = pinStartOffset + i * pinStep
-        drawLine(pinColor, Offset(chipLeft + offset, chipTop - pinLen), Offset(chipLeft + offset, chipTop), p.strokePx * 1.25f, StrokeCap.Round)
-        drawLine(pinColor, Offset(chipLeft + offset, chipTop + chipSize), Offset(chipLeft + offset, chipTop + chipSize + pinLen), p.strokePx * 1.25f, StrokeCap.Round)
-        drawLine(pinColor, Offset(chipLeft - pinLen, chipTop + offset), Offset(chipLeft, chipTop + offset), p.strokePx * 1.25f, StrokeCap.Round)
-        drawLine(pinColor, Offset(chipLeft + chipSize, chipTop + offset), Offset(chipLeft + chipSize + pinLen, chipTop + offset), p.strokePx * 1.25f, StrokeCap.Round)
+        drawLine(pinBrush, Offset(chipLeft + offset, chipTop - pinLen), Offset(chipLeft + offset, chipTop), p.strokePx * 1.25f, StrokeCap.Round)
+        drawLine(pinBrush, Offset(chipLeft + offset, chipTop + chipSize), Offset(chipLeft + offset, chipTop + chipSize + pinLen), p.strokePx * 1.25f, StrokeCap.Round)
+        drawLine(pinBrush, Offset(chipLeft - pinLen, chipTop + offset), Offset(chipLeft, chipTop + offset), p.strokePx * 1.25f, StrokeCap.Round)
+        drawLine(pinBrush, Offset(chipLeft + chipSize, chipTop + offset), Offset(chipLeft + chipSize + pinLen, chipTop + offset), p.strokePx * 1.25f, StrokeCap.Round)
     }
 
     drawRoundRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(p.shellTop, p.shellBottom),
-            startY = chipTop,
-            endY = chipTop + chipSize
-        ),
+        brush = Brush.verticalGradient(colors = listOf(p.shellTop, p.shellBottom), startY = chipTop, endY = chipTop + chipSize),
         topLeft = Offset(chipLeft, chipTop),
         size = Size(chipSize, chipSize),
         cornerRadius = CornerRadius(u * 0.075f)
     )
     drawRoundRect(
-        brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverMid, p.rim),
-            start = Offset(chipLeft, chipTop),
-            end = Offset(chipLeft + chipSize, chipTop + chipSize)
-        ),
+        brush = Brush.linearGradient(colors = listOf(p.highlight, p.primary, p.secondary), start = Offset(chipLeft, chipTop), end = Offset(chipLeft + chipSize, chipTop + chipSize)),
         topLeft = Offset(chipLeft, chipTop),
         size = Size(chipSize, chipSize),
         cornerRadius = CornerRadius(u * 0.075f),
         style = Stroke(width = p.strokePx * 1.1f)
     )
 
-    // Single unified accent focal highlight: silicon core die
     val dieSize = chipSize * 0.52f
     val diePos = Offset(chipCx - dieSize * 0.5f, chipCy - dieSize * 0.5f)
     drawRoundRect(
         brush = Brush.linearGradient(
-            colors = listOf(
-                p.primary.copy(alpha = if (p.isFocused) 0.90f else 0.68f),
-                lerp(p.primary, p.recess, 0.42f)
-            ),
+            colors = listOf(p.primary, p.secondary, InfinityColors.RommAccent.copy(alpha = 0.85f)),
             start = diePos,
             end = Offset(diePos.x + dieSize, diePos.y + dieSize)
         ),
@@ -873,29 +823,21 @@ private fun DrawScope.drawChipAndroidGearArt(
         cornerRadius = CornerRadius(u * 0.045f)
     )
     drawLine(
-        color = Color.White.copy(alpha = 0.65f),
+        color = Color.White.copy(alpha = 0.78f),
         start = Offset(diePos.x + dieSize * 0.22f, diePos.y + dieSize * 0.76f),
         end = Offset(diePos.x + dieSize * 0.76f, diePos.y + dieSize * 0.22f),
-        strokeWidth = p.strokePx * 1.1f,
+        strokeWidth = p.strokePx * 1.15f,
         cap = StrokeCap.Round
     )
-    drawCircle(
-        color = p.silverLight.copy(alpha = 0.85f),
-        radius = u * 0.032f,
-        center = Offset(chipLeft + chipSize * 0.16f, chipTop + chipSize * 0.16f)
-    )
+    drawCircle(p.tertiary, u * 0.032f, Offset(chipLeft + chipSize * 0.16f, chipTop + chipSize * 0.16f))
 
-    // Front-right Hero Overlap: Silver Gear + Android Robot Head
+    // Front-right Hero: Metallic Gear + Cyber Emerald Android Robot Head
     val gearCx = cx + u * 0.30f
     val gearCy = cy + u * 0.13f
     val gearOuterR = u * 0.31f
     val gearInnerR = u * 0.23f
 
-    drawCircle(
-        color = Color.Black.copy(alpha = 0.54f),
-        radius = gearOuterR * 1.05f,
-        center = Offset(gearCx - u * 0.02f, gearCy + u * 0.03f)
-    )
+    drawCircle(Color.Black.copy(alpha = 0.54f), gearOuterR * 1.05f, Offset(gearCx - u * 0.02f, gearCy + u * 0.03f))
 
     val teeth = 8
     val gearPath = Path()
@@ -921,72 +863,33 @@ private fun DrawScope.drawChipAndroidGearArt(
 
     drawPath(
         path = gearPath,
-        brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF343844), Color(0xFF181A22)),
-            startY = gearCy - gearOuterR,
-            endY = gearCy + gearOuterR
-        )
+        brush = Brush.verticalGradient(colors = listOf(Color(0xFF2D3348), Color(0xFF121622)), startY = gearCy - gearOuterR, endY = gearCy + gearOuterR)
     )
     drawPath(
         path = gearPath,
-        brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverLight, p.silverMid),
-            start = Offset(gearCx - gearOuterR, gearCy - gearOuterR),
-            end = Offset(gearCx + gearOuterR, gearCy + gearOuterR)
-        ),
-        style = Stroke(width = p.strokePx, join = StrokeJoin.Round)
+        brush = Brush.linearGradient(colors = listOf(p.primary, p.tertiary, p.silverLight), start = Offset(gearCx - gearOuterR, gearCy - gearOuterR), end = Offset(gearCx + gearOuterR, gearCy + gearOuterR)),
+        style = Stroke(width = p.strokePx * 1.05f, join = StrokeJoin.Round)
     )
-    drawCircle(
-        color = p.recess,
-        radius = gearInnerR * 0.84f,
-        center = Offset(gearCx, gearCy)
-    )
+    drawCircle(p.recess, gearInnerR * 0.84f, Offset(gearCx, gearCy))
 
-    // Brushed Silver Android Robot Head
     val headR = gearInnerR * 0.56f
     val headBaseY = gearCy + headR * 0.36f
-    drawLine(
-        color = p.silverLight,
-        start = Offset(gearCx - headR * 0.42f, headBaseY - headR * 0.72f),
-        end = Offset(gearCx - headR * 0.72f, headBaseY - headR * 1.18f),
-        strokeWidth = p.strokePx * 1.05f,
-        cap = StrokeCap.Round
-    )
-    drawLine(
-        color = p.silverLight,
-        start = Offset(gearCx + headR * 0.42f, headBaseY - headR * 0.72f),
-        end = Offset(gearCx + headR * 0.72f, headBaseY - headR * 1.18f),
-        strokeWidth = p.strokePx * 1.05f,
-        cap = StrokeCap.Round
-    )
+    drawLine(p.tertiary, Offset(gearCx - headR * 0.42f, headBaseY - headR * 0.72f), Offset(gearCx - headR * 0.72f, headBaseY - headR * 1.18f), p.strokePx * 1.1f, StrokeCap.Round)
+    drawLine(p.tertiary, Offset(gearCx + headR * 0.42f, headBaseY - headR * 0.72f), Offset(gearCx + headR * 0.72f, headBaseY - headR * 1.18f), p.strokePx * 1.1f, StrokeCap.Round)
     val domePath = Path().apply {
-        arcTo(
-            rect = Rect(
-                left = gearCx - headR,
-                top = headBaseY - headR,
-                right = gearCx + headR,
-                bottom = headBaseY + headR
-            ),
-            startAngleDegrees = 180f,
-            sweepAngleDegrees = 180f,
-            forceMoveTo = false
-        )
+        arcTo(Rect(gearCx - headR, headBaseY - headR, gearCx + headR, headBaseY + headR), 180f, 180f, false)
         close()
     }
     drawPath(
         path = domePath,
-        brush = Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.90f), p.silverMid),
-            startY = headBaseY - headR,
-            endY = headBaseY
-        )
+        brush = Brush.verticalGradient(colors = listOf(InfinityColors.SettingsAccent, InfinityColors.SettingsSecondary), startY = headBaseY - headR, endY = headBaseY)
     )
     drawCircle(p.recess, headR * 0.14f, Offset(gearCx - headR * 0.38f, headBaseY - headR * 0.36f))
     drawCircle(p.recess, headR * 0.14f, Offset(gearCx + headR * 0.38f, headBaseY - headR * 0.36f))
 }
 
 /**
- * Controls & Appearance: Charcoal gamepad + graphite/silver swatch deck with one unified accent swatch.
+ * 5. Controls & Appearance: Magenta/Violet ergonomic controller + 5-color prismatic swatch deck.
  */
 private fun DrawScope.drawGamepadSwatchesArt(
     cx: Float,
@@ -994,32 +897,23 @@ private fun DrawScope.drawGamepadSwatchesArt(
     u: Float,
     p: CategoryArtPalette
 ) {
-    // 1. Back-right Fanned Graphite & Silver Swatches Deck + Unified Accent Hero Swatch
     val pivot = Offset(cx + u * 0.34f, cy + u * 0.30f)
     val swatchW = u * 0.24f
     val swatchH = u * 0.56f
     val swatches = listOf(
-        -38f to Color(0xFF2B2F3A),
-        -16f to Color(0xFF4C5262),
-        6f to Color(0xFF9EA5B5),
-        28f to p.primary
+        -42f to InfinityColors.LocalLibraryAccent,
+        -22f to InfinityColors.RommAccent,
+        -2f to InfinityColors.RaAccent,
+        18f to InfinityColors.DownloadsAccent,
+        36f to InfinityColors.SettingsAccent
     )
     swatches.forEach { (angleDeg, swatchColor) ->
         rotate(degrees = angleDeg, pivot = pivot) {
             val topLeft = Offset(pivot.x - swatchW * 0.5f, pivot.y - swatchH)
-            drawRoundRect(
-                color = Color.Black.copy(alpha = 0.38f),
-                topLeft = Offset(topLeft.x + u * 0.015f, topLeft.y + u * 0.02f),
-                size = Size(swatchW, swatchH),
-                cornerRadius = CornerRadius(u * 0.055f)
-            )
+            drawRoundRect(Color.Black.copy(alpha = 0.38f), Offset(topLeft.x + u * 0.015f, topLeft.y + u * 0.02f), Size(swatchW, swatchH), CornerRadius(u * 0.055f))
             drawRoundRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        lerp(swatchColor, Color.White, 0.16f),
-                        swatchColor,
-                        lerp(swatchColor, Color(0xFF0A0B0F), 0.40f)
-                    ),
+                    colors = listOf(lerp(swatchColor, Color.White, 0.24f), swatchColor, lerp(swatchColor, Color(0xFF0A0B0F), 0.35f)),
                     startY = topLeft.y,
                     endY = topLeft.y + swatchH
                 ),
@@ -1028,14 +922,14 @@ private fun DrawScope.drawGamepadSwatchesArt(
                 cornerRadius = CornerRadius(u * 0.055f)
             )
             drawRoundRect(
-                color = p.silverLight.copy(alpha = 0.45f),
+                color = Color.White.copy(alpha = 0.55f),
                 topLeft = topLeft,
                 size = Size(swatchW, swatchH),
                 cornerRadius = CornerRadius(u * 0.055f),
                 style = Stroke(width = p.strokePx * 0.72f)
             )
             drawLine(
-                color = Color.White.copy(alpha = 0.58f),
+                color = Color.White.copy(alpha = 0.72f),
                 start = Offset(topLeft.x + swatchW * 0.26f, topLeft.y + u * 0.075f),
                 end = Offset(topLeft.x + swatchW * 0.74f, topLeft.y + u * 0.075f),
                 strokeWidth = p.strokePx * 0.85f,
@@ -1044,26 +938,16 @@ private fun DrawScope.drawGamepadSwatchesArt(
         }
     }
     drawCircle(p.recess, u * 0.045f, pivot)
-    drawCircle(p.silverLight.copy(alpha = 0.82f), u * 0.045f, pivot, style = Stroke(width = p.strokePx * 0.8f))
+    drawCircle(p.highlight, u * 0.045f, pivot, style = Stroke(width = p.strokePx * 0.8f))
 
-    // 2. Center-left Hero: Charcoal Ergonomic Gamepad Controller
+    // Center-left Hero: Cyberpunk Controller
     val padCx = cx - u * 0.16f
     val padCy = cy + u * 0.04f
     val padW = u * 0.92f
     val padH = u * 0.58f
 
-    drawRoundRect(
-        color = Color(0xFF343844),
-        topLeft = Offset(padCx - padW * 0.38f, padCy - padH * 0.56f),
-        size = Size(padW * 0.24f, padH * 0.16f),
-        cornerRadius = CornerRadius(u * 0.04f)
-    )
-    drawRoundRect(
-        color = Color(0xFF343844),
-        topLeft = Offset(padCx + padW * 0.14f, padCy - padH * 0.56f),
-        size = Size(padW * 0.24f, padH * 0.16f),
-        cornerRadius = CornerRadius(u * 0.04f)
-    )
+    drawRoundRect(p.secondary.copy(alpha = 0.65f), Offset(padCx - padW * 0.38f, padCy - padH * 0.56f), Size(padW * 0.24f, padH * 0.16f), CornerRadius(u * 0.04f))
+    drawRoundRect(p.tertiary.copy(alpha = 0.65f), Offset(padCx + padW * 0.14f, padCy - padH * 0.56f), Size(padW * 0.24f, padH * 0.16f), CornerRadius(u * 0.04f))
 
     val padPath = Path().apply {
         val topY = padCy - padH * 0.44f
@@ -1071,100 +955,192 @@ private fun DrawScope.drawGamepadSwatchesArt(
         val gripBotY = padCy + padH * 0.54f
         moveTo(padCx - padW * 0.30f, topY)
         lineTo(padCx + padW * 0.30f, topY)
-        cubicTo(
-            padCx + padW * 0.46f, topY,
-            padCx + padW * 0.52f, padCy - padH * 0.10f,
-            padCx + padW * 0.46f, gripBotY - u * 0.04f
-        )
-        cubicTo(
-            padCx + padW * 0.42f, gripBotY + u * 0.08f,
-            padCx + padW * 0.26f, gripBotY + u * 0.04f,
-            padCx + padW * 0.19f, midBotY
-        )
+        cubicTo(padCx + padW * 0.46f, topY, padCx + padW * 0.52f, padCy - padH * 0.10f, padCx + padW * 0.46f, gripBotY - u * 0.04f)
+        cubicTo(padCx + padW * 0.42f, gripBotY + u * 0.08f, padCx + padW * 0.26f, gripBotY + u * 0.04f, padCx + padW * 0.19f, midBotY)
         lineTo(padCx - padW * 0.19f, midBotY)
-        cubicTo(
-            padCx - padW * 0.26f, gripBotY + u * 0.04f,
-            padCx - padW * 0.42f, gripBotY + u * 0.08f,
-            padCx - padW * 0.46f, gripBotY - u * 0.04f
-        )
-        cubicTo(
-            padCx - padW * 0.52f, padCy - padH * 0.10f,
-            padCx - padW * 0.46f, topY,
-            padCx - padW * 0.30f, topY
-        )
+        cubicTo(padCx - padW * 0.26f, gripBotY + u * 0.04f, padCx - padW * 0.42f, gripBotY + u * 0.08f, padCx - padW * 0.46f, gripBotY - u * 0.04f)
+        cubicTo(padCx - padW * 0.52f, padCy - padH * 0.10f, padCx - padW * 0.46f, topY, padCx - padW * 0.30f, topY)
         close()
     }
-    drawRoundRect(
-        color = Color.Black.copy(alpha = 0.52f),
-        topLeft = Offset(padCx - padW * 0.46f, padCy - padH * 0.40f),
-        size = Size(padW * 0.92f, padH * 0.78f),
-        cornerRadius = CornerRadius(u * 0.18f)
+    drawRoundRect(Color.Black.copy(alpha = 0.52f), Offset(padCx - padW * 0.46f, padCy - padH * 0.40f), Size(padW * 0.92f, padH * 0.78f), CornerRadius(u * 0.18f))
+    drawPath(
+        path = padPath,
+        brush = Brush.verticalGradient(colors = listOf(p.shellTop, p.shellBottom), startY = padCy - padH * 0.45f, endY = padCy + padH * 0.58f)
     )
     drawPath(
         path = padPath,
-        brush = Brush.verticalGradient(
-            colors = listOf(p.shellTop, p.shellBottom),
-            startY = padCy - padH * 0.45f,
-            endY = padCy + padH * 0.58f
-        )
-    )
-    drawPath(
-        path = padPath,
-        brush = Brush.linearGradient(
-            colors = listOf(p.highlight, p.silverLight, p.silverMid),
-            start = Offset(padCx - padW * 0.48f, padCy - padH * 0.44f),
-            end = Offset(padCx + padW * 0.48f, padCy + padH * 0.54f)
-        ),
-        style = Stroke(width = p.strokePx * 1.1f, join = StrokeJoin.Round)
+        brush = Brush.linearGradient(colors = listOf(p.primary, p.secondary, p.tertiary), start = Offset(padCx - padW * 0.48f, padCy - padH * 0.44f), end = Offset(padCx + padW * 0.48f, padCy + padH * 0.54f)),
+        style = Stroke(width = p.strokePx * 1.15f, join = StrokeJoin.Round)
     )
 
     val dpadX = padCx - padW * 0.27f
     val dpadY = padCy - padH * 0.07f
     val arm = u * 0.082f
     val bar = u * 0.036f
-    drawRoundRect(
-        color = p.silverLight,
-        topLeft = Offset(dpadX - arm, dpadY - bar * 0.5f),
-        size = Size(arm * 2f, bar),
-        cornerRadius = CornerRadius(bar * 0.35f)
-    )
-    drawRoundRect(
-        color = p.silverLight,
-        topLeft = Offset(dpadX - bar * 0.5f, dpadY - arm),
-        size = Size(bar, arm * 2f),
-        cornerRadius = CornerRadius(bar * 0.35f)
-    )
+    drawRoundRect(p.silverLight, Offset(dpadX - arm, dpadY - bar * 0.5f), Size(arm * 2f, bar), CornerRadius(bar * 0.35f))
+    drawRoundRect(p.silverLight, Offset(dpadX - bar * 0.5f, dpadY - arm), Size(bar, arm * 2f), CornerRadius(bar * 0.35f))
 
     val stickY = padCy + padH * 0.08f
     val stickR = u * 0.058f
     val leftStick = Offset(padCx - padW * 0.12f, stickY)
     val rightStick = Offset(padCx + padW * 0.12f, stickY)
-    listOf(leftStick, rightStick).forEach { center ->
-        drawCircle(p.recess, stickR, center)
-        drawCircle(p.silverLight.copy(alpha = 0.80f), stickR, center, style = Stroke(width = p.strokePx * 0.85f))
-        drawCircle(p.silverMid.copy(alpha = 0.45f), stickR * 0.42f, center)
-    }
+    drawCircle(p.recess, stickR, leftStick)
+    drawCircle(p.tertiary, stickR, leftStick, style = Stroke(width = p.strokePx * 0.95f))
+    drawCircle(p.tertiary.copy(alpha = 0.45f), stickR * 0.42f, leftStick)
 
-    // Center unified accent guide pill
+    drawCircle(p.recess, stickR, rightStick)
+    drawCircle(p.primary, stickR, rightStick, style = Stroke(width = p.strokePx * 0.95f))
+    drawCircle(p.primary.copy(alpha = 0.45f), stickR * 0.42f, rightStick)
+
     drawRoundRect(
-        color = p.primary,
-        topLeft = Offset(padCx - u * 0.045f, padCy - padH * 0.24f),
-        size = Size(u * 0.09f, u * 0.032f),
+        brush = Brush.horizontalGradient(InfinityColors.PrismaticRibbonColors),
+        topLeft = Offset(padCx - u * 0.055f, padCy - padH * 0.24f),
+        size = Size(u * 0.11f, u * 0.034f),
         cornerRadius = CornerRadius(u * 0.02f)
     )
 
-    // Brushed silver ABXY buttons + accent primary confirm dot
     val abxyX = padCx + padW * 0.27f
     val abxyY = padCy - padH * 0.08f
     val btnR = u * 0.030f
     val spread = u * 0.072f
-    drawCircle(p.silverMid, btnR, Offset(abxyX, abxyY - spread))
-    drawCircle(p.primary, btnR, Offset(abxyX, abxyY + spread))
-    drawCircle(p.silverLight, btnR, Offset(abxyX - spread, abxyY))
-    drawCircle(p.silverMid, btnR, Offset(abxyX + spread, abxyY))
+    drawCircle(InfinityColors.RaAccent, btnR, Offset(abxyX, abxyY - spread))
+    drawCircle(InfinityColors.SettingsAccent, btnR, Offset(abxyX, abxyY + spread))
+    drawCircle(InfinityColors.DownloadsAccent, btnR, Offset(abxyX - spread, abxyY))
+    drawCircle(InfinityColors.RommAccent, btnR, Offset(abxyX + spread, abxyY))
 }
 
-private fun DrawScope.drawSparkleStar(
+/**
+ * 6. About & Diagnostics: Holographic Emerald/Cyan telemetry shield + prismatic infinity ribbon & radar wave.
+ */
+private fun DrawScope.drawAboutDiagnosticsArt(
+    cx: Float,
+    cy: Float,
+    u: Float,
+    p: CategoryArtPalette
+) {
+    // 1. Back-right Holographic Telemetry Panel
+    val panelW = u * 0.72f
+    val panelH = u * 0.56f
+    val panelX = cx + u * 0.02f - panelW * 0.12f
+    val panelY = cy - u * 0.34f
+    drawRoundRect(
+        color = Color.Black.copy(alpha = 0.48f),
+        topLeft = Offset(panelX + u * 0.02f, panelY + u * 0.03f),
+        size = Size(panelW, panelH),
+        cornerRadius = CornerRadius(u * 0.06f)
+    )
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(lerp(p.shellTop, p.secondary, 0.20f), p.recess),
+            startY = panelY,
+            endY = panelY + panelH
+        ),
+        topLeft = Offset(panelX, panelY),
+        size = Size(panelW, panelH),
+        cornerRadius = CornerRadius(u * 0.06f)
+    )
+    drawRoundRect(
+        brush = Brush.linearGradient(listOf(p.secondary, p.primary, p.tertiary)),
+        topLeft = Offset(panelX, panelY),
+        size = Size(panelW, panelH),
+        cornerRadius = CornerRadius(u * 0.06f),
+        style = Stroke(width = p.strokePx * 1.0f)
+    )
+
+    // Header traffic dots + pulse waveform
+    val dotY = panelY + u * 0.085f
+    drawCircle(InfinityColors.RommAccent, u * 0.022f, Offset(panelX + u * 0.09f, dotY))
+    drawCircle(InfinityColors.RaAccent, u * 0.022f, Offset(panelX + u * 0.16f, dotY))
+    drawCircle(p.primary, u * 0.022f, Offset(panelX + u * 0.23f, dotY))
+
+    val waveY = panelY + panelH * 0.54f
+    val wavePath = Path().apply {
+        moveTo(panelX + u * 0.09f, waveY)
+        lineTo(panelX + panelW * 0.28f, waveY)
+        lineTo(panelX + panelW * 0.38f, waveY - panelH * 0.22f)
+        lineTo(panelX + panelW * 0.50f, waveY + panelH * 0.20f)
+        lineTo(panelX + panelW * 0.62f, waveY - panelH * 0.14f)
+        lineTo(panelX + panelW * 0.72f, waveY)
+        lineTo(panelX + panelW - u * 0.08f, waveY)
+    }
+    drawPath(
+        path = wavePath,
+        brush = Brush.horizontalGradient(listOf(p.primary, p.secondary, p.tertiary)),
+        style = Stroke(width = p.strokePx * 1.45f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+
+    // Mini telemetry bar readout bottom of panel
+    val barCols = listOf(p.primary, p.secondary, InfinityColors.RaAccent, InfinityColors.RommAccent)
+    barCols.forEachIndexed { idx, col ->
+        val bx = panelX + u * 0.12f + idx * u * 0.14f
+        val bh = u * (0.06f + ((idx % 2) + 1) * 0.035f)
+        drawRoundRect(
+            color = col.copy(alpha = 0.88f),
+            topLeft = Offset(bx, panelY + panelH - u * 0.06f - bh),
+            size = Size(u * 0.075f, bh),
+            cornerRadius = CornerRadius(u * 0.018f)
+        )
+    }
+
+    // 2. Front-left Hero: Diagnostic Core Shield with Prismatic Infinity Ribbon
+    val shCx = cx - u * 0.22f
+    val shCy = cy + u * 0.10f
+    val shW = u * 0.64f
+    val shH = u * 0.68f
+    val shieldPath = Path().apply {
+        val topY = shCy - shH * 0.50f
+        moveTo(shCx, topY)
+        lineTo(shCx + shW * 0.48f, topY + shH * 0.15f)
+        lineTo(shCx + shW * 0.44f, shCy + shH * 0.10f)
+        cubicTo(shCx + shW * 0.38f, shCy + shH * 0.34f, shCx + shW * 0.14f, shCy + shH * 0.44f, shCx, shCy + shH * 0.52f)
+        cubicTo(shCx - shW * 0.14f, shCy + shH * 0.44f, shCx - shW * 0.38f, shCy + shH * 0.34f, shCx - shW * 0.44f, shCy + shH * 0.10f)
+        lineTo(shCx - shW * 0.48f, topY + shH * 0.15f)
+        close()
+    }
+    drawCircle(Color.Black.copy(alpha = 0.54f), shW * 0.56f, Offset(shCx - u * 0.02f, shCy + u * 0.03f))
+    drawPath(
+        path = shieldPath,
+        brush = Brush.verticalGradient(
+            colors = listOf(lerp(p.shellTop, p.primary, 0.22f), p.shellBottom),
+            startY = shCy - shH * 0.5f,
+            endY = shCy + shH * 0.52f
+        )
+    )
+    drawPath(
+        path = shieldPath,
+        brush = Brush.linearGradient(
+            colors = listOf(p.highlight, p.primary, p.secondary),
+            start = Offset(shCx - shW * 0.45f, shCy - shH * 0.45f),
+            end = Offset(shCx + shW * 0.45f, shCy + shH * 0.50f)
+        ),
+        style = Stroke(width = p.strokePx * 1.25f, join = StrokeJoin.Round)
+    )
+
+    // Prismatic Infinity Loop inside the Hero Shield
+    val infW = shW * 0.36f
+    val infH = shH * 0.15f
+    val infCy = shCy - shH * 0.03f
+    val infPath = Path().apply {
+        moveTo(shCx, infCy)
+        cubicTo(shCx + infW * 0.55f, infCy - infH * 1.45f, shCx + infW * 1.15f, infCy - infH * 0.90f, shCx + infW * 0.92f, infCy)
+        cubicTo(shCx + infW * 1.15f, infCy + infH * 0.90f, shCx + infW * 0.55f, infCy + infH * 1.45f, shCx, infCy)
+        cubicTo(shCx - infW * 0.55f, infCy - infH * 1.45f, shCx - infW * 1.15f, infCy - infH * 0.90f, shCx - infW * 0.92f, infCy)
+        cubicTo(shCx - infW * 1.15f, infCy + infH * 0.90f, shCx - infW * 0.55f, infCy + infH * 1.45f, shCx, infCy)
+    }
+    drawPath(
+        path = infPath,
+        brush = Brush.horizontalGradient(
+            colors = InfinityColors.PrismaticRibbonColors,
+            startX = shCx - infW,
+            endX = shCx + infW
+        ),
+        style = Stroke(width = p.strokePx * 2.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+    drawSparkleStar(Offset(shCx + shW * 0.46f, shCy - shH * 0.40f), u * 0.075f, p.primary)
+    drawSparkleStar(Offset(panelX + panelW - u * 0.06f, panelY - u * 0.04f), u * 0.065f, p.secondary)
+}
+
+internal fun DrawScope.drawSparkleStar(
     center: Offset,
     radius: Float,
     color: Color

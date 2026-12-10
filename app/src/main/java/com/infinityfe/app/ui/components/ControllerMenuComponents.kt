@@ -140,6 +140,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.UiTokens
 import kotlinx.coroutines.delay
 
@@ -211,18 +212,25 @@ fun NeonGradientActionPill(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val pillShape = RoundedCornerShape(999.dp)
-    val bgColor = if (enabled) accent else InfinityColors.ObsidianElevated
     val textColor = if (enabled) highContrastOnAccent(accent) else InfinityColors.TextMuted
     Surface(
         shape = pillShape,
-        color = bgColor,
+        color = Color.Transparent,
         border = BorderStroke(
             width = 1.dp,
-            color = if (enabled) Color.White.copy(alpha = 0.18f) else InfinityColors.HairlineBorder
+            color = if (enabled) Color.White.copy(alpha = 0.28f) else InfinityColors.HairlineBorder
         ),
         modifier = modifier
             .clip(pillShape)
+            .background(
+                if (enabled) {
+                    Brush.linearGradient(listOf(accent, lerp(accent, secondaryAccent, 0.50f)))
+                } else {
+                    Brush.linearGradient(listOf(InfinityColors.ObsidianElevated, InfinityColors.ObsidianElevated))
+                }
+            )
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Row(
@@ -587,6 +595,7 @@ fun ConsoleFocusRowShell(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val requester = remember { BringIntoViewRequester() }
     if (bringIntoViewOnFocus) {
         LaunchedEffect(isFocused) {
@@ -623,11 +632,10 @@ fun ConsoleFocusRowShell(
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
                     val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
-                    // Soft single-tone outer halo
                     drawRoundRect(
-                        color = accent.copy(alpha = 0.20f * p),
+                        color = accent.copy(alpha = 0.18f * p),
                         cornerRadius = cr,
-                        style = Stroke(width = 4.dp.toPx())
+                        style = Stroke(width = 3.2.dp.toPx())
                     )
                 }
             }
@@ -637,33 +645,28 @@ fun ConsoleFocusRowShell(
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            lerp(InfinityColors.GlassSurfaceTop, InfinityColors.GlassSurfaceFocusedTop, p),
-                            lerp(InfinityColors.GlassSurfaceBottom, InfinityColors.GlassSurfaceFocusedBottom, p)
+                            lerp(
+                                InfinityColors.GlassSurfaceTop,
+                                InfinityColors.tintedGlassTop(accent, focused = true),
+                                p
+                            ),
+                            lerp(
+                                InfinityColors.GlassSurfaceBottom,
+                                InfinityColors.tintedGlassBottom(accent, accent, focused = true),
+                                p
+                            )
                         )
                     )
                 )
-                if (p > 0.01f) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.08f * p),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.20f, size.height * 0.45f),
-                            radius = size.maxDimension * 0.80f
-                        )
-                    )
-                }
             }
             .drawWithContent {
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p)
-                val borderColor = lerp(InfinityColors.HairlineBorder, accent, p)
+                val borderW = lerpFloat(1.dp.toPx(), 1.75.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
-                    color = borderColor,
+                    color = lerp(InfinityColors.HairlineBorder, accent, p),
                     style = Stroke(width = borderW)
                 )
             }
@@ -1752,6 +1755,7 @@ fun ConsoleModalBackdrop(
     content: @Composable BoxScope.() -> Unit
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val visibleState = remember { MutableTransitionState(!animateOnMount).apply { targetState = true } }
     Box(
         modifier = modifier
@@ -1783,12 +1787,21 @@ fun ConsoleModalBackdrop(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.ModalSurfaceTop,
+                                InfinityColors.tintedGlassTop(accent, focused = true).copy(alpha = 0.96f),
                                 InfinityColors.ModalSurfaceBottom
                             )
                         )
                     )
-                    .border(1.dp, InfinityColors.HairlineBorder, modalShape)
+                    .border(
+                        width = 1.25.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.70f),
+                                secondaryAccent.copy(alpha = 0.52f)
+                            )
+                        ),
+                        shape = modalShape
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -1822,6 +1835,7 @@ fun ConsoleOptionsOverlay(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
         LocalButtonGlyphGeneration.current
     } else {
@@ -1857,12 +1871,21 @@ fun ConsoleOptionsOverlay(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.ModalSurfaceTop,
+                                InfinityColors.tintedGlassTop(accent, focused = true).copy(alpha = 0.96f),
                                 InfinityColors.ModalSurfaceBottom
                             )
                         )
                     )
-                    .border(1.dp, InfinityColors.HairlineBorder, modalShape)
+                    .border(
+                        width = 1.25.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.70f),
+                                secondaryAccent.copy(alpha = 0.52f)
+                            )
+                        ),
+                        shape = modalShape
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null

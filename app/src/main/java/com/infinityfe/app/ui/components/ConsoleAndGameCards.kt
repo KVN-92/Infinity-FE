@@ -67,6 +67,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
@@ -86,6 +87,7 @@ fun PlatformRail(
     }
     val listState = rememberLazyListState()
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
 
     LaunchedEffect(selectedPlatformId, visiblePlatforms.size) {
         val idx = visiblePlatforms.indexOfFirst { it.platform.id == selectedPlatformId }
@@ -115,8 +117,11 @@ fun PlatformRail(
             )
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = if (selected) accent.copy(alpha = 0.16f) else InfinityColors.ObsidianContainer,
-                border = BorderStroke(if (selected) 1.25.dp else 1.dp, borderColor),
+                color = if (selected) accent.copy(alpha = 0.16f) else InfinityColors.GlassSurfaceTop,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = borderColor
+                ),
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onSelectPlatform(item.platform.id) }
@@ -168,6 +173,7 @@ fun GameCoverCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val focusProgressState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
@@ -192,8 +198,8 @@ fun GameCoverCard(
                         val outline = cardShape.createOutline(size, layoutDirection, this)
                         drawOutline(
                             outline = outline,
-                            color = accent.copy(alpha = 0.24f * p),
-                            style = Stroke(width = 4.5.dp.toPx())
+                            color = accent.copy(alpha = 0.20f * p),
+                            style = Stroke(width = 3.5.dp.toPx())
                         )
                     }
                 }
@@ -222,15 +228,15 @@ fun GameCoverCard(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Restrained obsidian monogram fallback cover
+                // Tinted cyberpunk glass monogram fallback cover
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    InfinityColors.GlassSurfaceTop,
-                                    InfinityColors.ObsidianBase
+                                    InfinityColors.tintedGlassTop(accent, focused = isSelected),
+                                    InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = isSelected)
                                 )
                             )
                         )
@@ -334,10 +340,15 @@ fun ConsoleCard(
     @Suppress("UNUSED_PARAMETER") isControllerMode: Boolean = false,
     @Suppress("UNUSED_PARAMETER") buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     accentOverride: Color? = null,
-    @Suppress("UNUSED_PARAMETER") cornerSecondaryColor: Color = InfinityColors.DefaultAccent,
+    cornerSecondaryColor: Color = LocalSecondaryAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     val unifiedAccent = accentOverride ?: LocalAccentColor.current
+    val secondaryAccent = if (accentOverride != null && cornerSecondaryColor == InfinityColors.DefaultAccent) {
+        LocalSecondaryAccentColor.current
+    } else {
+        cornerSecondaryColor
+    }
     val glowAlphaState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
@@ -354,11 +365,10 @@ fun ConsoleCard(
                 val p = glowAlphaState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
-                    // Soft single-tone accent outer halo on focus
                     drawRoundRect(
-                        color = unifiedAccent.copy(alpha = 0.22f * p),
+                        color = unifiedAccent.copy(alpha = 0.20f * p),
                         cornerRadius = cr,
-                        style = Stroke(width = 5.dp.toPx())
+                        style = Stroke(width = 3.5.dp.toPx())
                     )
                 }
             }
@@ -372,8 +382,16 @@ fun ConsoleCard(
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                lerp(InfinityColors.GlassSurfaceTop, InfinityColors.GlassSurfaceFocusedTop, p),
-                                lerp(InfinityColors.GlassSurfaceBottom, InfinityColors.GlassSurfaceFocusedBottom, p)
+                                lerp(
+                                    InfinityColors.GlassSurfaceTop,
+                                    InfinityColors.tintedGlassTop(unifiedAccent, focused = true),
+                                    p
+                                ),
+                                lerp(
+                                    InfinityColors.GlassSurfaceBottom,
+                                    InfinityColors.tintedGlassBottom(unifiedAccent, unifiedAccent, focused = true),
+                                    p
+                                )
                             )
                         )
                     )
@@ -385,7 +403,7 @@ fun ConsoleCard(
                     drawRoundRect(
                         color = lerp(InfinityColors.HairlineBorder, unifiedAccent, p),
                         cornerRadius = cr,
-                        style = Stroke(width = lerpFloat(1.dp.toPx(), 1.6.dp.toPx(), p))
+                        style = Stroke(width = lerpFloat(1.dp.toPx(), 1.75.dp.toPx(), p))
                     )
                 }
                 .combinedClickable(
@@ -404,7 +422,7 @@ fun ConsoleCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Recessed smoked obsidian inner chamber framing the brushed silver-graphite silhouette
+                // Neutral dark OLED inner chamber framing console artwork
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -420,7 +438,7 @@ fun ConsoleCard(
                         )
                         .border(
                             width = 1.dp,
-                            color = if (isSelected) unifiedAccent.copy(alpha = 0.30f) else InfinityColors.HairlineBorder.copy(alpha = 0.72f),
+                            color = if (isSelected) unifiedAccent.copy(alpha = 0.42f) else InfinityColors.HairlineBorder,
                             shape = innerChamberShape
                         )
                         .drawBehind {
@@ -431,11 +449,11 @@ fun ConsoleCard(
                                             unifiedAccent.copy(alpha = 0.14f),
                                             Color.Transparent
                                         ),
-                                        center = Offset(size.width * 0.5f, size.height * 0.52f),
-                                        radius = size.minDimension * 0.56f
+                                        center = Offset(size.width * 0.5f, size.height * 0.50f),
+                                        radius = size.minDimension * 0.58f
                                     ),
-                                    center = Offset(size.width * 0.5f, size.height * 0.52f),
-                                    radius = size.minDimension * 0.56f
+                                    center = Offset(size.width * 0.5f, size.height * 0.50f),
+                                    radius = size.minDimension * 0.58f
                                 )
                             }
                         }
@@ -542,7 +560,7 @@ fun formatConsoleCaptionSubtitle(console: ConsoleTileInfo): String = when (conso
     } else if (console.releaseYear > 0) {
         console.releaseYear.toString()
     } else {
-        console.manufacturer.ifBlank { "Retro System" }
+        console.manufacturer.ifBlank { "Game Console" }
     }
 }
 
@@ -555,6 +573,7 @@ fun ConsoleCardCaption(
     modifier: Modifier = Modifier
 ) {
     val unifiedAccent = accentOverride ?: LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val titleSize = if (compact) 14.5.sp else 17.sp
     val sublineSize = if (compact) 11.sp else 11.5.sp
     val sublineText = remember(console.kind, console.manufacturer, console.releaseYear) {
@@ -589,13 +608,10 @@ fun ConsoleCardCaption(
 
         Box(
             modifier = Modifier
-                .width(if (isFocused) 26.dp else 16.dp)
+                .width(if (isFocused) 28.dp else 16.dp)
                 .height(2.dp)
                 .clip(CircleShape)
-                .background(
-                    if (isFocused) unifiedAccent
-                    else InfinityColors.HairlineBorder
-                )
+                .background(if (isFocused) unifiedAccent else InfinityColors.HairlineBorder)
         )
 
         Text(

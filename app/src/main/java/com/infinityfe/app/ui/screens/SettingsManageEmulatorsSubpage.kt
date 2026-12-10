@@ -138,7 +138,7 @@ internal fun ManageAllEmulatorsSubpage(
                     customEmulators = uiState.customEmulators,
                     installedPackages = uiState.installedPackages,
                     platformDefaultId = null,
-                    autoTitle = "Auto-Detect (Core → App)",
+                    autoTitle = "Automatic (Built-In → App)",
                     scanResult = scan
                 )
                 val overrideItem = options.findItem(p.defaultEmulatorId)
@@ -158,7 +158,7 @@ internal fun ManageAllEmulatorsSubpage(
                     ?.trim()
                 val assignedLabel = when {
                     hasExplicitOverride && cleanCoreOrAppName != null ->
-                        if (usesCore) "Core: $cleanCoreOrAppName" else cleanCoreOrAppName
+                        if (usesCore) "Built-In: $cleanCoreOrAppName" else cleanCoreOrAppName
                     resolvedAuto != null && resolvedAuto.isCoreDetectedOnDisk && cleanCoreOrAppName != null ->
                         "Auto • $cleanCoreOrAppName"
                     resolvedAuto != null && resolvedAuto.isInstalled && cleanCoreOrAppName != null ->
@@ -171,15 +171,15 @@ internal fun ManageAllEmulatorsSubpage(
                     else -> "None"
                 }
                 val modeTag = when {
-                    hasExplicitOverride && usesCore -> if (overrideReady) "Manual Core" else "Core (Install RA)"
-                    hasExplicitOverride -> if (overrideReady) "Manual App" else "App Missing"
-                    resolvedAuto?.detectionSource == DetectionSource.RETROARCH_CORE -> "Auto Core"
-                    resolvedAuto?.detectionSource == DetectionSource.STANDALONE_APP -> "Standalone"
+                    hasExplicitOverride && usesCore -> if (overrideReady) "Custom Built-In" else "Built-In (Install RA)"
+                    hasExplicitOverride -> if (overrideReady) "Custom App" else "App Missing"
+                    resolvedAuto?.detectionSource == DetectionSource.RETROARCH_CORE -> "Auto Built-In"
+                    resolvedAuto?.detectionSource == DetectionSource.STANDALONE_APP -> "Game App"
                     resolvedAuto?.isInstalled == true -> "Ready"
                     else -> "None Installed"
                 }
-                val romWord = if (pwc.gameCount == 1) "ROM" else "ROMs"
-                val subtitleText = "${pwc.gameCount} $romWord • $modeTag"
+                val gameWord = if (pwc.gameCount == 1) "game" else "games"
+                val subtitleText = "${pwc.gameCount} $gameWord • $modeTag"
                 ManageConsoleEmulatorModel(
                     pwc = pwc,
                     assignedLabel = assignedLabel,
@@ -264,15 +264,15 @@ internal fun ManageAllEmulatorsSubpage(
             safeFocusIdx == 0 -> FocusedSettingsItemMeta(
                 key = "manage_emulators_toggle_all",
                 title = "Owned Games Only",
-                description = "Switch between consoles with scanned ROMs on your device ($ownedCount) or all ${uiState.platforms.size} supported platforms.",
+                description = "Switch between consoles with games found on your device ($ownedCount) or all ${uiState.platforms.size} supported consoles.",
                 currentValue = if (ownedGamesOnly) "Owned Games Only ($ownedCount)" else "Show All (${uiState.platforms.size})",
                 kind = SettingsControlKind.TOGGLE,
                 confirmLabel = "Toggle"
             )
             safeFocusIdx == 1 -> FocusedSettingsItemMeta(
                 key = "manage_emulators_search",
-                title = "Search Consoles & Emulators",
-                description = "Filter consoles by name, platform ID, or assigned RetroArch core / standalone emulator.",
+                title = "Search Consoles & Game Players",
+                description = "Filter consoles by name or by which game player opens them.",
                 currentValue = searchQuery.ifBlank { "All" },
                 kind = SettingsControlKind.TEXT_FIELD,
                 confirmLabel = "Keyboard",
@@ -284,7 +284,7 @@ internal fun ManageAllEmulatorsSubpage(
                 FocusedSettingsItemMeta(
                     key = "manage_emulators_filter_${filter.name.lowercase()}",
                     title = "Quick Filter: ${filter.label}",
-                    description = "Press ${glyphs.confirm} to apply the ${filter.label} quick filter, or use L1/R1 anytime.",
+                    description = "Press ${glyphs.confirm} to apply the ${filter.label} filter, or use L1/R1 anytime.",
                     currentValue = "${quickFilterCounts[filter] ?: 0} consoles",
                     kind = SettingsControlKind.ACTION,
                     confirmLabel = if (filter == quickFilter) "Active" else "Apply Filter"
@@ -295,10 +295,10 @@ internal fun ManageAllEmulatorsSubpage(
                     FocusedSettingsItemMeta(
                         key = "emu_console_${row.pwc.platform.id}",
                         title = row.pwc.platform.displayName,
-                        description = "Active core or emulator appears right-aligned on this row. Press ${glyphs.confirm} to pick a RetroArch core or compatible installed app.",
+                        description = "The active game player shows on the right of this row. Press ${glyphs.confirm} to pick a RetroArch built-in player or installed game app.",
                         currentValue = row.assignedLabel,
                         kind = SettingsControlKind.ACTION,
-                        confirmLabel = "Select Core / App",
+                        confirmLabel = "Choose Player",
                         secondaryLabel = if (row.hasExplicitOverride) "Reset Auto" else null
                     )
                 }
@@ -506,9 +506,9 @@ internal fun ManageAllEmulatorsSubpage(
                             )
                             Text(
                                 text = if (ownedGamesOnly) {
-                                    "$ownedCount consoles with scanned ROMs"
+                                    "$ownedCount consoles with games found"
                                 } else {
-                                    "All ${uiState.platforms.size} supported platforms"
+                                    "All ${uiState.platforms.size} supported consoles"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InfinityColors.TextSecondary,
@@ -533,7 +533,7 @@ internal fun ManageAllEmulatorsSubpage(
                     fieldId = searchFieldId,
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
-                    placeholder = "Search consoles or cores...",
+                    placeholder = "Search consoles or players...",
                     activeTextEditId = coord.activeTextEditId,
                     onBeginEdit = actions.onBeginTextEdit,
                     onEndEdit = actions.onEndTextEdit,
@@ -651,14 +651,14 @@ internal fun ManageAllEmulatorsSubpage(
                                 text = when {
                                     searchQuery.isNotBlank() -> "No consoles match \"$searchQuery\""
                                     quickFilter != ManageEmulatorQuickFilter.ALL -> "No consoles match \"${quickFilter.label}\""
-                                    else -> "No consoles with scanned ROMs found"
+                                    else -> "No consoles with games found"
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary
                             )
                             Text(
-                                text = "Adjust the search bar, switch quick filters with L1/R1, or turn off 'Owned Games Only' above.",
+                                text = "Try changing your search, switching quick filters with L1/R1, or turning off 'Owned Games Only' above.",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = InfinityColors.TextSecondary
                             )

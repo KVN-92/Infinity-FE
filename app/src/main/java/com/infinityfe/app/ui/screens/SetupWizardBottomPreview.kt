@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.FolderCopy
@@ -173,37 +172,37 @@ fun SetupWizardBottomPreview(
                 ) {
                     PreviewStatusRow(
                         icon = Icons.Rounded.DisplaySettings,
-                        label = "Display & Home",
-                        value = "${if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single"} • Dock ${if (settings.autoHideBottomDock) "Auto-Hide" else "Pinned"} • Home ${if (uiState.isDefaultHomeLauncher) "Active" else "Not Set"}",
-                        accent = accent,
+                        label = "Screens & Home",
+                        value = "${if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single"} • Bottom Bar ${if (settings.autoHideBottomDock) "Auto-Hide" else "Always On"} • Home ${if (uiState.isDefaultHomeLauncher) "Active" else "Not Set"}",
+                        accent = InfinityColors.DownloadsAccent,
                         highlighted = step == 2
                     )
                     PreviewStatusRow(
                         icon = Icons.Rounded.Security,
                         label = "Permissions",
-                        value = "All Files: ${if (perms.allFilesAccess) "Granted" else "Required"} (${perms.grantedCount}/${perms.totalCount} total)",
-                        accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Warning,
+                        value = "Folder Access: ${if (perms.allFilesAccess) "Allowed" else "Needed"} (${perms.grantedCount}/${perms.totalCount} total)",
+                        accent = if (perms.allFilesAccess) InfinityColors.SettingsAccent else InfinityColors.Warning,
                         highlighted = step == 3
                     )
                     PreviewStatusRow(
                         icon = Icons.Rounded.FolderCopy,
-                        label = "ROMs & Media",
+                        label = "Games & Artwork",
                         value = "$romPath • $mediaPath",
-                        accent = accent,
+                        accent = InfinityColors.LocalLibraryAccent,
                         highlighted = step == 4
                     )
                     PreviewStatusRow(
                         icon = Icons.Rounded.SportsEsports,
-                        label = "Systems & Cores",
-                        value = "$detectedConsoles console(s) with ROMs • Auto-detect active",
-                        accent = accent,
+                        label = "Consoles & Players",
+                        value = "$detectedConsoles console(s) with games • Auto-pick ready",
+                        accent = InfinityColors.RaAccent,
                         highlighted = step == 5
                     )
                     PreviewStatusRow(
                         icon = Icons.Rounded.CloudDone,
-                        label = "Online Services",
+                        label = "Online Accounts",
                         value = "RomM: ${if (uiState.rommState.isConnected) "Connected" else "Optional"} • RA: ${if (uiState.raState.isLoggedIn) uiState.raState.username else "Optional"}",
-                        accent = accent,
+                        accent = InfinityColors.RommAccent,
                         highlighted = step == 6
                     )
                 }

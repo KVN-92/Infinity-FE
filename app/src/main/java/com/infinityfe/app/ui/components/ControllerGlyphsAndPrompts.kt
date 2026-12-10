@@ -65,6 +65,7 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -403,9 +404,9 @@ fun contextButtonPromptsFor(
 
     if (inDetailModal) {
         val confirmLabel = when (coord.detailModalFocusIndex) {
-            0 -> "Launch"
-            1 -> "Choose Emu"
-            2 -> "Verify ROM"
+            0 -> "Play"
+            1 -> "Pick Player"
+            2 -> "Check File"
             3, 4 -> "Keyboard"
             else -> "Select"
         }
@@ -591,19 +592,16 @@ fun contextButtonPromptsFor(
                 meta.opensSubpage -> "Open"
                 else -> "Select"
             }
-            if (isCategoriesLevel || !isOptionsMenu) {
+            if (isCategoriesLevel) {
+                add(ButtonPrompt(l1r1Key, "Page"))
+            } else if (!isOptionsMenu) {
                 add(ButtonPrompt(l1r1Key, "Group"))
             } else if (coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
                 add(ButtonPrompt(l1r1Key, "Filter"))
             }
             add(ButtonPrompt(selectKey, "Apps"))
+            add(ButtonPrompt(glyphs.search, "Search"))
             if (isOptionsMenu) {
-                if (coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS ||
-                    coord.selectedSettingsSubcategory == SettingsSubcategory.PLATFORM_FOLDERS ||
-                    coord.selectedSettingsSubcategory == SettingsSubcategory.DIAGNOSTICS_LOGS
-                ) {
-                    add(ButtonPrompt(glyphs.search, "Search"))
-                }
                 meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it.substringBefore(" "))) }
                 add(ButtonPrompt(glyphs.back, "Back"))
             } else if (!isCategoriesLevel) {
@@ -682,6 +680,7 @@ fun ButtonPromptBar(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val glyphStyle = LocalButtonGlyphStyle.current
     val glyphGeneration = LocalButtonGlyphGeneration.current
     val metrics = LocalThorDisplayMetrics.current
@@ -702,7 +701,7 @@ fun ButtonPromptBar(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.ObsidianContainer.copy(alpha = 0.94f),
+                        InfinityColors.tintedGlassTop(accent, false).copy(alpha = 0.94f),
                         InfinityColors.ObsidianBase.copy(alpha = 0.98f)
                     )
                 )
@@ -712,7 +711,15 @@ fun ButtonPromptBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(InfinityColors.HairlineBorder)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            InfinityColors.HairlineBorderFocus.copy(alpha = 0.72f),
+                            Color.Transparent
+                        )
+                    )
+                )
         )
         val horizontalPad = UiTokens.bottomGlyphBarHorizontalPadding(metrics)
         val itemSpacing = UiTokens.bottomGlyphBarItemSpacing(metrics)

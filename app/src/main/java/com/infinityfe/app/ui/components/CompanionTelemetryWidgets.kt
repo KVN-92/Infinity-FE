@@ -48,12 +48,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import java.io.File
 
 data class DownloadSpeedSummary(
@@ -264,12 +266,20 @@ fun LiveDownloadSpeedGraphCard(
         remember { mutableFloatStateOf(0f) }
     }
 
+    val secondaryAccent = LocalSecondaryAccentColor.current
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isActive) accent.copy(alpha = 0.55f) else InfinityColors.HairlineBorder
+            brush = Brush.horizontalGradient(
+                colors = if (isActive) {
+                    listOf(accent.copy(alpha = 0.72f), secondaryAccent.copy(alpha = 0.72f))
+                } else {
+                    listOf(accent.copy(alpha = 0.28f), InfinityColors.HairlineBorder)
+                }
+            )
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -277,8 +287,8 @@ fun LiveDownloadSpeedGraphCard(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.GlassSurfaceTop,
-                        InfinityColors.GlassSurfaceBottom
+                        InfinityColors.tintedGlassTop(accent, focused = isActive),
+                        InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = isActive)
                     )
                 )
             )
@@ -418,12 +428,14 @@ fun LiveDownloadSpeedGraphCard(
                         close()
                     }
 
-                    val waveColor = if (hasLiveSamples) accent else accent.copy(alpha = 0.55f)
+                    val waveColor = if (hasLiveSamples) accent else accent.copy(alpha = 0.62f)
+                    val waveSecondary = if (hasLiveSamples) secondaryAccent else secondaryAccent.copy(alpha = 0.50f)
                     drawPath(
                         path = fillPath,
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                waveColor.copy(alpha = if (hasLiveSamples) 0.28f else 0.14f),
+                                waveColor.copy(alpha = if (hasLiveSamples) 0.34f else 0.16f),
+                                waveSecondary.copy(alpha = if (hasLiveSamples) 0.10f else 0.04f),
                                 Color.Transparent
                             ),
                             startY = 0f,
@@ -432,9 +444,9 @@ fun LiveDownloadSpeedGraphCard(
                     )
                     drawPath(
                         path = linePath,
-                        color = waveColor,
+                        brush = Brush.horizontalGradient(listOf(waveSecondary, waveColor)),
                         style = Stroke(
-                            width = 2.dp.toPx(),
+                            width = 2.2.dp.toPx(),
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round
                         )
@@ -470,18 +482,19 @@ fun MultiStorageVolumesCard(
     modifier: Modifier = Modifier
 ) {
     if (volumes.isEmpty()) return
+    val secondaryAccent = LocalSecondaryAccentColor.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.GlassSurfaceTop,
-                        InfinityColors.GlassSurfaceBottom
+                        InfinityColors.tintedGlassTop(accent),
+                        InfinityColors.tintedGlassBottom(accent, secondaryAccent)
                     )
                 )
             )
@@ -498,7 +511,7 @@ fun MultiStorageVolumesCard(
                 Icon(
                     imageVector = Icons.Rounded.Storage,
                     contentDescription = null,
-                    tint = InfinityColors.BrushedSilverMid,
+                    tint = accent,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
@@ -514,6 +527,10 @@ fun MultiStorageVolumesCard(
                     StorageHealthLevel.CRITICAL -> InfinityColors.Danger
                     StorageHealthLevel.WARNING -> InfinityColors.Warning
                     StorageHealthLevel.NORMAL -> accent
+                }
+                val barEndColor = when (vol.healthLevel) {
+                    StorageHealthLevel.NORMAL -> secondaryAccent
+                    else -> lerp(barColor, InfinityColors.RaAccent, 0.30f)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(
@@ -542,7 +559,7 @@ fun MultiStorageVolumesCard(
                                 border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
                             ) {
                                 Text(
-                                    text = "ROM ROOT",
+                                    text = "GAMES FOLDER",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = accent,
@@ -560,7 +577,7 @@ fun MultiStorageVolumesCard(
                         )
                     }
 
-                    // Graphite track + single-tone unified accent bar
+                    // Graphite track + dual-tone neon storage bar
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -573,7 +590,7 @@ fun MultiStorageVolumesCard(
                                 .fillMaxWidth(vol.usedFraction.coerceIn(0.03f, 1f))
                                 .height(7.dp)
                                 .clip(CircleShape)
-                                .background(barColor)
+                                .background(Brush.horizontalGradient(listOf(barColor, barEndColor)))
                         )
                     }
 

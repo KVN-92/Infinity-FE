@@ -810,7 +810,7 @@ private fun CompanionLocalGameShowcase(
                         )
                         if (game.launchCount > 0) {
                             CompanionBadge(
-                                text = "${game.launchCount} launches",
+                                text = "Opened ${game.launchCount}x",
                                 color = InfinityColors.TextSecondary
                             )
                         }
@@ -868,7 +868,7 @@ private fun CompanionLocalGameShowcase(
                         )
                     } else {
                         Text(
-                            text = "No synopsis scraped yet — open Details to fetch metadata.",
+                            text = "No summary saved yet — open Details to download cover art and game info.",
                             style = MaterialTheme.typography.bodySmall,
                             color = InfinityColors.TextMuted
                         )
@@ -976,7 +976,8 @@ internal fun CompanionTelemetryPill(
     iconTint: Color,
     text: String,
     textColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    surfaceAlpha: Float = 1f
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
@@ -996,8 +997,8 @@ internal fun CompanionTelemetryPill(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.GlassSurfaceTop,
-                        InfinityColors.GlassSurfaceBottom
+                        InfinityColors.GlassSurfaceTop.copy(alpha = (InfinityColors.GlassSurfaceTop.alpha * surfaceAlpha).coerceIn(0f, 1f)),
+                        InfinityColors.GlassSurfaceBottom.copy(alpha = (InfinityColors.GlassSurfaceBottom.alpha * surfaceAlpha).coerceIn(0f, 1f))
                     )
                 )
             )
@@ -1035,7 +1036,8 @@ internal fun CompanionStatCard(
     icon: ImageVector? = null,
     iconTint: Color = color,
     badgeText: String? = null,
-    trailingIcon: ImageVector? = null
+    trailingIcon: ImageVector? = null,
+    surfaceAlpha: Float = 1f
 ) {
     val cardShape = RoundedCornerShape(13.dp)
     Surface(
@@ -1056,8 +1058,8 @@ internal fun CompanionStatCard(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.GlassSurfaceTop,
-                        InfinityColors.GlassSurfaceBottom
+                        InfinityColors.GlassSurfaceTop.copy(alpha = (InfinityColors.GlassSurfaceTop.alpha * surfaceAlpha).coerceIn(0f, 1f)),
+                        InfinityColors.GlassSurfaceBottom.copy(alpha = (InfinityColors.GlassSurfaceBottom.alpha * surfaceAlpha).coerceIn(0f, 1f))
                     )
                 )
             )

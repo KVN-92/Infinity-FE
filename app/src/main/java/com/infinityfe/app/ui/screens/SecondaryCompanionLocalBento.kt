@@ -68,6 +68,7 @@ import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.appDisplayModeLabel
@@ -81,6 +82,7 @@ internal fun CompanionConsoleOverview(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val console = uiState.highlightedConsole
     val totalPlaytime = remember(uiState.allGames) { uiState.allGames.sumOf { it.playtimeSeconds } }
     val favGames = remember(uiState.allGames) {
@@ -466,16 +468,16 @@ internal fun CompanionConsoleOverview(
                                         val barBrush = when {
                                             bucket.isToday && hasTime -> Brush.verticalGradient(
                                                 colors = listOf(
-                                                    accent,
-                                                    accent.copy(alpha = 0.62f)
+                                                    secondaryAccent,
+                                                    accent
                                                 ),
                                                 startY = topY,
                                                 endY = size.height
                                             )
                                             hasTime -> Brush.verticalGradient(
                                                 colors = listOf(
-                                                    accent.copy(alpha = 0.72f),
-                                                    accent.copy(alpha = 0.36f)
+                                                    accent.copy(alpha = 0.85f),
+                                                    secondaryAccent.copy(alpha = 0.42f)
                                                 ),
                                                 startY = topY,
                                                 endY = size.height
@@ -718,6 +720,8 @@ private fun BentoDashboardCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val accent = LocalAccentColor.current
+    val secondary = LocalSecondaryAccentColor.current
     val shape = RoundedCornerShape(14.dp)
     Surface(
         shape = shape,
@@ -728,8 +732,8 @@ private fun BentoDashboardCard(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.BentoCardTop,
-                        InfinityColors.BentoCardBottom
+                        InfinityColors.tintedGlassTop(accent),
+                        InfinityColors.tintedGlassBottom(accent, secondary)
                     )
                 )
             )
@@ -807,7 +811,8 @@ private fun BentoSystemGamePill(
                 )
             }
 
-            // Graphite Track + Unified Accent Progress Bar
+            // Graphite Track + Dual-Tone Neon Progress Bar
+            val secondary = LocalSecondaryAccentColor.current
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -820,7 +825,7 @@ private fun BentoSystemGamePill(
                         .fillMaxWidth(progress.coerceIn(0.12f, 1f))
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(999.dp))
-                        .background(accentColor.copy(alpha = 0.90f))
+                        .background(Brush.horizontalGradient(listOf(accentColor, secondary)))
                 )
             }
         }
@@ -1126,7 +1131,7 @@ internal fun CompanionAndroidFolderOverview(
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             CompanionStatCard(label = "Folder Items", value = "${apps.size}", color = accent, modifier = Modifier.weight(1f))
-            CompanionStatCard(label = "Launches", value = "${selected?.launchCount ?: 0}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
+            CompanionStatCard(label = "Times Opened", value = "${selected?.launchCount ?: 0}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
         }
     }
 }

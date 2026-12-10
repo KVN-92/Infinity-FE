@@ -291,7 +291,7 @@ fun RommNavigatorPane(
                             } else if (uiState.rommConsoleTiers.isEmpty()) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = "No platforms found on this RomM server",
+                                        text = "No consoles found on this RomM server",
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = InfinityColors.TextMuted
                                     )
@@ -475,14 +475,14 @@ fun RommNavigatorPane(
                                     displayedRoms.isEmpty() -> {
                                         val hasClientFilter = coord.rommFilterOnlyLocal || coord.rommFilterRegion != null
                                         val emptyMessage = when {
-                                            hasClientFilter -> "No matching ROMs for active filters"
+                                            hasClientFilter -> "No matching games for active filters"
                                             romm.openedPlatformId == ROMM_COLLECTIONS_ID -> if (romm.collections.isEmpty()) {
-                                                "No collections found on this RomM server"
+                                                "No lists found on this RomM server"
                                             } else {
-                                                "No ROMs in selected collection"
+                                                "No games in this list"
                                             }
-                                            romm.openedPlatformId == ROMM_FAVORITES_ID -> "No favorite ROMs found on server"
-                                            else -> "No matching ROMs on server"
+                                            romm.openedPlatformId == ROMM_FAVORITES_ID -> "No favorite games found on server"
+                                            else -> "No matching games on server"
                                         }
                                         Column(
                                             modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -679,9 +679,9 @@ fun RommTopShowcasePane(
                             iconSize = 30.dp,
                             shape = RoundedCornerShape(14.dp)
                         )
-                        Text("RomM Server Integration", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
+                        Text("RomM Game Server", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
                         Text(
-                            text = "Sign in to your self-hosted RomM server on the control panel to browse your remote consoles, search games, and download ROMs directly into your Infinity-FE local library.",
+                            text = "Sign in to your home RomM server on the control panel to browse your consoles, search games, and download them straight to your device library.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = InfinityColors.TextSecondary
                         )
@@ -696,7 +696,7 @@ fun RommTopShowcasePane(
             ) {
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Select a ROM on the left to inspect or download",
+                        text = "Pick a game on the left to inspect or download",
                         style = MaterialTheme.typography.bodyMedium,
                         color = InfinityColors.TextMuted,
                         textAlign = TextAlign.Center
@@ -881,7 +881,7 @@ fun RommTopShowcasePane(
                                     label = when {
                                         isDownloading -> "Downloading..."
                                         localMatch != null -> "Redownload"
-                                        else -> "Download ROM"
+                                        else -> "Download Game"
                                     },
                                     leadingIcon = Icons.Rounded.Download,
                                     accent = accent,
@@ -892,7 +892,7 @@ fun RommTopShowcasePane(
                                 )
                                 if (localMatch != null) {
                                     ConsoleOsActionButton(
-                                        label = "Play Local",
+                                        label = "Play Now",
                                         leadingIcon = Icons.Rounded.PlayArrow,
                                         accent = accent,
                                         primary = true,
@@ -995,13 +995,13 @@ fun RommTopShowcasePane(
                             )
 
                             val subtitleLine = when (platform.id) {
-                                ROMM_ALL_PLATFORMS_ID -> "Complete remote catalog across ${romm.platforms.size} consoles"
-                                ROMM_FAVORITES_ID -> "Starred ROMs on your RomM server"
-                                ROMM_COLLECTIONS_ID -> "${romm.collections.size} curated server collections"
+                                ROMM_ALL_PLATFORMS_ID -> "Full online library across ${romm.platforms.size} consoles"
+                                ROMM_FAVORITES_ID -> "Starred games on your RomM server"
+                                ROMM_COLLECTIONS_ID -> "${romm.collections.size} saved game lists"
                                 else -> if (mappedLocal != null && mappedLocal.releaseYear > 0) {
                                     "${mappedLocal.manufacturer} • ${mappedLocal.releaseYear}"
                                 } else {
-                                    "${highlightedTile.manufacturer} • Remote Platform"
+                                    "${highlightedTile.manufacturer} • Online Console"
                                 }
                             }
                             Text(
@@ -1016,7 +1016,7 @@ fun RommTopShowcasePane(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                val firstLabel = if (platform.id == ROMM_COLLECTIONS_ID) "LISTS" else "ROMS"
+                                val firstLabel = if (platform.id == ROMM_COLLECTIONS_ID) "LISTS" else "GAMES"
                                 val firstValue = when (platform.id) {
                                     ROMM_COLLECTIONS_ID -> "${romm.collections.size}"
                                     ROMM_FAVORITES_ID -> if (romm.openedPlatformId == ROMM_FAVORITES_ID) "${romm.totalRoms}" else "FAVS"
@@ -1222,14 +1222,14 @@ private fun RommLoginCard(
                     )
                 }
                 Text(
-                    text = "Enter your self-hosted RomM server address and credentials or a Client API Token (rmm_...).",
+                    text = "Enter your home RomM server web address and login, or paste a personal access key (rmm_...).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = InfinityColors.TextSecondary
                 )
 
                 ControllerTextFieldRow(
                     fieldId = "romm_login_url",
-                    label = "Server URL",
+                    label = "Server Web Address",
                     value = serverUrl,
                     onValueChange = { serverUrl = it },
                     activeTextEditId = activeTextEditId,
@@ -1242,11 +1242,11 @@ private fun RommLoginCard(
                     onTouchInput = onTouchInput
                 )
 
-                val authLabel = if (authMode == RommAuthMode.CREDENTIALS) "Username & Password" else "Client API Token"
+                val authLabel = if (authMode == RommAuthMode.CREDENTIALS) "Username & Password" else "Personal Access Key"
                 ConsoleStepperRow(
-                    title = "Authentication Mode",
+                    title = "Sign-In Style",
                     currentValue = authLabel,
-                    subtitle = "Left / Right toggles password vs API token",
+                    subtitle = "Left / Right switches between password and access key",
                     leadingIcon = Icons.Rounded.Security,
                     accent = accent,
                     isFocused = isControllerMode && safeFocus == 1,
@@ -1290,7 +1290,7 @@ private fun RommLoginCard(
                 } else {
                     ControllerTextFieldRow(
                         fieldId = "romm_login_token",
-                        label = "Client API Token",
+                        label = "Personal Access Key",
                         value = apiToken,
                         onValueChange = { apiToken = it },
                         activeTextEditId = activeTextEditId,
@@ -1317,7 +1317,7 @@ private fun RommLoginCard(
                 val connectIdx = itemCount - 1
                 ConsoleActionRow(
                     title = if (isConnecting) "Connecting to RomM..." else "Connect to RomM",
-                    subtitle = serverUrl.ifBlank { "Enter your RomM server URL above" },
+                    subtitle = serverUrl.ifBlank { "Enter your RomM server web address above" },
                     icon = Icons.Rounded.CloudDownload,
                     accent = accent,
                     isFocused = isControllerMode && safeFocus == connectIdx,
@@ -1546,7 +1546,7 @@ private fun RommRomRow(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Download,
-                                contentDescription = if (matchedLocalGame != null) "Redownload ROM" else "Download ROM",
+                                contentDescription = if (matchedLocalGame != null) "Redownload Game" else "Download Game",
                                 tint = if (isDownloading || matchedLocalGame == null) accent else InfinityColors.TextSecondary,
                                 modifier = Modifier.size(16.dp)
                             )

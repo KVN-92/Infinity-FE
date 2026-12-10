@@ -144,7 +144,7 @@ fun GameDetailDialog(
             platformDefaultId = platform?.defaultEmulatorId,
             customEmulators = customEmulators,
             installedPackages = installedPackages,
-            autoTitle = "Platform Default",
+            autoTitle = "Console Default",
             scanResult = emulatorScanResult
         )
     }
@@ -215,7 +215,7 @@ fun GameDetailDialog(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         StatBadge("Playtime", formatPlaytime(game.playtimeSeconds), Modifier.weight(1f))
-                                        StatBadge("Runs", "${game.launchCount}", Modifier.weight(1f))
+                                        StatBadge("Times Opened", "${game.launchCount}", Modifier.weight(1f))
                                     }
                                     StatBadge("Genre", game.genre ?: "—", Modifier.fillMaxWidth())
                                 }
@@ -227,7 +227,7 @@ fun GameDetailDialog(
                                 modifier = Modifier.fillMaxHeight().width(1.dp)
                             )
 
-                            // Right Column: Synopsis, Emulators, Collections, Notes, Artwork
+                            // Right Column: Synopsis, Players, Collections, Notes, Artwork
                             Column(
                                 modifier = Modifier
                                     .weight(0.62f)
@@ -243,7 +243,7 @@ fun GameDetailDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Game Details & Configuration",
+                                            text = "Game Details & Settings",
                                             style = MaterialTheme.typography.titleMedium,
                                             color = InfinityColors.TextSecondary
                                         )
@@ -325,7 +325,7 @@ fun GameDetailDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     StatBadge("Playtime", formatPlaytime(game.playtimeSeconds), Modifier.weight(1f))
-                                    StatBadge("Launches", "${game.launchCount}", Modifier.weight(1f))
+                                    StatBadge("Times Opened", "${game.launchCount}", Modifier.weight(1f))
                                     StatBadge("Genre", game.genre ?: "—", Modifier.weight(1f))
                                 }
 
@@ -546,11 +546,11 @@ private fun DetailActionSection(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Launch Game",
+                        contentDescription = "Play Game",
                         tint = if (launchFocused) accent else InfinityColors.TextPrimary
                     )
                     Text(
-                        text = "Launch Game",
+                        text = "Play Game",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = if (launchFocused) accent else InfinityColors.TextPrimary
@@ -584,7 +584,7 @@ private fun DetailActionSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ConsoleOsActionButton(
-                label = "Launch",
+                label = "Play",
                 leadingIcon = Icons.Rounded.PlayArrow,
                 accent = accent,
                 primary = true,
@@ -626,7 +626,7 @@ private fun RomVerificationSection(
         null -> InfinityColors.TextMuted
     }
     val statusText = when {
-        isVerifying -> "Hashing..."
+        isVerifying -> "Checking..."
         report != null -> report.status.label
         else -> "Not Checked"
     }
@@ -645,7 +645,7 @@ private fun RomVerificationSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "ROM File & Verification",
+                text = "Game File Check",
                 style = MaterialTheme.typography.titleMedium,
                 color = InfinityColors.TextPrimary
             )
@@ -683,7 +683,7 @@ private fun RomVerificationSection(
                     overflow = TextOverflow.Ellipsis
                 )
                 val infoMessage = report?.message
-                    ?: "Verify read permissions and compute CRC32 / MD5 / SHA-1 checksums."
+                    ?: "Make sure this game file can be opened and check its unique match codes."
                 Text(
                     text = infoMessage,
                     style = MaterialTheme.typography.bodySmall,
@@ -703,13 +703,13 @@ private fun RomVerificationSection(
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = "CRC32  ${checksums.crc32}",
+                                text = "Quick ID  ${checksums.crc32}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = accent
                             )
                             Text(
-                                text = "MD5    ${checksums.md5}",
+                                text = "Match ID  ${checksums.md5}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = InfinityColors.TextSecondary,
@@ -717,7 +717,7 @@ private fun RomVerificationSection(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "SHA-1  ${checksums.sha1}",
+                                text = "Full ID   ${checksums.sha1}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace,
                                 color = InfinityColors.TextSecondary,
@@ -730,11 +730,11 @@ private fun RomVerificationSection(
 
                 ConsoleOsActionButton(
                     label = if (isVerifying) {
-                        "Computing CRC32 / MD5 / SHA-1..."
+                        "Checking game file..."
                     } else if (checksums != null) {
-                        "Re-Verify ROM Checksums"
+                        "Check Game File Again"
                     } else {
-                        "Verify ROM Checksums"
+                        "Check Game File"
                     },
                     accent = accent,
                     primary = false,
@@ -814,20 +814,20 @@ private fun DetailConfigBody(
         if (overrideItem.isInstalled) "${overrideItem.profile.name} ✓" else overrideItem.profile.name
     } else if (autoItem != null) {
         val suffix = if (autoItem.isInstalled) " ✓" else ""
-        "Platform Default → ${autoItem.profile.name}$suffix"
+        "Console Default → ${autoItem.profile.name}$suffix"
     } else {
-        "Platform Default"
+        "Console Default"
     }
     val activeEmuSubtitle = if (overrideItem != null) {
-        val statusText = if (overrideItem.isInstalled) "Installed" else "Not installed"
-        "Per-game override • $statusText • Press ${glyphs.confirm} to change"
+        val statusText = if (overrideItem.isInstalled) "Ready" else "Not installed"
+        "Custom player for this game • $statusText • Press ${glyphs.confirm} to change"
     } else {
-        "Inherits console setting • ${groupedEmulators.installedCount} installed • Press ${glyphs.confirm} to pick"
+        "Uses console default • ${groupedEmulators.installedCount} ready • Press ${glyphs.confirm} to pick"
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Emulator Override",
+            text = "Game Player",
             style = MaterialTheme.typography.titleMedium,
             color = InfinityColors.TextPrimary
         )
@@ -857,7 +857,7 @@ private fun DetailConfigBody(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SportsEsports,
-                    contentDescription = "Choose Emulator",
+                    contentDescription = "Choose Game Player",
                     tint = if (emuFocused || overrideItem != null) accent else InfinityColors.TextSecondary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -884,7 +884,7 @@ private fun DetailConfigBody(
                     border = BorderStroke(1.dp, if (overrideItem != null) accent.copy(alpha = 0.6f) else InfinityColors.BorderSubtle)
                 ) {
                     Text(
-                        text = if (overrideItem != null) "OVERRIDE" else "AUTO",
+                        text = if (overrideItem != null) "CUSTOM" else "AUTO",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (overrideItem != null) accent else InfinityColors.TextMuted,
@@ -969,7 +969,7 @@ private fun DetailConfigBody(
     val notesSlotIndex = verifySlotIndex + 1
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Companion Notes / Guide",
+            text = "Your Notes & Tips",
             style = MaterialTheme.typography.titleMedium,
             color = InfinityColors.TextPrimary
         )
@@ -1009,17 +1009,17 @@ private fun DetailConfigBody(
         }
     }
 
-    // Artwork & Scraping (Hover-then-A Search Title + Scrape)
+    // Cover Art & Info (Hover-then-A Search Title + Find Art)
     val scrapeSlotIndex = verifySlotIndex + 2
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Artwork & Scraper",
+            text = "Cover Art & Game Info",
             style = MaterialTheme.typography.titleMedium,
             color = InfinityColors.TextPrimary
         )
         ControllerTextFieldRow(
             fieldId = "detail_scrape_query_${game.id}",
-            label = "Scraper Search Title",
+            label = "Title to Search For",
             value = scrapeQuery,
             onValueChange = onScrapeQueryChange,
             activeTextEditId = activeTextEditId,
@@ -1034,7 +1034,7 @@ private fun DetailConfigBody(
         if (!isControllerMode) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ConsoleOsActionButton(
-                    label = "Scrape",
+                    label = "Find Art",
                     leadingIcon = Icons.Rounded.AutoAwesome,
                     accent = accent,
                     primary = true,
@@ -1042,7 +1042,7 @@ private fun DetailConfigBody(
                     onClick = { onScrapeGame(scrapeQuery) }
                 )
                 ConsoleOsActionButton(
-                    label = "Pick Cover",
+                    label = "Choose Cover",
                     leadingIcon = Icons.Rounded.Image,
                     accent = accent,
                     primary = false,
@@ -1051,7 +1051,7 @@ private fun DetailConfigBody(
                     modifier = Modifier.weight(1f)
                 )
                 ConsoleOsActionButton(
-                    label = "Pick Hero",
+                    label = "Choose Banner",
                     leadingIcon = Icons.Rounded.Image,
                     accent = accent,
                     primary = false,

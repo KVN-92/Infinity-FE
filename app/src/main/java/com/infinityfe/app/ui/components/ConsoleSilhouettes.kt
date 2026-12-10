@@ -40,10 +40,70 @@ private data class SilhouettePalette(
     val strokePx: Float
 ) {
     fun bodyBrush(topY: Float, bottomY: Float): Brush = Brush.verticalGradient(
-        colors = listOf(bodyTop, bodyBottom),
+        colors = listOf(bodyTop, bodySecondary, bodyBottom),
         startY = topY,
         endY = bottomY
     )
+}
+
+private data class ConsoleToneSpec(
+    val top: Color,
+    val mid: Color,
+    val bottom: Color,
+    val neon: Color
+)
+
+private fun resolveConsoleToneSpec(key: String, fallbackAccent: Color): ConsoleToneSpec = when (key) {
+    // Nintendo Home
+    "nes", "fds" -> ConsoleToneSpec(Color(0xFFF1F5F9), Color(0xFF94A3B8), Color(0xFF3F475E), Color(0xFFFF3B6B))
+    "snes" -> ConsoleToneSpec(Color(0xFFC4B5FD), Color(0xFF7C3AED), Color(0xFF3730A3), Color(0xFFA855F7))
+    "n64", "n64dd" -> ConsoleToneSpec(Color(0xFF60A5FA), Color(0xFF334155), Color(0xFF1E293B), Color(0xFF00E5FF))
+    "gc" -> ConsoleToneSpec(Color(0xFFA855F7), Color(0xFF6D28D9), Color(0xFF3B0764), Color(0xFFE879F9))
+    "wii", "wiiu" -> ConsoleToneSpec(Color(0xFFE2E8F0), Color(0xFF38BDF8), Color(0xFF0369A1), Color(0xFF00E5FF))
+    "switch" -> ConsoleToneSpec(Color(0xFFFF5C7C), Color(0xFF6366F1), Color(0xFF00E5FF), Color(0xFF00E5FF))
+
+    // Nintendo Handhelds
+    "gb", "gbc" -> ConsoleToneSpec(Color(0xFFD8B4FE), Color(0xFF8B5CF6), Color(0xFF4C1D95), Color(0xFF84FF4E))
+    "gba" -> ConsoleToneSpec(Color(0xFF818CF8), Color(0xFF4F46E5), Color(0xFF1E1B4B), Color(0xFF00E5FF))
+    "nds", "n3ds" -> ConsoleToneSpec(Color(0xFF38BDF8), Color(0xFF2563EB), Color(0xFF172554), Color(0xFF22D3EE))
+    "virtualboy" -> ConsoleToneSpec(Color(0xFFFB7185), Color(0xFFE11D48), Color(0xFF4C0519), Color(0xFFFF2A55))
+    "pokemini" -> ConsoleToneSpec(Color(0xFFFDE047), Color(0xFF2DD4BF), Color(0xFF0F766E), Color(0xFFFACC15))
+
+    // Sony PlayStation
+    "psx" -> ConsoleToneSpec(Color(0xFFCBD5E1), Color(0xFF64748B), Color(0xFF334155), Color(0xFF38BDF8))
+    "ps2", "ps3" -> ConsoleToneSpec(Color(0xFF60A5FA), Color(0xFF1D4ED8), Color(0xFF0F172A), Color(0xFF00E5FF))
+    "psp", "psvita" -> ConsoleToneSpec(Color(0xFF38BDF8), Color(0xFF4338CA), Color(0xFF1E1B4B), Color(0xFF00E5FF))
+
+    // Sega
+    "sg1000", "mastersystem", "megadrive", "segacd", "sega32x" ->
+        ConsoleToneSpec(Color(0xFF60A5FA), Color(0xFF1E40AF), Color(0xFF0F172A), Color(0xFFFF5C7C))
+    "gamegear" -> ConsoleToneSpec(Color(0xFF22D3EE), Color(0xFF334155), Color(0xFF0F172A), Color(0xFF10F29A))
+    "saturn" -> ConsoleToneSpec(Color(0xFF93C5FD), Color(0xFF3B82F6), Color(0xFF1E293B), Color(0xFF38BDF8))
+    "dreamcast" -> ConsoleToneSpec(Color(0xFFFF9F5A), Color(0xFF64748B), Color(0xFF1E293B), Color(0xFFFF6B2B))
+    "candycab", "arcade" -> ConsoleToneSpec(Color(0xFFE879F9), Color(0xFF7E22CE), Color(0xFF0F172A), Color(0xFF00E5FF))
+
+    // Microsoft Xbox
+    "xbox", "xbox360" -> ConsoleToneSpec(Color(0xFF4ADE80), Color(0xFF10B981), Color(0xFF064E3B), Color(0xFF10F29A))
+
+    // Atari
+    "atari2600", "atari5200", "atari7800", "atarilynx", "atarijaguar", "atarijaguarcd" ->
+        ConsoleToneSpec(Color(0xFFFBBF24), Color(0xFFD97706), Color(0xFF451A03), Color(0xFFFF6B2B))
+
+    // SNK & Bandai
+    "neogeo", "neogeocd", "ngp" -> ConsoleToneSpec(Color(0xFFFACC15), Color(0xFFD97706), Color(0xFF292524), Color(0xFF00E5FF))
+    "wonderswan", "pcengine", "tgcd", "pcfx" -> ConsoleToneSpec(Color(0xFFFB923C), Color(0xFFF43F5E), Color(0xFF1E293B), Color(0xFFFFB020))
+
+    // Classics & Computers
+    "3do", "classic", "vectrex", "ngage" -> ConsoleToneSpec(Color(0xFF2DD4BF), Color(0xFF6366F1), Color(0xFF1E1B4B), Color(0xFF2DD4BF))
+    "desktop", "computer", "x68000", "fantasy" -> ConsoleToneSpec(Color(0xFF00E5FF), Color(0xFF7C3AED), Color(0xFF1E1B4B), Color(0xFFE879F9))
+
+    // Android & Library Folders
+    "android" -> ConsoleToneSpec(Color(0xFF34D399), Color(0xFF10B981), Color(0xFF064E3B), Color(0xFF10F29A))
+    "favorites" -> ConsoleToneSpec(Color(0xFFFB7185), Color(0xFFE879F9), Color(0xFF831843), Color(0xFFFACC15))
+    "recent" -> ConsoleToneSpec(Color(0xFF22D3EE), Color(0xFF3B82F6), Color(0xFF1E1B4B), Color(0xFF00E5FF))
+    "collections" -> ConsoleToneSpec(Color(0xFFFACC15), Color(0xFFFF6B2B), Color(0xFF7C2D12), Color(0xFFFACC15))
+    "consoles_folder", "custom_folder" -> ConsoleToneSpec(Color(0xFFC084FC), Color(0xFF6366F1), Color(0xFF1E1B4B), fallbackAccent)
+    else -> ConsoleToneSpec(Color(0xFFC084FC), Color(0xFF3B82F6), Color(0xFF1E293B), fallbackAccent)
 }
 
 /**
@@ -64,23 +124,23 @@ fun ConsoleSilhouette(
         val ox = (size.width - unit) / 2f
         val oy = (size.height - unit) / 2f
 
-        // Brushed silver-graphite hardware finish; unified accent reserved for LEDs & focus screen glow
-        val baseLight = if (isFocused) Color(0xFFD8DCE4) else Color(0xFF9EA4B0).copy(alpha = 0.88f)
-        val baseDark = if (isFocused) Color(0xFF7E8594) else Color(0xFF565C68).copy(alpha = 0.82f)
+        val key = resolveSilhouetteKey(consoleId, kind)
+        val tone = resolveConsoleToneSpec(key, accentColor)
+        val bodyMix = if (isFocused) 1f else 0.80f
+        val neonAccent = if (isFocused) lerp(tone.neon, accentColor, 0.25f) else tone.neon.copy(alpha = 0.85f)
         val palette = SilhouettePalette(
-            bodyTop = baseLight,
-            bodyBottom = baseDark,
-            bodySecondary = if (isFocused) Color(0xFF9AA1AF) else Color(0xFF666D7A).copy(alpha = 0.84f),
-            outline = if (isFocused) Color(0xFFF4F5F7).copy(alpha = 0.68f) else Color(0xFFD8DCE4).copy(alpha = 0.28f),
-            recess = Color(0xFF0A0B0F),
-            accent = if (isFocused) accentColor else Color(0xFF8A90A0).copy(alpha = 0.60f),
-            accentSoft = if (isFocused) accentColor.copy(alpha = 0.28f) else Color(0xFF6E7482).copy(alpha = 0.16f),
-            screenBg = Color(0xFF07080C),
-            screenGlow = if (isFocused) accentColor.copy(alpha = 0.24f) else Color.Transparent,
+            bodyTop = tone.top.copy(alpha = bodyMix),
+            bodyBottom = tone.bottom.copy(alpha = if (isFocused) 0.96f else 0.82f),
+            bodySecondary = tone.mid.copy(alpha = bodyMix),
+            outline = if (isFocused) lerp(Color.White, tone.neon, 0.35f).copy(alpha = 0.85f) else tone.top.copy(alpha = 0.42f),
+            recess = Color(0xFF080A14),
+            accent = neonAccent,
+            accentSoft = neonAccent.copy(alpha = if (isFocused) 0.40f else 0.22f),
+            screenBg = Color(0xFF050712),
+            screenGlow = tone.neon.copy(alpha = if (isFocused) 0.42f else 0.16f),
             strokePx = (unit * 0.015f).coerceAtLeast(1.35f)
         )
 
-        val key = resolveSilhouetteKey(consoleId, kind)
         when (key) {
             // Nintendo Home Consoles
             "nes" -> drawNes(ox, oy, unit, palette)

@@ -160,11 +160,11 @@ import com.infinityfe.app.ui.input.resolveButtonGlyphRole
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
@@ -256,6 +256,7 @@ fun ConsoleCornerHud(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val logoAccent = headerAccentColor ?: accent
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.compactHud
@@ -272,15 +273,14 @@ fun ConsoleCornerHud(
     }
     val logoWidth = if (ultraCompact) 26.dp else if (compact) 30.dp else 34.dp
     val logoHeight = if (ultraCompact) 15.dp else if (compact) 17.dp else 19.dp
+    val hudTopTint = InfinityColors.ObsidianBase.copy(alpha = 0.94f)
+    val hudBottomTint = InfinityColors.ObsidianContainer.copy(alpha = 0.86f)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        InfinityColors.ObsidianBase.copy(alpha = 0.96f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.88f)
-                    )
+                    colors = listOf(hudTopTint, hudBottomTint)
                 )
             )
             .testTag("console_corner_hud")
@@ -298,11 +298,14 @@ fun ConsoleCornerHud(
             val glyphGeneration = LocalButtonGlyphGeneration.current
             val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
 
-            // Center: Recessed smoked obsidian stadium rail housing LT + 5-page tabs + RT
+            // Center: Quiet frosted dark stadium rail housing LT + 5 page tabs + RT
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.ObsidianContainer.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                color = InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = InfinityColors.HairlineBorder
+                ),
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -332,9 +335,11 @@ fun ConsoleCornerHud(
                     ) {
                         FrontendSection.entries.forEach { section ->
                             val isTabSelected = section == activeSection
+                            val tabPalette = InfinityColors.sectionPalette(section)
+                            val tabPrimary = tabPalette.primary
                             val bgColor by animateColorAsState(
                                 targetValue = if (isTabSelected) {
-                                    accent.copy(alpha = 0.16f)
+                                    tabPrimary.copy(alpha = 0.18f)
                                 } else {
                                     Color.Transparent
                                 },
@@ -343,20 +348,20 @@ fun ConsoleCornerHud(
                             )
                             val borderColor by animateColorAsState(
                                 targetValue = if (isTabSelected) {
-                                    accent.copy(alpha = 0.72f)
+                                    tabPrimary.copy(alpha = 0.88f)
                                 } else {
-                                    Color.Transparent
+                                    InfinityColors.HairlineBorder.copy(alpha = 0.65f)
                                 },
                                 animationSpec = ConsoleMotion.MicroColorSpec,
                                 label = "topTabBorder"
                             )
                             val iconTint by animateColorAsState(
-                                targetValue = if (isTabSelected) accent else InfinityColors.TextSecondary,
+                                targetValue = if (isTabSelected) tabPrimary else InfinityColors.TextSecondary.copy(alpha = 0.82f),
                                 animationSpec = ConsoleMotion.MicroColorSpec,
                                 label = "topTabIconTint"
                             )
                             val iconPopState = animateFloatAsState(
-                                targetValue = if (isTabSelected) 1.05f else 0.96f,
+                                targetValue = if (isTabSelected) 1.06f else 1.0f,
                                 animationSpec = ConsoleMotion.FocusSpring,
                                 label = "topTabIconPop"
                             )
@@ -371,7 +376,10 @@ fun ConsoleCornerHud(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = bgColor,
-                                border = BorderStroke(1.dp, borderColor),
+                                border = BorderStroke(
+                                    width = if (isTabSelected) 1.25.dp else 0.8.dp,
+                                    color = borderColor
+                                ),
                                 shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .testTag("hud_section_${section.name.lowercase()}")
@@ -442,14 +450,14 @@ fun ConsoleCornerHud(
                                         Spacer(Modifier.width(4.dp))
                                         Surface(
                                             shape = CircleShape,
-                                            color = accent
+                                            color = tabPrimary
                                         ) {
                                             Text(
                                                 text = "$activeActivityCount",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontFamily = InfinityMonoFont,
                                                 fontWeight = FontWeight.Bold,
-                                                color = highContrastOnAccent(accent),
+                                                color = highContrastOnAccent(tabPrimary),
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                             )
                                         }
@@ -463,7 +471,7 @@ fun ConsoleCornerHud(
                         label = glyphs.rightTrigger,
                         style = glyphStyle,
                         generation = glyphGeneration,
-                        accent = accent,
+                        accent = secondaryAccent,
                         compact = ultraCompact
                     )
                 }
@@ -543,18 +551,10 @@ fun ConsoleCornerHud(
                             }
                         }
                     }
-                } else if (!isYHolding && headerTitle.isNullOrBlank() && availableLeftWidth >= logoWidth + 68.dp) {
-                    Text(
-                        text = "INFINITY",
-                        style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
-                            fontFamily = InfinityDisplayFont,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = if (compact) 1.4.sp else 1.8.sp,
-                            color = InfinityColors.TextPrimary
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                } else if (!isYHolding && headerTitle.isNullOrBlank() && availableLeftWidth >= logoWidth + 72.dp) {
+                    InfinityStylizedWordmark(
+                        letterHeight = if (compact) 11.dp else 13.dp,
+                        glowColor = logoAccent
                     )
                 }
 
@@ -598,11 +598,14 @@ fun ConsoleCornerHud(
                 }
             }
 
-            // Right: Recessed smoked obsidian telemetry capsule (Apps, Battery, Wi-Fi, Audio, Clock)
+            // Right: Quiet frosted telemetry capsule (Apps, Battery, Wi-Fi, Audio, Clock)
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.ObsidianContainer.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                color = InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = InfinityColors.HairlineBorder
+                ),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 Row(
@@ -616,7 +619,7 @@ fun ConsoleCornerHud(
                     if (onOpenAppDrawer != null && inputMode == InputMode.TOUCH && !ultraCompact) {
                         Icon(
                             imageVector = Icons.Rounded.Apps,
-                            contentDescription = "Open App Drawer",
+                            contentDescription = "Open All Apps",
                             tint = accent,
                             modifier = Modifier
                                 .size(15.dp)
@@ -693,7 +696,15 @@ fun ConsoleCornerHud(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(InfinityColors.HairlineBorder)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                InfinityColors.HairlineBorderFocus.copy(alpha = 0.72f),
+                                Color.Transparent
+                            )
+                        )
+                    )
             )
         }
     }
@@ -712,6 +723,7 @@ fun ConsoleOsPill(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val focusProgressState = animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
@@ -733,7 +745,14 @@ fun ConsoleOsPill(
             .clip(pillShape)
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                drawRect(color = lerp(InfinityColors.ObsidianContainer, accent.copy(alpha = 0.22f), p))
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            lerp(InfinityColors.tintedGlassTop(accent, false), accent.copy(alpha = 0.26f), p),
+                            lerp(InfinityColors.tintedGlassBottom(accent, secondaryAccent, false), secondaryAccent.copy(alpha = 0.18f), p)
+                        )
+                    )
+                )
             }
             .drawWithContent {
                 drawContent()
@@ -741,7 +760,12 @@ fun ConsoleOsPill(
                 val outline = pillShape.createOutline(size, layoutDirection, this)
                 drawOutline(
                     outline = outline,
-                    color = lerp(InfinityColors.HairlineBorder, accent, p),
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            lerp(accent.copy(alpha = 0.24f), accent, p),
+                            lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                        )
+                    ),
                     style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
                 )
             }
@@ -796,6 +820,7 @@ fun ConsoleOsActionButton(
     isFocused: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val shape = RoundedCornerShape(10.dp)
     val focusProgressState = animateFloatAsState(
         targetValue = if (isFocused && enabled) 1f else 0f,
@@ -826,27 +851,42 @@ fun ConsoleOsActionButton(
             .clip(shape)
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                val bg = when {
-                    !enabled -> InfinityColors.ObsidianContainer
-                    primary -> accent
-                    else -> lerp(InfinityColors.ObsidianElevated, accent.copy(alpha = 0.18f), p)
+                when {
+                    !enabled -> drawRect(color = InfinityColors.ObsidianContainer)
+                    primary -> drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(accent, lerp(accent, secondaryAccent, 0.45f))
+                        )
+                    )
+                    else -> drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                lerp(InfinityColors.tintedGlassTop(accent, false), accent.copy(alpha = 0.22f), p),
+                                lerp(InfinityColors.tintedGlassBottom(accent, secondaryAccent, false), secondaryAccent.copy(alpha = 0.16f), p)
+                            )
+                        )
+                    )
                 }
-                drawRect(color = bg)
             }
             .drawWithContent {
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderC = when {
-                    !enabled -> InfinityColors.HairlineBorder
-                    primary -> Color.White.copy(alpha = 0.25f)
-                    else -> lerp(InfinityColors.HairlineBorder, accent, p)
+                val strokeW = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p)
+                when {
+                    !enabled -> drawOutline(outline = outline, color = InfinityColors.HairlineBorder, style = Stroke(width = strokeW))
+                    primary -> drawOutline(outline = outline, color = Color.White.copy(alpha = 0.32f), style = Stroke(width = strokeW))
+                    else -> drawOutline(
+                        outline = outline,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                lerp(accent.copy(alpha = 0.28f), accent, p),
+                                lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                            )
+                        ),
+                        style = Stroke(width = strokeW)
+                    )
                 }
-                drawOutline(
-                    outline = outline,
-                    color = borderC,
-                    style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
-                )
             }
             .clickable(enabled = enabled, onClick = onClick)
     ) {

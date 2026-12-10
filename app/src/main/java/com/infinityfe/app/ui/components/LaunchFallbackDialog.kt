@@ -71,8 +71,8 @@ sealed interface FallbackDialogAction {
 data class LaunchWithProfileAction(
     val candidate: ResolvedEmulator,
     override val id: String = "launch_${candidate.profile.id}",
-    override val label: String = "Launch with ${candidate.profile.name}",
-    override val subtitle: String? = "Installed (${candidate.installedPackageName ?: candidate.profile.packageName})"
+    override val label: String = "Play with ${candidate.profile.name}",
+    override val subtitle: String? = "Ready on your device"
 ) : FallbackDialogAction
 
 data class OpenStoreForPackageAction(
@@ -80,25 +80,25 @@ data class OpenStoreForPackageAction(
     val displayName: String,
     override val id: String = "store_$packageName",
     override val label: String = "Get $displayName on Play Store",
-    override val subtitle: String? = packageName
+    override val subtitle: String? = "Opens Google Play to install this app"
 ) : FallbackDialogAction
 
 data class OpenStorageSettingsAction(
     override val id: String = "open_storage_settings",
-    override val label: String = "Open ROM & Storage Settings",
-    override val subtitle: String? = "Grant folder permissions or rescan your ROM root"
+    override val label: String = "Open Games & Storage Settings",
+    override val subtitle: String? = "Allow folder access or check your main games folder"
 ) : FallbackDialogAction
 
 data class OpenGameDetailsAction(
     val gameId: Long,
     override val id: String = "open_game_details",
-    override val label: String = "Open Game Details & Verify ROM",
-    override val subtitle: String? = "Check file access, compute CRC32/MD5/SHA-1, or change emulator"
+    override val label: String = "Open Game Details & Check File",
+    override val subtitle: String? = "Check if the file works, verify its match ID, or pick another player"
 ) : FallbackDialogAction
 
 data class DismissFallbackAction(
     override val id: String = "dismiss_fallback",
-    override val label: String = "Dismiss",
+    override val label: String = "Close",
     override val subtitle: String? = null
 ) : FallbackDialogAction
 

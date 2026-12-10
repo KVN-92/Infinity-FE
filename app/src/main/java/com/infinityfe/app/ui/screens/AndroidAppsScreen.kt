@@ -177,9 +177,9 @@ fun AndroidAppsScreen(
                             effectiveTab == AndroidAppFilterTab.FAVORITES ->
                                 "No favorite items in $folderName yet."
                             isCustomFolder ->
-                                "No apps in $folderName yet. Add apps from Settings › Emulators & Android › Android Games & Folders."
+                                "No apps in $folderName yet. Add apps from Settings › Android Apps & Games › Apps & Game Pinning."
                             else ->
-                                "No Android games found. Pick apps from Settings › Emulators & Android › Android Games & Folders."
+                                "No Android games found. Pick apps from Settings › Android Apps & Games › Apps & Game Pinning."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = InfinityColors.TextMuted,
@@ -310,7 +310,7 @@ private fun AndroidAppRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (app.launchCount > 0) "${app.packageName} • ${app.launchCount} launches" else app.packageName,
+                    text = if (app.launchCount > 0) "${app.packageName} • Opened ${app.launchCount} ${if (app.launchCount == 1) "time" else "times"}" else app.packageName,
                     style = MaterialTheme.typography.labelSmall,
                     color = InfinityColors.TextMuted,
                     maxLines = 1,

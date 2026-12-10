@@ -155,9 +155,9 @@ fun InGameCompanionScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (isControllerMode) {
-                        "OLED Blackout • Press Start or double-tap to wake"
+                        "Pure Black Mode • Press Start or double-tap to wake"
                     } else {
-                        "OLED Blackout • Double-tap to wake companion"
+                        "Pure Black Mode • Double-tap to wake screen"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = InfinityColors.TextMuted.copy(alpha = 0.35f)
@@ -241,7 +241,7 @@ fun InGameCompanionScreen(
                         onClick = onTogglePause
                     )
                     ConsoleOsActionButton(
-                        label = "OLED Dim",
+                        label = "Dim Screen",
                         leadingIcon = Icons.Rounded.DarkMode,
                         accent = accent,
                         primary = false,
@@ -331,7 +331,7 @@ fun InGameCompanionScreen(
             )
             TelemetryTile(
                 icon = Icons.Rounded.Memory,
-                label = "RAM Used",
+                label = "Memory Used",
                 value = if (telemetry.ramTotalMb > 0L) "${telemetry.ramUsedMb / 1024} / ${telemetry.ramTotalMb / 1024} GB" else "—",
                 compact = isCompact,
                 modifier = Modifier.weight(1f)
@@ -381,7 +381,7 @@ fun InGameCompanionScreen(
                 },
                 isFocused = activeTextEditId == "companion_notes_${session.gameId}",
                 buttonGlyphStyle = buttonGlyphStyle,
-                placeholder = "Keep strats or puzzle codes handy...",
+                placeholder = "Keep tips or puzzle codes handy...",
                 singleLine = false,
                 minLines = if (isCompact) 2 else 3,
                 maxLines = if (isCompact) 4 else 8,
@@ -400,7 +400,7 @@ fun InGameCompanionScreen(
             ButtonPromptBar(
                 prompts = listOf(
                     ButtonPrompt(glyphs.favorite, if (session.isPaused) "Resume" else "Pause"),
-                    ButtonPrompt("Start", "OLED Dim"),
+                    ButtonPrompt("Start", "Dim Screen"),
                     ButtonPrompt(glyphs.back, "End Session")
                 )
             )

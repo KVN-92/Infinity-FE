@@ -401,7 +401,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             shortName = "LISTS",
             manufacturer = "Custom Sets",
             releaseYear = 2026,
-            accentHex = "#A855F7",
+            accentHex = "#9366E8",
             gameCount = collections.size,
             totalPlaytimeSeconds = collectionGames.sumOf { it.playtimeSeconds },
             usesDualScreen = false,
@@ -960,24 +960,42 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 .distinctUntilChanged()
                 .collectLatest { (tuple, fixedHex) ->
                     val (activeSection, artPath, dynamicEnabled) = tuple
-                    val unifiedArgb = DynamicPaletteExtractor.parseColorArgb(fixedHex)
+                    val (primaryArgb, secondaryArgb) = if (com.infinityfe.app.ui.theme.InfinityColors.isPerPageAuto(fixedHex)) {
+                        val palette = com.infinityfe.app.ui.theme.InfinityColors.sectionPalette(activeSection)
+                        palette.primaryArgb to palette.secondaryArgb
+                    } else {
+                        val customPrimary = DynamicPaletteExtractor.parseColorArgb(fixedHex)
+                        val customSecondary = com.infinityfe.app.ui.theme.InfinityColors.complementarySecondaryArgb(fixedHex)
+                        customPrimary to customSecondary
+                    }
                     if (activeSection != FrontendSection.LOCAL_LIBRARY || !dynamicEnabled) {
                         coordinator.setAccentColors(
-                            unifiedArgb = unifiedArgb,
-                            backdropGlowArgb = unifiedArgb
+                            unifiedArgb = primaryArgb,
+                            secondaryArgb = secondaryArgb,
+                            backdropGlowArgb = primaryArgb
                         )
                         return@collectLatest
                     }
-                    // Immediately apply unified UI accent while softly updating Library backdrop wash
-                    kotlinx.coroutines.delay(110L)
-                    val backdropArgb = DynamicPaletteExtractor.extractAccentArgb(
-                        context = container.appContext,
-                        imagePathOrUri = artPath,
-                        fallbackHex = fixedHex,
-                        dynamicEnabled = true
-                    )
+                    // Immediately apply page neon pair while softly updating Library box-art backdrop bloom
                     coordinator.setAccentColors(
-                        unifiedArgb = unifiedArgb,
+                        unifiedArgb = primaryArgb,
+                        secondaryArgb = secondaryArgb,
+                        backdropGlowArgb = coordinator.state.value.dynamicAccentColorArgb
+                    )
+                    kotlinx.coroutines.delay(110L)
+                    val backdropArgb = if (artPath.isNullOrBlank()) {
+                        primaryArgb
+                    } else {
+                        DynamicPaletteExtractor.extractAccentArgb(
+                            context = container.appContext,
+                            imagePathOrUri = artPath,
+                            fallbackHex = com.infinityfe.app.ui.theme.InfinityColors.DefaultAccentHex,
+                            dynamicEnabled = true
+                        )
+                    }
+                    coordinator.setAccentColors(
+                        unifiedArgb = primaryArgb,
+                        secondaryArgb = secondaryArgb,
                         backdropGlowArgb = backdropArgb
                     )
                 }
@@ -2016,6 +2034,30 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         return coordinator.navigateSettingsBack()
     }
 
+    fun openSettingsSearch() {
+        coordinator.openSettingsSearch()
+    }
+
+    fun closeSettingsSearch() {
+        coordinator.closeSettingsSearch()
+    }
+
+    fun setSettingsSearchQuery(query: String) {
+        coordinator.setSettingsSearchQuery(query)
+    }
+
+    fun setSettingsSearchFocusIndex(index: Int, totalCount: Int) {
+        coordinator.setSettingsSearchFocusIndex(index, totalCount)
+    }
+
+    fun moveSettingsSearchFocus(delta: Int, totalCount: Int) {
+        coordinator.moveSettingsSearchFocus(delta, totalCount)
+    }
+
+    fun jumpToSettingsSearchSubcategory(subcategory: SettingsSubcategory) {
+        coordinator.jumpToSettingsSearchSubcategory(subcategory)
+    }
+
     fun beginTextEdit(fieldId: String) {
         coordinator.beginTextEdit(fieldId)
     }
@@ -2354,6 +2396,20 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {
         viewModelScope.launch { libraryRepo.setPlatformDefaultEmulator(platformId, emulatorId) }
+    }
+
+    fun resetAllPlatformEmulatorOverrides() {
+        viewModelScope.launch {
+            val updates = uiState.value.platforms
+                .filter { it.platform.defaultEmulatorId != null }
+                .associate { it.platform.id to null }
+            if (updates.isNotEmpty()) {
+                libraryRepo.setPlatformDefaultEmulators(updates)
+                coordinator.postStatus("Reset ${updates.size} console emulator override(s)")
+            } else {
+                coordinator.postStatus("All consoles already use auto-detected defaults")
+            }
+        }
     }
 
     fun autoDetectAndAssignEmulators() {

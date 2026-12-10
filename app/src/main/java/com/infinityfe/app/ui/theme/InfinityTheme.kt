@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -28,104 +29,219 @@ import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.FrontendSection
 
+data class PageThemePalette(
+    val primaryArgb: Long,
+    val secondaryArgb: Long,
+    val label: String
+) {
+    val primary: Color get() = Color(primaryArgb)
+    val secondary: Color get() = Color(secondaryArgb)
+}
+
 object InfinityColors {
-    // True OLED Neutral Obsidian surface hierarchy (zero blue/indigo tint)
+    // Deeper neutral OLED foundations for calm, high-contrast legibility
     val OledBlack = Color(0xFF000000)
-    val ObsidianBase = Color(0xFF050507)
-    val ObsidianContainer = Color(0xFF0C0D11)
-    val ObsidianElevated = Color(0xFF13151B)
-    val ObsidianCapsule = Color(0xE80A0C10)
-    val HairlineBorder = Color(0xFF23262F)
-    val HairlineBorderFocus = Color(0xFF343946)
+    val ObsidianBase = Color(0xFF05070C)
+    val ObsidianContainer = Color(0xFF0B0E18)
+    val ObsidianElevated = Color(0xFF111624)
+    val ObsidianCapsule = Color(0xEE090C16)
+    val HairlineBorder = Color(0xFF1D2234)
+    val HairlineBorderFocus = Color(0xFF333D5E)
 
-    // Smoked dark glass surfaces with crisp thin rims
-    val GlassSurfaceTop = Color(0xE014161C)
-    val GlassSurfaceBottom = Color(0xF00E1015)
-    val GlassSurfaceFocusedTop = Color(0xEB1A1D25)
-    val GlassSurfaceFocusedBottom = Color(0xF512141B)
-    val GlassInnerChamberTop = Color(0xD80F1117)
-    val GlassInnerChamberBottom = Color(0xE60A0B0F)
-    val BentoCardTop = Color(0xE613151B)
-    val BentoCardBottom = Color(0xF20C0D12)
-    val ModalSurfaceTop = Color(0xF5171920)
-    val ModalSurfaceBottom = Color(0xFA101218)
-    val ModalScrim = Color(0xBD000000)
-    val TrackGraphite = Color(0xFF1D2028)
-    val GlassRimHighlight = Color(0x1AFFFFFF)
-    val GlassRimShadow = Color(0x0DFFFFFF)
+    // Neutral dark OLED glass surfaces (restrained depth, zero heavy color wash)
+    val GlassSurfaceTop = Color(0xE20B0E18)
+    val GlassSurfaceBottom = Color(0xF2070911)
+    val GlassSurfaceFocusedTop = Color(0xED121728)
+    val GlassSurfaceFocusedBottom = Color(0xF50B0E1A)
+    val GlassInnerChamberTop = Color(0xDC0A0D18)
+    val GlassInnerChamberBottom = Color(0xEA060811)
+    val BentoCardTop = Color(0xE60B0E18)
+    val BentoCardBottom = Color(0xF2070911)
+    val ModalSurfaceTop = Color(0xF6111624)
+    val ModalSurfaceBottom = Color(0xFA090C16)
+    val ModalScrim = Color(0xC8020308)
+    val TrackGraphite = Color(0xFF191E30)
+    val GlassRimHighlight = Color(0x1EFFFFFF)
+    val GlassRimShadow = Color(0x0EFFFFFF)
 
-    // Default unified restrained accent: Crisp Ice Silver-Blue
-    const val DefaultAccentHex: String = "#7DD3FC"
-    const val DefaultAccentArgb: Long = 0xFF7DD3FCL
-    val DefaultAccent = Color(DefaultAccentArgb)
+    // Theme mode sentinel for Per-Page 5-Color Auto
+    const val AUTO_PER_PAGE_ACCENT_HEX: String = "AUTO"
 
-    // Brushed metallic silver accents for hardware art & trim
-    val BrushedSilverLight = Color(0xFFE4E7EE)
-    val BrushedSilverMid = Color(0xFFA8AFBE)
-    val BrushedSilverDark = Color(0xFF5A6070)
+    // 5-Page Calibrated Mid-Saturation Signature Pairs
+    // 1. Local Library — Calibrated Violet
+    const val LocalLibraryAccentArgb: Long = 0xFF9366E8L
+    const val LocalLibrarySecondaryArgb: Long = 0xFFC084FCL
+    val LocalLibraryAccent = Color(LocalLibraryAccentArgb)
+    val LocalLibrarySecondary = Color(LocalLibrarySecondaryArgb)
+
+    // 2. RomM Server — Calibrated Coral
+    const val RommAccentArgb: Long = 0xFFEC7442L
+    const val RommSecondaryArgb: Long = 0xFFF59E0BL
+    val RommAccent = Color(RommAccentArgb)
+    val RommAccentSecondary = Color(RommSecondaryArgb)
+    val RommSecondary = RommAccentSecondary
+    val RommAccentLight = Color(0xFFF6A87E)
+
+    // 3. RetroAchievements — Calibrated Trophy Gold
+    const val RaAccentArgb: Long = 0xFFEAB308L
+    const val RaSecondaryArgb: Long = 0xFFFBBF24L
+    val RaAccent = Color(RaAccentArgb)
+    val RaSecondary = Color(RaSecondaryArgb)
+
+    // 4. Downloads — Calibrated Cyan
+    const val DownloadsAccentArgb: Long = 0xFF22C3E6L
+    const val DownloadsSecondaryArgb: Long = 0xFF38BDF8L
+    val DownloadsAccent = Color(DownloadsAccentArgb)
+    val DownloadsSecondary = Color(DownloadsSecondaryArgb)
+
+    // 5. Settings — Calibrated Emerald
+    const val SettingsAccentArgb: Long = 0xFF10B981L
+    const val SettingsSecondaryArgb: Long = 0xFF34D399L
+    val SettingsAccent = Color(SettingsAccentArgb)
+    val SettingsSecondary = Color(SettingsSecondaryArgb)
+
+    // Dual-screen infinity spectrum + subtle accents
+    val PrismaticRibbonColors: List<Color> = listOf(
+        LocalLibraryAccent,
+        RommAccent,
+        RaAccent,
+        DownloadsAccent,
+        SettingsAccent
+    )
+
+    // Primary fallback accent (Local Library Calibrated Violet)
+    const val DefaultAccentHex: String = "#9366E8"
+    const val DefaultAccentArgb: Long = LocalLibraryAccentArgb
+    const val DefaultSecondaryAccentArgb: Long = LocalLibrarySecondaryArgb
+    val DefaultAccent = LocalLibraryAccent
+    val DefaultSecondaryAccent = LocalLibrarySecondary
+
+    // Metallic silver highlights for subtle chrome edges
+    val BrushedSilverLight = Color(0xFFE2E8F4)
+    val BrushedSilverMid = Color(0xFF9AA6C4)
+    val BrushedSilverDark = Color(0xFF4F5975)
     val BrushedSilverHigh = BrushedSilverLight
     val BrushedSilverLow = BrushedSilverDark
 
-    // Muted semantic status tokens
-    val Success = Color(0xFF34A876)
-    val Warning = Color(0xFFD4A754)
-    val Danger = Color(0xFFD95C66)
+    // Calibrated semantic status tokens
+    val Success = Color(0xFF10B981)
+    val Warning = Color(0xFFF59E0B)
+    val Danger = Color(0xFFF43F5E)
 
-    // Crisp OLED neutral text hierarchy
-    val TextPrimary = Color(0xFFF4F5F7)
-    val TextSecondary = Color(0xFFA1A6B4)
-    val TextMuted = Color(0xFF6C7280)
+    // High-contrast OLED text hierarchy
+    val TextPrimary = Color(0xFFF8FAFC)
+    val TextSecondary = Color(0xFFACB6CE)
+    val TextMuted = Color(0xFF697592)
 
-    // Restrained semantic/unified aliases preserved for existing callers (zero rainbow chrome)
+    // Legacy aliases mapped cleanly to calibrated tokens
     val SpaceBase = ObsidianBase
-    val MidnightViolet = ObsidianContainer
-    val DeepVioletGlow = ObsidianElevated
+    val MidnightViolet = Color(0xFF101324)
+    val DeepVioletGlow = Color(0xFF181C36)
     val SurfaceObsidian = ObsidianContainer
     val SurfaceElevated = ObsidianElevated
-    val SurfaceCard = Color(0xFF12141A)
+    val SurfaceCard = Color(0xFF0E121E)
     val BorderSubtle = HairlineBorder
-    val BorderCyan = Color(0x667DD3FC)
-    val NeonCyan = DefaultAccent
-    val NeonViolet = BrushedSilverMid
-    val NeonMagenta = DefaultAccent
-    val NeonLime = Success
-    val AuroraCyan = DefaultAccent
-    val AuroraEmerald = Success
-    val AuroraViolet = BrushedSilverMid
-    val AuroraMagenta = DefaultAccent
-    val AuroraGold = Warning
-    val AuroraLime = Success
-    val AuroraCoral = Danger
+    val BorderCyan = Color(0x6622C3E6)
+    val NeonCyan = DownloadsAccent
+    val NeonViolet = LocalLibraryAccent
+    val NeonMagenta = LocalLibrarySecondary
+    val NeonLime = SettingsAccent
+    val AuroraCyan = DownloadsAccent
+    val AuroraEmerald = SettingsAccent
+    val AuroraViolet = LocalLibraryAccent
+    val AuroraMagenta = LocalLibrarySecondary
+    val AuroraGold = RaAccent
+    val AuroraLime = Color(0xFF65D670)
+    val AuroraCoral = RommAccent
 
-    // All 5 sections share the unified restrained accent (no per-page rainbow overrides)
-    const val LocalLibraryAccentArgb: Long = DefaultAccentArgb
-    val LocalLibraryAccent = DefaultAccent
-    const val RommAccentArgb: Long = DefaultAccentArgb
-    val RommAccent = DefaultAccent
-    val RommAccentSecondary = BrushedSilverMid
-    val RommAccentLight = Warning
-    const val RaAccentArgb: Long = DefaultAccentArgb
-    val RaAccent = DefaultAccent
-    const val DownloadsAccentArgb: Long = DefaultAccentArgb
-    val DownloadsAccent = DefaultAccent
-    const val SettingsAccentArgb: Long = DefaultAccentArgb
-    val SettingsAccent = DefaultAccent
+    fun sectionPalette(section: FrontendSection): PageThemePalette = when (section) {
+        FrontendSection.LOCAL_LIBRARY -> PageThemePalette(
+            primaryArgb = LocalLibraryAccentArgb,
+            secondaryArgb = LocalLibrarySecondaryArgb,
+            label = "Calibrated Violet"
+        )
+        FrontendSection.ROMM_SERVER -> PageThemePalette(
+            primaryArgb = RommAccentArgb,
+            secondaryArgb = RommSecondaryArgb,
+            label = "Calibrated Coral"
+        )
+        FrontendSection.RETRO_ACHIEVEMENTS -> PageThemePalette(
+            primaryArgb = RaAccentArgb,
+            secondaryArgb = RaSecondaryArgb,
+            label = "Trophy Gold"
+        )
+        FrontendSection.DOWNLOADS -> PageThemePalette(
+            primaryArgb = DownloadsAccentArgb,
+            secondaryArgb = DownloadsSecondaryArgb,
+            label = "Calibrated Cyan"
+        )
+        FrontendSection.SETTINGS -> PageThemePalette(
+            primaryArgb = SettingsAccentArgb,
+            secondaryArgb = SettingsSecondaryArgb,
+            label = "Calibrated Emerald"
+        )
+    }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun sectionSignatureColor(section: FrontendSection): Color = DefaultAccent
+    fun sectionSignatureColor(section: FrontendSection): Color = sectionPalette(section).primary
 
-    @Suppress("UNUSED_PARAMETER")
-    fun sectionSignatureArgb(section: FrontendSection): Long = DefaultAccentArgb
+    fun sectionSignatureArgb(section: FrontendSection): Long = sectionPalette(section).primaryArgb
+
+    fun sectionSecondaryColor(section: FrontendSection): Color = sectionPalette(section).secondary
+
+    fun sectionSecondaryArgb(section: FrontendSection): Long = sectionPalette(section).secondaryArgb
+
+    fun isPerPageAuto(hex: String?): Boolean {
+        val trimmed = hex?.trim().orEmpty()
+        return trimmed.isEmpty() || trimmed.equals(AUTO_PER_PAGE_ACCENT_HEX, ignoreCase = true)
+    }
+
+    fun complementarySecondaryArgb(primaryHex: String?): Long {
+        return when (primaryHex?.trim()?.uppercase()) {
+            "#9366E8", "#A855F7" -> LocalLibrarySecondaryArgb
+            "#EC7442", "#FF6B2B" -> RommSecondaryArgb
+            "#EAB308", "#FACC15" -> RaSecondaryArgb
+            "#22C3E6", "#00E5FF" -> DownloadsSecondaryArgb
+            "#10B981", "#10F29A" -> SettingsSecondaryArgb
+            "#C084FC", "#E879F9" -> DownloadsAccentArgb
+            "#F43F5E", "#FB7185" -> RommSecondaryArgb
+            "#60A5FA", "#38BDF8" -> LocalLibraryAccentArgb
+            else -> DownloadsAccentArgb
+        }
+    }
+
+    /**
+     * Neutral dark OLED glass fill: zero hue wash when unfocused and only a minimal neutral lift
+     * when focused, preserving rich contrast for text, cover art, and single-color focus borders.
+     */
+    fun tintedGlassTop(accent: Color, focused: Boolean = false): Color {
+        if (!focused) return GlassSurfaceTop
+        return lerp(GlassSurfaceFocusedTop, accent, 0.04f).copy(alpha = 0.94f)
+    }
+
+    fun tintedGlassBottom(
+        @Suppress("UNUSED_PARAMETER") accent: Color,
+        secondary: Color = accent,
+        focused: Boolean = false
+    ): Color {
+        if (!focused) return GlassSurfaceBottom
+        return lerp(GlassSurfaceFocusedBottom, secondary, 0.025f).copy(alpha = 0.96f)
+    }
 }
 
-val RESTRAINED_THEME_SWATCHES: List<Pair<String, String>> = listOf(
-    "#7DD3FC" to "Ice Silver",
-    "#E4E4E7" to "Platinum",
-    "#60A5FA" to "Steel Cobalt",
-    "#34D399" to "Soft Jade",
-    "#E5B567" to "Warm Amber",
-    "#E06C75" to "Muted Crimson"
+const val AUTO_PER_PAGE_ACCENT_HEX: String = InfinityColors.AUTO_PER_PAGE_ACCENT_HEX
+val PrismaticRibbonColors: List<Color> = InfinityColors.PrismaticRibbonColors
+
+val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = listOf(
+    InfinityColors.AUTO_PER_PAGE_ACCENT_HEX to "Per-Page 5-Color",
+    "#9366E8" to "Calibrated Violet",
+    "#EC7442" to "Calibrated Coral",
+    "#EAB308" to "Trophy Gold",
+    "#22C3E6" to "Calibrated Cyan",
+    "#10B981" to "Calibrated Emerald",
+    "#C084FC" to "Orchid Lavender"
 )
+
+val RESTRAINED_THEME_SWATCHES: List<Pair<String, String>> = CYBERPUNK_THEME_SWATCHES
 
 val InfinityDisplayFont = FontFamily(
     Font(R.font.space_grotesk, FontWeight.Normal),
@@ -148,6 +264,7 @@ val InfinityMonoFont = FontFamily(
 )
 
 val LocalAccentColor = compositionLocalOf { InfinityColors.DefaultAccent }
+val LocalSecondaryAccentColor = compositionLocalOf { InfinityColors.DefaultSecondaryAccent }
 val LocalBackdropGlowColor = compositionLocalOf { InfinityColors.DefaultAccent }
 val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.XBOX }
 val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.XBOX_SERIES }
@@ -228,24 +345,31 @@ private val InfinityTypography = Typography(
 )
 
 /**
- * Calm single-tone radial ambient obsidian backdrop.
- * Removes animated aurora waves, perspective grids, and stardust for a serene
- * OLED finish and minimal 120Hz GPU overhead. Uses [LocalBackdropGlowColor] when
- * no explicit accent override is passed so Local Library can subtly reflect box art
- * while all UI chrome stays unified to [LocalAccentColor].
+ * Restrained OLED backdrop with subtle calibrated atmospheric glow.
+ * Keeps card interiors dark and neutral while giving each page a calm signature ambiance.
  */
 fun Modifier.neonAmbientBackdrop(
     accent: Color = Color.Unspecified,
-    @Suppress("UNUSED_PARAMETER") secondaryAccent: Color = Color.Unspecified,
+    secondaryAccent: Color = Color.Unspecified,
     enabled: Boolean = true
 ): Modifier {
     if (!enabled) return this
     return composed {
-        val resolvedTarget = if (accent != Color.Unspecified) accent else LocalBackdropGlowColor.current
-        val animatedGlow by animateColorAsState(
-            targetValue = resolvedTarget,
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-            label = "obsidianBackdropGlow"
+        val resolvedPrimary = if (accent != Color.Unspecified) accent else LocalBackdropGlowColor.current
+        val resolvedSecondary = if (secondaryAccent != Color.Unspecified) {
+            secondaryAccent
+        } else {
+            LocalSecondaryAccentColor.current
+        }
+        val animatedPrimary by animateColorAsState(
+            targetValue = resolvedPrimary,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            label = "calibratedPrimaryGlow"
+        )
+        val animatedSecondary by animateColorAsState(
+            targetValue = resolvedSecondary,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            label = "calibratedSecondaryGlow"
         )
 
         Modifier
@@ -255,27 +379,40 @@ fun Modifier.neonAmbientBackdrop(
                 val h = size.height
                 val maxDim = maxOf(w, h).coerceAtLeast(1f)
 
-                // Calm top-left single-tone radial ambient wash fading cleanly into OLED near-black
+                // Restrained primary bloom (top-left)
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            animatedGlow.copy(alpha = 0.14f),
-                            animatedGlow.copy(alpha = 0.045f),
+                            animatedPrimary.copy(alpha = 0.13f),
+                            animatedPrimary.copy(alpha = 0.04f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.24f, h * 0.16f),
-                        radius = maxDim * 0.84f
+                        center = Offset(w * 0.22f, h * 0.16f),
+                        radius = maxDim * 0.78f
                     )
                 )
-                // Very subtle neutral charcoal bottom-right atmospheric lift
+                // Soft complementary bloom (bottom-right)
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            InfinityColors.ObsidianElevated.copy(alpha = 0.36f),
+                            animatedSecondary.copy(alpha = 0.07f),
+                            animatedSecondary.copy(alpha = 0.02f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.82f, h * 0.86f),
-                        radius = maxDim * 0.72f
+                        center = Offset(w * 0.84f, h * 0.86f),
+                        radius = maxDim * 0.68f
+                    )
+                )
+                // Subtle diagonal ambient horizon tint
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            animatedPrimary.copy(alpha = 0.02f),
+                            Color.Transparent,
+                            animatedSecondary.copy(alpha = 0.02f)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(w, h)
                     )
                 )
             }
@@ -285,22 +422,26 @@ fun Modifier.neonAmbientBackdrop(
 @Composable
 fun InfinityTheme(
     accentColorArgb: Long = InfinityColors.DefaultAccentArgb,
+    secondaryAccentColorArgb: Long = InfinityColors.DefaultSecondaryAccentArgb,
     backdropGlowColorArgb: Long = accentColorArgb,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     content: @Composable () -> Unit
 ) {
     val targetAccent = remember(accentColorArgb) { Color(accentColorArgb) }
+    val targetSecondaryAccent = remember(secondaryAccentColorArgb) { Color(secondaryAccentColorArgb) }
     val targetBackdropGlow = remember(backdropGlowColorArgb) { Color(backdropGlowColorArgb) }
 
-    val scheme = remember(targetAccent) {
+    val scheme = remember(targetAccent, targetSecondaryAccent) {
         darkColorScheme(
             primary = targetAccent,
             onPrimary = InfinityColors.ObsidianBase,
             primaryContainer = targetAccent.copy(alpha = 0.16f),
             onPrimaryContainer = InfinityColors.TextPrimary,
-            secondary = InfinityColors.BrushedSilverMid,
+            secondary = targetSecondaryAccent,
             onSecondary = InfinityColors.ObsidianBase,
+            secondaryContainer = targetSecondaryAccent.copy(alpha = 0.14f),
+            onSecondaryContainer = InfinityColors.TextPrimary,
             background = InfinityColors.ObsidianBase,
             onBackground = InfinityColors.TextPrimary,
             surface = InfinityColors.ObsidianContainer,
@@ -318,6 +459,7 @@ fun InfinityTheme(
     }
     CompositionLocalProvider(
         LocalAccentColor provides targetAccent,
+        LocalSecondaryAccentColor provides targetSecondaryAccent,
         LocalBackdropGlowColor provides targetBackdropGlow,
         LocalButtonGlyphStyle provides buttonGlyphStyle,
         LocalButtonGlyphGeneration provides resolvedGen

@@ -70,6 +70,7 @@ import com.infinityfe.app.ui.components.readAllStorageVolumes
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -90,21 +91,22 @@ internal fun CompanionRommOverview(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // Smoked Obsidian Server Health Banner
+        // Tinted Cyberpunk Glass Server Health Banner
+        val secondaryAccent = LocalSecondaryAccentColor.current
         val statusAccent = if (romm.isConnected) InfinityColors.Success else InfinityColors.Danger
         val bannerShape = RoundedCornerShape(14.dp)
         Surface(
             shape = bannerShape,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.36f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(bannerShape)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            InfinityColors.GlassSurfaceTop,
-                            InfinityColors.GlassSurfaceBottom
+                            InfinityColors.tintedGlassTop(accent),
+                            InfinityColors.tintedGlassBottom(accent, secondaryAccent)
                         )
                     )
                 )
@@ -140,7 +142,7 @@ internal fun CompanionRommOverview(
                         text = if (romm.isConnected) {
                             "${romm.user?.username ?: "User"} @ ${romm.serverUrl}"
                         } else {
-                            "Sign in on top screen to browse remote ROMs"
+                            "Sign in on top screen to browse server games"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = InfinityColors.TextSecondary,
@@ -187,7 +189,7 @@ internal fun CompanionRommOverview(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CompanionStatCard(
-                    label = "Local ROMs",
+                    label = "Games on Device",
                     value = "${uiState.allGamesCount}",
                     color = accent,
                     icon = Icons.Rounded.Folder,
@@ -297,7 +299,7 @@ internal fun CompanionRommOverview(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = rom.summary?.takeIf { it.isNotBlank() } ?: "No synopsis provided on server.",
+                        text = rom.summary?.takeIf { it.isNotBlank() } ?: "No description found on server.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InfinityColors.TextSecondary
                     )
@@ -330,8 +332,8 @@ internal fun CompanionRommOverview(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                CompanionStatCard(label = "Remote ROMs", value = "$totalServerRoms", color = accent, modifier = Modifier.weight(1f))
-                CompanionStatCard(label = "Archive Size", value = formatBytes(totalServerBytes), color = InfinityColors.Success, modifier = Modifier.weight(1f))
+                CompanionStatCard(label = "Server Games", value = "$totalServerRoms", color = accent, modifier = Modifier.weight(1f))
+                CompanionStatCard(label = "Total Size", value = formatBytes(totalServerBytes), color = InfinityColors.Success, modifier = Modifier.weight(1f))
             }
             if (highlighted != null) {
                 InfinityCard(
@@ -347,16 +349,16 @@ internal fun CompanionRommOverview(
                             if (isQuickView) {
                                 CompanionBadge(text = "QUICK VIEW", color = accent)
                                 if (highlighted.romCount > 0) {
-                                    CompanionBadge(text = "${highlighted.romCount} ROMs", color = InfinityColors.TextSecondary)
+                                    CompanionBadge(text = "${highlighted.romCount} games", color = InfinityColors.TextSecondary)
                                 }
                                 if (highlighted.sizeBytes > 0L) {
                                     CompanionBadge(text = formatBytes(highlighted.sizeBytes), color = InfinityColors.TextSecondary)
                                 }
                             } else {
-                                CompanionBadge(text = "${highlighted.romCount} ROMs", color = accent)
+                                CompanionBadge(text = "${highlighted.romCount} games", color = accent)
                                 CompanionBadge(text = formatBytes(highlighted.sizeBytes), color = InfinityColors.TextSecondary)
                                 CompanionBadge(
-                                    text = "Local: ${matchedLocalPlatform?.gameCount ?: 0}",
+                                    text = "On Device: ${matchedLocalPlatform?.gameCount ?: 0}",
                                     color = if ((matchedLocalPlatform?.gameCount ?: 0) > 0) InfinityColors.Success else InfinityColors.TextMuted
                                 )
                                 CompanionBadge(
@@ -387,12 +389,13 @@ internal fun CompanionRaOverview(
             .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+        val secondaryAccent = LocalSecondaryAccentColor.current
         if (!ra.isLoggedIn) {
             val raShape = RoundedCornerShape(14.dp)
             Surface(
                 shape = raShape,
                 color = Color.Transparent,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -400,8 +403,8 @@ internal fun CompanionRaOverview(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.GlassSurfaceTop,
-                                InfinityColors.GlassSurfaceBottom
+                                InfinityColors.tintedGlassTop(accent),
+                                InfinityColors.tintedGlassBottom(accent, secondaryAccent)
                             )
                         )
                     )
@@ -418,7 +421,8 @@ internal fun CompanionRaOverview(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    accent.copy(alpha = 0.14f),
+                                    accent.copy(alpha = 0.24f),
+                                    secondaryAccent.copy(alpha = 0.10f),
                                     Color.Transparent
                                 ),
                                 center = Offset(cx, cy),
@@ -428,27 +432,26 @@ internal fun CompanionRaOverview(
                             center = Offset(cx, cy)
                         )
 
-                        val traceColor = InfinityColors.HairlineBorder
                         drawLine(
-                            color = traceColor,
+                            brush = Brush.horizontalGradient(listOf(Color.Transparent, accent)),
                             start = Offset(cx - r * 2.6f, cy),
                             end = Offset(cx - r * 1.15f, cy),
-                            strokeWidth = 1.dp.toPx()
+                            strokeWidth = 1.3.dp.toPx()
                         )
                         drawLine(
-                            color = traceColor,
+                            brush = Brush.horizontalGradient(listOf(secondaryAccent, Color.Transparent)),
                             start = Offset(cx + r * 1.15f, cy),
                             end = Offset(cx + r * 2.6f, cy),
-                            strokeWidth = 1.dp.toPx()
+                            strokeWidth = 1.3.dp.toPx()
                         )
                         drawCircle(
-                            color = accent.copy(alpha = 0.65f),
-                            radius = 2.dp.toPx(),
+                            color = accent,
+                            radius = 2.4.dp.toPx(),
                             center = Offset(cx - r * 2.6f, cy)
                         )
                         drawCircle(
-                            color = accent.copy(alpha = 0.65f),
-                            radius = 2.dp.toPx(),
+                            color = secondaryAccent,
+                            radius = 2.4.dp.toPx(),
                             center = Offset(cx + r * 2.6f, cy)
                         )
 
@@ -465,14 +468,14 @@ internal fun CompanionRaOverview(
                             path = hexPath,
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    InfinityColors.BrushedSilverLight.copy(alpha = 0.65f),
-                                    accent.copy(alpha = 0.72f)
+                                    accent,
+                                    secondaryAccent
                                 )
                             ),
-                            style = Stroke(width = 1.5.dp.toPx())
+                            style = Stroke(width = 1.8.dp.toPx())
                         )
                         drawCircle(
-                            color = InfinityColors.HairlineBorder,
+                            color = secondaryAccent.copy(alpha = 0.45f),
                             radius = r * 1.25f,
                             center = Offset(cx, cy),
                             style = Stroke(width = 1.dp.toPx())
@@ -551,7 +554,7 @@ internal fun CompanionRaOverview(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(profile?.username ?: ra.username, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val rankText = profile?.rank?.let { "#$it" } ?: "Unranked"
-                        Text("${profile?.totalPoints ?: 0} pts • ${profile?.totalTruePoints ?: 0} True • Rank $rankText", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                        Text("${profile?.totalPoints ?: 0} pts • ${profile?.totalTruePoints ?: 0} Bonus • Rank $rankText", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -819,7 +822,7 @@ internal fun CompanionDownloadsOverview(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Scraping ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Downloading artwork ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val frac = if (scrape.total > 0) (scrape.completed.toFloat() / scrape.total.toFloat()).coerceIn(0f, 1f) else 0f
                     LinearProgressIndicator(
                         progress = { frac },

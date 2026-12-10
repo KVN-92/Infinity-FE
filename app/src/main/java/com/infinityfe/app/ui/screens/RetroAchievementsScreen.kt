@@ -418,7 +418,7 @@ fun RaNavigatorPane(
                     if (ra.plannedAchievements.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "No achievements planned yet. Open any game and mark locked achievements to build your roadmap.",
+                                text = "No goals planned yet. Open any game and mark locked achievements to build your checklist.",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = InfinityColors.TextMuted,
                                 modifier = Modifier.padding(16.dp)
@@ -472,7 +472,7 @@ fun RaNavigatorPane(
                             fieldId = "ra_search",
                             query = ra.searchQuery,
                             onQueryChange = onSetSearchQuery,
-                            placeholder = "Search Want to Play backlog...",
+                            placeholder = "Search Want to Play list...",
                             activeTextEditId = coord.activeTextEditId,
                             onBeginEdit = onBeginTextEdit,
                             onEndEdit = onEndTextEdit,
@@ -586,9 +586,9 @@ fun RaTopDetailPane(
                                 iconSize = 30.dp,
                                 shape = RoundedCornerShape(14.dp)
                             )
-                            Text("RetroAchievements Tracker & Planner", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
+                            Text("RetroAchievements Progress & Checklist", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
                             Text(
-                                text = "Sign in with your RetroAchievements username and Web API Key to inspect completion progress, view locked/earned badges, spot missable & progression achievements, and plan what to unlock next.",
+                                text = "Sign in with your RetroAchievements username and personal web key to check completion, view locked or earned badges, spot missable achievements, and plan what to unlock next.",
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = InfinityColors.TextSecondary
                             )
@@ -647,8 +647,8 @@ fun RaTopDetailPane(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        RaMetricCard("Hardcore Pts", "${ra.profile?.totalPoints ?: 0}", accent, Modifier.weight(1f))
-                        RaMetricCard("RetroPoints", "${ra.profile?.totalTruePoints ?: 0}", InfinityColors.TextPrimary, Modifier.weight(1f))
+                        RaMetricCard("Hardcore Points", "${ra.profile?.totalPoints ?: 0}", accent, Modifier.weight(1f))
+                        RaMetricCard("Bonus Points", "${ra.profile?.totalTruePoints ?: 0}", InfinityColors.TextPrimary, Modifier.weight(1f))
                         RaMetricCard("Mastered", "${ra.masteredCount}", InfinityColors.Success, Modifier.weight(1f))
                         RaMetricCard("Beaten", "${ra.beatenCount}", InfinityColors.Warning, Modifier.weight(1f))
                     }
@@ -810,7 +810,7 @@ fun RaTopDetailPane(
                                 color = InfinityColors.TextPrimary
                             )
                             Text(
-                                text = "HC ${detail.userCompletionHardcoreText} • SC ${detail.userCompletionText}",
+                                text = "Hardcore ${detail.userCompletionHardcoreText} • Standard ${detail.userCompletionText}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = accent
                             )
@@ -1057,7 +1057,7 @@ private fun RaLoginCard(
                     )
                 }
                 Text(
-                    text = "Find your Web API Key on RetroAchievements.org → Settings → Keys.",
+                    text = "Find your personal web key on RetroAchievements.org → Settings → Keys.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = InfinityColors.TextSecondary
                 )
@@ -1077,7 +1077,7 @@ private fun RaLoginCard(
                 )
                 ControllerTextFieldRow(
                     fieldId = "ra_login_key",
-                    label = "Web API Key",
+                    label = "Personal Web Key",
                     value = apiKey,
                     onValueChange = { apiKey = it },
                     activeTextEditId = activeTextEditId,
@@ -1087,7 +1087,7 @@ private fun RaLoginCard(
                     buttonGlyphStyle = buttonGlyphStyle,
                     leadingIcon = Icons.Rounded.VpnKey,
                     isPassword = true,
-                    placeholder = "Paste Web API Key",
+                    placeholder = "Paste personal web key",
                     onDone = {
                         if (username.isNotBlank() && apiKey.isNotBlank()) {
                             onLogin(username, apiKey)
@@ -1100,7 +1100,7 @@ private fun RaLoginCard(
                 }
                 ConsoleActionRow(
                     title = if (isLoading) "Signing In..." else "Sign In & Sync Achievements",
-                    subtitle = username.ifBlank { "Enter username and Web API Key above" },
+                    subtitle = username.ifBlank { "Enter username and personal web key above" },
                     icon = Icons.Rounded.EmojiEvents,
                     accent = accent,
                     isFocused = isControllerMode && safeFocus == 2,
@@ -1319,14 +1319,14 @@ private fun RaAchievementRow(
                 )
                 val pct = achievement.unlockRatePercent(distinctPlayers)
                 val statusText = if (achievement.isEarned) {
-                    val mode = if (achievement.isEarnedHardcore) "Hardcore" else "Softcore"
+                    val mode = if (achievement.isEarnedHardcore) "Hardcore" else "Standard"
                     "$mode • ${achievement.dateEarnedHardcore ?: achievement.dateEarned}"
                 } else {
                     if (distinctPlayers > 0) String.format(Locale.US, "Locked • %.1f%% players", pct)
                     else "Locked • ${achievement.numAwarded} unlocks"
                 }
                 Text(
-                    text = "${achievement.points} pts (${achievement.trueRatio} True) • $statusText",
+                    text = "${achievement.points} pts (${achievement.trueRatio} Bonus) • $statusText",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (achievement.isEarned) InfinityColors.Success else InfinityColors.TextMuted
                 )
