@@ -69,6 +69,8 @@ internal val NEON_THEME_SWATCHES = listOf(
 
 data class SettingsActions(
     val onSelectCategory: (SettingsCategory?) -> Unit,
+    val onFocusCategory: (SettingsCategory) -> Unit = {},
+    val onSetSettingsCategoryGridColumns: (Int) -> Unit = {},
     val onSelectSubcategory: (SettingsSubcategory?) -> Unit,
     val onNavigateBack: () -> Unit,
     val onSetSettingsDetailItemCount: (Int) -> Unit,
@@ -138,7 +140,8 @@ data class SettingsActions(
     val onEndTextEdit: (String?) -> Unit = {},
     val onUpdateFocusedSettingsMeta: (FocusedSettingsItemMeta?) -> Unit = {},
     val onUpdateSettingsGridPositions: (Map<Int, Pair<Int, Int>>?) -> Unit = {},
-    val onSetActiveOverlayModal: (String?) -> Unit = {}
+    val onSetActiveOverlayModal: (String?) -> Unit = {},
+    val onResetAndRerunWizard: () -> Unit = {}
 )
 
 internal data class RowOptionsState(

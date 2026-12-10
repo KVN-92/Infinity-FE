@@ -886,19 +886,35 @@ fun handleSettingsGamepadAction(
     }
     return when {
         !coord.settingsDetailFocused && coord.selectedSettingsSubcategory == null -> when (action) {
-            GamepadAction.UP, GamepadAction.PREV_PLATFORM -> {
+            GamepadAction.UP -> {
+                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = -1, deltaCol = 0)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = 1, deltaCol = 0)
+                true
+            }
+            GamepadAction.LEFT -> {
+                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = 0, deltaCol = -1)
+                true
+            }
+            GamepadAction.RIGHT -> {
+                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = 0, deltaCol = 1)
+                true
+            }
+            GamepadAction.PREV_PLATFORM -> {
                 coordinator.moveFocusedSettingsCategory(-1)
                 true
             }
-            GamepadAction.DOWN, GamepadAction.NEXT_PLATFORM -> {
+            GamepadAction.NEXT_PLATFORM -> {
                 coordinator.moveFocusedSettingsCategory(1)
                 true
             }
-            GamepadAction.CONFIRM, GamepadAction.RIGHT -> {
+            GamepadAction.CONFIRM -> {
                 coordinator.enterSettingsDetailFocus()
                 true
             }
-            GamepadAction.LEFT, GamepadAction.BACK -> true
+            GamepadAction.BACK -> true
             else -> false
         }
 

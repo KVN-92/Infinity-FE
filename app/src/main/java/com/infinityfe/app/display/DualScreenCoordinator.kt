@@ -163,6 +163,7 @@ data class DualScreenUiState(
     val selectedSettingsCategory: SettingsCategory? = null,
     val selectedSettingsSubcategory: SettingsSubcategory? = null,
     val focusedSettingsCategory: SettingsCategory = SettingsCategory.LIBRARY,
+    val settingsCategoryGridColumns: Int = 3,
     val settingsDetailFocused: Boolean = false,
     val focusedSettingsItemIndex: Int = 0,
     val settingsDetailItemCount: Int = 0,
@@ -222,7 +223,22 @@ data class DualScreenUiState(
     val isPortraitTestMode: Boolean = false,
     val focusedEmulatorPickerTitle: String? = null,
     val focusedEmulatorPickerSubtitle: String? = null,
+    val setupWizard: SetupWizardUiState = SetupWizardUiState(),
     val statusMessage: String? = null
+)
+
+data class SetupWizardUiState(
+    val currentStep: Int = 1,
+    val focusedIndex: Int = 0,
+    val itemCount: Int = 1,
+    val gridPositions: Map<Int, Pair<Int, Int>>? = null,
+    val activateNonce: Int = 0,
+    val createConsoleSubfolders: Boolean = true,
+    val scanAndScrapeOnLaunch: Boolean = true,
+    val saveConfigBackupOnLaunch: Boolean = true,
+    val editingPlatformId: String? = null,
+    val editingOnlineService: String? = null,
+    val lastBackupSavedMessage: String? = null
 )
 
 class DualScreenCoordinator(
@@ -773,6 +789,37 @@ class DualScreenCoordinator(
         }
     }
 
+    fun setSettingsCategoryGridColumns(columns: Int) {
+        val safeCols = columns.coerceIn(1, 4)
+        _state.update { current ->
+            if (current.settingsCategoryGridColumns == safeCols) current
+            else current.copy(settingsCategoryGridColumns = safeCols)
+        }
+    }
+
+    fun focusSettingsCategory(category: SettingsCategory) {
+        _state.update { current ->
+            if (current.focusedSettingsCategory == category &&
+                current.selectedSettingsCategory == null &&
+                !current.settingsDetailFocused
+            ) {
+                current
+            } else {
+                current.copy(
+                    focusedSettingsCategory = category,
+                    selectedSettingsCategory = null,
+                    selectedSettingsSubcategory = null,
+                    settingsDetailFocused = false,
+                    settingsDetailItemCount = 0,
+                    focusedSettingsItemIndex = 0,
+                    focusedSettingsItemMeta = null,
+                    settingsGridPositions = null,
+                    activeTextEditId = null
+                )
+            }
+        }
+    }
+
     fun moveFocusedSettingsCategory(delta: Int) {
         val categories = SettingsCategory.entries
         _state.update { current ->
@@ -789,6 +836,63 @@ class DualScreenCoordinator(
                 settingsGridPositions = null,
                 activeTextEditId = null
             )
+        }
+    }
+
+    fun moveFocusedSettingsCategoryGrid(deltaRow: Int, deltaCol: Int) {
+        val categories = SettingsCategory.entries
+        if (categories.isEmpty()) return
+        _state.update { current ->
+            val cols = current.settingsCategoryGridColumns.coerceAtLeast(1)
+            val idx = categories.indexOf(current.focusedSettingsCategory).coerceAtLeast(0)
+            val curRow = idx / cols
+            val curCol = idx % cols
+            val nextIdx = when {
+                deltaCol != 0 -> {
+                    val targetCol = curCol + deltaCol
+                    if (targetCol in 0 until cols) {
+                        val candidate = curRow * cols + targetCol
+                        if (candidate in categories.indices) candidate else idx
+                    } else {
+                        idx
+                    }
+                }
+                deltaRow != 0 -> {
+                    val totalRows = (categories.size + cols - 1) / cols
+                    val targetRow = curRow + deltaRow
+                    if (targetRow in 0 until totalRows) {
+                        val candidate = targetRow * cols + curCol
+                        if (candidate in categories.indices) {
+                            candidate
+                        } else {
+                            // Snap to the last card in a shorter bottom row
+                            (categories.size - 1).coerceAtLeast(targetRow * cols)
+                        }
+                    } else {
+                        idx
+                    }
+                }
+                else -> idx
+            }
+            val next = categories[nextIdx]
+            if (next == current.focusedSettingsCategory &&
+                current.selectedSettingsCategory == null &&
+                !current.settingsDetailFocused
+            ) {
+                current
+            } else {
+                current.copy(
+                    focusedSettingsCategory = next,
+                    selectedSettingsCategory = null,
+                    selectedSettingsSubcategory = null,
+                    settingsDetailFocused = false,
+                    settingsDetailItemCount = 0,
+                    focusedSettingsItemIndex = 0,
+                    focusedSettingsItemMeta = null,
+                    settingsGridPositions = null,
+                    activeTextEditId = null
+                )
+            }
         }
     }
 
@@ -1486,6 +1590,178 @@ class DualScreenCoordinator(
     fun clearStatus() {
         _state.update { it.copy(statusMessage = null) }
     }
+
+    fun setWizardStep(step: Int) {
+        val clamped = step.coerceIn(1, 7)
+        _state.update { current ->
+            current.copy(
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
+                setupWizard = current.setupWizard.copy(
+                    currentStep = clamped,
+                    focusedIndex = 0,
+                    itemCount = 1,
+                    gridPositions = null,
+                    editingPlatformId = null,
+                    editingOnlineService = null
+                )
+            )
+        }
+    }
+
+    fun setWizardLayout(itemCount: Int, gridPositions: Map<Int, Pair<Int, Int>>?) {
+        val safeCount = itemCount.coerceAtLeast(1)
+        _state.update { current ->
+            val clampedIdx = current.setupWizard.focusedIndex.coerceIn(0, safeCount - 1)
+            if (current.setupWizard.itemCount == safeCount &&
+                current.setupWizard.focusedIndex == clampedIdx &&
+                current.setupWizard.gridPositions == gridPositions
+            ) {
+                current
+            } else {
+                current.copy(
+                    setupWizard = current.setupWizard.copy(
+                        itemCount = safeCount,
+                        focusedIndex = clampedIdx,
+                        gridPositions = gridPositions
+                    )
+                )
+            }
+        }
+    }
+
+    fun setWizardFocusedIndex(index: Int) {
+        _state.update { current ->
+            val safeCount = current.setupWizard.itemCount.coerceAtLeast(1)
+            val clamped = index.coerceIn(0, safeCount - 1)
+            if (current.setupWizard.focusedIndex == clamped) current
+            else current.copy(setupWizard = current.setupWizard.copy(focusedIndex = clamped))
+        }
+    }
+
+    fun moveWizardGridFocus(deltaRow: Int, deltaCol: Int) {
+        _state.update { current ->
+            val wiz = current.setupWizard
+            val count = wiz.itemCount.coerceAtLeast(1)
+            val currentIdx = wiz.focusedIndex.coerceIn(0, count - 1)
+            val positions = wiz.gridPositions
+            val nextIdx = if (positions != null && positions.isNotEmpty()) {
+                val curPos = positions[currentIdx] ?: Pair(currentIdx, 0)
+                val (curRow, curCol) = curPos
+                if (deltaCol != 0) {
+                    val sameRow = positions.entries
+                        .filter { it.value.first == curRow }
+                        .sortedBy { it.value.second }
+                    val posInRow = sameRow.indexOfFirst { it.key == currentIdx }
+                    if (posInRow >= 0) {
+                        val targetPos = (posInRow + deltaCol).coerceIn(0, sameRow.lastIndex)
+                        sameRow[targetPos].key
+                    } else {
+                        currentIdx
+                    }
+                } else if (deltaRow != 0) {
+                    val existingRows = positions.values.map { it.first }.distinct().sorted()
+                    val curRowIndex = existingRows.indexOf(curRow)
+                    val targetRow = when {
+                        deltaRow > 0 && curRowIndex >= 0 && curRowIndex < existingRows.size - 1 ->
+                            existingRows[curRowIndex + 1]
+                        deltaRow < 0 && curRowIndex > 0 ->
+                            existingRows[curRowIndex - 1]
+                        else -> null
+                    }
+                    if (targetRow != null) {
+                        positions.entries
+                            .filter { it.value.first == targetRow }
+                            .minByOrNull { kotlin.math.abs(it.value.second - curCol) }
+                            ?.key ?: currentIdx
+                    } else {
+                        currentIdx
+                    }
+                } else {
+                    currentIdx
+                }
+            } else {
+                val step = when {
+                    deltaRow > 0 || deltaCol > 0 -> 1
+                    deltaRow < 0 || deltaCol < 0 -> -1
+                    else -> 0
+                }
+                (currentIdx + step).coerceIn(0, count - 1)
+            }
+            if (nextIdx == currentIdx) current
+            else current.copy(setupWizard = wiz.copy(focusedIndex = nextIdx))
+        }
+    }
+
+    fun activateWizardFocusedItem() {
+        _state.update { current ->
+            current.copy(
+                setupWizard = current.setupWizard.copy(
+                    activateNonce = current.setupWizard.activateNonce + 1
+                )
+            )
+        }
+    }
+
+    fun setWizardCreateConsoleSubfolders(enabled: Boolean) {
+        _state.update { it.copy(setupWizard = it.setupWizard.copy(createConsoleSubfolders = enabled)) }
+    }
+
+    fun setWizardScanAndScrapeOnLaunch(enabled: Boolean) {
+        _state.update { it.copy(setupWizard = it.setupWizard.copy(scanAndScrapeOnLaunch = enabled)) }
+    }
+
+    fun setWizardSaveConfigBackupOnLaunch(enabled: Boolean) {
+        _state.update { it.copy(setupWizard = it.setupWizard.copy(saveConfigBackupOnLaunch = enabled)) }
+    }
+
+    fun openWizardPlatformEditor(platformId: String?) {
+        _state.update { current ->
+            current.copy(
+                activeTextEditId = null,
+                setupWizard = current.setupWizard.copy(
+                    editingPlatformId = platformId,
+                    editingOnlineService = null,
+                    focusedIndex = 0,
+                    gridPositions = null
+                )
+            )
+        }
+    }
+
+    fun openWizardOnlineEditor(service: String?) {
+        _state.update { current ->
+            current.copy(
+                activeTextEditId = null,
+                setupWizard = current.setupWizard.copy(
+                    editingOnlineService = service,
+                    editingPlatformId = null,
+                    focusedIndex = 0,
+                    gridPositions = null
+                )
+            )
+        }
+    }
+
+    fun setWizardBackupSavedMessage(message: String?) {
+        _state.update { it.copy(setupWizard = it.setupWizard.copy(lastBackupSavedMessage = message)) }
+    }
+
+    fun resetWizardState() {
+        _state.update { current ->
+            current.copy(
+                activeSection = FrontendSection.LOCAL_LIBRARY,
+                emulatorPickerTarget = null,
+                activeOverlayModalKey = null,
+                activePageOptionsMenu = null,
+                isAppDrawerOpen = false,
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
+                setupWizard = SetupWizardUiState()
+            )
+        }
+    }
+
     companion object {
         const val DEFAULT_EXTERNAL_LAUNCH_GRACE_MS = 2500L
     }

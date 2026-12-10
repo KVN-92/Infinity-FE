@@ -1,5 +1,6 @@
 package com.infinityfe.app.ui
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -73,6 +74,8 @@ import com.infinityfe.app.ui.screens.SettingsActions
 import com.infinityfe.app.ui.screens.SettingsCategoryNavigatorPane
 import com.infinityfe.app.ui.screens.SettingsSubcategoryDetailPane
 import com.infinityfe.app.ui.screens.SettingsTopShowcasePane
+import com.infinityfe.app.ui.screens.SetupWizardBottomPreview
+import com.infinityfe.app.ui.screens.SetupWizardScreen
 import com.infinityfe.app.ui.screens.SingleScreenHomeScreen
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -84,7 +87,9 @@ import com.infinityfe.app.ui.viewmodel.buildPageOptions
 
 data class ActivityCallbacks(
     val onPickRomRootTree: () -> Unit,
+    val onPickRomRootForVolume: (Uri?) -> Unit = { onPickRomRootTree() },
     val onPickMediaRootTree: () -> Unit,
+    val onPickMediaRootForVolume: (Uri?) -> Unit = { onPickMediaRootTree() },
     val onPickPlatformFolder: (String) -> Unit,
     val onPickCustomArtwork: (Long, String) -> Unit,
     val onRequestDefaultHomeRole: () -> Unit,
@@ -148,7 +153,14 @@ fun TopRoleContent(
                 uiState = uiState,
                 viewModel = viewModel
             )
-        } else {
+        } else if (uiState.isHydrated && !uiState.settings.onboardingComplete) {
+            SetupWizardScreen(
+                uiState = uiState,
+                viewModel = viewModel,
+                callbacks = callbacks,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (uiState.isHydrated) {
             saveableStateHolder.SaveableStateProvider("top_home_shell") {
                 SingleScreenHomeScreen(
                     uiState = uiState,
@@ -246,6 +258,14 @@ fun BottomRoleContent(
         } else null
     }
 
+    if (uiState.isHydrated && !uiState.settings.onboardingComplete) {
+        SetupWizardBottomPreview(
+            uiState = uiState,
+            modifier = modifier
+        )
+        return
+    }
+
     SecondaryCompanionHost(
         uiState = uiState,
         resolvedEmulator = resolvedEmu,
@@ -333,7 +353,14 @@ fun SingleScreenRootHost(
                 uiState = uiState,
                 viewModel = viewModel
             )
-        } else {
+        } else if (uiState.isHydrated && !uiState.settings.onboardingComplete) {
+            SetupWizardScreen(
+                uiState = uiState,
+                viewModel = viewModel,
+                callbacks = callbacks,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (uiState.isHydrated) {
             saveableStateHolder.SaveableStateProvider("single_home_shell") {
                 SingleScreenHomeScreen(
                     uiState = uiState,
@@ -820,6 +847,8 @@ fun rememberSettingsActions(
     return remember(viewModel, callbacks) {
         SettingsActions(
             onSelectCategory = viewModel::selectSettingsCategory,
+            onFocusCategory = viewModel::focusSettingsCategory,
+            onSetSettingsCategoryGridColumns = viewModel::setSettingsCategoryGridColumns,
             onSelectSubcategory = viewModel::selectSettingsSubcategory,
             onNavigateBack = { viewModel.navigateSettingsBack() },
             onSetSettingsDetailItemCount = viewModel::setSettingsDetailItemCount,
@@ -896,7 +925,8 @@ fun rememberSettingsActions(
             onEndTextEdit = viewModel::endTextEdit,
             onUpdateFocusedSettingsMeta = viewModel::setFocusedSettingsItemMeta,
             onUpdateSettingsGridPositions = viewModel::setSettingsGridPositions,
-            onSetActiveOverlayModal = viewModel::setActiveOverlayModal
+            onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
+            onResetAndRerunWizard = viewModel::resetAndRerunSetupWizard
         )
     }
 }

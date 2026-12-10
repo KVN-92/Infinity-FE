@@ -294,7 +294,8 @@ data class AppSettings(
     val raWebApiKey: String = "",
     val autoHideBottomDock: Boolean = false,
     val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
-    val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" }
+    val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" },
+    val onboardingComplete: Boolean = false
 ) {
     val resolvedGlyphGeneration: ButtonGlyphGeneration
         get() = ButtonGlyphGeneration.resolveFor(buttonGlyphStyle, buttonGlyphGeneration)
@@ -345,6 +346,7 @@ class SettingsRepository(
         val AUTO_HIDE_BOTTOM_DOCK = booleanPreferencesKey("auto_hide_bottom_dock")
         val BOTTOM_DOCK_SLOT_COUNT = intPreferencesKey("bottom_dock_slot_count")
         val BOTTOM_DOCK_PACKAGES = stringPreferencesKey("bottom_dock_packages")
+        val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
         val SECRET_KEYS: List<Preferences.Key<String>> = listOf(
             STEAM_GRID_DB_KEY,
@@ -444,7 +446,8 @@ class SettingsRepository(
             bottomDockPackages = parseBottomDockSlots(
                 encoded = prefs[Keys.BOTTOM_DOCK_PACKAGES],
                 slotCount = MAX_BOTTOM_DOCK_SLOT_COUNT
-            )
+            ),
+            onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false
         )
     }
 
@@ -800,6 +803,23 @@ class SettingsRepository(
             prefs[Keys.COMPANION_DIM_OLED] = false
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
+        }
+    }
+
+    suspend fun setOnboardingComplete(complete: Boolean) {
+        context.dataStore.edit { it[Keys.ONBOARDING_COMPLETE] = complete }
+    }
+
+    suspend fun resetWizardFactoryDefaults() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ROM_ROOT_PATH] = "/storage/emulated/0/Infinity FE/ROMs"
+            prefs.remove(Keys.ROM_ROOT_TREE_URI)
+            prefs[Keys.MEDIA_ROOT_PATH] = "/storage/emulated/0/Infinity FE/Media"
+            prefs.remove(Keys.MEDIA_ROOT_TREE_URI)
+            prefs[Keys.SCREEN_MODE] = ScreenMode.AUTO_DUAL.name
+            prefs[Keys.IS_SCREEN_SWAPPED] = false
+            prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
+            prefs[Keys.ONBOARDING_COMPLETE] = false
         }
     }
 }

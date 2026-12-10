@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -1766,4 +1767,32 @@ private fun AppearanceAndThemeMenu(
             }
         }
     }
+
+    ConsoleSettingsSectionHeader(
+        title = "Startup Setup Wizard",
+        subtitle = "Restore factory folder paths (/storage/emulated/0/Infinity FE) and re-run onboarding"
+    )
+    val fResetWizard = focusScope.item(
+        "disp_reset_wizard", 30,
+        meta = FocusedSettingsItemMeta(
+            key = "disp_reset_wizard",
+            title = "Reset & Re-run Wizard",
+            description = "Resets Setup Wizard choices back to factory defaults (/storage/emulated/0/Infinity FE) and opens Step 1.",
+            currentValue = "7-Step Guide",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Re-run"
+        )
+    ) { actions.onResetAndRerunWizard() }
+    ConsoleActionRow(
+        title = "Reset & Re-run Wizard",
+        subtitle = "Restore defaults (/storage/emulated/0/Infinity FE) and launch Step 1",
+        valueBadge = "Step 1–7",
+        icon = Icons.Rounded.RestartAlt,
+        isFocused = fResetWizard,
+        actionBadgeLabel = "${glyphs.confirm} Start",
+        onClick = {
+            actions.onTouchInput()
+            actions.onResetAndRerunWizard()
+        }
+    )
 }

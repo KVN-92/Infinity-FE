@@ -3,18 +3,27 @@ package com.infinityfe.app.ui.screens
 import android.os.Build
 import android.os.Environment
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,7 +33,6 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -49,17 +57,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
@@ -67,18 +79,21 @@ import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.ConsoleActionBadge
-import com.infinityfe.app.ui.components.ConsoleFocusRowShell
+import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSubpageCardRow
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
-import com.infinityfe.app.ui.input.buttonGlyphDisplayName
+import com.infinityfe.app.ui.components.SettingsCategoryIllustration
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 internal fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
@@ -129,15 +144,37 @@ internal fun SettingsCategoriesView(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val categoryFocusActive = isActivePane && isControllerMode && !coord.settingsDetailFocused
-    val scrollState = rememberScrollState()
+
+    val categories = SettingsCategory.entries
+    val gridColumns = UiTokens.settingsCategoryGridColumns(metrics)
+    val gridSpacing = UiTokens.settingsCategoryGridSpacing(metrics)
+    val gridHorizontalPadding = UiTokens.settingsCategoryGridHorizontalPadding(metrics)
+    val gridVerticalPadding = UiTokens.settingsCategoryGridVerticalPadding(metrics)
+    val gridState = rememberLazyGridState()
 
     LaunchedEffect(isActivePane, coord.settingsDetailFocused) {
         if (isActivePane && !coord.settingsDetailFocused) {
             actions.onUpdateFocusedSettingsMeta(null)
+        }
+    }
+
+    LaunchedEffect(isActivePane, gridColumns) {
+        if (isActivePane) {
+            actions.onSetSettingsCategoryGridColumns(gridColumns)
+        }
+    }
+
+    LaunchedEffect(coord.focusedSettingsCategory, categoryFocusActive, gridColumns) {
+        if (categoryFocusActive) {
+            val focusedIndex = categories.indexOf(coord.focusedSettingsCategory)
+            if (focusedIndex >= 0) {
+                gridState.smartCenterScrollToItem(focusedIndex)
+            }
         }
     }
 
@@ -175,24 +212,41 @@ internal fun SettingsCategoriesView(
         )
     }
 
+    val activeCategory = coord.focusedSettingsCategory
+    val headerSubtitle = remember(activeCategory, summaries, categoryFocusActive) {
+        if (categoryFocusActive) {
+            val summary = summaries[activeCategory].orEmpty()
+            if (summary.isNotBlank()) {
+                "${activeCategory.label} • $summary • ${activeCategory.subcategories.size} menus"
+            } else {
+                activeCategory.description
+            }
+        } else {
+            "Configure your frontend experience"
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraEmerald)
     ) {
-        // Mockup Header Bar: Gear icon + SETTINGS • Choose a Category + subtitle + 5 CATEGORIES multi-icon pill
+        // Header Bar: Gear icon + SETTINGS • Choose a Category + dynamic subtitle + 5 CATEGORIES pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 8.dp),
+                .padding(
+                    horizontal = gridHorizontalPadding,
+                    vertical = if (metrics.isCompactDisplay) 5.dp else 7.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Settings,
                 contentDescription = null,
                 tint = InfinityColors.TextSecondary,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(if (metrics.isCompactDisplay) 19.dp else 21.dp)
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -219,7 +273,7 @@ internal fun SettingsCategoriesView(
                     )
                 }
                 Text(
-                    text = "Configure your frontend experience",
+                    text = headerSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = InfinityColors.TextSecondary,
                     maxLines = 1,
@@ -227,191 +281,248 @@ internal fun SettingsCategoriesView(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(1.2.dp, InfinityColors.AuroraEmerald.copy(alpha = 0.72f))
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            if (!metrics.isCompactDisplay) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.GlassSurfaceBottom,
+                    border = BorderStroke(1.2.dp, InfinityColors.AuroraEmerald.copy(alpha = 0.72f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SportsEsports,
-                        contentDescription = null,
-                        tint = InfinityColors.NeonViolet,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.Devices,
-                        contentDescription = null,
-                        tint = InfinityColors.NeonCyan,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.Palette,
-                        contentDescription = null,
-                        tint = InfinityColors.AuroraGold,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "${SettingsCategory.entries.size} CATEGORIES",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SportsEsports,
+                            contentDescription = null,
+                            tint = InfinityColors.NeonViolet,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Devices,
+                            contentDescription = null,
+                            tint = InfinityColors.NeonCyan,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = InfinityColors.AuroraGold,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "${categories.size} CATEGORIES",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
 
         ConsoleScrollIndicatorsBox(
-            scrollState = scrollState,
+            gridState = gridState,
+            accent = InfinityColors.AuroraEmerald,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            Column(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(gridColumns),
+                state = gridState,
+                contentPadding = PaddingValues(
+                    horizontal = gridHorizontalPadding,
+                    vertical = gridVerticalPadding
+                ),
+                horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                verticalArrangement = Arrangement.spacedBy(gridSpacing),
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(
-                        horizontal = UiTokens.SettingsListHorizontalPadding,
-                        vertical = 4.dp
-                    ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .testTag("settings_categories_grid")
             ) {
-                SettingsCategory.entries.forEach { category ->
+                items(
+                    items = categories,
+                    key = { it.name },
+                    contentType = { "settings_category_card" }
+                ) { category ->
                     val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
                     val categoryColor = settingsCategoryAccentColor(category)
-                    val focusAccent = if (isFocused) InfinityColors.AuroraEmerald else categoryColor
-                    ConsoleFocusRowShell(
+                    SettingsCategoryGridCard(
+                        category = category,
+                        categoryColor = categoryColor,
                         isFocused = isFocused,
-                        accent = focusAccent,
+                        isControllerMode = isControllerMode,
+                        canAutoRequestFocus = categoryFocusActive,
+                        confirmGlyph = glyphs.confirm,
+                        onFocused = { actions.onFocusCategory(category) },
                         onClick = {
                             actions.onTouchInput()
                             actions.onSelectCategory(category)
-                        },
-                        modifier = Modifier
-                            .testTag("settings_category_${category.name.lowercase()}")
-                            .semantics {
-                                role = Role.Button
-                                selected = isFocused
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 54.dp)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // Colorful 3D-style frosted glass category icon tile
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = categoryColor.copy(alpha = if (isFocused) 0.24f else 0.16f),
-                                border = BorderStroke(
-                                    width = 1.2.dp,
-                                    color = categoryColor.copy(alpha = if (isFocused) 0.90f else 0.55f)
-                                ),
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = settingsCategoryIcon(category),
-                                        contentDescription = category.label,
-                                        tint = categoryColor,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = category.label,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = category.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(7.dp),
-                                    color = categoryColor.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, categoryColor.copy(alpha = 0.55f))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = settingsCategoryIcon(category),
-                                            contentDescription = null,
-                                            tint = categoryColor,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                        Text(
-                                            text = summaries[category].orEmpty(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = categoryColor,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Tune,
-                                        contentDescription = null,
-                                        tint = InfinityColors.TextMuted,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Text(
-                                        text = "${category.subcategories.size} menus",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InfinityColors.TextSecondary,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            if (isFocused) {
-                                ConsoleActionBadge(
-                                    text = "${glyphs.confirm} Open →",
-                                    accent = focusAccent,
-                                    solid = true
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = "Open ${category.label}",
-                                    tint = InfinityColors.TextSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
                         }
-                    }
+                    )
                 }
-                Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryGridCard(
+    category: SettingsCategory,
+    categoryColor: Color,
+    isFocused: Boolean,
+    isControllerMode: Boolean,
+    canAutoRequestFocus: Boolean,
+    confirmGlyph: String,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val metrics = LocalThorDisplayMetrics.current
+    val cardShape = RoundedCornerShape(UiTokens.SettingsCategoryCardCornerRadius)
+    val cardAspect = UiTokens.settingsCategoryCardAspectRatio(metrics)
+    val minHeight = UiTokens.settingsCategoryCardMinHeight(metrics)
+    val maxHeight = UiTokens.settingsCategoryCardMaxHeight(metrics)
+    val labelFontSize = UiTokens.settingsCategoryLabelFontSize(metrics)
+    val labelLineHeight = UiTokens.settingsCategoryLabelLineHeight(metrics)
+    val focusAccent = if (isFocused) categoryColor else categoryColor.copy(alpha = 0.85f)
+    val secondaryAccent = if (isFocused) InfinityColors.AuroraCyan else InfinityColors.AuroraViolet
+
+    ConsoleFocusItem(
+        focusKey = "settings_category_card_${category.name}",
+        isSelected = isFocused,
+        isControllerMode = isControllerMode,
+        accent = focusAccent,
+        secondaryAccent = secondaryAccent,
+        shape = cardShape,
+        focusedScale = UiTokens.SettingsCategoryCardFocusedScale,
+        canAutoRequestFocus = canAutoRequestFocus,
+        bringIntoViewOnFocus = false,
+        onFocused = onFocused,
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(cardAspect)
+            .heightIn(min = minHeight, max = maxHeight)
+            .testTag("settings_category_${category.name.lowercase()}")
+            .semantics {
+                role = Role.Button
+                selected = isFocused
+                contentDescription = "${category.label}. ${category.description}"
+            }
+    ) { activeFocus ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Upper focal chamber: bespoke pictured illustration + minimal focus badge
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (metrics.isCompactDisplay) 8.dp else 10.dp,
+                        end = if (metrics.isCompactDisplay) 8.dp else 10.dp,
+                        top = if (metrics.isCompactDisplay) 7.dp else 8.dp,
+                        bottom = 3.dp
+                    )
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                InfinityColors.GlassInnerChamberTop.copy(alpha = if (activeFocus) 0.78f else 0.56f),
+                                InfinityColors.GlassInnerChamberBottom.copy(alpha = if (activeFocus) 0.70f else 0.48f)
+                            )
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                SettingsCategoryIllustration(
+                    category = category,
+                    accentColor = categoryColor,
+                    isFocused = activeFocus,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = if (metrics.isCompactDisplay) 6.dp else 10.dp,
+                            vertical = if (metrics.isCompactDisplay) 4.dp else 6.dp
+                        )
+                )
+
+                if (activeFocus) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(5.dp)
+                    ) {
+                        ConsoleActionBadge(
+                            text = confirmGlyph,
+                            accent = categoryColor,
+                            solid = true
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(categoryColor.copy(alpha = 0.65f))
+                    )
+                }
+            }
+
+            // Subtle luminous separator above bottom-anchored label plate
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                if (activeFocus) categoryColor.copy(alpha = 0.65f) else InfinityColors.GlassRimHighlight.copy(alpha = 0.25f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+
+            // Bottom-anchored category name with guaranteed clean fit on 6.0" & 3.92"
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                InfinityColors.ObsidianContainer.copy(alpha = if (activeFocus) 0.76f else 0.52f),
+                                InfinityColors.ObsidianBase.copy(alpha = if (activeFocus) 0.90f else 0.72f)
+                            )
+                        )
+                    )
+                    .padding(
+                        horizontal = if (metrics.isCompactDisplay) 8.dp else 10.dp,
+                        vertical = if (metrics.isCompactDisplay) 6.dp else 7.dp
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = category.label,
+                    fontFamily = InfinityDisplayFont,
+                    fontSize = labelFontSize,
+                    lineHeight = labelLineHeight,
+                    fontWeight = if (activeFocus) FontWeight.ExtraBold else FontWeight.Bold,
+                    color = if (activeFocus) InfinityColors.TextPrimary else InfinityColors.TextPrimary.copy(alpha = 0.92f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

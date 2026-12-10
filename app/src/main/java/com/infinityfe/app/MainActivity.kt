@@ -254,9 +254,17 @@ class MainActivity : ComponentActivity() {
                 isLaunchingInternalExternalIntent = true
                 pickRomRootLauncher.launch(null)
             },
+            onPickRomRootForVolume = { initialUri ->
+                isLaunchingInternalExternalIntent = true
+                pickRomRootLauncher.launch(initialUri)
+            },
             onPickMediaRootTree = {
                 isLaunchingInternalExternalIntent = true
                 pickMediaRootLauncher.launch(null)
+            },
+            onPickMediaRootForVolume = { initialUri ->
+                isLaunchingInternalExternalIntent = true
+                pickMediaRootLauncher.launch(initialUri)
             },
             onPickPlatformFolder = { platformId ->
                 pendingPlatformFolderTarget = platformId
@@ -312,8 +320,9 @@ class MainActivity : ComponentActivity() {
             val focusManager = LocalFocusManager.current
             val keyboardController = LocalSoftwareKeyboardController.current
 
-            LaunchedEffect(uiState.activeActivityCount) {
-                if (uiState.activeActivityCount > 0 &&
+            LaunchedEffect(uiState.activeActivityCount, uiState.settings.onboardingComplete) {
+                if (uiState.settings.onboardingComplete &&
+                    uiState.activeActivityCount > 0 &&
                     !hasRequestedNotificationPermission &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 ) {

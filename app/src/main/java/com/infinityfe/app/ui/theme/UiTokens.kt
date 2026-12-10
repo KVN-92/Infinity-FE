@@ -1,7 +1,9 @@
 package com.infinityfe.app.ui.theme
 
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 import com.infinityfe.app.display.ThorDisplayMetrics
 
@@ -18,6 +20,37 @@ object UiTokens {
     val SettingsListVerticalPadding: Dp = 6.dp
     val SettingsSectionHeaderTopPadding: Dp = 3.dp
     val SettingsSectionHeaderBottomPadding: Dp = 1.dp
+
+    /** Level 1 Settings Category 2D Grid responsive layout tokens */
+    const val SettingsCategoryCardFocusedScale: Float = 1.05f
+    val SettingsCategoryCardCornerRadius: Dp = 16.dp
+
+    fun settingsCategoryGridColumns(metrics: ThorDisplayMetrics): Int =
+        if (metrics.isCompactDisplay) 2 else 3
+
+    fun settingsCategoryGridHorizontalPadding(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 12.dp else 16.dp
+
+    fun settingsCategoryGridVerticalPadding(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 8.dp else 10.dp
+
+    fun settingsCategoryGridSpacing(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 10.dp else 12.dp
+
+    fun settingsCategoryCardAspectRatio(metrics: ThorDisplayMetrics): Float =
+        if (metrics.isCompactDisplay) 1.54f else 1.72f
+
+    fun settingsCategoryCardMinHeight(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 114.dp else 112.dp
+
+    fun settingsCategoryCardMaxHeight(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 138.dp else 142.dp
+
+    fun settingsCategoryLabelFontSize(metrics: ThorDisplayMetrics): TextUnit =
+        if (metrics.isCompactDisplay) 12.5.sp else 13.5.sp
+
+    fun settingsCategoryLabelLineHeight(metrics: ThorDisplayMetrics): TextUnit =
+        if (metrics.isCompactDisplay) 15.sp else 16.5.sp
 
     /** Game list compact layout & focus pop-out constants */
     val GameListHorizontalInset: Dp = 16.dp

@@ -28,34 +28,47 @@ class GamepadNavigationTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // Root: Sidebar focused across 6 sections
+        // Root: Level 1 Settings 2D Grid (3 columns default on 6.0" primary display)
+        // Row 0: LIBRARY(0), DISPLAY(1), ACCOUNTS(2)
+        // Row 1: EMULATORS(3), CONTROLS(4)
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
 
-        // LEFT & BACK on sidebar do not leave Settings
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
-        assertFalse(coordinator.state.value.settingsDetailFocused)
+        // Compact 2-column display (3.92" screen): DOWN from ACCOUNTS(row 1 col 0) -> CONTROLS(row 2 col 0)
+        coordinator.setSettingsCategoryGridColumns(2)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
+        coordinator.setSettingsCategoryGridColumns(3)
+
+        // BACK on Level 1 grid does not leave Settings
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
+        assertFalse(coordinator.state.value.settingsDetailFocused)
         assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
 
-        // CONFIRM or RIGHT enters subcategories pane for ACCOUNTS
+        // CONFIRM enters subcategories pane for ACCOUNTS
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
 
-        // Inside inline pane: STEPPER handles LEFT/RIGHT directly; ACTION + LEFT returns to sidebar
+        // Inside inline pane: STEPPER handles LEFT/RIGHT directly; ACTION + LEFT returns to Level 1 grid
         coordinator.setSettingsDetailItemCount(4)
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(key = "mode", title = "Mode", kind = SettingsControlKind.STEPPER)
@@ -105,7 +118,7 @@ class GamepadNavigationTest {
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
 
-        // Non-stepper LEFT returns cleanly to left sidebar (without overwriting remembered row)
+        // Non-stepper LEFT returns cleanly to Level 1 grid (without overwriting remembered row)
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(key = "swap", title = "Swap", kind = SettingsControlKind.TOGGLE)
         )
@@ -114,9 +127,9 @@ class GamepadNavigationTest {
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
-        // Re-entering restores remembered index 3 even if sidebar set item count
+        // Re-entering via CONFIRM restores remembered index 3 even if grid set item count
         coordinator.setSettingsDetailItemCount(0)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
     }

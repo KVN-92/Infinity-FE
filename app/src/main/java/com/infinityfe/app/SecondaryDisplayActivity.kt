@@ -260,9 +260,17 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 pickRomRootLauncher.launch(null)
             },
+            onPickRomRootForVolume = { initialUri ->
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                pickRomRootLauncher.launch(initialUri)
+            },
             onPickMediaRootTree = {
                 appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 pickMediaRootLauncher.launch(null)
+            },
+            onPickMediaRootForVolume = { initialUri ->
+                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+                pickMediaRootLauncher.launch(initialUri)
             },
             onPickPlatformFolder = { platformId ->
                 pendingPlatformFolderTarget = platformId
