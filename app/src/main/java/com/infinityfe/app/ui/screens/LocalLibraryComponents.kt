@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -91,6 +92,7 @@ import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
+import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -230,7 +232,7 @@ fun LocalLibraryHeaderBar(
     val glyphs = buttonGlyphsFor(glyphGeneration)
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.compactHud
-    val ultraCompact = metrics.widthDp < 460
+    val ultraCompact = metrics.isCompactDisplay || metrics.widthDp < 500
     val horizontalPadding = when {
         ultraCompact -> UiTokens.TopHeaderHorizontalPaddingUltraCompact
         compact -> UiTokens.TopHeaderHorizontalPaddingCompact
@@ -661,7 +663,10 @@ fun ConsoleShowcaseTopContent(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            val bgArt = artworkModel(targetConsole.previewCovers.firstOrNull())
+            val context = LocalContext.current
+            val bgArt = remember(targetConsole.previewCovers, context) {
+                targetConsole.previewCovers.firstOrNull()?.let { artworkImageRequest(context, it, 600, 360) }
+            }
             if (bgArt != null) {
                 AsyncImage(
                     model = bgArt,
@@ -824,8 +829,11 @@ fun ConsoleShowcaseTopContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val context = LocalContext.current
                             targetConsole.previewCovers.take(3).forEach { path ->
-                                val model = artworkModel(path)
+                                val model = remember(path, context) {
+                                    artworkImageRequest(context, path, 200, 280)
+                                }
                                 if (model != null) {
                                     AsyncImage(
                                         model = model,
@@ -892,12 +900,13 @@ fun GameListView(
         ) {
             items(
                 items = deduplicatedGames,
-                key = { game -> "game_${game.id}_${game.platformId}_${game.uniqueKey.ifBlank { game.romPath ?: game.fileName }}" }
+                key = { it.id },
+                contentType = { "game_row" }
             ) { game ->
                 val plat = platformsById[game.platformId]
                 val selected = game.id == selectedGameId
                 val onFocus = remember(game.id) { { currentOnSelectGame(game.id) } }
-                val onRowClick = remember(game, selected) {
+                val onRowClick = remember(game.id, selected) {
                     { if (selected) currentOnLaunchGame(game) else currentOnSelectGame(game.id) }
                 }
                 val onRowDetails = remember(game.id) { { currentOnOpenDetails(game.id) } }
@@ -933,14 +942,20 @@ fun GameListRow(
     onOpenDetails: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
     val accent = LocalAccentColor.current
     val platColor = remember(platformAccentHex, accent) {
         DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
     }
     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
-    val coverModel = remember(artPath) { artworkModel(artPath) }
     val thumbWidth = if (compact) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
     val thumbHeight = if (compact) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
+    val targetWPx = remember(thumbWidth, density) { with(density) { thumbWidth.roundToPx() } }
+    val targetHPx = remember(thumbHeight, density) { with(density) { thumbHeight.roundToPx() } }
+    val coverModel = remember(artPath, targetWPx, targetHPx, context) {
+        artworkImageRequest(context, artPath, targetWPx, targetHPx)
+    }
 
     ConsoleFocusItem(
         focusKey = game.id,

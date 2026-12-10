@@ -3,6 +3,8 @@ package com.infinityfe.app.ui.theme
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+import com.infinityfe.app.display.ThorDisplayMetrics
+
 /**
  * Shared layout constants and UI tokens across Infinity-FE.
  */
@@ -60,6 +62,49 @@ object UiTokens {
     val BottomDockIconSizeCompact: Dp = 48.dp
     val BottomDockInnerIconSize: Dp = 34.dp
     val BottomDockInnerIconSizeCompact: Dp = 32.dp
+
+    /** Touch target accessibility bounds */
+    val TouchTargetMinSize: Dp = 48.dp
+    val TouchTargetMinSizeCompact: Dp = 44.dp
+
+    /** Responsive display scaling helpers (6.0" Top 16:9 vs 3.92" Bottom 31:27) */
+    fun touchTargetSize(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) TouchTargetMinSizeCompact else TouchTargetMinSize
+
+    fun carouselVisibleCount(metrics: ThorDisplayMetrics): Float =
+        if (metrics.isCompactDisplay) 3.24f else 4.78f
+
+    fun carouselCardWidth(maxWidth: Dp, metrics: ThorDisplayMetrics): Dp {
+        val visibleCount = carouselVisibleCount(metrics)
+        val inset = if (metrics.isCompactDisplay) 16.dp else 24.dp
+        return ((maxWidth - inset) / visibleCount).coerceIn(
+            if (metrics.isCompactDisplay) 90.dp else 110.dp,
+            if (metrics.isCompactDisplay) 160.dp else 210.dp
+        )
+    }
+
+    fun carouselCardAspect(metrics: ThorDisplayMetrics): Float = 1.0f
+
+    fun carouselSidePadding(maxWidth: Dp, cardSize: Dp): Dp =
+        ((maxWidth - cardSize) / 2f).coerceAtLeast(8.dp)
+
+    fun carouselPageSpacing(cardSize: Dp, metrics: ThorDisplayMetrics): Dp =
+        (cardSize * (if (metrics.isCompactDisplay) 0.12f else 0.148f)).coerceIn(
+            if (metrics.isCompactDisplay) 8.dp else 11.dp,
+            if (metrics.isCompactDisplay) 18.dp else 26.dp
+        )
+
+    fun typographyScale(metrics: ThorDisplayMetrics): Float =
+        if (metrics.isCompactDisplay) 0.90f else 1.0f
+
+    fun bottomGlyphBarHorizontalPadding(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 10.dp else 20.dp
+
+    fun bottomGlyphBarItemSpacing(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 6.dp else 10.dp
+
+    fun bottomGlyphCapSize(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 12.dp else 14.dp
 
     /** Ordered primary bottom button glyph groups: left [L1/R1, L2/R2, Select], right [Start, Y, X, B, A] */
     val PrimaryBottomLeftGlyphs: List<String> = listOf(

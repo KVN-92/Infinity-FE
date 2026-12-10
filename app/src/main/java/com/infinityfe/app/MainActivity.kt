@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -482,9 +483,11 @@ class MainActivity : ComponentActivity() {
                         LaunchedEffect(
                             uiState.isDualScreenActive,
                             uiState.settings.screenMode,
+                            uiState.settings.isScreenSwapped,
                             primaryFocusRequestNonce
                         ) {
-                            if (!uiState.isDualScreenActive || primaryFocusRequestNonce > 0) {
+                            if (!uiState.isDualScreenActive || primaryFocusRequestNonce > 0 || !uiState.settings.isScreenSwapped) {
+                                delay(245L)
                                 window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                                 window?.decorView?.requestFocus()
                                 runCatching { primaryRootFocusRequester.requestFocus() }
@@ -517,13 +520,22 @@ class MainActivity : ComponentActivity() {
                                 uiState.isDualScreenActive -> {
                                     AnimatedContent(
                                         targetState = uiState.settings.isScreenSwapped,
-                                        transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                                        transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer { clip = false },
                                         label = "mainDualScreenSwap"
                                     ) { swapped ->
-                                        if (swapped) {
-                                            BottomRoleContent(uiState, viewModel, callbacks)
-                                        } else {
-                                            TopRoleContent(uiState, viewModel, callbacks)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer { clip = false }
+                                        ) {
+                                            if (swapped) {
+                                                BottomRoleContent(uiState, viewModel, callbacks)
+                                            } else {
+                                                TopRoleContent(uiState, viewModel, callbacks)
+                                            }
                                         }
                                     }
                                 }

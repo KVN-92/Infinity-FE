@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
@@ -123,11 +125,22 @@ import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
-fun rommImageRequest(context: Context, url: String?, authHeader: String?): Any? {
+fun rommImageRequest(
+    context: Context,
+    url: String?,
+    authHeader: String?,
+    targetWidthPx: Int? = null,
+    targetHeightPx: Int? = null
+): Any? {
     if (url.isNullOrBlank()) return null
     val builder = ImageRequest.Builder(context)
         .data(url)
-        .crossfade(true)
+        .crossfade(160)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .diskCachePolicy(CachePolicy.ENABLED)
+    if (targetWidthPx != null && targetHeightPx != null && targetWidthPx > 0 && targetHeightPx > 0) {
+        builder.size(targetWidthPx, targetHeightPx)
+    }
     if (!authHeader.isNullOrBlank()) {
         builder.addHeader("Authorization", authHeader)
     }
@@ -514,7 +527,8 @@ fun RommNavigatorPane(
                                             ) {
                                                 items(
                                                     items = displayedRoms,
-                                                    key = { rom -> "romm_rom_${rom.id}_${rom.platformId}" }
+                                                    key = { it.id },
+                                                    contentType = { "romm_row" }
                                                 ) { rom ->
                                                     val selected = rom.id == romm.selectedRom?.id
                                                     val matchedLocal = uiState.matchedLocalGameByRomId[rom.id]
@@ -1394,8 +1408,11 @@ private fun RommRomRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val coverReq = remember(rom.coverUrl, authHeader) {
-                    rommImageRequest(context, rom.coverUrl, authHeader)
+                val density = LocalDensity.current
+                val targetWPx = remember(thumbWidth, density) { with(density) { thumbWidth.roundToPx() } }
+                val targetHPx = remember(thumbHeight, density) { with(density) { thumbHeight.roundToPx() } }
+                val coverReq = remember(rom.coverUrl, authHeader, targetWPx, targetHPx) {
+                    rommImageRequest(context, rom.coverUrl, authHeader, targetWPx, targetHPx)
                 }
                 Box(
                     modifier = Modifier

@@ -83,6 +83,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -131,9 +132,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import android.content.Context
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
@@ -173,6 +177,26 @@ import java.util.Locale
 fun artworkModel(pathOrUri: String?): Any? {
     if (pathOrUri.isNullOrBlank()) return null
     return if (pathOrUri.startsWith("/")) File(pathOrUri) else pathOrUri
+}
+
+fun artworkImageRequest(
+    context: Context,
+    pathOrUri: String?,
+    targetWidthPx: Int? = null,
+    targetHeightPx: Int? = null,
+    crossfadeMs: Int = 160
+): Any? {
+    if (pathOrUri.isNullOrBlank()) return null
+    val model: Any = if (pathOrUri.startsWith("/")) File(pathOrUri) else pathOrUri
+    val builder = ImageRequest.Builder(context)
+        .data(model)
+        .crossfade(crossfadeMs)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .diskCachePolicy(CachePolicy.ENABLED)
+    if (targetWidthPx != null && targetHeightPx != null && targetWidthPx > 0 && targetHeightPx > 0) {
+        builder.size(targetWidthPx, targetHeightPx)
+    }
+    return builder.build()
 }
 
 fun formatPlaytime(seconds: Long): String {
@@ -235,7 +259,7 @@ fun ConsoleCornerHud(
     val metrics = LocalThorDisplayMetrics.current
     val density = LocalDensity.current
     val compact = metrics.compactHud
-    val ultraCompact = metrics.widthDp < 460
+    val ultraCompact = metrics.isCompactDisplay || metrics.widthDp < 500
     val horizontalPadding = when {
         ultraCompact -> UiTokens.TopHeaderHorizontalPaddingUltraCompact
         compact -> UiTokens.TopHeaderHorizontalPaddingCompact
@@ -486,7 +510,9 @@ fun ConsoleCornerHud(
                     }
                 }
 
-                if (yHoldProgress <= 0.01f && !headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 44.dp) {
+                val isYHolding by remember(yHoldProgress) { derivedStateOf { yHoldProgress > 0.01f } }
+
+                if (!isYHolding && !headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 44.dp) {
                     val useSingleLineMeta = availableLeftWidth >= 140.dp
                     if (useSingleLineMeta) {
                         Row(
@@ -543,7 +569,7 @@ fun ConsoleCornerHud(
                             }
                         }
                     }
-                } else if (yHoldProgress <= 0.01f && headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 76.dp) {
+                } else if (!isYHolding && headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 76.dp) {
                     Text(
                         text = "INFINITY FE",
                         style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
@@ -565,7 +591,7 @@ fun ConsoleCornerHud(
                 }
 
                 AnimatedVisibility(
-                    visible = yHoldProgress > 0.01f,
+                    visible = isYHolding,
                     enter = expandHorizontally(animationSpec = ConsoleMotion.IntSizeSpring) +
                         fadeIn(tween(90)) +
                         scaleIn(initialScale = 0.90f, animationSpec = ConsoleMotion.FocusSpring),
@@ -573,6 +599,9 @@ fun ConsoleCornerHud(
                         fadeOut(tween(90)) +
                         scaleOut(targetScale = 0.92f, animationSpec = tween(90))
                 ) {
+                    val percentText by remember(yHoldProgress) {
+                        derivedStateOf { "${(yHoldProgress * 100f).toInt()}%" }
+                    }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = accent.copy(alpha = 0.22f),
@@ -590,7 +619,7 @@ fun ConsoleCornerHud(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "${(yHoldProgress * 100f).toInt()}%",
+                                text = percentText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
                                 fontWeight = FontWeight.Bold,
@@ -1264,7 +1293,11 @@ fun PlatformRail(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxWidth()
     ) {
-        items(deduplicatedPlatforms, key = { "plat_${it.platform.id}" }) { item ->
+        items(
+            items = deduplicatedPlatforms,
+            key = { it.platform.id },
+            contentType = { "platform_strip_pill" }
+        ) { item ->
             val selected = item.platform.id == selectedPlatformId
             val platColor = DynamicPaletteExtractor.parseColorSafe(item.platform.accentHex, accent)
             val borderColor by animateColorAsState(
@@ -1831,10 +1864,13 @@ fun ButtonPromptBar(
                     )
                 )
         )
+        val horizontalPad = UiTokens.bottomGlyphBarHorizontalPadding(metrics)
+        val itemSpacing = UiTokens.bottomGlyphBarItemSpacing(metrics)
+        val capSize = UiTokens.bottomGlyphCapSize(metrics)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = if (metrics.isCompactHeight) 3.dp else 5.dp)
+                .padding(horizontal = horizontalPad, vertical = if (metrics.isCompactHeight) 3.dp else 5.dp)
         ) {
             val minRowWidth = maxWidth
             Row(
@@ -1846,7 +1882,7 @@ fun ButtonPromptBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     leftPrompts.forEach { prompt ->
@@ -1856,15 +1892,16 @@ fun ButtonPromptBar(
                             highlighted = prompt.highlighted,
                             accent = accent,
                             glyphStyle = glyphStyle,
-                            glyphGeneration = glyphGeneration
+                            glyphGeneration = glyphGeneration,
+                            capSize = capSize
                         )
                     }
                 }
                 if (leftPrompts.isNotEmpty() && rightPrompts.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(if (metrics.isCompactDisplay) 8.dp else 12.dp))
                 }
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(itemSpacing),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     rightPrompts.forEach { prompt ->
@@ -1874,7 +1911,8 @@ fun ButtonPromptBar(
                             highlighted = prompt.highlighted,
                             accent = accent,
                             glyphStyle = glyphStyle,
-                            glyphGeneration = glyphGeneration
+                            glyphGeneration = glyphGeneration,
+                            capSize = capSize
                         )
                     }
                 }
@@ -1915,7 +1953,8 @@ private fun GlyphHint(
     highlighted: Boolean,
     accent: Color,
     glyphStyle: ButtonGlyphStyle,
-    glyphGeneration: ButtonGlyphGeneration
+    glyphGeneration: ButtonGlyphGeneration,
+    capSize: Dp = 14.dp
 ) {
     val trimmedKey = key.trim()
     val isHoldPrompt = trimmedKey.startsWith("Hold ", ignoreCase = true)
@@ -1950,7 +1989,7 @@ private fun GlyphHint(
                         generation = glyphGeneration,
                         accent = accent,
                         highlighted = highlighted,
-                        capSize = 13.dp,
+                        capSize = (capSize - 1.dp).coerceAtLeast(11.dp),
                         compact = true
                     )
                 }
@@ -1962,7 +2001,7 @@ private fun GlyphHint(
                 generation = glyphGeneration,
                 accent = accent,
                 highlighted = highlighted,
-                capSize = 14.dp,
+                capSize = capSize,
                 compact = true
             )
         } else {
@@ -2585,13 +2624,17 @@ fun ConsoleScrollIndicatorsBox(
     modifier: Modifier = Modifier,
     accent: Color = LocalAccentColor.current,
     content: @Composable BoxScope.() -> Unit
-) = ConsoleScrollIndicatorsBox(
-    canScrollBackward = listState.canScrollBackward,
-    canScrollForward = listState.canScrollForward,
-    modifier = modifier,
-    accent = accent,
-    content = content
-)
+) {
+    val canScrollBackward by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+    val canScrollForward by remember(listState) { derivedStateOf { listState.canScrollForward } }
+    ConsoleScrollIndicatorsBox(
+        canScrollBackward = canScrollBackward,
+        canScrollForward = canScrollForward,
+        modifier = modifier,
+        accent = accent,
+        content = content
+    )
+}
 
 @Composable
 fun ConsoleScrollIndicatorsBox(
@@ -2599,13 +2642,17 @@ fun ConsoleScrollIndicatorsBox(
     modifier: Modifier = Modifier,
     accent: Color = LocalAccentColor.current,
     content: @Composable BoxScope.() -> Unit
-) = ConsoleScrollIndicatorsBox(
-    canScrollBackward = gridState.canScrollBackward,
-    canScrollForward = gridState.canScrollForward,
-    modifier = modifier,
-    accent = accent,
-    content = content
-)
+) {
+    val canScrollBackward by remember(gridState) { derivedStateOf { gridState.canScrollBackward } }
+    val canScrollForward by remember(gridState) { derivedStateOf { gridState.canScrollForward } }
+    ConsoleScrollIndicatorsBox(
+        canScrollBackward = canScrollBackward,
+        canScrollForward = canScrollForward,
+        modifier = modifier,
+        accent = accent,
+        content = content
+    )
+}
 
 @Composable
 fun ConsoleScrollIndicatorsBox(
@@ -2613,11 +2660,15 @@ fun ConsoleScrollIndicatorsBox(
     modifier: Modifier = Modifier,
     accent: Color = LocalAccentColor.current,
     content: @Composable BoxScope.() -> Unit
-) = ConsoleScrollIndicatorsBox(
-    canScrollBackward = scrollState.canScrollBackward,
-    canScrollForward = scrollState.canScrollForward,
-    modifier = modifier,
-    accent = accent,
-    content = content
-)
+) {
+    val canScrollBackward by remember(scrollState) { derivedStateOf { scrollState.canScrollBackward } }
+    val canScrollForward by remember(scrollState) { derivedStateOf { scrollState.canScrollForward } }
+    ConsoleScrollIndicatorsBox(
+        canScrollBackward = canScrollBackward,
+        canScrollForward = canScrollForward,
+        modifier = modifier,
+        accent = accent,
+        content = content
+    )
+}
 

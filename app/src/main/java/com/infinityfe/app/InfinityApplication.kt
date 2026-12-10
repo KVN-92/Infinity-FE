@@ -91,6 +91,7 @@ class InfinityApplication : Application(), ImageLoaderFactory {
             }
             .crossfade(160)
             .respectCacheHeaders(false)
+            .allowRgb565(true)
             .build()
     }
 }

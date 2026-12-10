@@ -200,7 +200,11 @@ fun AndroidAppsScreen(
                         .fillMaxSize()
                         .focusProperties { canFocus = false }
                 ) {
-                    items(deduplicatedApps, key = { app -> "app_${app.packageName}" }) { app ->
+                    items(
+                        items = deduplicatedApps,
+                        key = { it.packageName },
+                        contentType = { "android_app_row" }
+                    ) { app ->
                         val isSelected = (!isControllerMode || !isSearchBarFocused) && app.packageName == effectiveSelectedPkg
                         AndroidAppRow(
                             app = app,

@@ -288,7 +288,7 @@ fun CollectionsHeaderStrip(
                 .weight(1f)
                 .focusProperties { canFocus = false }
         ) {
-            items(deduplicatedCollections, key = { "col_${it.collection.id}" }) { item ->
+            items(deduplicatedCollections, key = { it.collection.id }, contentType = { "collection_pill" }) { item ->
                 val selected = item.collection.id == selectedCollectionId
                 Surface(
                     shape = RoundedCornerShape(10.dp),

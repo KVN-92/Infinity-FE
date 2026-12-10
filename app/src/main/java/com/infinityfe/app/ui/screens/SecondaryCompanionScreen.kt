@@ -133,6 +133,7 @@ import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
 import com.infinityfe.app.ui.components.MultiStorageVolumesCard
 import com.infinityfe.app.ui.components.StorageVolumeInfo
+import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
@@ -688,10 +689,12 @@ private fun CompanionLocalGameShowcase(
                             modifier = Modifier.fillMaxSize(),
                             label = "companionArtworkCycle"
                         ) { media ->
-                            val artModel = artworkModel(media?.second)
-                            if (artModel != null) {
+                            val artRequest = remember(context, media?.second) {
+                                artworkImageRequest(context, media?.second, 320, 420)
+                            }
+                            if (artRequest != null) {
                                 AsyncImage(
-                                    model = artModel,
+                                    model = artRequest,
                                     contentDescription = game.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
@@ -1784,7 +1787,10 @@ private fun BentoFavoriteCoverCell(
     ) {
         if (game != null) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val model = artworkModel(game.coverArtPath ?: game.screenshotPath)
+                val context = LocalContext.current
+                val model = remember(context, game.coverArtPath, game.screenshotPath) {
+                    artworkImageRequest(context, game.coverArtPath ?: game.screenshotPath, 160, 220)
+                }
                 if (model != null) {
                     AsyncImage(
                         model = model,
@@ -1884,7 +1890,10 @@ private fun BentoRecentCoverCard(
     ) {
         if (game != null) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val model = artworkModel(game.coverArtPath ?: game.screenshotPath)
+                val context = LocalContext.current
+                val model = remember(context, game.coverArtPath, game.screenshotPath) {
+                    artworkImageRequest(context, game.coverArtPath ?: game.screenshotPath, 160, 220)
+                }
                 if (model != null) {
                     AsyncImage(
                         model = model,
@@ -2625,7 +2634,7 @@ private fun CompanionRaOverview(
                                 .fillMaxWidth()
                                 .focusProperties { canFocus = false }
                         ) {
-                            items(badges, key = { "companion_badge_${it.id}" }) { ach ->
+                            items(badges, key = { it.id }, contentType = { "companion_badge" }) { ach ->
                                 val badgeUrl = raBadgeUrl(ach.badgeName, ach.isEarned)
                                 AsyncImage(
                                     model = badgeUrl,

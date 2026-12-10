@@ -53,7 +53,8 @@ data class ThorDisplayMetrics(
     val useTwoPaneLandscape: Boolean,
     val compactHud: Boolean,
     val carouselCardWidthDp: Int,
-    val carouselPreviewCoverMaxHeightDp: Int
+    val carouselPreviewCoverMaxHeightDp: Int,
+    val isCompactDisplay: Boolean = screenClass == ThorScreenClass.BOTTOM_COMPACT || widthDp < 540
 )
 
 fun computeThorDisplayMetrics(widthDp: Int, heightDp: Int): ThorDisplayMetrics {
@@ -66,9 +67,14 @@ fun computeThorDisplayMetrics(widthDp: Int, heightDp: Int): ThorDisplayMetrics {
         ThorScreenClass.BOTTOM_COMPACT
     }
     val isCompactHeight = safeH < 440
+    val isCompactDisplay = screenClass == ThorScreenClass.BOTTOM_COMPACT || safeW < 540
     val useTwoPaneLandscape = safeW >= 560 && aspect >= 1.38f
     val compactHud = safeW < 540 || safeH < 390
-    val carouselCardWidthDp = ((safeW - 12) / 4.68f).toInt().coerceIn(110, 210)
+    val carouselCardWidthDp = if (isCompactDisplay) {
+        ((safeW - 16) / 3.24f).toInt().coerceIn(90, 160)
+    } else {
+        ((safeW - 24) / 4.78f).toInt().coerceIn(110, 210)
+    }
     val carouselPreviewCoverMaxHeightDp = when {
         safeH < 370 -> 64
         safeH < 430 -> 82
@@ -83,7 +89,8 @@ fun computeThorDisplayMetrics(widthDp: Int, heightDp: Int): ThorDisplayMetrics {
         useTwoPaneLandscape = useTwoPaneLandscape,
         compactHud = compactHud,
         carouselCardWidthDp = carouselCardWidthDp,
-        carouselPreviewCoverMaxHeightDp = carouselPreviewCoverMaxHeightDp
+        carouselPreviewCoverMaxHeightDp = carouselPreviewCoverMaxHeightDp,
+        isCompactDisplay = isCompactDisplay
     )
 }
 

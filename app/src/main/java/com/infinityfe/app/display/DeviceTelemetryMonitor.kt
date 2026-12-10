@@ -7,9 +7,11 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,7 +35,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
             emit(readOnce(activityManager, timeFormat))
             delay(intervalMs)
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     private fun readOnce(
         activityManager: ActivityManager?,

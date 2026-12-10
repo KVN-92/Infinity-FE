@@ -1580,7 +1580,11 @@ internal fun SettingsLazyDetailSubcategory(
             verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing),
             modifier = Modifier.fillMaxSize()
         ) {
-        itemsIndexed(deduplicatedEntries, key = { _, e -> "detail_${e.id}" }) { _, entry ->
+            itemsIndexed(
+            items = deduplicatedEntries,
+            key = { _, e -> "detail_${e.id}" },
+            contentType = { _, e -> e.javaClass.simpleName }
+        ) { _, entry ->
             val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !modalOverlayActive && focusedEntry?.id == entry.id
             when (entry) {
                 is LazyDetailEntry.Header -> {
@@ -1995,7 +1999,11 @@ internal fun FolderAppPickerDialog(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    itemsIndexed(deduplicatedFiltered, key = { _, app -> "folder_app_${app.packageName}" }) { idx, app ->
+                    itemsIndexed(
+                        items = deduplicatedFiltered,
+                        key = { _, app -> app.packageName },
+                        contentType = { _, _ -> "folder_app_item" }
+                    ) { idx, app ->
                         val isMember = folderInfo.entity.id in app.folderIds
                         val isFocused = isControllerMode && focusIndex == (2 + idx)
                         val shape = RoundedCornerShape(10.dp)
@@ -2557,7 +2565,11 @@ internal fun ManageAllEmulatorsSubpage(
                     .fillMaxWidth()
                     .testTag("manage_emulators_quick_filters")
             ) {
-                itemsIndexed(quickFilters, key = { _, f -> "qf_${f.name}" }) { idx, filter ->
+                itemsIndexed(
+                    items = quickFilters,
+                    key = { _, f -> f.name },
+                    contentType = { _, _ -> "filter_chip" }
+                ) { idx, filter ->
                     val slotIdx = quickFilterStartIdx + idx
                     val isChipFocused = detailFocusActive && safeFocusIdx == slotIdx
                     val isSelectedFilter = filter == quickFilter
@@ -2689,6 +2701,13 @@ internal fun ManageAllEmulatorsSubpage(
                                 is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"
                                 is ManageEmulatorGridItem.Console -> "console_${item.row.pwc.platform.id}"
                                 null -> "manage_emu_missing_$idx"
+                            }
+                        },
+                        contentType = { idx ->
+                            when (gridItems.getOrNull(idx)) {
+                                is ManageEmulatorGridItem.Header -> "header"
+                                is ManageEmulatorGridItem.Console -> "console"
+                                null -> "unknown"
                             }
                         }
                     ) { idx ->

@@ -260,7 +260,11 @@ fun DownloadsNavigatorPane(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        items(deduplicatedDownloads, key = { "dl_${it.entity.id}" }) { entry ->
+                        items(
+                            items = deduplicatedDownloads,
+                            key = { it.entity.id },
+                            contentType = { "download_item" }
+                        ) { entry ->
                             DownloadRowCard(
                                 entry = entry,
                                 authHeader = uiState.rommState.authHeader,
@@ -315,7 +319,11 @@ fun DownloadsNavigatorPane(
                             }
                         }
 
-                        items(deduplicatedScrape, key = { "scrape_${it.gameId}" }) { item ->
+                        items(
+                            items = deduplicatedScrape,
+                            key = { it.gameId },
+                            contentType = { "scrape_item" }
+                        ) { item ->
                             ScrapeItemCard(item)
                         }
                     }
@@ -338,14 +346,22 @@ fun DownloadsTopShowcasePane(
     val scrape = uiState.scrapeProgress
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
 
-    val activeCount = downloads.count { it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING }
-    val completedCount = downloads.count { it.statusEnum == DownloadStatus.COMPLETED }
-    val combinedSpeed = downloads
-        .filter { it.statusEnum == DownloadStatus.DOWNLOADING }
-        .sumOf { it.liveProgress?.bytesPerSecond ?: 0L }
+    val activeCount = remember(downloads) {
+        downloads.count { it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING }
+    }
+    val completedCount = remember(downloads) {
+        downloads.count { it.statusEnum == DownloadStatus.COMPLETED }
+    }
+    val combinedSpeed = remember(downloads) {
+        downloads
+            .filter { it.statusEnum == DownloadStatus.DOWNLOADING }
+            .sumOf { it.liveProgress?.bytesPerSecond ?: 0L }
+    }
 
-    val selectedDownload = downloads.firstOrNull { it.entity.id == uiState.coordinator.selectedDownloadId }
-        ?: downloads.firstOrNull()
+    val selectedDownload = remember(downloads, uiState.coordinator.selectedDownloadId) {
+        downloads.firstOrNull { it.entity.id == uiState.coordinator.selectedDownloadId }
+            ?: downloads.firstOrNull()
+    }
 
     Column(
         modifier = modifier
@@ -543,7 +559,7 @@ private fun DownloadRowCard(
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val coverReq = remember(e.coverUrl, authHeader) {
-                    rommImageRequest(context, e.coverUrl, authHeader)
+                    rommImageRequest(context, e.coverUrl, authHeader, 120, 120)
                 }
                 Box(
                     modifier = Modifier

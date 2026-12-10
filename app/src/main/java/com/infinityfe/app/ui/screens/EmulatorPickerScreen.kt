@@ -1057,6 +1057,7 @@ fun EmulatorPickerScreen(
                     itemsIndexed(
                         items = gridItems,
                         key = { _, item -> item.key },
+                        contentType = { _, item -> item.javaClass.simpleName },
                         span = { _, item ->
                             if (item.fullSpan) GridItemSpan(GRID_COLUMNS) else GridItemSpan(1)
                         }

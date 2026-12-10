@@ -29,15 +29,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.infinityfe.app.data.prefs.ScreenMode
@@ -363,26 +369,49 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration
                 ) {
                     ProvideThorDisplayMetrics {
+                        val secondaryRootFocusRequester = remember { FocusRequester() }
+                        LaunchedEffect(uiState.settings.isScreenSwapped) {
+                            if (uiState.settings.isScreenSwapped) {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                                delay(245L)
+                                window.decorView.requestFocus()
+                                runCatching { secondaryRootFocusRequester.requestFocus() }
+                            } else {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                            }
+                        }
+
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(InfinityColors.OledBlack)
                                 .systemBarsPadding()
+                                .focusRequester(secondaryRootFocusRequester)
+                                .focusable()
                         ) {
                             AnimatedContent(
                                 targetState = uiState.settings.isScreenSwapped,
-                                transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                                transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { clip = false },
                                 label = "secondaryDualScreenSwap"
                             ) { swapped ->
-                                if (swapped) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        TopRoleContent(uiState, viewModel, callbacks)
-                                        GameDetailHostModal(uiState, viewModel, callbacks)
-                                        LaunchFallbackHostModal(uiState, viewModel)
-                                        PageOptionsHostOverlay(uiState, viewModel)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer { clip = false }
+                                ) {
+                                    if (swapped) {
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            TopRoleContent(uiState, viewModel, callbacks)
+                                            GameDetailHostModal(uiState, viewModel, callbacks)
+                                            LaunchFallbackHostModal(uiState, viewModel)
+                                            PageOptionsHostOverlay(uiState, viewModel)
+                                        }
+                                    } else {
+                                        BottomRoleContent(uiState, viewModel, callbacks)
                                     }
-                                } else {
-                                    BottomRoleContent(uiState, viewModel, callbacks)
                                 }
                             }
                         }

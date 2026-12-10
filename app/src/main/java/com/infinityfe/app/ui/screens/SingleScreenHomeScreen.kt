@@ -577,17 +577,19 @@ fun SingleScreenHomeScreen(
                     Box(modifier = Modifier.fillMaxSize()) { settingsContent() }
                 }
                 FrontendSection.LOCAL_LIBRARY -> {
-                    val drillTier = LibraryDrillTier(
-                        depth = when {
-                            coord.openedConsoleId != null -> 3
-                            coord.openedConsoleCategory != null -> 2
-                            coord.inConsolesFolder -> 1
-                            else -> 0
-                        },
-                        openedConsoleId = coord.openedConsoleId,
-                        inConsolesFolder = coord.inConsolesFolder,
-                        categoryId = coord.openedConsoleCategory?.id
-                    )
+                    val drillTier = remember(coord.openedConsoleId, coord.openedConsoleCategory, coord.inConsolesFolder) {
+                        LibraryDrillTier(
+                            depth = when {
+                                coord.openedConsoleId != null -> 3
+                                coord.openedConsoleCategory != null -> 2
+                                coord.inConsolesFolder -> 1
+                                else -> 0
+                            },
+                            openedConsoleId = coord.openedConsoleId,
+                            inConsolesFolder = coord.inConsolesFolder,
+                            categoryId = coord.openedConsoleCategory?.id
+                        )
+                    }
                     AnimatedContent(
                         targetState = drillTier,
                         transitionSpec = {

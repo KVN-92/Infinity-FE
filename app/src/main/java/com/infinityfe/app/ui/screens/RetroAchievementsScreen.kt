@@ -397,7 +397,11 @@ fun RaNavigatorPane(
                                 verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                                 modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
                             ) {
-                                items(deduplicatedGames, key = { game -> "ra_game_${game.gameId}_${game.consoleId}" }) { game ->
+                                items(
+                                    items = deduplicatedGames,
+                                    key = { it.gameId },
+                                    contentType = { "ra_game_row" }
+                                ) { game ->
                                     RaGameRow(
                                         game = game,
                                         isSelected = game.gameId == highlightedGameId,
@@ -434,7 +438,11 @@ fun RaNavigatorPane(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(deduplicatedPlanned, key = { item -> "ra_plan_${item.achievementId}_${item.gameId}" }) { item ->
+                            items(
+                                items = deduplicatedPlanned,
+                                key = { it.achievementId },
+                                contentType = { "ra_plan_card" }
+                            ) { item ->
                                 PlannedAchievementCard(
                                     item = item,
                                     isSelected = item.achievementId == selectedPlanId,
@@ -499,7 +507,11 @@ fun RaNavigatorPane(
                                 verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                                 modifier = Modifier.weight(1f).fillMaxWidth()
                             ) {
-                                items(deduplicatedWtp, key = { game -> "ra_wtp_${game.gameId}_${game.consoleId}" }) { game ->
+                                items(
+                                    items = deduplicatedWtp,
+                                    key = { it.gameId },
+                                    contentType = { "ra_wtp_row" }
+                                ) { game ->
                                     RaWantToPlayRow(
                                         game = game,
                                         isSelected = game.gameId == highlightedWtpId,
@@ -826,14 +838,20 @@ fun RaTopDetailPane(
                         color = InfinityColors.TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
-                    val combined = buildList {
-                        suggestions.missables.forEach { add("MISSABLE" to it) }
-                        suggestions.progression.forEach { add("PROGRESSION" to it) }
-                        suggestions.easiest.forEach { add("EASIEST" to it) }
-                    }.distinctBy { it.second.id }
+                    val combined = remember(suggestions) {
+                        buildList {
+                            suggestions.missables.forEach { add("MISSABLE" to it) }
+                            suggestions.progression.forEach { add("PROGRESSION" to it) }
+                            suggestions.easiest.forEach { add("EASIEST" to it) }
+                        }.distinctBy { it.second.id }
+                    }
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(combined, key = { "ra_badge_${it.first}_${it.second.id}" }) { (tag, ach) ->
+                        items(
+                            items = combined,
+                            key = { it.second.id },
+                            contentType = { "ra_suggestion_card" }
+                        ) { (tag, ach) ->
                             val isPlanned = ach.id in ra.plannedIds
                             InfinityCard(
                                 isHighlighted = isPlanned,
@@ -928,7 +946,11 @@ fun RaTopDetailPane(
         }
 
         // Achievements List
-        items(deduplicatedAchievements, key = { ach -> "ra_ach_${ach.id}" }) { ach ->
+        items(
+            items = deduplicatedAchievements,
+            key = { it.id },
+            contentType = { "ra_ach_row" }
+        ) { ach ->
             val isPlanned = ach.id in ra.plannedIds
             RaAchievementRow(
                 achievement = ach,

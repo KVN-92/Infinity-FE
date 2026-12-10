@@ -129,6 +129,18 @@ object ConsoleMotion {
         )
     }
 
+    fun screenSwapTransition(): ContentTransform {
+        val duration = 240
+        val animSpec = tween<Float>(durationMillis = duration, easing = FastOutSlowInEasing)
+        return ContentTransform(
+            targetContentEnter = fadeIn(animationSpec = animSpec) +
+                scaleIn(initialScale = 0.94f, animationSpec = animSpec),
+            initialContentExit = fadeOut(animationSpec = animSpec) +
+                scaleOut(targetScale = 0.96f, animationSpec = animSpec),
+            sizeTransform = SizeTransform(clip = false)
+        )
+    }
+
     fun modalEnterTransition(): EnterTransition {
         return fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing)) +
             scaleIn(

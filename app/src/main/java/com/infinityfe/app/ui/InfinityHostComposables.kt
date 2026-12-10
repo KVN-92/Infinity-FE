@@ -36,8 +36,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -126,8 +128,12 @@ fun TopRoleContent(
     val topRootFocusRequester = remember { FocusRequester() }
     val saveableStateHolder = rememberSaveableStateHolder()
 
-    LaunchedEffect(uiState.isDualScreenActive, uiState.settings.screenMode) {
-        withFrameNanos { }
+    LaunchedEffect(
+        uiState.isDualScreenActive,
+        uiState.settings.screenMode,
+        uiState.settings.isScreenSwapped
+    ) {
+        delay(245L)
         runCatching { topRootFocusRequester.requestFocus() }
     }
 
@@ -532,13 +538,22 @@ fun VerticalTestHost(
                     ) {
                         AnimatedContent(
                             targetState = uiState.settings.isScreenSwapped,
-                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { clip = false },
                             label = "verticalTestTopSwap"
                         ) { swapped ->
-                            if (swapped) {
-                                BottomRoleContent(uiState, viewModel, callbacks)
-                            } else {
-                                TopRoleContent(uiState, viewModel, callbacks)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { clip = false }
+                            ) {
+                                if (swapped) {
+                                    BottomRoleContent(uiState, viewModel, callbacks)
+                                } else {
+                                    TopRoleContent(uiState, viewModel, callbacks)
+                                }
                             }
                         }
                     }
@@ -559,13 +574,22 @@ fun VerticalTestHost(
                     ) {
                         AnimatedContent(
                             targetState = uiState.settings.isScreenSwapped,
-                            transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                            transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { clip = false },
                             label = "verticalTestBottomSwap"
                         ) { swapped ->
-                            if (swapped) {
-                                TopRoleContent(uiState, viewModel, callbacks)
-                            } else {
-                                BottomRoleContent(uiState, viewModel, callbacks)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { clip = false }
+                            ) {
+                                if (swapped) {
+                                    TopRoleContent(uiState, viewModel, callbacks)
+                                } else {
+                                    BottomRoleContent(uiState, viewModel, callbacks)
+                                }
                             }
                         }
                     }

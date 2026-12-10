@@ -1105,7 +1105,11 @@ fun AppDrawerSheetContent(
                             .fillMaxWidth()
                             .focusProperties { canFocus = false }
                     ) {
-                        items(deduplicatedPinned, key = { "fav_${it.packageName}" }) { app ->
+                        items(
+                            items = deduplicatedPinned,
+                            key = { it.packageName },
+                            contentType = { "pinned_app" }
+                        ) { app ->
                             val dockSlot = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -1206,7 +1210,11 @@ fun AppDrawerSheetContent(
                             .fillMaxSize()
                             .focusProperties { canFocus = false }
                     ) {
-                        items(deduplicatedVisible, key = { "drawer_app_${it.packageName}" }) { app ->
+                        items(
+                            items = deduplicatedVisible,
+                            key = { it.packageName },
+                            contentType = { "drawer_app" }
+                        ) { app ->
                         val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
                         val dockSlotIdx = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
                         val onBottom = resolveAppLaunchOnBottomScreen(app)

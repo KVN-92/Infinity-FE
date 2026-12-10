@@ -260,13 +260,13 @@ fun TieredConsolesCarouselView(
             .clipToBounds()
             .testTag("${testTagPrefix}_tiered_carousel")
     ) {
+        val metrics = LocalThorDisplayMetrics.current
         val compactHeight = maxHeight < 250.dp
         val visualEnvelopeFactor = UiTokens.CarouselFocusedScale * 1.04f
 
-        // Size 5 square (1:1) cards with prominent highlighted hero center (1.20f) and crisp uniform spacing,
-        // reserving clean clearance beneath every card for its stationary large stylized nameplate & directional tier cues.
+        // Recalculate responsive scale tokens (card widths/aspect ratios, carousel visible count/padding via UiTokens)
         val hasMultipleTiers = tiers.size > 1
-        val cardSizeByWidth = (maxWidth - 24.dp) / 4.78f
+        val cardSizeByWidth = UiTokens.carouselCardWidth(maxWidth, metrics)
         val floatAndGlowPad = if (compactHeight) 10.dp else 14.dp
         val headerAndDotsReserve = when {
             compactHeight && hasMultipleTiers -> 52.dp
@@ -274,13 +274,13 @@ fun TieredConsolesCarouselView(
             hasMultipleTiers -> 62.dp
             else -> 44.dp
         }
-        val captionReserve = if (compactHeight) 52.dp else 66.dp
+        val captionReserve = if (metrics.isCompactDisplay) 48.dp else if (compactHeight) 52.dp else 66.dp
         val availablePagerHeight = (maxHeight - headerAndDotsReserve).coerceAtLeast(140.dp)
         val cardSizeByHeight = ((availablePagerHeight - captionReserve - floatAndGlowPad) / visualEnvelopeFactor)
             .coerceAtLeast(76.dp)
         val cardSize = minOf(cardSizeByWidth, cardSizeByHeight).coerceIn(76.dp, 190.dp)
-        val pageSpacing = (cardSize * 0.148f).coerceIn(11.dp, 26.dp)
-        val sidePadding = ((maxWidth - cardSize) / 2f).coerceAtLeast(8.dp)
+        val pageSpacing = UiTokens.carouselPageSpacing(cardSize, metrics)
+        val sidePadding = UiTokens.carouselSidePadding(maxWidth, cardSize)
 
         VerticalPager(
             state = verticalPagerState,
@@ -783,9 +783,16 @@ private fun TierCarouselSection(
                                     }
 
                                     val floatWeight = focusFraction * focusFraction * tierFocusFactor * hoverDampingState.value
-                                    val floatBobPx = floatBobDpState.value * density.density
-                                    val hoverTranslationY = (activeLiftPx + floatBobPx) * floatWeight
-                                    val hoverRotationZ = floatTiltDegState.value * floatWeight
+                                    val hoverTranslationY: Float
+                                    val hoverRotationZ: Float
+                                    if (floatWeight > 0.001f) {
+                                        val floatBobPx = floatBobDpState.value * density.density
+                                        hoverTranslationY = (activeLiftPx + floatBobPx) * floatWeight
+                                        hoverRotationZ = floatTiltDegState.value * floatWeight
+                                    } else {
+                                        hoverTranslationY = activeLiftPx * floatWeight
+                                        hoverRotationZ = 0f
+                                    }
 
                                     scaleX = scale
                                     scaleY = scale
