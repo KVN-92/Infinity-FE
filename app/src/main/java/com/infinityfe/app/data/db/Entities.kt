@@ -224,11 +224,67 @@ data class PlannedAchievementEntity(
     val isCompleted: Boolean = false
 )
 
+private val DISC_BRACKET_REGEX = Regex("""\s*[\(\[](?:disc|disk|cd)\s*\d+[\)\]]""", RegexOption.IGNORE_CASE)
+private val DISC_DASH_REGEX = Regex("""\s*-\s*(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE)
+private val TRACK_BRACKET_REGEX = Regex("""\s*[\(\[]track\s*\d+[\)\]]""", RegexOption.IGNORE_CASE)
+private val DISC_NUMBER_REGEX = Regex("""[\(\[](?:disc|disk|cd)\s*(\d+)[\)\]]""", RegexOption.IGNORE_CASE)
+private val DISC_TAG_REGEX = Regex("""(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE)
+private val CUE_SUPPRESSED_EXTENSIONS = setOf("bin", "iso", "img", "wav", "raw")
+
+/**
+ * Pure lexical path normalizer (avoids blocking POSIX `realpath` filesystem syscalls
+ * on every reactive database emission).
+ */
+internal fun normalizeLexicalPath(rawPath: String): String {
+    val trimmed = rawPath.trim()
+    if (trimmed.isEmpty() || trimmed.contains("://")) return trimmed
+    val normalizedSlashes = trimmed.replace('\\', '/')
+    val isAbsolute = normalizedSlashes.startsWith("/")
+    val parts = ArrayList<String>()
+    var start = 0
+    val len = normalizedSlashes.length
+    while (start < len) {
+        while (start < len && normalizedSlashes[start] == '/') start++
+        if (start >= len) break
+        var end = start
+        while (end < len && normalizedSlashes[end] != '/') end++
+        val segment = normalizedSlashes.substring(start, end)
+        when (segment) {
+            "." -> Unit
+            ".." -> if (parts.isNotEmpty() && parts.last() != "..") {
+                parts.removeAt(parts.lastIndex)
+            } else if (!isAbsolute) {
+                parts.add("..")
+            }
+            else -> parts.add(segment)
+        }
+        start = end + 1
+    }
+    val joined = parts.joinToString("/")
+    return if (isAbsolute) "/$joined" else joined
+}
+
+private fun parentDirOf(path: String?): String {
+    if (path.isNullOrBlank()) return ""
+    val normalized = normalizeLexicalPath(path)
+    val slashIdx = normalized.lastIndexOf('/')
+    return if (slashIdx > 0) normalized.substring(0, slashIdx) else ""
+}
+
+private fun extractBaseTitleKey(fileName: String): String {
+    val withoutExt = fileName.substringBeforeLast('.')
+    return withoutExt
+        .replace(DISC_BRACKET_REGEX, "")
+        .replace(DISC_DASH_REGEX, "")
+        .replace(TRACK_BRACKET_REGEX, "")
+        .trim()
+        .lowercase()
+}
+
 fun canonicalRomPath(game: GameEntity): String {
     val path = game.romPath?.takeIf { it.isNotBlank() }
     if (path != null) {
-        val canonical = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: path
-        return "${game.platformId}:$canonical"
+        return "${game.platformId}:${normalizeLexicalPath(path)}"
     }
     val uri = game.romUri?.takeIf { it.isNotBlank() }
     if (uri != null) {
@@ -240,24 +296,23 @@ fun canonicalRomPath(game: GameEntity): String {
 fun deduplicateGameList(games: List<GameEntity>): List<GameEntity> {
     if (games.size <= 1) return games
 
-    val seenIds = HashSet<Long>(games.size)
-    val seenCanonicalPaths = HashSet<String>(games.size)
-    val seenUniqueKeys = HashSet<String>(games.size)
+    val size = games.size
+    val exts = arrayOfNulls<String>(size)
+    val groupKeys = arrayOfNulls<String>(size)
+    val discNums = IntArray(size)
 
     val m3uBaseSet = HashSet<String>()
     val cueBaseSet = HashSet<String>()
     val disc1BaseSet = HashSet<String>()
 
-    for (g in games) {
+    for (i in 0 until size) {
+        val g = games[i]
         val ext = g.fileName.substringAfterLast('.', "").lowercase()
-        val dir = g.romPath?.let { runCatching { java.io.File(it).parent }.getOrNull() } ?: ""
-        val baseName = g.fileName.substringBeforeLast('.')
-            .replace(Regex("""\s*[\(\[](?:disc|disk|cd)\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*-\s*(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*[\(\[]track\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
-            .trim()
-            .lowercase()
+        val dir = parentDirOf(g.romPath)
+        val baseName = extractBaseTitleKey(g.fileName)
         val key = "${g.platformId}:$dir:$baseName"
+        exts[i] = ext
+        groupKeys[i] = key
 
         if (ext == "m3u") {
             m3uBaseSet += key
@@ -265,15 +320,22 @@ fun deduplicateGameList(games: List<GameEntity>): List<GameEntity> {
             cueBaseSet += key
         }
 
-        val discMatch = Regex("""[\(\[](?:disc|disk|cd)\s*(\d+)[\)\]]""", RegexOption.IGNORE_CASE).find(g.fileName)
-        if (discMatch?.groupValues?.getOrNull(1) == "1") {
+        val discMatch = DISC_NUMBER_REGEX.find(g.fileName)
+        val discNum = discMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+        discNums[i] = discNum
+        if (discMatch != null && discNum == 1) {
             disc1BaseSet += key
         }
     }
 
-    val result = ArrayList<GameEntity>(games.size)
+    val seenIds = HashSet<Long>(size)
+    val seenCanonicalPaths = HashSet<String>(size)
+    val seenUniqueKeys = HashSet<String>(size)
+    val result = ArrayList<GameEntity>(size)
 
-    for (game in games) {
+    for (i in 0 until size) {
+        val game = games[i]
+
         // 1. Deduplicate by unique database ID
         if (game.id > 0L && !seenIds.add(game.id)) {
             continue
@@ -284,40 +346,30 @@ fun deduplicateGameList(games: List<GameEntity>): List<GameEntity> {
             continue
         }
 
-        // 3. Deduplicate by canonical file path / URI
+        // 3. Deduplicate by normalized file path / URI
         val canonical = canonicalRomPath(game)
         if (canonical.isNotBlank() && !seenCanonicalPaths.add(canonical)) {
             continue
         }
 
-        // 4. Deduplicate multi-disc / cue / m3u duplicates
-        val ext = game.fileName.substringAfterLast('.', "").lowercase()
-        val dir = game.romPath?.let { runCatching { java.io.File(it).parent }.getOrNull() } ?: ""
-        val baseName = game.fileName.substringBeforeLast('.')
-            .replace(Regex("""\s*[\(\[](?:disc|disk|cd)\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*-\s*(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*[\(\[]track\s*\d+[\)\]]""", RegexOption.IGNORE_CASE), "")
-            .trim()
-            .lowercase()
-        val groupKey = "${game.platformId}:$dir:$baseName"
+        // 4. Deduplicate multi-disc / cue / m3u duplicates using precomputed metadata
+        val ext = exts[i] ?: ""
+        val groupKey = groupKeys[i] ?: ""
 
         // If an M3U exists for this game/dir, drop individual disc files (cue, chd, iso, bin, etc.)
         if (ext != "m3u" && groupKey in m3uBaseSet) {
-            val hasDiscTag = game.fileName.contains(Regex("""(?:disc|disk|cd)\s*\d+""", RegexOption.IGNORE_CASE))
-            if (hasDiscTag || ext == "cue") {
+            if (ext == "cue" || DISC_TAG_REGEX.containsMatchIn(game.fileName)) {
                 continue
             }
         }
 
-        // If a CUE exists for this game/dir, drop associated .bin, .iso, .img, .wav or track files
-        if (ext in setOf("bin", "iso", "img", "wav", "raw") && groupKey in cueBaseSet) {
+        // If a CUE exists for this game/dir, drop associated .bin, .iso, .img, .wav or raw files
+        if (ext in CUE_SUPPRESSED_EXTENSIONS && groupKey in cueBaseSet) {
             continue
         }
 
         // If Disc 1 exists and this is Disc 2+, drop subsequent disc
-        val discMatch = Regex("""[\(\[](?:disc|disk|cd)\s*(\d+)[\)\]]""", RegexOption.IGNORE_CASE).find(game.fileName)
-        val discNum = discMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
-        if (discNum > 1 && groupKey in disc1BaseSet && ext != "m3u") {
+        if (discNums[i] > 1 && groupKey in disc1BaseSet && ext != "m3u") {
             continue
         }
 

@@ -62,40 +62,36 @@ class GamepadNavigationTest {
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
 
-        // CONFIRM enters subcategories pane for ACCOUNTS
+        // CONFIRM enters Level 2 Subcategories 3x2 Grid for ACCOUNTS
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
 
-        // Inside inline pane: STEPPER handles LEFT/RIGHT directly; ACTION + LEFT returns to Level 1 grid
-        coordinator.setSettingsDetailItemCount(4)
-        coordinator.setFocusedSettingsItemMeta(
-            FocusedSettingsItemMeta(key = "mode", title = "Mode", kind = SettingsControlKind.STEPPER)
-        )
+        // Level 2 3x2 Grid navigation across >6 tiles (e.g., 8 tiles -> Row 0: 0,1,2; Row 1: 3,4,5; Row 2: 6,7)
+        coordinator.setSettingsDetailItemCount(8)
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
-        assertEquals(1, coordinator.state.value.settingsStepNonce)
-        assertEquals(1, coordinator.state.value.settingsStepDelta)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
-        assertEquals(2, coordinator.state.value.settingsStepNonce)
-        assertEquals(-1, coordinator.state.value.settingsStepDelta)
-        assertTrue(coordinator.state.value.settingsDetailFocused)
-
-        // Move down to a sub-page card: RIGHT activates it, L1/R1 flips categories while staying focused right
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
-        coordinator.setFocusedSettingsItemMeta(
-            FocusedSettingsItemMeta(
-                key = "disp_diag",
-                title = "Connected Displays",
-                kind = SettingsControlKind.ACTION,
-                opensSubpage = true
-            )
-        )
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(4, coordinator.state.value.focusedSettingsItemIndex)
+        // Moving DOWN past row 2 (index 4 -> index 7) enters next 3x2 set cleanly
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertEquals(6, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+
+        // CONFIRM activates focused subcategory tile
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
 
-        // L1/R1 cycles categories directly while keeping right pane focused + preserving row index
+        // L1/R1 cycles categories directly while staying in Level 2 + preserving tile index
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
@@ -105,7 +101,7 @@ class GamepadNavigationTest {
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
-        // Opening slide-in sub-page supports L1/R1 filter jumps and B pops back to parent inline row
+        // Opening slide-in sub-page supports L1/R1 filter jumps and B pops back to parent subcategory grid tile
         coordinator.selectSettingsSubcategory(SettingsSubcategory.DISPLAY_DIAGNOSTICS)
         assertEquals(SettingsSubcategory.DISPLAY_DIAGNOSTICS, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
@@ -118,16 +114,13 @@ class GamepadNavigationTest {
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
 
-        // Non-stepper LEFT returns cleanly to Level 1 grid (without overwriting remembered row)
-        coordinator.setFocusedSettingsItemMeta(
-            FocusedSettingsItemMeta(key = "swap", title = "Swap", kind = SettingsControlKind.TOGGLE)
-        )
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        // BACK in Level 2 returns cleanly to Level 1 grid (preserving remembered tile index)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
-        // Re-entering via CONFIRM restores remembered index 3 even if grid set item count
+        // Re-entering via CONFIRM restores remembered index 3
         coordinator.setSettingsDetailItemCount(0)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
@@ -406,7 +399,7 @@ class GamepadNavigationTest {
         assertTrue(portraitXbox.isVerticalTestActive)
         assertTrue(portraitXbox.isDualSimulatedOrActive)
         assertFalse(portraitXbox.isDualScreenActive)
-        assertTrue(contextButtonPromptsFor(portraitXbox).any { it.key == "Hold Y" && it.label == "Swap Screens" })
+        assertTrue(contextButtonPromptsFor(portraitXbox).any { it.key == "Y" && it.label == "Search" })
 
         val portraitNintendo = InfinityUiState(
             settings = AppSettings(
@@ -415,10 +408,10 @@ class GamepadNavigationTest {
             ),
             coordinator = coordinator.state.value
         )
-        assertTrue(contextButtonPromptsFor(portraitNintendo).any { it.key == "Hold X" && it.label == "Swap Screens" })
+        assertTrue(contextButtonPromptsFor(portraitNintendo).any { it.key == "X" && it.label == "Search" })
         coordinator.setPortraitTestMode(false)
 
-        // Connected dual-screen hardware in landscape with AUTO_DUAL activates Dual Screen & Swap prompt
+        // Connected dual-screen hardware in landscape with AUTO_DUAL activates Dual Screen
         val dualState = InfinityUiState(
             settings = AppSettings(screenMode = ScreenMode.AUTO_DUAL),
             coordinator = coordinator.state.value,
@@ -429,7 +422,7 @@ class GamepadNavigationTest {
         )
         assertTrue(dualState.isDualScreenActive)
         assertTrue(dualState.isDualSimulatedOrActive)
-        assertTrue(contextButtonPromptsFor(dualState).any { it.key == "Hold Y" && it.label == "Swap Screens" })
+        assertTrue(contextButtonPromptsFor(dualState).any { it.key == "A" && it.label == "Open" })
     }
 
     @Test

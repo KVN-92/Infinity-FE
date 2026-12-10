@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.CloudDone
@@ -31,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.ui.components.InfinityCard
@@ -156,11 +160,13 @@ fun SetupWizardBottomPreview(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = 6.dp)
             ) {
                 Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceEvenly
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)
                 ) {
                     PreviewStatusRow(
                         icon = Icons.Rounded.DisplaySettings,
@@ -244,7 +250,9 @@ private fun PreviewStatusRow(
     highlighted: Boolean
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .wrapContentHeight(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -255,20 +263,22 @@ private fun PreviewStatusRow(
             size = 28.dp,
             iconSize = 14.dp
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 2.dp, end = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                maxLines = 1
+                color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (highlighted) accent else InfinityColors.TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
+                color = if (highlighted) accent else InfinityColors.TextMuted
             )
         }
     }

@@ -140,6 +140,7 @@ fun rommImageRequest(
         .diskCachePolicy(CachePolicy.ENABLED)
     if (targetWidthPx != null && targetHeightPx != null && targetWidthPx > 0 && targetHeightPx > 0) {
         builder.size(targetWidthPx, targetHeightPx)
+        builder.precision(coil.size.Precision.INEXACT)
     }
     if (!authHeader.isNullOrBlank()) {
         builder.addHeader("Authorization", authHeader)
@@ -709,8 +710,10 @@ fun RommTopShowcasePane(
             val localMatch = uiState.matchedLocalGameByRomId[selectedRom.id]
                 ?: findMatchingLocalGame(selectedRom, uiState.allGames)
             val activeDl = uiState.downloads.firstOrNull { it.entity.rommRomId == selectedRom.id }
-            val isDownloading = activeDl != null &&
-                (activeDl.statusEnum == DownloadStatus.QUEUED || activeDl.statusEnum == DownloadStatus.DOWNLOADING)
+            val activeDownload = activeDl?.takeIf {
+                it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
+            }
+            val isDownloading = activeDownload != null
 
             // Exact mirror of SingleScreenLandscapeShowcasePane with RomM Amber accent & download/play actions
             InfinityCard(
@@ -853,16 +856,16 @@ fun RommTopShowcasePane(
                             )
                         }
 
-                        if (isDownloading && activeDl != null) {
+                        if (activeDownload != null) {
                             LinearProgressIndicator(
-                                progress = { activeDl.fraction },
+                                progress = { activeDownload.fraction },
                                 color = accent,
                                 trackColor = InfinityColors.HairlineBorder,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            val speedStr = activeDl.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
+                            val speedStr = activeDownload.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
                             Text(
-                                text = "Downloading ${formatBytes(activeDl.effectiveDownloaded)} / ${formatBytes(activeDl.effectiveTotal)} $speedStr",
+                                text = "Downloading ${formatBytes(activeDownload.effectiveDownloaded)} / ${formatBytes(activeDownload.effectiveTotal)} $speedStr",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
                                 color = accent,
@@ -1363,8 +1366,10 @@ private fun RommRomRow(
     onPlayLocal: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val isDownloading = downloadEntry != null &&
-        (downloadEntry.statusEnum == DownloadStatus.QUEUED || downloadEntry.statusEnum == DownloadStatus.DOWNLOADING)
+    val activeDownload = downloadEntry?.takeIf {
+        it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
+    }
+    val isDownloading = activeDownload != null
     val thumbWidth = if (compact) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
     val thumbHeight = if (compact) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
     val platShort = rom.platformSlug.ifBlank { rom.platformName }.take(6).uppercase()
@@ -1475,9 +1480,9 @@ private fun RommRomRow(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        if (isDownloading && downloadEntry != null) {
+                        if (activeDownload != null) {
                             InfinityPillBadge(
-                                text = "${(downloadEntry.fraction * 100).toInt()}%",
+                                text = "${(activeDownload.fraction * 100).toInt()}%",
                                 accent = accent,
                                 monospace = true
                             )
@@ -1566,9 +1571,9 @@ private fun RommRomRow(
                 }
             }
 
-            if (isDownloading && downloadEntry != null) {
+            if (activeDownload != null) {
                 LinearProgressIndicator(
-                    progress = { downloadEntry.fraction },
+                    progress = { activeDownload.fraction },
                     color = accent,
                     trackColor = InfinityColors.HairlineBorder,
                     modifier = Modifier.fillMaxWidth()

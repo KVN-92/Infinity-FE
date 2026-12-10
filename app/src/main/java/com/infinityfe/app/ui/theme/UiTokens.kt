@@ -21,36 +21,84 @@ object UiTokens {
     val SettingsSectionHeaderTopPadding: Dp = 3.dp
     val SettingsSectionHeaderBottomPadding: Dp = 1.dp
 
-    /** Level 1 Settings Category 2D Grid responsive layout tokens */
+    /** Unified 3x2 Settings Category & Subcategory 2D Grid layout tokens */
+    const val SettingsGridColumns: Int = 3
+    const val SettingsGridVisibleRows: Int = 2
     const val SettingsCategoryCardFocusedScale: Float = 1.05f
     val SettingsCategoryCardCornerRadius: Dp = 16.dp
 
-    fun settingsCategoryGridColumns(metrics: ThorDisplayMetrics): Int =
-        if (metrics.isCompactDisplay) 2 else 3
-
     fun settingsCategoryGridHorizontalPadding(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 12.dp else 16.dp
+        if (metrics.isCompactDisplay) 10.dp else 16.dp
 
     fun settingsCategoryGridVerticalPadding(metrics: ThorDisplayMetrics): Dp =
         if (metrics.isCompactDisplay) 8.dp else 10.dp
 
     fun settingsCategoryGridSpacing(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 10.dp else 12.dp
+        if (metrics.isCompactDisplay) 8.dp else 12.dp
 
-    fun settingsCategoryCardAspectRatio(metrics: ThorDisplayMetrics): Float =
-        if (metrics.isCompactDisplay) 1.54f else 1.72f
+    fun settingsGridVerticalSpacing(metrics: ThorDisplayMetrics): Dp =
+        if (metrics.isCompactDisplay) 8.dp else 10.dp
 
-    fun settingsCategoryCardMinHeight(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 114.dp else 112.dp
-
-    fun settingsCategoryCardMaxHeight(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 138.dp else 142.dp
+    fun settingsGridCardHeight(
+        availableContainerHeight: Dp,
+        verticalPadding: Dp,
+        verticalSpacing: Dp
+    ): Dp {
+        val innerHeight = (availableContainerHeight - verticalPadding * 2 - verticalSpacing)
+            .coerceAtLeast(120.dp)
+        return (innerHeight / SettingsGridVisibleRows).coerceAtLeast(64.dp)
+    }
 
     fun settingsCategoryLabelFontSize(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 12.5.sp else 13.5.sp
+        if (metrics.isCompactDisplay) 11.5.sp else 13.sp
+
+    fun settingsCategoryLabelMinFontSize(metrics: ThorDisplayMetrics): TextUnit =
+        if (metrics.isCompactDisplay) 9.sp else 10.5.sp
 
     fun settingsCategoryLabelLineHeight(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 15.sp else 16.5.sp
+        if (metrics.isCompactDisplay) 13.5.sp else 15.5.sp
+
+    /** Startup Setup Wizard responsive spacing, padding & wrapping card tokens */
+    fun wizardTopBarVerticalPadding(compact: Boolean): Dp =
+        if (compact) 4.dp else 7.dp
+
+    fun wizardContentHorizontalPadding(compactWidth: Boolean): Dp =
+        if (compactWidth) 8.dp else 16.dp
+
+    fun wizardContentVerticalPadding(compactHeight: Boolean): Dp =
+        if (compactHeight) 2.dp else 6.dp
+
+    fun wizardSectionSpacing(compactHeight: Boolean): Dp =
+        if (compactHeight) 6.dp else 9.dp
+
+    fun wizardRowSpacing(compactWidth: Boolean): Dp =
+        if (compactWidth) 6.dp else 10.dp
+
+    fun wizardFooterGap(compactHeight: Boolean): Dp =
+        if (compactHeight) 6.dp else 8.dp
+
+    fun wizardCardHorizontalPadding(compactWidth: Boolean): Dp =
+        if (compactWidth) 9.dp else 11.dp
+
+    fun wizardCardVerticalPadding(compactHeight: Boolean): Dp =
+        if (compactHeight) 6.dp else 8.dp
+
+    fun wizardToggleMinHeight(compactHeight: Boolean): Dp =
+        if (compactHeight) 50.dp else 56.dp
+
+    fun wizardOptionMinHeight(compactHeight: Boolean): Dp =
+        if (compactHeight) 52.dp else 58.dp
+
+    fun wizardPermissionMinHeight(required: Boolean, compactHeight: Boolean): Dp =
+        when {
+            required && compactHeight -> 62.dp
+            required -> 68.dp
+            compactHeight -> 56.dp
+            else -> 62.dp
+        }
+
+    fun wizardDisplayModeMinHeight(compactHeight: Boolean): Dp =
+        if (compactHeight) 96.dp else 112.dp
 
     /** Game list compact layout & focus pop-out constants */
     val GameListHorizontalInset: Dp = 16.dp

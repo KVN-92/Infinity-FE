@@ -72,6 +72,7 @@ data class SettingsActions(
     val onFocusCategory: (SettingsCategory) -> Unit = {},
     val onSetSettingsCategoryGridColumns: (Int) -> Unit = {},
     val onSelectSubcategory: (SettingsSubcategory?) -> Unit,
+    val onFocusSettingsDetailItem: (Int) -> Unit = {},
     val onNavigateBack: () -> Unit,
     val onSetSettingsDetailItemCount: (Int) -> Unit,
     val onPickRomRootTree: () -> Unit,
@@ -208,7 +209,10 @@ internal class SettingsDetailFocusRegistry {
         }
     }
 
-    fun indexOf(key: String): Int = sortedKeys.indexOf(key)
+    fun indexOf(key: String): Int {
+        // Read Compose state `version` so callers recomposing on registry changes stay in sync.
+        return if (version >= 0) sortedKeys.indexOf(key) else -1
+    }
 
     fun metaAt(index: Int): FocusedSettingsItemMeta? {
         val key = sortedKeys.getOrNull(index) ?: return null
@@ -292,8 +296,6 @@ internal class DetailFocusScope(
         SideEffect {
             registry.updateMeta(key, currentMeta)
         }
-        @Suppress("UNUSED_EXPRESSION")
-        registry.version
         val idx = registry.indexOf(key)
         return isControllerMode && settingsDetailFocused && idx >= 0 && focusedItemIndex == idx
     }
@@ -514,7 +516,6 @@ fun SettingsHostScreen(
 fun SettingsCategoryNavigatorPane(
     uiState: InfinityUiState,
     actions: SettingsActions,
-    @Suppress("UNUSED_PARAMETER") inlineDetail: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     SettingsHostScreen(uiState = uiState, actions = actions, modifier = modifier)

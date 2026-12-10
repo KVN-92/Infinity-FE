@@ -1,6 +1,9 @@
 package com.infinityfe.app.ui
 
+import android.graphics.RectF
 import android.net.Uri
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -21,24 +24,33 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode as ComposeInputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.Density
@@ -206,7 +218,7 @@ fun TopRoleContent(
                     },
                     downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
                     settingsContent = {
-                        SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
+                        SharedSettingsNavigatorContent(uiState, settingsActions)
                     },
                     rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
                     raDetailContent = { SharedRaTopContent(uiState, viewModel) },
@@ -406,7 +418,7 @@ fun SingleScreenRootHost(
                     },
                     downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
                     settingsContent = {
-                        SharedSettingsNavigatorContent(uiState, settingsActions, inlineDetail = !metrics.useTwoPaneLandscape)
+                        SharedSettingsNavigatorContent(uiState, settingsActions)
                     },
                     rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
                     raDetailContent = { SharedRaTopContent(uiState, viewModel) },
@@ -511,31 +523,92 @@ private fun AppDrawerHostOverlay(
 }
 
 
+private fun Modifier.consumeDeadSpacePointers(
+    onDownSwallowed: (() -> Unit)? = null
+): Modifier = this
+    .focusProperties { canFocus = false }
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                var sawDown = false
+                event.changes.forEach { change ->
+                    if (change.changedToDownIgnoreConsumed()) {
+                        sawDown = true
+                    }
+                    change.consume()
+                }
+                if (sawDown) {
+                    onDownSwallowed?.invoke()
+                }
+            }
+        }
+    }
+
 /**
  * Portrait phone dual-screen test host: renders the AYN Thor Top display (1920x1080, 16:9) full
  * edge-to-edge across the phone width with the Bottom display (1240x1080, 31:27) centered beneath
  * at the hardware's exact 1240:1920 width ratio. Both viewports run at exact virtual 420dpi logical
  * resolution (731x411 dp Top, 472x411 dp Bottom) above the unscaled virtual AYN Thor gamepad deck.
+ * Touch events are strictly clipped to the two simulated display containers; outer frame dead space
+ * swallows stray pointer events without affecting focus or displays.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun VerticalTestHost(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
     callbacks: ActivityCallbacks,
-    gridColumns: Int,
+    onDispatchVirtualKeyEvent: (KeyEvent) -> Boolean,
+    onDispatchVirtualMotionEvent: (MotionEvent) -> Boolean,
+    onViewportBoundsChanged: (top: RectF?, bottom: RectF?, controller: RectF?) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val composeInputModeManager = LocalInputModeManager.current
+    val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
+    val currentIsControllerMode by rememberUpdatedState(isControllerMode)
+    val currentOnViewportBoundsChanged by rememberUpdatedState(onViewportBoundsChanged)
+    val boundsHolder = remember { arrayOfNulls<RectF>(3) }
+
+    val preserveControllerModeOnDeadSpace = remember(composeInputModeManager) {
+        {
+            if (currentIsControllerMode) {
+                runCatching { composeInputModeManager.requestInputMode(ComposeInputMode.Keyboard) }
+            }
+            Unit
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            boundsHolder[0] = null
+            boundsHolder[1] = null
+            boundsHolder[2] = null
+            currentOnViewportBoundsChanged(null, null, null)
+        }
+    }
+
     Column(
         modifier = modifier
             .testTag("vertical_test_host")
             .fillMaxSize()
+            .clipToBounds()
             .background(InfinityColors.OledBlack)
     ) {
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .clipToBounds()
         ) {
+            // Outer vertical testing frame dead-space barrier (behind both simulated displays)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("vertical_test_dead_space")
+                    .consumeDeadSpacePointers(onDownSwallowed = preserveControllerModeOnDeadSpace)
+            )
+
             BoxWithConstraints(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -561,20 +634,35 @@ fun VerticalTestHost(
                         physicalWidthDp = topWidth,
                         physicalHeightDp = topHeight,
                         virtualDensityScale = viewports.virtualDensityScale,
-                        modifier = Modifier.testTag("vertical_test_top_viewport")
+                        onViewportTouchDown = if (uiState.settings.isScreenSwapped) null else viewModel::onTouchInput,
+                        modifier = Modifier
+                            .testTag("vertical_test_top_viewport")
+                            .onGloballyPositioned { coords ->
+                                if (coords.isAttached) {
+                                    val r = coords.boundsInWindow()
+                                    if (r.width > 0f && r.height > 0f) {
+                                        boundsHolder[0] = RectF(r.left, r.top, r.right, r.bottom)
+                                        currentOnViewportBoundsChanged(
+                                            boundsHolder[0],
+                                            boundsHolder[1],
+                                            boundsHolder[2]
+                                        )
+                                    }
+                                }
+                            }
                     ) {
                         AnimatedContent(
                             targetState = uiState.settings.isScreenSwapped,
                             transitionSpec = { ConsoleMotion.screenSwapTransition() },
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { clip = false },
+                                .clipToBounds(),
                             label = "verticalTestTopSwap"
                         ) { swapped ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer { clip = false }
+                                    .clipToBounds()
                             ) {
                                 if (swapped) {
                                     BottomRoleContent(uiState, viewModel, callbacks)
@@ -585,32 +673,48 @@ fun VerticalTestHost(
                         }
                     }
 
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = InfinityColors.HairlineBorder,
-                        modifier = Modifier.width(topWidth)
+                    Box(
+                        modifier = Modifier
+                            .width(topWidth)
+                            .height(1.dp)
+                            .background(InfinityColors.HairlineBorder)
+                            .consumeDeadSpacePointers(onDownSwallowed = preserveControllerModeOnDeadSpace)
                     )
 
                     VirtualThorDisplayViewport(
                         physicalWidthDp = bottomWidth,
                         physicalHeightDp = bottomHeight,
                         virtualDensityScale = viewports.virtualDensityScale,
+                        onViewportTouchDown = if (uiState.settings.isScreenSwapped) viewModel::onTouchInput else null,
                         modifier = Modifier
                             .testTag("vertical_test_bottom_viewport")
                             .border(1.dp, InfinityColors.HairlineBorder)
+                            .onGloballyPositioned { coords ->
+                                if (coords.isAttached) {
+                                    val r = coords.boundsInWindow()
+                                    if (r.width > 0f && r.height > 0f) {
+                                        boundsHolder[1] = RectF(r.left, r.top, r.right, r.bottom)
+                                        currentOnViewportBoundsChanged(
+                                            boundsHolder[0],
+                                            boundsHolder[1],
+                                            boundsHolder[2]
+                                        )
+                                    }
+                                }
+                            }
                     ) {
                         AnimatedContent(
                             targetState = uiState.settings.isScreenSwapped,
                             transitionSpec = { ConsoleMotion.screenSwapTransition() },
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { clip = false },
+                                .clipToBounds(),
                             label = "verticalTestBottomSwap"
                         ) { swapped ->
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer { clip = false }
+                                    .clipToBounds()
                             ) {
                                 if (swapped) {
                                     TopRoleContent(uiState, viewModel, callbacks)
@@ -629,10 +733,12 @@ fun VerticalTestHost(
             PageOptionsHostOverlay(uiState, viewModel)
         }
 
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = InfinityColors.HairlineBorder,
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(InfinityColors.HairlineBorder)
+                .consumeDeadSpacePointers(onDownSwallowed = preserveControllerModeOnDeadSpace)
         )
 
         VirtualThorControllerDeck(
@@ -640,12 +746,24 @@ fun VerticalTestHost(
             buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
             swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
             analogDeadzone = uiState.settings.analogDeadzone,
-            hapticFeedbackEnabled = uiState.settings.hapticFeedbackEnabled,
             yHoldProgress = uiState.coordinator.yHoldProgress,
-            onAction = { action -> viewModel.handleGamepadAction(action, gridColumns) },
-            onSwapScreens = viewModel::toggleScreenSwap,
-            onYHoldProgress = viewModel::setYHoldProgress,
-            onControllerInput = viewModel::onControllerInput
+            isControllerMode = isControllerMode,
+            onDispatchKeyEvent = onDispatchVirtualKeyEvent,
+            onDispatchMotionEvent = onDispatchVirtualMotionEvent,
+            onControllerInput = viewModel::onControllerInput,
+            modifier = Modifier.onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    val r = coords.boundsInWindow()
+                    if (r.width > 0f && r.height > 0f) {
+                        boundsHolder[2] = RectF(r.left, r.top, r.right, r.bottom)
+                        currentOnViewportBoundsChanged(
+                            boundsHolder[0],
+                            boundsHolder[1],
+                            boundsHolder[2]
+                        )
+                    }
+                }
+            }
         )
     }
 }
@@ -655,10 +773,12 @@ private fun VirtualThorDisplayViewport(
     physicalWidthDp: Dp,
     physicalHeightDp: Dp,
     virtualDensityScale: Float,
+    onViewportTouchDown: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val parentDensity = LocalDensity.current
+    val currentOnViewportTouchDown by rememberUpdatedState(onViewportTouchDown)
     val virtualDensity = remember(parentDensity, virtualDensityScale) {
         Density(
             density = (parentDensity.density * virtualDensityScale).coerceAtLeast(0.1f),
@@ -670,9 +790,33 @@ private fun VirtualThorDisplayViewport(
             .width(physicalWidthDp)
             .height(physicalHeightDp)
             .clipToBounds()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val maxW = size.width.toFloat()
+                        val maxH = size.height.toFloat()
+                        var hasInBoundsDown = false
+                        event.changes.forEach { change ->
+                            if (change.changedToDownIgnoreConsumed()) {
+                                val pos = change.position
+                                val inBounds = pos.x in 0f..maxW && pos.y in 0f..maxH
+                                if (inBounds) {
+                                    hasInBoundsDown = true
+                                } else {
+                                    change.consume()
+                                }
+                            }
+                        }
+                        if (hasInBoundsDown) {
+                            currentOnViewportTouchDown?.invoke()
+                        }
+                    }
+                }
+            }
     ) {
         CompositionLocalProvider(LocalDensity provides virtualDensity) {
-            ProvideThorDisplayMetrics(modifier = Modifier.fillMaxSize()) {
+            ProvideThorDisplayMetrics(modifier = Modifier.fillMaxSize().clipToBounds()) {
                 content()
             }
         }
@@ -850,6 +994,7 @@ fun rememberSettingsActions(
             onFocusCategory = viewModel::focusSettingsCategory,
             onSetSettingsCategoryGridColumns = viewModel::setSettingsCategoryGridColumns,
             onSelectSubcategory = viewModel::selectSettingsSubcategory,
+            onFocusSettingsDetailItem = viewModel::focusSettingsDetailItem,
             onNavigateBack = { viewModel.navigateSettingsBack() },
             onSetSettingsDetailItemCount = viewModel::setSettingsDetailItemCount,
             onPickRomRootTree = callbacks.onPickRomRootTree,
@@ -934,13 +1079,11 @@ fun rememberSettingsActions(
 @Composable
 fun SharedSettingsNavigatorContent(
     uiState: InfinityUiState,
-    settingsActions: SettingsActions,
-    inlineDetail: Boolean
+    settingsActions: SettingsActions
 ) {
     SettingsCategoryNavigatorPane(
         uiState = uiState,
-        actions = settingsActions,
-        inlineDetail = inlineDetail
+        actions = settingsActions
     )
 }
 

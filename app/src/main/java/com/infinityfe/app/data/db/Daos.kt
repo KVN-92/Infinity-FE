@@ -89,6 +89,13 @@ interface PlatformDao {
     @Query("UPDATE platforms SET defaultEmulatorId = :emulatorId WHERE id = :platformId")
     suspend fun updateDefaultEmulator(platformId: String, emulatorId: String?)
 
+    @Transaction
+    suspend fun updateDefaultEmulators(updates: Map<String, String?>) {
+        updates.forEach { (platformId, emulatorId) ->
+            updateDefaultEmulator(platformId, emulatorId)
+        }
+    }
+
     @Query("UPDATE platforms SET customFolderPath = :folderPath, customTreeUri = :treeUri WHERE id = :platformId")
     suspend fun updateCustomFolder(platformId: String, folderPath: String?, treeUri: String?)
 }
@@ -132,8 +139,14 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE uniqueKey = :uniqueKey LIMIT 1")
     suspend fun getGameByUniqueKey(uniqueKey: String): GameEntity?
 
+    @Query("SELECT * FROM games WHERE uniqueKey IN (:uniqueKeys)")
+    suspend fun getGamesByUniqueKeys(uniqueKeys: List<String>): List<GameEntity>
+
     @Query("SELECT * FROM games WHERE romPath = :romPath LIMIT 1")
     suspend fun getGameByRomPath(romPath: String): GameEntity?
+
+    @Query("SELECT * FROM games WHERE romPath IN (:romPaths)")
+    suspend fun getGamesByRomPaths(romPaths: List<String>): List<GameEntity>
 
     @Query("SELECT * FROM games WHERE platformId = :platformId")
     suspend fun getGamesByPlatform(platformId: String): List<GameEntity>
@@ -144,8 +157,14 @@ interface GameDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGame(game: GameEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGames(games: List<GameEntity>): List<Long>
+
     @Update
     suspend fun updateGame(game: GameEntity)
+
+    @Update
+    suspend fun updateGames(games: List<GameEntity>)
 
     @Query("UPDATE games SET isFavorite = :favorite WHERE id = :gameId")
     suspend fun setFavorite(gameId: Long, favorite: Boolean)
@@ -233,39 +252,103 @@ interface GameDao {
         return if (existing == null) {
             insertGame(scanned)
         } else {
-            val merged = existing.copy(
-                platformId = scanned.platformId,
-                title = existing.title.ifBlank { scanned.title },
-                sortTitle = existing.sortTitle.ifBlank { scanned.sortTitle },
-                romPath = scanned.romPath ?: existing.romPath,
-                romUri = scanned.romUri ?: existing.romUri,
-                fileName = scanned.fileName,
-                region = existing.region ?: scanned.region,
-                revision = existing.revision ?: scanned.revision,
-                coverArtPath = existing.coverArtPath ?: scanned.coverArtPath,
-                heroArtPath = existing.heroArtPath ?: scanned.heroArtPath,
-                logoPath = existing.logoPath ?: scanned.logoPath,
-                screenshotPath = existing.screenshotPath ?: scanned.screenshotPath,
-                synopsis = existing.synopsis ?: scanned.synopsis,
-                developer = existing.developer ?: scanned.developer,
-                publisher = existing.publisher ?: scanned.publisher,
-                releaseDate = existing.releaseDate ?: scanned.releaseDate,
-                genre = existing.genre ?: scanned.genre,
-                players = existing.players ?: scanned.players,
-                rating = existing.rating ?: scanned.rating,
-                fileSizeBytes = scanned.fileSizeBytes,
-                fileLastModifiedMs = scanned.fileLastModifiedMs
-            )
-            updateGame(merged)
+            updateGame(mergeScannedGame(existing, scanned))
             existing.id
         }
     }
 
     @Transaction
     suspend fun upsertScannedGamesBatch(games: List<GameEntity>) {
-        games.forEach { upsertScannedGame(it) }
+        if (games.isEmpty()) return
+        if (games.size == 1) {
+            upsertScannedGame(games[0])
+            return
+        }
+
+        val byKey = HashMap<String, GameEntity>(games.size)
+        val byPath = HashMap<String, GameEntity>(games.size)
+
+        val uniqueKeys = games.map { it.uniqueKey }.distinct()
+        uniqueKeys.chunked(500).forEach { chunk ->
+            getGamesByUniqueKeys(chunk).forEach { existing ->
+                byKey[existing.uniqueKey] = existing
+                existing.romPath?.takeIf { it.isNotBlank() }?.let { byPath[it] = existing }
+            }
+        }
+
+        val unresolvedPaths = games.mapNotNull { g ->
+            if (byKey.containsKey(g.uniqueKey)) null
+            else g.romPath?.takeIf { it.isNotBlank() }
+        }.distinct()
+        unresolvedPaths.chunked(500).forEach { chunk ->
+            getGamesByRomPaths(chunk).forEach { existing ->
+                byKey[existing.uniqueKey] = existing
+                existing.romPath?.takeIf { it.isNotBlank() }?.let { byPath[it] = existing }
+            }
+        }
+
+        val toInsert = ArrayList<GameEntity>(games.size)
+        val toUpdateById = LinkedHashMap<Long, GameEntity>(games.size)
+        val insertedByKey = HashMap<String, Int>(games.size)
+        val insertedByPath = HashMap<String, Int>(games.size)
+
+        for (scanned in games) {
+            val path = scanned.romPath?.takeIf { it.isNotBlank() }
+            val existing = byKey[scanned.uniqueKey] ?: path?.let { byPath[it] }
+            if (existing != null) {
+                val base = toUpdateById[existing.id] ?: existing
+                val merged = mergeScannedGame(base, scanned)
+                toUpdateById[existing.id] = merged
+                byKey[merged.uniqueKey] = merged
+                merged.romPath?.takeIf { it.isNotBlank() }?.let { byPath[it] = merged }
+            } else {
+                val dupInsertIdx = insertedByKey[scanned.uniqueKey] ?: path?.let { insertedByPath[it] }
+                if (dupInsertIdx != null) {
+                    val merged = mergeScannedGame(toInsert[dupInsertIdx], scanned)
+                    toInsert[dupInsertIdx] = merged
+                    insertedByKey[merged.uniqueKey] = dupInsertIdx
+                    merged.romPath?.takeIf { it.isNotBlank() }?.let { insertedByPath[it] = dupInsertIdx }
+                } else {
+                    val idx = toInsert.size
+                    toInsert.add(scanned)
+                    insertedByKey[scanned.uniqueKey] = idx
+                    if (path != null) insertedByPath[path] = idx
+                }
+            }
+        }
+
+        if (toInsert.isNotEmpty()) {
+            insertGames(toInsert)
+        }
+        if (toUpdateById.isNotEmpty()) {
+            updateGames(toUpdateById.values.toList())
+        }
     }
 }
+
+internal fun mergeScannedGame(existing: GameEntity, scanned: GameEntity): GameEntity = existing.copy(
+    platformId = scanned.platformId,
+    title = existing.title.ifBlank { scanned.title },
+    sortTitle = existing.sortTitle.ifBlank { scanned.sortTitle },
+    romPath = scanned.romPath ?: existing.romPath,
+    romUri = scanned.romUri ?: existing.romUri,
+    fileName = scanned.fileName,
+    region = existing.region ?: scanned.region,
+    revision = existing.revision ?: scanned.revision,
+    coverArtPath = existing.coverArtPath ?: scanned.coverArtPath,
+    heroArtPath = existing.heroArtPath ?: scanned.heroArtPath,
+    logoPath = existing.logoPath ?: scanned.logoPath,
+    screenshotPath = existing.screenshotPath ?: scanned.screenshotPath,
+    synopsis = existing.synopsis ?: scanned.synopsis,
+    developer = existing.developer ?: scanned.developer,
+    publisher = existing.publisher ?: scanned.publisher,
+    releaseDate = existing.releaseDate ?: scanned.releaseDate,
+    genre = existing.genre ?: scanned.genre,
+    players = existing.players ?: scanned.players,
+    rating = existing.rating ?: scanned.rating,
+    fileSizeBytes = scanned.fileSizeBytes,
+    fileLastModifiedMs = scanned.fileLastModifiedMs
+)
 
 @Dao
 interface CollectionDao {

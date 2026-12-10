@@ -21,8 +21,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,8 +32,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AllInclusive
@@ -154,6 +159,7 @@ fun SetupWizardScreen(
     modifier: Modifier = Modifier
 ) {
     val metrics = LocalThorDisplayMetrics.current
+    val compactWidth = metrics.isCompactDisplay
     val compact = metrics.isCompactDisplay || metrics.isCompactHeight
     val wiz = uiState.coordinator.setupWizard
     val step = wiz.currentStep.coerceIn(1, 7)
@@ -235,6 +241,7 @@ fun SetupWizardScreen(
                 step = step,
                 meta = meta,
                 uiState = uiState,
+                compactWidth = compactWidth,
                 compact = compact,
                 canSkip = canSkipStep,
                 onSkip = {
@@ -248,8 +255,8 @@ fun SetupWizardScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(
-                        horizontal = if (compact) 12.dp else 20.dp,
-                        vertical = if (compact) 4.dp else 8.dp
+                        horizontal = UiTokens.wizardContentHorizontalPadding(compactWidth),
+                        vertical = UiTokens.wizardContentVerticalPadding(compact)
                     )
             ) {
                 AnimatedContent(
@@ -280,6 +287,7 @@ fun SetupWizardScreen(
                         2 -> WizardDisplayAndHomeStep(
                             scope = scope,
                             uiState = uiState,
+                            compactWidth = compactWidth,
                             compact = compact,
                             glyphConfirm = glyphs.confirm,
                             onTouchInput = viewModel::onTouchInput,
@@ -291,6 +299,7 @@ fun SetupWizardScreen(
                         3 -> WizardPermissionsStep(
                             scope = scope,
                             uiState = uiState,
+                            compactWidth = compactWidth,
                             compact = compact,
                             glyphConfirm = glyphs.confirm,
                             onTouchInput = viewModel::onTouchInput,
@@ -302,24 +311,28 @@ fun SetupWizardScreen(
                             uiState = uiState,
                             viewModel = viewModel,
                             callbacks = callbacks,
+                            compactWidth = compactWidth,
                             compact = compact
                         )
                         5 -> WizardEmulatorsStep(
                             scope = scope,
                             uiState = uiState,
                             viewModel = viewModel,
+                            compactWidth = compactWidth,
                             compact = compact
                         )
                         6 -> WizardOnlineServicesStep(
                             scope = scope,
                             uiState = uiState,
                             viewModel = viewModel,
+                            compactWidth = compactWidth,
                             compact = compact
                         )
                         else -> WizardSummaryStep(
                             scope = scope,
                             uiState = uiState,
                             viewModel = viewModel,
+                            compactWidth = compactWidth,
                             compact = compact,
                             glyphConfirm = glyphs.confirm
                         )
@@ -364,6 +377,7 @@ private fun SetupWizardTopBar(
     step: Int,
     meta: WizardStepMeta,
     uiState: InfinityUiState,
+    compactWidth: Boolean,
     compact: Boolean,
     canSkip: Boolean,
     onSkip: () -> Unit
@@ -373,8 +387,8 @@ private fun SetupWizardTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                horizontal = if (compact) 12.dp else 20.dp,
-                vertical = if (compact) 6.dp else 9.dp
+                horizontal = UiTokens.wizardContentHorizontalPadding(compactWidth) + 4.dp,
+                vertical = UiTokens.wizardTopBarVerticalPadding(compact)
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -388,8 +402,8 @@ private fun SetupWizardTopBar(
                 icon = meta.icon,
                 accent = meta.accent,
                 isFocused = true,
-                size = if (compact) 30.dp else 34.dp,
-                iconSize = if (compact) 16.dp else 18.dp,
+                size = if (compact) 28.dp else 34.dp,
+                iconSize = if (compact) 15.dp else 18.dp,
                 cornerRadius = 9.dp
             )
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -419,8 +433,7 @@ private fun SetupWizardTopBar(
                         text = meta.subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 2
                     )
                 }
             }
@@ -510,6 +523,36 @@ private fun SetupWizardTopBar(
 }
 
 @Composable
+internal fun WizardStepScaffold(
+    compact: Boolean,
+    footer: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val scrollState = rememberScrollState()
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(UiTokens.wizardFooterGap(compact))
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(UiTokens.wizardSectionSpacing(compact)),
+            content = content
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+        ) {
+            footer()
+        }
+    }
+}
+
+@Composable
 private fun WizardWelcomeStep(
     scope: WizardFocusScope,
     compact: Boolean,
@@ -520,7 +563,10 @@ private fun WizardWelcomeStep(
     val (idx, focused) = scope.register("welcome_start", row = 0, col = 0, action = onStart)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(4.dp)
     ) {
         InfinityCard(
             isHighlighted = true,
@@ -528,20 +574,23 @@ private fun WizardWelcomeStep(
             secondaryAccent = InfinityColors.AuroraViolet,
             cornerRadius = 22.dp,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = if (compact) 20.dp else 36.dp,
-                vertical = if (compact) 18.dp else 26.dp
+                horizontal = if (compact) 18.dp else 34.dp,
+                vertical = if (compact) 16.dp else 24.dp
             ),
             modifier = Modifier
                 .fillMaxWidth(if (compact) 0.94f else 0.72f)
+                .wrapContentHeight()
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight()
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(if (compact) 68.dp else 84.dp)
+                    modifier = Modifier.size(if (compact) 64.dp else 80.dp)
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawCircle(
@@ -565,13 +614,14 @@ private fun WizardWelcomeStep(
                         imageVector = Icons.Rounded.AllInclusive,
                         contentDescription = "Infinity FE Emblem",
                         tint = InfinityColors.TextPrimary,
-                        modifier = Modifier.size(if (compact) 34.dp else 44.dp)
+                        modifier = Modifier.size(if (compact) 32.dp else 42.dp)
                     )
                 }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "Welcome to Infinity FE",
@@ -584,9 +634,7 @@ private fun WizardWelcomeStep(
                         text = "Dual-screen console OS for your handheld library, RetroAchievements, and cloud ROM sync. Let's configure your device in 7 quick steps.",
                         style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                         color = InfinityColors.TextSecondary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
+                        textAlign = TextAlign.Center
                     )
                 }
 
@@ -597,6 +645,7 @@ private fun WizardWelcomeStep(
                     accent = InfinityColors.AuroraCyan,
                     shape = RoundedCornerShape(999.dp),
                     focusedScale = 1.06f,
+                    bringIntoViewOnFocus = true,
                     onFocused = { scope.onSelectIndex(idx) }
                 ) {
                     NeonGradientActionPill(
@@ -621,6 +670,7 @@ private fun WizardWelcomeStep(
 private fun WizardDisplayAndHomeStep(
     scope: WizardFocusScope,
     uiState: InfinityUiState,
+    compactWidth: Boolean,
     compact: Boolean,
     glyphConfirm: String,
     onTouchInput: () -> Unit,
@@ -632,83 +682,146 @@ private fun WizardDisplayAndHomeStep(
     val isDualSelected = uiState.settings.screenMode == ScreenMode.AUTO_DUAL
     val isHomeActive = uiState.isDefaultHomeLauncher
     val autoHideDock = uiState.settings.autoHideBottomDock
-    val cardHeight = if (compact) 114.dp else 132.dp
+    val modeCardMinHeight = UiTokens.wizardDisplayModeMinHeight(compact)
+    val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
+    val continueRowIndex = if (compactWidth) 3 else 2
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
+    WizardStepScaffold(
+        compact = compact,
+        footer = {
+            val (idxNext, focusNext) = scope.register("disp_continue", row = continueRowIndex, col = 0) {
+                onContinue()
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ConsoleFocusItem(
+                    focusKey = "wiz_disp_next",
+                    isSelected = focusNext,
+                    isControllerMode = scope.isControllerMode,
+                    accent = InfinityColors.AuroraViolet,
+                    shape = RoundedCornerShape(999.dp),
+                    focusedScale = 1.05f,
+                    onFocused = { scope.onSelectIndex(idxNext) }
+                ) {
+                    NeonGradientActionPill(
+                        label = "Continue to Permissions",
+                        buttonGlyph = glyphConfirm,
+                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                        accent = InfinityColors.AuroraViolet,
+                        onClick = {
+                            onTouchInput()
+                            scope.onSelectIndex(idxNext)
+                            onContinue()
+                        }
+                    )
+                }
+            }
+        }
     ) {
+        // Row 0: Dual-Screen Mode & Single-Screen Mode cards side-by-side
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)
+            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+            verticalAlignment = Alignment.Top
         ) {
-            // Left Column: Dual-Screen Card + Auto-Hide Dock Toggle directly beneath it
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-            ) {
-                val (idxDual, focusDual) = scope.register("disp_dual", row = 0, col = 0) {
+            val (idxDual, focusDual) = scope.register("disp_dual", row = 0, col = 0) {
+                onSelectMode(ScreenMode.AUTO_DUAL)
+            }
+            DisplayModeOptionCard(
+                focusKey = "wiz_disp_dual",
+                title = "Dual-Screen Mode",
+                description = "6.0\" showcase top + 3.92\" companion deck bottom",
+                isDual = true,
+                active = isDualSelected,
+                isFocused = focusDual,
+                isControllerMode = scope.isControllerMode,
+                accent = InfinityColors.AuroraCyan,
+                compactWidth = compactWidth,
+                compact = compact,
+                minHeight = modeCardMinHeight,
+                onFocused = { scope.onSelectIndex(idxDual) },
+                onClick = {
+                    onTouchInput()
+                    scope.onSelectIndex(idxDual)
                     onSelectMode(ScreenMode.AUTO_DUAL)
-                }
-                ConsoleFocusItem(
-                    focusKey = "wiz_disp_dual",
-                    isSelected = focusDual,
-                    isControllerMode = scope.isControllerMode,
-                    accent = InfinityColors.AuroraCyan,
-                    focusedScale = 1.03f,
-                    onFocused = { scope.onSelectIndex(idxDual) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(cardHeight)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .focusProperties { canFocus = false }
-                            .clickable {
-                                onTouchInput()
-                                scope.onSelectIndex(idxDual)
-                                onSelectMode(ScreenMode.AUTO_DUAL)
-                            }
-                            .padding(if (compact) 10.dp else 12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                DualDisplaySchematicGraphic(isDual = true, active = isDualSelected, compact = compact)
-                                InfinityPillBadge(
-                                    text = if (isDualSelected) "ACTIVE" else "SELECT",
-                                    accent = if (isDualSelected) InfinityColors.Success else InfinityColors.TextMuted,
-                                    filled = isDualSelected,
-                                    compact = true
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "Dual-Screen Mode",
-                                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "6.0\" showcase top + 3.92\" companion deck bottom",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinityColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
+                },
+                modifier = Modifier.weight(1f)
+            )
 
+            val (idxSingle, focusSingle) = scope.register("disp_single", row = 0, col = 1) {
+                onSelectMode(ScreenMode.FORCE_SINGLE)
+            }
+            DisplayModeOptionCard(
+                focusKey = "wiz_disp_single",
+                title = "Single-Screen Mode",
+                description = "Split-pane showcase & metadata on one screen",
+                isDual = false,
+                active = !isDualSelected,
+                isFocused = focusSingle,
+                isControllerMode = scope.isControllerMode,
+                accent = InfinityColors.AuroraViolet,
+                compactWidth = compactWidth,
+                compact = compact,
+                minHeight = modeCardMinHeight,
+                onFocused = { scope.onSelectIndex(idxSingle) },
+                onClick = {
+                    onTouchInput()
+                    scope.onSelectIndex(idxSingle)
+                    onSelectMode(ScreenMode.FORCE_SINGLE)
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // Row 1 (or Rows 1 & 2 stacked full-width on 3.92"): Auto-Hide Dock + Default Home Launcher
+        if (compactWidth) {
+            val (idxDock, focusDock) = scope.register("disp_autohide_dock", row = 1, col = 0) {
+                onToggleAutoHideDock(!autoHideDock)
+            }
+            WizardCompactToggleCard(
+                focusKey = "wiz_autohide_dock",
+                title = "Auto-Hide Bottom Dock In-Game",
+                subtitle = "Fades companion dock after idle during play",
+                icon = Icons.Rounded.Layers,
+                checked = autoHideDock,
+                isFocused = focusDock,
+                isControllerMode = scope.isControllerMode,
+                accent = InfinityColors.AuroraCyan,
+                compact = compact,
+                onFocused = { scope.onSelectIndex(idxDock) },
+                onToggle = {
+                    onTouchInput()
+                    scope.onSelectIndex(idxDock)
+                    onToggleAutoHideDock(!autoHideDock)
+                }
+            )
+
+            val (idxHome, focusHome) = scope.register("disp_home_role", row = 2, col = 0) {
+                onRequestHomeRole()
+            }
+            DefaultHomeLauncherOptionCard(
+                focusKey = "wiz_home_role",
+                isHomeActive = isHomeActive,
+                isFocused = focusHome,
+                isControllerMode = scope.isControllerMode,
+                compactWidth = compactWidth,
+                compact = compact,
+                onFocused = { scope.onSelectIndex(idxHome) },
+                onClick = {
+                    onTouchInput()
+                    scope.onSelectIndex(idxHome)
+                    onRequestHomeRole()
+                }
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                verticalAlignment = Alignment.Top
+            ) {
                 val (idxDock, focusDock) = scope.register("disp_autohide_dock", row = 1, col = 0) {
                     onToggleAutoHideDock(!autoHideDock)
                 }
@@ -727,169 +840,183 @@ private fun WizardDisplayAndHomeStep(
                         onTouchInput()
                         scope.onSelectIndex(idxDock)
                         onToggleAutoHideDock(!autoHideDock)
-                    }
+                    },
+                    modifier = Modifier.weight(1f)
                 )
-            }
-
-            // Right Column: Single-Screen Card + Default Home Launcher Action right below
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-            ) {
-                val (idxSingle, focusSingle) = scope.register("disp_single", row = 0, col = 1) {
-                    onSelectMode(ScreenMode.FORCE_SINGLE)
-                }
-                ConsoleFocusItem(
-                    focusKey = "wiz_disp_single",
-                    isSelected = focusSingle,
-                    isControllerMode = scope.isControllerMode,
-                    accent = InfinityColors.AuroraViolet,
-                    focusedScale = 1.03f,
-                    onFocused = { scope.onSelectIndex(idxSingle) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(cardHeight)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .focusProperties { canFocus = false }
-                            .clickable {
-                                onTouchInput()
-                                scope.onSelectIndex(idxSingle)
-                                onSelectMode(ScreenMode.FORCE_SINGLE)
-                            }
-                            .padding(if (compact) 10.dp else 12.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                DualDisplaySchematicGraphic(isDual = false, active = !isDualSelected, compact = compact)
-                                InfinityPillBadge(
-                                    text = if (!isDualSelected) "ACTIVE" else "SELECT",
-                                    accent = if (!isDualSelected) InfinityColors.Success else InfinityColors.TextMuted,
-                                    filled = !isDualSelected,
-                                    compact = true
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "Single-Screen Mode",
-                                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "Split-pane showcase & metadata on one screen",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinityColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
 
                 val (idxHome, focusHome) = scope.register("disp_home_role", row = 1, col = 1) {
                     onRequestHomeRole()
                 }
-                ConsoleFocusItem(
+                DefaultHomeLauncherOptionCard(
                     focusKey = "wiz_home_role",
-                    isSelected = focusHome,
+                    isHomeActive = isHomeActive,
+                    isFocused = focusHome,
                     isControllerMode = scope.isControllerMode,
-                    accent = if (isHomeActive) InfinityColors.Success else InfinityColors.AuroraViolet,
-                    focusedScale = 1.03f,
+                    compactWidth = compactWidth,
+                    compact = compact,
                     onFocused = { scope.onSelectIndex(idxHome) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (compact) 54.dp else 60.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .focusProperties { canFocus = false }
-                            .clickable {
-                                onTouchInput()
-                                scope.onSelectIndex(idxHome)
-                                onRequestHomeRole()
-                            }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        InfinityIconBadge(
-                            icon = Icons.Rounded.Home,
-                            accent = if (isHomeActive) InfinityColors.Success else InfinityColors.AuroraViolet,
-                            isFocused = focusHome,
-                            size = if (compact) 30.dp else 34.dp,
-                            iconSize = 16.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Default Home Launcher",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Return straight to Infinity FE on Home",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        InfinityPillBadge(
-                            text = if (isHomeActive) "ACTIVE" else "NOT SET",
-                            accent = if (isHomeActive) InfinityColors.Success else InfinityColors.Warning,
-                            filled = isHomeActive,
-                            compact = true
-                        )
-                    }
-                }
-            }
-        }
-
-        // Bottom Continue Row
-        val (idxNext, focusNext) = scope.register("disp_continue", row = 2, col = 0) {
-            onContinue()
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ConsoleFocusItem(
-                focusKey = "wiz_disp_next",
-                isSelected = focusNext,
-                isControllerMode = scope.isControllerMode,
-                accent = InfinityColors.AuroraViolet,
-                shape = RoundedCornerShape(999.dp),
-                focusedScale = 1.05f,
-                onFocused = { scope.onSelectIndex(idxNext) }
-            ) {
-                NeonGradientActionPill(
-                    label = "Continue to Permissions",
-                    buttonGlyph = glyphConfirm,
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                    accent = InfinityColors.AuroraViolet,
                     onClick = {
                         onTouchInput()
-                        scope.onSelectIndex(idxNext)
-                        onContinue()
-                    }
+                        scope.onSelectIndex(idxHome)
+                        onRequestHomeRole()
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DisplayModeOptionCard(
+    focusKey: String,
+    title: String,
+    description: String,
+    isDual: Boolean,
+    active: Boolean,
+    isFocused: Boolean,
+    isControllerMode: Boolean,
+    accent: Color,
+    compactWidth: Boolean,
+    compact: Boolean,
+    minHeight: Dp,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ConsoleFocusItem(
+        focusKey = focusKey,
+        isSelected = isFocused,
+        isControllerMode = isControllerMode,
+        accent = accent,
+        focusedScale = 1.03f,
+        bringIntoViewOnFocus = true,
+        onFocused = onFocused,
+        modifier = modifier
+            .fillMaxWidth()
+            .wrapContentHeight()
+            .defaultMinSize(minHeight = minHeight)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick)
+                .padding(
+                    horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
+                    vertical = if (compact) 8.dp else 10.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DualDisplaySchematicGraphic(isDual = isDual, active = active, compact = compact)
+                InfinityPillBadge(
+                    text = if (active) "ACTIVE" else "SELECT",
+                    accent = if (active) InfinityColors.Success else InfinityColors.TextMuted,
+                    filled = active,
+                    compact = true
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        lineHeight = if (compact) 14.sp else 15.sp
+                    ),
+                    color = InfinityColors.TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DefaultHomeLauncherOptionCard(
+    focusKey: String,
+    isHomeActive: Boolean,
+    isFocused: Boolean,
+    isControllerMode: Boolean,
+    compactWidth: Boolean,
+    compact: Boolean,
+    onFocused: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ConsoleFocusItem(
+        focusKey = focusKey,
+        isSelected = isFocused,
+        isControllerMode = isControllerMode,
+        accent = if (isHomeActive) InfinityColors.Success else InfinityColors.AuroraViolet,
+        focusedScale = 1.02f,
+        bringIntoViewOnFocus = true,
+        onFocused = onFocused,
+        modifier = modifier
+            .fillMaxWidth()
+            .wrapContentHeight()
+            .defaultMinSize(minHeight = UiTokens.wizardOptionMinHeight(compact))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .focusProperties { canFocus = false }
+                .clickable(onClick = onClick)
+                .padding(
+                    horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
+                    vertical = UiTokens.wizardCardVerticalPadding(compact)
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InfinityIconBadge(
+                icon = Icons.Rounded.Home,
+                accent = if (isHomeActive) InfinityColors.Success else InfinityColors.AuroraViolet,
+                isFocused = isFocused,
+                size = if (compact) 28.dp else 32.dp,
+                iconSize = 15.dp
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 2.dp, end = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Default Home Launcher",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        lineHeight = if (compact) 15.sp else 16.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary
+                )
+                Text(
+                    text = "Return straight to Infinity FE on Home",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        lineHeight = if (compact) 13.5.sp else 14.5.sp
+                    ),
+                    color = InfinityColors.TextSecondary
+                )
+            }
+            InfinityPillBadge(
+                text = if (isHomeActive) "ACTIVE" else "NOT SET",
+                accent = if (isHomeActive) InfinityColors.Success else InfinityColors.Warning,
+                filled = isHomeActive,
+                compact = true
+            )
         }
     }
 }
@@ -966,6 +1093,7 @@ private fun DualDisplaySchematicGraphic(
 private fun WizardPermissionsStep(
     scope: WizardFocusScope,
     uiState: InfinityUiState,
+    compactWidth: Boolean,
     compact: Boolean,
     glyphConfirm: String,
     onTouchInput: () -> Unit,
@@ -974,14 +1102,61 @@ private fun WizardPermissionsStep(
 ) {
     val perms = uiState.systemPermissions
     val allFilesGranted = perms.allFilesAccess
+    val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
+    val continueRowIndex = if (compactWidth) 5 else 3
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
+    WizardStepScaffold(
+        compact = compact,
+        footer = {
+            val (idxNext, focusNext) = scope.register("perm_continue", row = continueRowIndex, col = 0) {
+                onContinue()
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (allFilesGranted) {
+                        "All required permissions granted (${perms.grantedCount}/${perms.totalCount} total)"
+                    } else {
+                        "All Files Access is required before continuing"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                    color = if (allFilesGranted) InfinityColors.Success else InfinityColors.TextMuted,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
+                ConsoleFocusItem(
+                    focusKey = "wiz_perm_next",
+                    isSelected = focusNext,
+                    isControllerMode = scope.isControllerMode,
+                    accent = if (allFilesGranted) InfinityColors.AuroraEmerald else InfinityColors.Warning,
+                    shape = RoundedCornerShape(999.dp),
+                    focusedScale = 1.05f,
+                    onFocused = { scope.onSelectIndex(idxNext) }
+                ) {
+                    NeonGradientActionPill(
+                        label = if (allFilesGranted) "Continue to Storage" else "Grant All Files First",
+                        buttonGlyph = glyphConfirm,
+                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                        accent = if (allFilesGranted) InfinityColors.AuroraEmerald else InfinityColors.Warning,
+                        enabled = allFilesGranted,
+                        onClick = {
+                            onTouchInput()
+                            scope.onSelectIndex(idxNext)
+                            onContinue()
+                        }
+                    )
+                }
+            }
+        }
     ) {
         // Group 1: Required (1)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -997,10 +1172,9 @@ private fun WizardPermissionsStep(
                     } else {
                         "Grant All Files Access to auto-create Infinity FE folders"
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
                     color = if (allFilesGranted) InfinityColors.Success else InfinityColors.Warning,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -1017,6 +1191,7 @@ private fun WizardPermissionsStep(
                 isFocused = focusReq,
                 isControllerMode = scope.isControllerMode,
                 required = true,
+                compactWidth = compactWidth,
                 compact = compact,
                 onFocused = { scope.onSelectIndex(idxReq) },
                 onClick = {
@@ -1027,17 +1202,14 @@ private fun WizardPermissionsStep(
             )
         }
 
-        // Group 2: Optional Enhancements (4) in compact 2x2 grid
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Group 2: Optional Enhancements (4) — 2x2 on 6.0" wide, stacked full-width on 3.92" compact
+        Column(verticalArrangement = Arrangement.spacedBy(UiTokens.wizardSectionSpacing(compact))) {
             InfinityPillBadge(
                 text = "OPTIONAL ENHANCEMENTS (4)",
                 accent = InfinityColors.AuroraCyan,
                 compact = true
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-            ) {
+            if (compactWidth) {
                 val (idxOverlay, focusOverlay) = scope.register("perm_overlay", row = 1, col = 0) {
                     callbacks.onRequestOverlayPermission()
                 }
@@ -1051,17 +1223,17 @@ private fun WizardPermissionsStep(
                     isFocused = focusOverlay,
                     isControllerMode = scope.isControllerMode,
                     required = false,
+                    compactWidth = true,
                     compact = compact,
                     onFocused = { scope.onSelectIndex(idxOverlay) },
                     onClick = {
                         onTouchInput()
                         scope.onSelectIndex(idxOverlay)
                         callbacks.onRequestOverlayPermission()
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
 
-                val (idxUsage, focusUsage) = scope.register("perm_usage", row = 1, col = 1) {
+                val (idxUsage, focusUsage) = scope.register("perm_usage", row = 2, col = 0) {
                     callbacks.onRequestUsageStatsPermission()
                 }
                 PermissionDetailCard(
@@ -1074,21 +1246,17 @@ private fun WizardPermissionsStep(
                     isFocused = focusUsage,
                     isControllerMode = scope.isControllerMode,
                     required = false,
+                    compactWidth = true,
                     compact = compact,
                     onFocused = { scope.onSelectIndex(idxUsage) },
                     onClick = {
                         onTouchInput()
                         scope.onSelectIndex(idxUsage)
                         callbacks.onRequestUsageStatsPermission()
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-            ) {
-                val (idxNotif, focusNotif) = scope.register("perm_notif", row = 2, col = 0) {
+
+                val (idxNotif, focusNotif) = scope.register("perm_notif", row = 3, col = 0) {
                     callbacks.onRequestNotificationPermission()
                 }
                 PermissionDetailCard(
@@ -1101,17 +1269,17 @@ private fun WizardPermissionsStep(
                     isFocused = focusNotif,
                     isControllerMode = scope.isControllerMode,
                     required = false,
+                    compactWidth = true,
                     compact = compact,
                     onFocused = { scope.onSelectIndex(idxNotif) },
                     onClick = {
                         onTouchInput()
                         scope.onSelectIndex(idxNotif)
                         callbacks.onRequestNotificationPermission()
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
 
-                val (idxBatt, focusBatt) = scope.register("perm_battery", row = 2, col = 1) {
+                val (idxBatt, focusBatt) = scope.register("perm_battery", row = 4, col = 0) {
                     callbacks.onRequestUnrestrictedBattery()
                 }
                 PermissionDetailCard(
@@ -1124,60 +1292,122 @@ private fun WizardPermissionsStep(
                     isFocused = focusBatt,
                     isControllerMode = scope.isControllerMode,
                     required = false,
+                    compactWidth = true,
                     compact = compact,
                     onFocused = { scope.onSelectIndex(idxBatt) },
                     onClick = {
                         onTouchInput()
                         scope.onSelectIndex(idxBatt)
                         callbacks.onRequestUnrestrictedBattery()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Bottom Continue Row
-        val (idxNext, focusNext) = scope.register("perm_continue", row = 3, col = 0) {
-            onContinue()
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (allFilesGranted) {
-                    "All required permissions granted (${perms.grantedCount}/${perms.totalCount} total)"
-                } else {
-                    "All Files Access is required before continuing"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (allFilesGranted) InfinityColors.Success else InfinityColors.TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp)
-            )
-            ConsoleFocusItem(
-                focusKey = "wiz_perm_next",
-                isSelected = focusNext,
-                isControllerMode = scope.isControllerMode,
-                accent = if (allFilesGranted) InfinityColors.AuroraEmerald else InfinityColors.Warning,
-                shape = RoundedCornerShape(999.dp),
-                focusedScale = 1.05f,
-                onFocused = { scope.onSelectIndex(idxNext) }
-            ) {
-                NeonGradientActionPill(
-                    label = if (allFilesGranted) "Continue to Storage" else "Grant All Files First",
-                    buttonGlyph = glyphConfirm,
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                    accent = if (allFilesGranted) InfinityColors.AuroraEmerald else InfinityColors.Warning,
-                    enabled = allFilesGranted,
-                    onClick = {
-                        onTouchInput()
-                        scope.onSelectIndex(idxNext)
-                        onContinue()
                     }
                 )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    val (idxOverlay, focusOverlay) = scope.register("perm_overlay", row = 1, col = 0) {
+                        callbacks.onRequestOverlayPermission()
+                    }
+                    PermissionDetailCard(
+                        focusKey = "wiz_perm_overlay",
+                        title = "Display Over Other Apps",
+                        whyLine = "Why: Lets companion overlays float cleanly above games.",
+                        whenEnabledLine = "Enabled: In-game quick deck & status alerts.",
+                        icon = Icons.Rounded.TouchApp,
+                        granted = perms.displayOverOtherApps,
+                        isFocused = focusOverlay,
+                        isControllerMode = scope.isControllerMode,
+                        required = false,
+                        compactWidth = false,
+                        compact = compact,
+                        onFocused = { scope.onSelectIndex(idxOverlay) },
+                        onClick = {
+                            onTouchInput()
+                            scope.onSelectIndex(idxOverlay)
+                            callbacks.onRequestOverlayPermission()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    val (idxUsage, focusUsage) = scope.register("perm_usage", row = 1, col = 1) {
+                        callbacks.onRequestUsageStatsPermission()
+                    }
+                    PermissionDetailCard(
+                        focusKey = "wiz_perm_usage",
+                        title = "Usage Stats Access",
+                        whyLine = "Why: Detects active emulator foreground sessions.",
+                        whenEnabledLine = "Enabled: Accurate playtime tracking & screen yield.",
+                        icon = Icons.Rounded.QueryStats,
+                        granted = perms.usageStatsAccess,
+                        isFocused = focusUsage,
+                        isControllerMode = scope.isControllerMode,
+                        required = false,
+                        compactWidth = false,
+                        compact = compact,
+                        onFocused = { scope.onSelectIndex(idxUsage) },
+                        onClick = {
+                            onTouchInput()
+                            scope.onSelectIndex(idxUsage)
+                            callbacks.onRequestUsageStatsPermission()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    val (idxNotif, focusNotif) = scope.register("perm_notif", row = 2, col = 0) {
+                        callbacks.onRequestNotificationPermission()
+                    }
+                    PermissionDetailCard(
+                        focusKey = "wiz_perm_notif",
+                        title = "Notifications",
+                        whyLine = "Why: Surfaces progress while scraping & downloading.",
+                        whenEnabledLine = "Enabled: Live ROM transfer & scrape alerts.",
+                        icon = Icons.Rounded.Notifications,
+                        granted = perms.notifications,
+                        isFocused = focusNotif,
+                        isControllerMode = scope.isControllerMode,
+                        required = false,
+                        compactWidth = false,
+                        compact = compact,
+                        onFocused = { scope.onSelectIndex(idxNotif) },
+                        onClick = {
+                            onTouchInput()
+                            scope.onSelectIndex(idxNotif)
+                            callbacks.onRequestNotificationPermission()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    val (idxBatt, focusBatt) = scope.register("perm_battery", row = 2, col = 1) {
+                        callbacks.onRequestUnrestrictedBattery()
+                    }
+                    PermissionDetailCard(
+                        focusKey = "wiz_perm_battery",
+                        title = "Unrestricted Battery",
+                        whyLine = "Why: Keeps Android from throttling background jobs.",
+                        whenEnabledLine = "Enabled: Reliable large ROM downloads & scrapes.",
+                        icon = Icons.Rounded.BatteryChargingFull,
+                        granted = perms.unrestrictedBattery,
+                        isFocused = focusBatt,
+                        isControllerMode = scope.isControllerMode,
+                        required = false,
+                        compactWidth = false,
+                        compact = compact,
+                        onFocused = { scope.onSelectIndex(idxBatt) },
+                        onClick = {
+                            onTouchInput()
+                            scope.onSelectIndex(idxBatt)
+                            callbacks.onRequestUnrestrictedBattery()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -1194,6 +1424,7 @@ private fun PermissionDetailCard(
     isFocused: Boolean,
     isControllerMode: Boolean,
     required: Boolean,
+    compactWidth: Boolean,
     compact: Boolean,
     onFocused: () -> Unit,
     onClick: () -> Unit,
@@ -1210,17 +1441,23 @@ private fun PermissionDetailCard(
         isControllerMode = isControllerMode,
         accent = accent,
         focusedScale = 1.02f,
+        bringIntoViewOnFocus = true,
         onFocused = onFocused,
         modifier = modifier
             .fillMaxWidth()
-            .height(if (required) (if (compact) 68.dp else 76.dp) else (if (compact) 62.dp else 68.dp))
+            .wrapContentHeight()
+            .defaultMinSize(minHeight = UiTokens.wizardPermissionMinHeight(required, compact))
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .wrapContentHeight()
                 .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 6.dp),
+                .padding(
+                    horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
+                    vertical = UiTokens.wizardCardVerticalPadding(compact)
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1232,8 +1469,10 @@ private fun PermissionDetailCard(
                 iconSize = 15.dp
             )
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 2.dp, end = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1242,12 +1481,14 @@ private fun PermissionDetailCard(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            lineHeight = if (compact) 15.sp else 16.sp
+                        ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
                     )
                     InfinityPillBadge(
                         text = if (granted) "GRANTED" else "NOT GRANTED",
@@ -1258,17 +1499,19 @@ private fun PermissionDetailCard(
                 }
                 Text(
                     text = whyLine,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 9.5.sp else 10.sp),
-                    color = InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (compact) 10.sp else 10.5.sp,
+                        lineHeight = if (compact) 13.5.sp else 14.5.sp
+                    ),
+                    color = InfinityColors.TextSecondary
                 )
                 Text(
                     text = whenEnabledLine,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 9.5.sp else 10.sp),
-                    color = if (granted) InfinityColors.Success.copy(alpha = 0.9f) else InfinityColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (compact) 10.sp else 10.5.sp,
+                        lineHeight = if (compact) 13.5.sp else 14.5.sp
+                    ),
+                    color = if (granted) InfinityColors.Success.copy(alpha = 0.92f) else InfinityColors.TextMuted
                 )
             }
         }
@@ -1296,17 +1539,23 @@ internal fun WizardCompactToggleCard(
         isControllerMode = isControllerMode,
         accent = if (checked) accent else InfinityColors.AuroraViolet,
         focusedScale = 1.02f,
+        bringIntoViewOnFocus = true,
         onFocused = onFocused,
         modifier = modifier
             .fillMaxWidth()
-            .height(if (compact) 54.dp else 60.dp)
+            .wrapContentHeight()
+            .defaultMinSize(minHeight = UiTokens.wizardToggleMinHeight(compact))
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .wrapContentHeight()
                 .focusProperties { canFocus = false }
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 10.dp),
+                .padding(
+                    horizontal = UiTokens.wizardCardHorizontalPadding(compact),
+                    vertical = UiTokens.wizardCardVerticalPadding(compact)
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1317,21 +1566,26 @@ internal fun WizardCompactToggleCard(
                 size = if (compact) 28.dp else 32.dp,
                 iconSize = 15.dp
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 2.dp, end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        lineHeight = if (compact) 15.sp else 16.sp
+                    ),
                     fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = InfinityColors.TextPrimary
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        lineHeight = if (compact) 13.5.sp else 14.5.sp
+                    ),
+                    color = InfinityColors.TextSecondary
                 )
             }
             Switch(

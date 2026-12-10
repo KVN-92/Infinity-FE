@@ -37,8 +37,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 class AppContainer(val appContext: Context) {
+
+    val sharedHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
 
     val diagnosticsLogStore = DiagnosticsLogStore(appContext)
     private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
@@ -84,9 +92,10 @@ class AppContainer(val appContext: Context) {
         context = appContext,
         gameDao = database.gameDao(),
         diagnostics = diagnosticsLogStore,
-        workScheduler = backgroundWorkScheduler
+        workScheduler = backgroundWorkScheduler,
+        baseHttpClient = sharedHttpClient
     )
-    val rommClient = RommClient()
+    val rommClient = RommClient(client = sharedHttpClient)
     val rommRepository = RommRepository(
         client = rommClient,
         settingsRepository = settingsRepository,
@@ -101,9 +110,10 @@ class AppContainer(val appContext: Context) {
         metadataScraperManager = metadataScraperManager,
         diagnostics = diagnosticsLogStore,
         workScheduler = backgroundWorkScheduler,
-        settingsFlow = settingsRepository.settingsFlow
+        settingsFlow = settingsRepository.settingsFlow,
+        baseHttpClient = sharedHttpClient
     )
-    val raClient = RetroAchievementsClient()
+    val raClient = RetroAchievementsClient(client = sharedHttpClient)
     val raRepository = RetroAchievementsRepository(
         client = raClient,
         plannedAchievementDao = database.plannedAchievementDao(),
@@ -241,13 +251,17 @@ class AppContainer(val appContext: Context) {
     }
 
     suspend fun refreshInstalledPackagesAndApps() {
-        _installedPackages.value = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val installed = kotlinx.coroutines.withContext(Dispatchers.IO) {
             runCatching {
                 emulatorLauncher.queryInstalledPackages(appContext)
             }.getOrDefault(emptySet())
         }
+        _installedPackages.value = installed
         androidAppsRepository.refreshInstalledApps()
-        scanAndAutoAssignEmulators(overwriteExisting = false)
+        scanAndAutoAssignEmulators(
+            overwriteExisting = false,
+            preloadedInstalledPackages = installed
+        )
     }
 
     /**
@@ -260,11 +274,12 @@ class AppContainer(val appContext: Context) {
      * Auto-Detect button), updates all consoles to freshly detected defaults.
      */
     suspend fun scanAndAutoAssignEmulators(
-        overwriteExisting: Boolean
+        overwriteExisting: Boolean,
+        preloadedInstalledPackages: Set<String>? = null
     ): Pair<com.infinityfe.app.emulator.SystemEmulatorScanResult, Int> {
         _isScanningEmulators.value = true
         return try {
-            val installed = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val installed = preloadedInstalledPackages ?: kotlinx.coroutines.withContext(Dispatchers.IO) {
                 runCatching {
                     emulatorLauncher.queryInstalledPackages(appContext)
                 }.getOrDefault(_installedPackages.value)
@@ -275,7 +290,7 @@ class AppContainer(val appContext: Context) {
             val platforms = libraryRepository.platformsWithCount.first().map { it.platform }
             val customEmulators = libraryRepository.customEmulators.first()
 
-            val scanResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val scanResult = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 com.infinityfe.app.emulator.EmulatorAutoDetector.scanSystem(
                     context = appContext,
                     platformIds = platforms.map { it.id },
@@ -286,6 +301,7 @@ class AppContainer(val appContext: Context) {
             }
             _emulatorScanResult.value = scanResult
 
+            val pendingUpdates = LinkedHashMap<String, String?>()
             var appliedCount = 0
             for (platform in platforms) {
                 val detected = scanResult.recommendedByPlatform[platform.id]
@@ -308,9 +324,12 @@ class AppContainer(val appContext: Context) {
                     else -> false
                 }
                 if (shouldWrite) {
-                    libraryRepository.setPlatformDefaultEmulator(platform.id, detected?.emulatorId)
+                    pendingUpdates[platform.id] = detected?.emulatorId
                     if (detected != null) appliedCount++
                 }
+            }
+            if (pendingUpdates.isNotEmpty()) {
+                libraryRepository.setPlatformDefaultEmulators(pendingUpdates)
             }
 
             diagnosticsLogStore.info(

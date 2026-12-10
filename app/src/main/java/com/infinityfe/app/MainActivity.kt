@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -110,6 +111,10 @@ class MainActivity : ComponentActivity() {
     private var primaryFocusRequestNonce by mutableIntStateOf(0)
     private var userLeftMain = false
     private var isLaunchingInternalExternalIntent = false
+    private var verticalTestTopBounds: RectF? = null
+    private var verticalTestBottomBounds: RectF? = null
+    private var verticalTestControllerBounds: RectF? = null
+    private var swallowingDeadSpaceTouch = false
 
     private fun currentDisplayId(): Int = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -523,7 +528,16 @@ class MainActivity : ComponentActivity() {
                                         uiState = uiState,
                                         viewModel = viewModel,
                                         callbacks = callbacks,
-                                        gridColumns = currentGridColumns()
+                                        onDispatchVirtualKeyEvent = { keyEvent -> dispatchKeyEvent(keyEvent) },
+                                        onDispatchVirtualMotionEvent = { motionEvent -> dispatchGenericMotionEvent(motionEvent) },
+                                        onViewportBoundsChanged = { top, bottom, controller ->
+                                            verticalTestTopBounds = top
+                                            verticalTestBottomBounds = bottom
+                                            verticalTestControllerBounds = controller
+                                            if (top == null && bottom == null && controller == null) {
+                                                swallowingDeadSpaceTouch = false
+                                            }
+                                        }
                                     )
                                 }
                                 uiState.isDualScreenActive -> {
@@ -658,6 +672,48 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val state = viewModel.uiState.value
+        if (state.isVerticalTestActive) {
+            val hasUpperModal = state.detailGame != null ||
+                state.coordinator.launchFallback != null ||
+                state.coordinator.activePageOptionsMenu != null
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    swallowingDeadSpaceTouch = false
+                    if (!hasUpperModal) {
+                        val top = verticalTestTopBounds
+                        val bottom = verticalTestBottomBounds
+                        val controller = verticalTestControllerBounds
+                        if (top != null && bottom != null && controller != null) {
+                            val x = ev.x
+                            val y = ev.y
+                            val insideAllowedZone = top.contains(x, y) ||
+                                bottom.contains(x, y) ||
+                                controller.contains(x, y)
+                            if (!insideAllowedZone) {
+                                swallowingDeadSpaceTouch = true
+                                return true
+                            }
+                        }
+                    }
+                }
+                MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (swallowingDeadSpaceTouch) return true
+                }
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    if (swallowingDeadSpaceTouch) {
+                        swallowingDeadSpaceTouch = false
+                        return true
+                    }
+                }
+            }
+            // In Vertical Screen Testing Mode, touch-mode transitions are sensed strictly inside
+            // the primary simulated display container (never dead space or the virtual controller).
+            return super.dispatchTouchEvent(ev)
+        }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
             viewModel.onTouchInput()
         }

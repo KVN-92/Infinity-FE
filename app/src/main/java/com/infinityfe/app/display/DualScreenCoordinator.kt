@@ -956,6 +956,7 @@ class DualScreenCoordinator(
                     settingsDetailItemCount = targetCount,
                     focusedSettingsItemIndex = restoredIdx,
                     focusedSettingsItemMeta = null,
+                    settingsGridPositions = null,
                     activeTextEditId = null
                 )
             }
@@ -1046,6 +1047,32 @@ class DualScreenCoordinator(
             }
             current.copy(
                 focusedSettingsItemIndex = next,
+                rememberedDetailIndexByCategory = updatedCatMem,
+                rememberedDetailIndexBySubcategory = updatedSubMem
+            )
+        }
+    }
+
+    fun focusSettingsDetailItem(index: Int) {
+        _state.update { current ->
+            val count = current.settingsDetailItemCount
+            if (count <= 0) return@update current
+            val clamped = index.coerceIn(0, count - 1)
+            if (current.focusedSettingsItemIndex == clamped) return@update current
+            val sub = current.selectedSettingsSubcategory
+            val cat = current.selectedSettingsCategory ?: current.focusedSettingsCategory
+            val updatedSubMem = if (sub != null) {
+                current.rememberedDetailIndexBySubcategory + (sub to clamped)
+            } else {
+                current.rememberedDetailIndexBySubcategory
+            }
+            val updatedCatMem = if (sub == null) {
+                current.rememberedDetailIndexByCategory + (cat to clamped)
+            } else {
+                current.rememberedDetailIndexByCategory
+            }
+            current.copy(
+                focusedSettingsItemIndex = clamped,
                 rememberedDetailIndexByCategory = updatedCatMem,
                 rememberedDetailIndexBySubcategory = updatedSubMem
             )

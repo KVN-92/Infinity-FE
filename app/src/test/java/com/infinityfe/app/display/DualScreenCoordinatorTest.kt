@@ -457,36 +457,36 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun contextButtonPromptsUseLtRtPagesAndOmitBackAtPageRoots() {
+    fun contextButtonPromptsUseDeclutteredLabelsAndOmitBackAtPageRoots() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // State 1: Categories root (default XBOX uses LB/RB and LT/RT)
+        // State 1: Categories root (default XBOX uses LB/RB and omits Back at page root)
         val rootPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertTrue(rootPrompts.any { it.key == "LT/RT" && it.label == "Pages" })
         assertFalse(rootPrompts.any { it.key == "L2/R2" })
         assertFalse(rootPrompts.any { it.key == "B" })
-        assertEquals("Open Category", rootPrompts.first { it.highlighted }.label)
-        assertTrue(rootPrompts.any { it.key == "LB/RB" && it.label == "Category" })
+        assertEquals("Open", rootPrompts.first { it.highlighted }.label)
+        assertTrue(rootPrompts.any { it.key == "LB/RB" && it.label == "Group" })
+        assertTrue(rootPrompts.any { it.key == "View" && it.label == "Apps" })
 
         // State 2: Subcategories panel focused
         coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
         val inlinePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertEquals("Open Menu", inlinePrompts.first { it.highlighted }.label)
-        assertTrue(inlinePrompts.any { it.key == "◀" && it.label == "Categories" })
-        assertTrue(inlinePrompts.any { it.key == "LB/RB" && it.label == "Category" })
-        assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Categories" })
+        assertEquals("Open", inlinePrompts.first { it.highlighted }.label)
+        assertTrue(inlinePrompts.any { it.key == "LB/RB" && it.label == "Group" })
+        assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Back" })
 
-        // State 3: Option Menu focused (lazy list shows LB/RB Filter)
+        // State 3: Option Menu focused (lazy list shows LB/RB Filter + Y Search)
         coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
         val subpagePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Select", subpagePrompts.first { it.highlighted }.label)
         assertTrue(subpagePrompts.any { it.key == "LB/RB" && it.label == "Filter" })
-        assertTrue(subpagePrompts.any { it.key == "B" && it.label == "Subcategories" })
+        assertTrue(subpagePrompts.any { it.key == "Y" && it.label == "Search" })
+        assertTrue(subpagePrompts.any { it.key == "B" && it.label == "Back" })
 
         coordinator.selectSection(FrontendSection.DOWNLOADS)
         val dlPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertTrue(dlPrompts.any { it.key == "LT/RT" && it.label == "Pages" })
+        assertTrue(dlPrompts.any { it.key == "LB/RB" && it.label == "Tab" })
         assertFalse(dlPrompts.any { it.key == "B" })
     }
 
@@ -532,9 +532,7 @@ class DualScreenCoordinatorTest {
             assertTrue("${tc.style} confirm", prompts.any { it.key == tc.confirm })
             assertTrue("${tc.style} search", prompts.any { it.key == tc.search })
             assertTrue("${tc.style} bumpers", prompts.any { it.key == tc.bumpers && it.label == "Tier" })
-            assertTrue("${tc.style} triggers", prompts.any { it.key == tc.triggers && it.label == "Pages" })
             assertTrue("${tc.style} select", prompts.any { it.key == tc.select && it.label == "Apps" })
-            assertTrue("${tc.style} start", prompts.any { it.key == tc.start && it.label == "Settings" })
 
             val modalPrompts = contextButtonPromptsFor(
                 InfinityUiState(coordinator = coordinator.state.value, settings = settings, detailGame = sampleGame),
@@ -573,10 +571,9 @@ class DualScreenCoordinatorTest {
                 InfinityUiState(coordinator = coordinator.state.value, settings = settings)
             )
             assertTrue("$gen confirm", prompts.any { it.key == glyphs.confirm })
+            assertTrue("$gen search", prompts.any { it.key == glyphs.search })
             assertTrue("$gen bumpers", prompts.any { it.key == glyphs.bumpers && it.label == "Tier" })
-            assertTrue("$gen triggers", prompts.any { it.key == glyphs.triggers && it.label == "Pages" })
             assertTrue("$gen select", prompts.any { it.key == glyphs.select && it.label == "Apps" })
-            assertTrue("$gen start", prompts.any { it.key == glyphs.start && it.label == "Settings" })
 
             val raw = listOf(
                 ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
@@ -1031,15 +1028,15 @@ class DualScreenCoordinatorTest {
                 rommState = RommUiState(isConnected = true)
             )
         )
-        assertEquals("Keyboard", rommSearchPrompts.first { it.highlighted }.label)
-        assertTrue(rommSearchPrompts.any { it.key == "D-Pad ↓" })
+        assertEquals("Type", rommSearchPrompts.first { it.highlighted }.label)
+        assertTrue(rommSearchPrompts.any { it.key == "B" && it.label == "Back" })
         coordinator.setPageSearchBarFocused(false)
 
         // 4. Settings focused item metadata: TEXT_FIELD and STEPPER
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
         val categoryPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertTrue(categoryPrompts.any { it.key == "LB/RB" && it.label == "Category" })
+        assertTrue(categoryPrompts.any { it.key == "LB/RB" && it.label == "Group" })
 
         coordinator.selectSettingsSubcategory(SettingsSubcategory.ANALOG_SENSITIVITY)
         coordinator.setFocusedSettingsItemMeta(
@@ -1051,9 +1048,9 @@ class DualScreenCoordinatorTest {
             )
         )
         val stepperPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertTrue(stepperPrompts.any { it.key == "◀/▶" && it.label == "Adjust" })
+        assertEquals("Step", stepperPrompts.first { it.highlighted }.label)
         assertTrue(stepperPrompts.any { it.key == "X" && it.label == "Reset" })
-        assertTrue(stepperPrompts.any { it.key == "B" && it.label == "Subcategories" })
+        assertTrue(stepperPrompts.any { it.key == "B" && it.label == "Back" })
 
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(
@@ -1063,7 +1060,7 @@ class DualScreenCoordinatorTest {
             )
         )
         val textFieldPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertEquals("Keyboard", textFieldPrompts.first { it.highlighted }.label)
+        assertEquals("Type", textFieldPrompts.first { it.highlighted }.label)
 
         // 5. Game Detail Modal Notes & Scrape Title slots (fixed indices 3 and 4)
         val sampleGame = GameEntity(

@@ -1,0 +1,1009 @@
+package com.infinityfe.app.ui.viewmodel
+
+import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.repository.visibleAppDrawerApps
+import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
+import com.infinityfe.app.display.AndroidAppFilterTab
+import com.infinityfe.app.display.DownloadsFilterTab
+import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.ModalGamepadCommand
+import com.infinityfe.app.display.SettingsSubcategory
+import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.downloads.DownloadStatus
+import com.infinityfe.app.retroachievements.AchievementPlanner
+import com.infinityfe.app.retroachievements.RaAchievementFilter
+import com.infinityfe.app.retroachievements.RaGameFilter
+import com.infinityfe.app.retroachievements.RaSubTab
+import com.infinityfe.app.romm.RommRom
+import com.infinityfe.app.ui.components.buildFallbackActionItems
+import com.infinityfe.app.ui.input.GamepadAction
+import com.infinityfe.app.ui.input.handleSettingsGamepadAction
+
+internal fun InfinityViewModel.handleCompanionGamepadActionImpl(action: GamepadAction): Boolean {
+    val coord = uiState.value.coordinator
+    val activeSession = coord.activeSession ?: return false
+    if (coord.secondarySuppressedForSession) return false
+
+    if (coord.activeTextEditId != null) {
+        if (action == GamepadAction.BACK) {
+            coordinator.endTextEdit()
+        }
+        return true
+    }
+
+    if (coord.isCompanionBlackout) {
+        coordinator.setCompanionBlackout(false)
+        return true
+    }
+    if (action == GamepadAction.TOGGLE_APP_DRAWER) {
+        coordinator.toggleAppDrawerFromController()
+        return true
+    }
+    return when (action) {
+        GamepadAction.FAVORITE -> {
+            toggleActiveSessionPaused()
+            true
+        }
+        GamepadAction.BACK -> {
+            endActiveSession()
+            true
+        }
+        GamepadAction.CONFIRM -> {
+            coordinator.beginTextEdit("companion_notes_${activeSession.gameId}")
+            true
+        }
+        else -> false
+    }
+}
+
+internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
+    val state = uiState.value
+    val coord = state.coordinator
+
+    if (coord.activeTextEditId != null) return true
+
+    if (coord.emulatorPickerTarget != null) {
+        coordinator.beginTextEdit("emulator_picker_search")
+        return true
+    }
+
+    if (coord.activeOverlayModalKey != null) {
+        return false
+    }
+
+    if (state.isHydrated && !state.settings.onboardingComplete) {
+        return false
+    }
+
+    if (coord.isAppDrawerOpen) {
+        coordinator.setPageSearchBarFocused(true)
+        coordinator.beginTextEdit("app_drawer_search")
+        return true
+    }
+
+    return when (coord.activeSection) {
+        FrontendSection.LOCAL_LIBRARY -> {
+            val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+                parseCustomFolderId(coord.openedConsoleId) != null
+            when {
+                isAndroidOrCustomFolderOpen -> {
+                    coordinator.setPageSearchBarFocused(true)
+                    coordinator.beginTextEdit("android_apps_search")
+                    true
+                }
+                coord.openedConsoleId != null -> {
+                    coordinator.setPageSearchBarFocused(true)
+                    coordinator.beginTextEdit("library_search")
+                    true
+                }
+                else -> {
+                    val console = state.highlightedConsole ?: state.consoleTiles.firstOrNull()
+                    if (console != null) {
+                        openConsole(console.id)
+                        coordinator.setPageSearchBarFocused(true)
+                        coordinator.beginTextEdit("library_search")
+                        true
+                    } else false
+                }
+            }
+        }
+        FrontendSection.ROMM_SERVER -> {
+            if (state.rommState.isConnected) {
+                coordinator.setPageSearchBarFocused(true)
+                coordinator.beginTextEdit("romm_search")
+                true
+            } else false
+        }
+        FrontendSection.RETRO_ACHIEVEMENTS -> {
+            if (state.raState.isLoggedIn) {
+                coordinator.setPageSearchBarFocused(true)
+                coordinator.beginTextEdit("ra_search")
+                true
+            } else false
+        }
+        FrontendSection.SETTINGS -> {
+            when (coord.selectedSettingsSubcategory) {
+                SettingsSubcategory.MANAGE_ALL_EMULATORS -> {
+                    coordinator.beginTextEdit("settings_manage_emulators_search")
+                    true
+                }
+                SettingsSubcategory.PLATFORM_FOLDERS -> {
+                    coordinator.beginTextEdit("settings_platform_folder_search")
+                    true
+                }
+                SettingsSubcategory.DIAGNOSTICS_LOGS -> {
+                    coordinator.beginTextEdit("settings_diagnostics_search")
+                    true
+                }
+                else -> false
+            }
+        }
+        FrontendSection.DOWNLOADS -> false
+    }
+}
+
+internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): Boolean {
+    val state = uiState.value
+
+    // 1. Active text edit IME Guard: swallow navigation behind keyboard, BACK ends edit
+    if (state.coordinator.activeTextEditId != null) {
+        if (action == GamepadAction.BACK ||
+            (action == GamepadAction.SEARCH && state.coordinator.activeTextEditId == "emulator_picker_search")
+        ) {
+            coordinator.endTextEdit()
+        }
+        return true
+    }
+
+    // Exit Bottom Dock wiggle edit mode on [B] press
+    if (state.coordinator.isBottomDockEditMode && action == GamepadAction.BACK) {
+        coordinator.setBottomDockEditMode(false)
+        return true
+    }
+
+    // 2. Exclusive SEARCH action (bound solely to tapping Y across all screens)
+    if (action == GamepadAction.SEARCH) {
+        val searchHandled = openSearchFromControllerImpl()
+        if (searchHandled) return true
+    }
+
+    // 3. Active in-window overlay dialog (CustomEmulator, CollectionEditor, FolderEditor, FolderAppPicker)
+    if (state.coordinator.activeOverlayModalKey != null) {
+        val cmd = when (action) {
+            GamepadAction.UP -> ModalGamepadCommand.UP
+            GamepadAction.DOWN -> ModalGamepadCommand.DOWN
+            GamepadAction.LEFT -> ModalGamepadCommand.LEFT
+            GamepadAction.RIGHT -> ModalGamepadCommand.RIGHT
+            GamepadAction.CONFIRM -> ModalGamepadCommand.CONFIRM
+            GamepadAction.BACK -> ModalGamepadCommand.BACK
+            GamepadAction.FAVORITE -> ModalGamepadCommand.SECONDARY
+            GamepadAction.PREV_PLATFORM -> ModalGamepadCommand.PREV_TAB
+            GamepadAction.NEXT_PLATFORM -> ModalGamepadCommand.NEXT_TAB
+            else -> null
+        }
+        if (cmd != null) {
+            coordinator.dispatchOverlayModalCommand(cmd)
+        }
+        return true
+    }
+
+    // 3b. Active Startup Setup Wizard (gates Home until onboardingComplete == true)
+    if (state.isHydrated && !state.settings.onboardingComplete && state.coordinator.emulatorPickerTarget == null) {
+        return handleWizardGamepadAction(state, action)
+    }
+
+    // 4. Emulator Launch Fallback overlay
+    val activeFallback = state.coordinator.launchFallback
+    if (activeFallback != null) {
+        val actions = buildFallbackActionItems(activeFallback)
+        val safeCount = actions.size.coerceAtLeast(1)
+        val idx = state.coordinator.launchFallbackFocusIndex.coerceIn(0, safeCount - 1)
+        return when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                coordinator.moveLaunchFallbackFocus(-1, safeCount)
+                true
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                coordinator.moveLaunchFallbackFocus(1, safeCount)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                actions.getOrNull(idx)?.let(::executeLaunchFallbackAction)
+                true
+            }
+            GamepadAction.BACK -> {
+                dismissLaunchFallback()
+                true
+            }
+            else -> true
+        }
+    }
+
+    // 5. Page Options Menu overlay
+    state.coordinator.activePageOptionsMenu?.let { menuKind ->
+        val options = buildPageOptions(state, menuKind)
+        val safeCount = options.size.coerceAtLeast(1)
+        val idx = state.coordinator.pageOptionsFocusIndex.coerceIn(0, safeCount - 1)
+        return when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                coordinator.movePageOptionsFocus(-1, safeCount)
+                true
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                coordinator.movePageOptionsFocus(1, safeCount)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                options.getOrNull(idx)?.let { executePageOption(menuKind, it.id) }
+                true
+            }
+            GamepadAction.BACK -> {
+                coordinator.closePageOptionsMenu()
+                true
+            }
+            else -> true
+        }
+    }
+
+    // 6. Game Detail modal
+    val detailGame = state.detailGame
+    if (detailGame != null) {
+        // Fixed focus slots: 0 = Launch Game, 1 = Emulator Override (opens grouped picker),
+        // 2 = Verify ROM, 3 = Notes field, 4 = Scrape Title field
+        val focusItemCount = 5
+        val idx = state.coordinator.detailModalFocusIndex.coerceIn(0, focusItemCount - 1)
+        return when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                coordinator.moveDetailModalFocus(-1, focusItemCount)
+                true
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                coordinator.moveDetailModalFocus(1, focusItemCount)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                when (idx) {
+                    0 -> launchGame(detailGame)
+                    1 -> openEmulatorPickerForGame(detailGame.id)
+                    2 -> verifyDetailGameRom()
+                    3 -> coordinator.beginTextEdit("detail_notes_${detailGame.id}")
+                    4 -> coordinator.beginTextEdit("detail_scrape_query_${detailGame.id}")
+                }
+                true
+            }
+            GamepadAction.FAVORITE -> {
+                toggleFavorite(detailGame.id)
+                true
+            }
+            GamepadAction.PREV_PLATFORM -> {
+                toggleHidden(detailGame.id)
+                true
+            }
+            GamepadAction.BACK -> {
+                closeDetails()
+                true
+            }
+            else -> false
+        }
+    }
+
+    // 6. App Drawer toggle & controller navigation
+    if (action == GamepadAction.TOGGLE_APP_DRAWER) {
+        if (!state.isDualSimulatedOrActive || (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerOnPrimaryTop)) {
+            coordinator.toggleAppDrawerFromController()
+            return true
+        }
+        return false
+    }
+
+    if (state.coordinator.isAppDrawerOpen &&
+        (state.coordinator.appDrawerOnPrimaryTop || (!state.isDualSimulatedOrActive && state.coordinator.appDrawerControllerFocused))
+    ) {
+        if (state.coordinator.appDrawerOnPrimaryTop && !state.coordinator.appDrawerControllerFocused) {
+            coordinator.setAppDrawerControllerFocused(true)
+        }
+        return handleAppDrawerGamepad(state, action)
+    }
+
+    // 7. Global shortcuts available regardless of section
+    when (action) {
+        GamepadAction.PREV_SECTION -> {
+            cycleSection(-1)
+            return true
+        }
+        GamepadAction.NEXT_SECTION -> {
+            cycleSection(1)
+            return true
+        }
+        GamepadAction.SWAP_SCREENS -> {
+            toggleScreenSwap()
+            return true
+        }
+        GamepadAction.SETTINGS -> {
+            if (state.coordinator.activeSection == FrontendSection.SETTINGS) {
+                selectSection(FrontendSection.LOCAL_LIBRARY)
+            } else {
+                selectSection(FrontendSection.SETTINGS)
+            }
+            return true
+        }
+        else -> Unit
+    }
+
+    val coord = state.coordinator
+    return when (coord.activeSection) {
+        FrontendSection.LOCAL_LIBRARY -> handleLocalLibraryGamepad(state, action)
+        FrontendSection.ROMM_SERVER -> handleRommGamepad(state, action)
+        FrontendSection.RETRO_ACHIEVEMENTS -> handleRetroAchievementsGamepad(state, action)
+        FrontendSection.DOWNLOADS -> handleDownloadsGamepad(state, action)
+        FrontendSection.SETTINGS -> handleSettingsGamepadAction(coordinator, action)
+    }
+}
+
+private fun InfinityViewModel.handleAppDrawerGamepad(
+    state: InfinityUiState,
+    action: GamepadAction
+): Boolean {
+    val coord = state.coordinator
+    val menuPkg = coord.appDrawerActionMenuPackage
+    if (menuPkg != null) {
+        val actionApp = state.androidApps.firstOrNull { it.packageName == menuPkg }
+        if (actionApp == null) {
+            coordinator.closeAppDrawerActionMenu()
+            return true
+        }
+        val actions = buildAppQuickActions(
+            app = actionApp,
+            isDualScreen = state.isDualScreenActive,
+            dockSlots = state.settings.bottomDockPackages,
+            contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
+            dockSlotCount = state.settings.bottomDockSlotCount
+        )
+        val idx = coord.appDrawerActionMenuFocusIndex.coerceIn(0, actions.lastIndex)
+        return when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                coordinator.moveAppDrawerActionMenuFocus(-1, actions.size)
+                true
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                coordinator.moveAppDrawerActionMenuFocus(1, actions.size)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                actions.getOrNull(idx)?.let { executeAppQuickAction(actionApp, it) }
+                true
+            }
+            GamepadAction.BACK -> {
+                coordinator.closeAppDrawerActionMenu()
+                true
+            }
+            else -> true
+        }
+    }
+
+    if (coord.pageSearchBarFocused) {
+        return when (action) {
+            GamepadAction.CONFIRM -> {
+                coordinator.beginTextEdit("app_drawer_search")
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.setPageSearchBarFocused(false)
+                true
+            }
+            GamepadAction.BACK -> {
+                if (coord.appDrawerSearchQuery.isNotBlank()) {
+                    coordinator.setAppDrawerSearchQuery("")
+                } else {
+                    coordinator.setPageSearchBarFocused(false)
+                }
+                true
+            }
+            else -> true
+        }
+    }
+
+    val apps = visibleAppDrawerApps(state.androidApps, coord.appDrawerSearchQuery)
+    val selectedApp = apps.firstOrNull { it.packageName == coord.selectedAppDrawerPackage }
+        ?: apps.firstOrNull()
+    val drawerCols = if (coord.appDrawerOnPrimaryTop || !state.isDualSimulatedOrActive) 5 else 4
+
+    return when (action) {
+        GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.UP, GamepadAction.DOWN -> {
+            if (apps.isEmpty()) {
+                if (action == GamepadAction.UP) {
+                    coordinator.setPageSearchBarFocused(true)
+                }
+                return true
+            }
+            val idx = apps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
+            if (action == GamepadAction.UP && idx < drawerCols) {
+                coordinator.setPageSearchBarFocused(true)
+                return true
+            }
+            val step = when (action) {
+                GamepadAction.LEFT -> -1
+                GamepadAction.RIGHT -> 1
+                GamepadAction.UP -> -drawerCols
+                GamepadAction.DOWN -> drawerCols
+                else -> 0
+            }
+            val nextIdx = (idx + step).coerceIn(0, apps.lastIndex)
+            coordinator.selectAppDrawerPackage(apps[nextIdx].packageName)
+            true
+        }
+        GamepadAction.CONFIRM -> {
+            val target = selectedApp ?: return true
+            val assignSlot = coord.appDrawerAssigningDockSlot
+            if (assignSlot != null) {
+                setBottomDockSlot(assignSlot, target.packageName)
+            } else {
+                launchAndroidAppSmart(target.packageName)
+            }
+            true
+        }
+        GamepadAction.FAVORITE -> {
+            selectedApp?.let { toggleAppFavorite(it.packageName) }
+            true
+        }
+        GamepadAction.BACK -> {
+            if (coord.appDrawerSearchQuery.isNotBlank()) {
+                coordinator.setAppDrawerSearchQuery("")
+            } else {
+                coordinator.closeAppDrawer()
+            }
+            true
+        }
+        else -> true
+    }
+}
+
+private fun InfinityViewModel.handleLocalLibraryGamepad(
+    state: InfinityUiState,
+    action: GamepadAction
+): Boolean {
+    val coord = state.coordinator
+    val isAndroidFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+        parseCustomFolderId(coord.openedConsoleId) != null
+    if (isAndroidFolderOpen) {
+        if (coord.pageSearchBarFocused) {
+            return when (action) {
+                GamepadAction.CONFIRM -> {
+                    coordinator.beginTextEdit("android_apps_search")
+                    true
+                }
+                GamepadAction.DOWN -> {
+                    coordinator.setPageSearchBarFocused(false)
+                    true
+                }
+                GamepadAction.BACK -> {
+                    if (coord.androidAppSearchQuery.isNotEmpty()) {
+                        coordinator.setAndroidAppSearchQuery("")
+                    } else {
+                        coordinator.setPageSearchBarFocused(false)
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+
+        val filteredApps = state.currentAndroidFolderApps.filter { app ->
+            val matchesTab = when (coord.androidAppTab) {
+                AndroidAppFilterTab.FAVORITES -> app.isFavorite
+                else -> true
+            }
+            val q = coord.androidAppSearchQuery.trim()
+            val matchesSearch = q.isEmpty() ||
+                app.label.contains(q, ignoreCase = true) ||
+                app.packageName.contains(q, ignoreCase = true)
+            matchesTab && matchesSearch
+        }
+        val selectedApp = filteredApps.firstOrNull { it.packageName == coord.selectedAndroidAppPackage }
+            ?: filteredApps.firstOrNull()
+
+        return when (action) {
+            GamepadAction.UP -> {
+                val idx = filteredApps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
+                if (filteredApps.isEmpty() || idx == 0) {
+                    coordinator.setPageSearchBarFocused(true)
+                } else {
+                    coordinator.selectAndroidAppPackage(filteredApps[idx - 1].packageName)
+                }
+                true
+            }
+            GamepadAction.LEFT -> {
+                if (filteredApps.isEmpty()) false
+                else {
+                    val idx = filteredApps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
+                    coordinator.selectAndroidAppPackage(filteredApps[(idx - 1).coerceAtLeast(0)].packageName)
+                    true
+                }
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                if (filteredApps.isEmpty()) false
+                else {
+                    val idx = filteredApps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
+                    val next = filteredApps[(idx + 1).coerceAtMost(filteredApps.lastIndex)]
+                    coordinator.selectAndroidAppPackage(next.packageName)
+                    true
+                }
+            }
+            GamepadAction.PREV_PLATFORM -> {
+                cycleOpenedLibraryFolder(-1)
+                true
+            }
+            GamepadAction.NEXT_PLATFORM -> {
+                cycleOpenedLibraryFolder(1)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                selectedApp?.let { launchAndroidAppSmart(it.packageName); true } ?: false
+            }
+            GamepadAction.FAVORITE -> {
+                selectedApp?.let { toggleAppFavorite(it.packageName); true } ?: false
+            }
+            GamepadAction.BACK -> {
+                if (coord.androidAppSearchQuery.isNotEmpty()) {
+                    coordinator.setAndroidAppSearchQuery("")
+                } else {
+                    closeOpenedConsole()
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    val onConsoleLevel1 = coord.openedConsoleId == null
+
+    if (onConsoleLevel1) {
+        return when (action) {
+            GamepadAction.LEFT -> { moveLocalLibraryCarouselHorizontal(-1); true }
+            GamepadAction.RIGHT -> { moveLocalLibraryCarouselHorizontal(1); true }
+            GamepadAction.UP -> { moveLocalLibraryCarouselTier(-1); true }
+            GamepadAction.DOWN -> { moveLocalLibraryCarouselTier(1); true }
+            GamepadAction.CONFIRM -> state.highlightedConsole?.let { openConsole(it.id); true } ?: false
+            GamepadAction.PREV_PLATFORM -> { jumpLocalLibraryCarouselGroup(-1); true }
+            GamepadAction.NEXT_PLATFORM -> { jumpLocalLibraryCarouselGroup(1); true }
+            GamepadAction.BACK -> when {
+                coord.searchQuery.isNotEmpty() -> { setSearchQuery(""); true }
+                coord.inConsolesFolder || coord.openedConsoleCategory != null -> { closeOpenedConsole(); true }
+                else -> true
+            }
+            else -> false
+        }
+    }
+
+    if (coord.pageSearchBarFocused) {
+        return when (action) {
+            GamepadAction.CONFIRM -> {
+                coordinator.beginTextEdit("library_search")
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.setPageSearchBarFocused(false)
+                true
+            }
+            GamepadAction.BACK -> {
+                if (coord.searchQuery.isNotEmpty()) {
+                    setSearchQuery("")
+                } else {
+                    coordinator.setPageSearchBarFocused(false)
+                }
+                true
+            }
+            else -> true
+        }
+    }
+
+    return when (action) {
+        GamepadAction.LEFT -> { moveGameSelection(-1, 0, 1); true }
+        GamepadAction.RIGHT -> { moveGameSelection(1, 0, 1); true }
+        GamepadAction.UP -> {
+            val games = state.displayedGames
+            val currentIdx = games.indexOfFirst { it.id == state.selectedGame?.id }.coerceAtLeast(0)
+            if (games.isEmpty() || currentIdx == 0) {
+                coordinator.setPageSearchBarFocused(true)
+            } else {
+                moveGameSelection(0, -1, 1)
+            }
+            true
+        }
+        GamepadAction.DOWN -> { moveGameSelection(0, 1, 1); true }
+        GamepadAction.CONFIRM -> state.selectedGame?.let { launchGame(it); true } ?: false
+        GamepadAction.FAVORITE -> state.selectedGame?.let { toggleFavorite(it.id); true } ?: false
+        GamepadAction.PREV_PLATFORM -> {
+            cycleOpenedLibraryFolder(-1)
+            true
+        }
+        GamepadAction.NEXT_PLATFORM -> {
+            cycleOpenedLibraryFolder(1)
+            true
+        }
+        GamepadAction.BACK -> {
+            if (coord.searchQuery.isNotEmpty()) {
+                setSearchQuery("")
+            } else {
+                closeOpenedConsole()
+            }
+            true
+        }
+        else -> false
+    }
+}
+
+private fun InfinityViewModel.handleRommGamepad(
+    state: InfinityUiState,
+    action: GamepadAction
+): Boolean {
+    val romm = state.rommState
+    if (!romm.isConnected) {
+        return when (action) {
+            GamepadAction.UP -> {
+                coordinator.moveRommLoginFocus(-1)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.moveRommLoginFocus(1)
+                true
+            }
+            GamepadAction.LEFT, GamepadAction.RIGHT -> {
+                coordinator.stepRommLogin()
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                coordinator.activateRommLogin()
+                true
+            }
+            GamepadAction.BACK -> true
+            else -> false
+        }
+    }
+
+    if (state.coordinator.pageSearchBarFocused) {
+        return when (action) {
+            GamepadAction.CONFIRM -> {
+                coordinator.beginTextEdit("romm_search")
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.setPageSearchBarFocused(false)
+                true
+            }
+            GamepadAction.BACK -> {
+                if (romm.searchQuery.isNotBlank()) {
+                    searchRommRoms("")
+                } else {
+                    coordinator.setPageSearchBarFocused(false)
+                }
+                true
+            }
+            else -> true
+        }
+    }
+
+    val showRomsList = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
+    if (!showRomsList) {
+        return when (action) {
+            GamepadAction.LEFT -> { moveRommCarouselHorizontal(-1); true }
+            GamepadAction.RIGHT -> { moveRommCarouselHorizontal(1); true }
+            GamepadAction.UP -> { moveRommCarouselTier(-1); true }
+            GamepadAction.DOWN -> { moveRommCarouselTier(1); true }
+            GamepadAction.PREV_PLATFORM -> { jumpRommCarouselTier(-1); true }
+            GamepadAction.NEXT_PLATFORM -> { jumpRommCarouselTier(1); true }
+            GamepadAction.CONFIRM -> romm.highlightedPlatform?.let { openRommPlatform(it.id); true } ?: false
+            GamepadAction.BACK -> true
+            else -> false
+        }
+    }
+
+    val roms = state.displayedRommRoms
+    val currentRom = romm.selectedRom
+    val romIdx = roms.indexOfFirst { it.id == currentRom?.id }.coerceAtLeast(0)
+    return when (action) {
+        GamepadAction.UP -> {
+            if (roms.isEmpty() || romIdx == 0) {
+                coordinator.setPageSearchBarFocused(true)
+            } else {
+                selectRommRom(roms[romIdx - 1].id)
+            }
+            true
+        }
+        GamepadAction.LEFT -> {
+            if (roms.isEmpty()) false
+            else {
+                selectRommRom(roms[(romIdx - 1).coerceAtLeast(0)].id)
+                true
+            }
+        }
+        GamepadAction.DOWN, GamepadAction.RIGHT -> {
+            if (roms.isEmpty()) false
+            else {
+                val nextIdx = (romIdx + 1).coerceAtMost(roms.lastIndex)
+                selectRommRom(roms[nextIdx].id)
+                if (nextIdx == roms.lastIndex && romm.canLoadMore) {
+                    loadMoreRommRoms()
+                }
+                true
+            }
+        }
+        GamepadAction.PREV_PLATFORM, GamepadAction.NEXT_PLATFORM -> {
+            val platforms = romm.platforms
+            if (platforms.isEmpty()) false
+            else {
+                val delta = if (action == GamepadAction.PREV_PLATFORM) -1 else 1
+                val pIdx = platforms.indexOfFirst { it.id == romm.openedPlatformId }.coerceAtLeast(0)
+                openRommPlatform(platforms[(pIdx + delta).mod(platforms.size)].id)
+                true
+            }
+        }
+        GamepadAction.CONFIRM -> {
+            if (currentRom == null) false
+            else {
+                val localMatch = state.matchedLocalGameByRomId[currentRom.id]
+                    ?: findMatchingLocalGame(currentRom, state.allGames)
+                if (localMatch != null) launchGame(localMatch) else downloadRommRom(currentRom)
+                true
+            }
+        }
+        GamepadAction.FAVORITE -> currentRom?.let { downloadRommRom(it); true } ?: false
+        GamepadAction.BACK -> {
+            if (romm.searchQuery.isNotBlank()) searchRommRoms("")
+            else closeOpenedRommPlatform()
+            true
+        }
+        else -> false
+    }
+}
+
+private fun InfinityViewModel.handleRetroAchievementsGamepad(
+    state: InfinityUiState,
+    action: GamepadAction
+): Boolean {
+    val ra = state.raState
+    if (!ra.isLoggedIn) {
+        return when (action) {
+            GamepadAction.UP -> {
+                coordinator.moveRaLoginFocus(-1, 3)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.moveRaLoginFocus(1, 3)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                coordinator.activateRaLogin()
+                true
+            }
+            GamepadAction.BACK -> true
+            else -> false
+        }
+    }
+
+    val detail = ra.selectedGameDetail
+    if (ra.selectedGameId != null) {
+        val filtered = detail?.let {
+            AchievementPlanner.filterAndSortAchievements(
+                achievements = it.achievements,
+                distinctPlayers = it.numDistinctPlayers,
+                filter = ra.achievementFilter,
+                sort = ra.achievementSort,
+                plannedIds = ra.plannedIds
+            )
+        }.orEmpty()
+        val selectedAch = filtered.firstOrNull { it.id == state.coordinator.selectedRaAchievementId }
+            ?: filtered.firstOrNull()
+        return when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                if (filtered.isEmpty()) false
+                else {
+                    val idx = filtered.indexOfFirst { it.id == selectedAch?.id }.coerceAtLeast(0)
+                    coordinator.selectRaAchievement(filtered[(idx - 1).coerceAtLeast(0)].id)
+                    true
+                }
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                if (filtered.isEmpty()) false
+                else {
+                    val idx = filtered.indexOfFirst { it.id == selectedAch?.id }.coerceAtLeast(0)
+                    coordinator.selectRaAchievement(filtered[(idx + 1).coerceAtMost(filtered.lastIndex)].id)
+                    true
+                }
+            }
+            GamepadAction.PREV_PLATFORM, GamepadAction.NEXT_PLATFORM -> {
+                val filters = RaAchievementFilter.entries
+                val delta = if (action == GamepadAction.PREV_PLATFORM) -1 else 1
+                val next = filters[(filters.indexOf(ra.achievementFilter) + delta).mod(filters.size)]
+                setRaAchievementFilter(next)
+                true
+            }
+            GamepadAction.CONFIRM, GamepadAction.FAVORITE -> {
+                if (detail != null && selectedAch != null && !selectedAch.isEarned) {
+                    togglePlanAchievement(detail, selectedAch)
+                    true
+                } else {
+                    false
+                }
+            }
+            GamepadAction.BACK -> {
+                closeSelectedRaGame()
+                coordinator.selectRaAchievement(null)
+                true
+            }
+            else -> false
+        }
+    }
+
+    if (state.coordinator.pageSearchBarFocused) {
+        return when (action) {
+            GamepadAction.CONFIRM -> {
+                coordinator.beginTextEdit("ra_search")
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.setPageSearchBarFocused(false)
+                true
+            }
+            GamepadAction.BACK -> {
+                if (ra.searchQuery.isNotBlank()) {
+                    setRaSearchQuery("")
+                } else {
+                    coordinator.setPageSearchBarFocused(false)
+                }
+                true
+            }
+            else -> true
+        }
+    }
+
+    return when (action) {
+        GamepadAction.PREV_PLATFORM, GamepadAction.NEXT_PLATFORM -> {
+            val tabs = RaSubTab.entries
+            val delta = if (action == GamepadAction.PREV_PLATFORM) -1 else 1
+            selectRaSubTab(tabs[(tabs.indexOf(ra.activeSubTab) + delta).mod(tabs.size)])
+            true
+        }
+        GamepadAction.BACK -> {
+            if (ra.searchQuery.isNotBlank()) setRaSearchQuery("")
+            true
+        }
+        GamepadAction.UP, GamepadAction.LEFT, GamepadAction.DOWN, GamepadAction.RIGHT,
+        GamepadAction.CONFIRM, GamepadAction.FAVORITE -> when (ra.activeSubTab) {
+            RaSubTab.MY_GAMES -> {
+                val games = ra.filteredGames
+                val highlighted = games.firstOrNull { it.gameId == state.coordinator.highlightedRaGameId }
+                    ?: games.firstOrNull()
+                val idx = games.indexOfFirst { it.gameId == highlighted?.gameId }.coerceAtLeast(0)
+                when (action) {
+                    GamepadAction.UP -> if (games.isEmpty() || idx == 0) {
+                        coordinator.setPageSearchBarFocused(true); true
+                    } else {
+                        coordinator.highlightRaGame(games[idx - 1].gameId); true
+                    }
+                    GamepadAction.LEFT -> if (games.isNotEmpty()) {
+                        coordinator.highlightRaGame(games[(idx - 1).coerceAtLeast(0)].gameId); true
+                    } else false
+                    GamepadAction.DOWN, GamepadAction.RIGHT -> if (games.isNotEmpty()) {
+                        coordinator.highlightRaGame(games[(idx + 1).coerceAtMost(games.lastIndex)].gameId); true
+                    } else false
+                    GamepadAction.CONFIRM -> highlighted?.let {
+                        coordinator.selectRaAchievement(null)
+                        selectRaGame(it.gameId)
+                        true
+                    } ?: false
+                    GamepadAction.FAVORITE -> {
+                        val filters = RaGameFilter.entries
+                        setRaGameFilter(filters[(filters.indexOf(ra.gameFilter) + 1) % filters.size])
+                        true
+                    }
+                    else -> false
+                }
+            }
+            RaSubTab.PLANNER -> {
+                val plans = ra.plannedAchievements
+                val selectedPlan = plans.firstOrNull { it.achievementId == state.coordinator.selectedPlannedAchievementId }
+                    ?: plans.firstOrNull()
+                val idx = plans.indexOfFirst { it.achievementId == selectedPlan?.achievementId }.coerceAtLeast(0)
+                when (action) {
+                    GamepadAction.UP, GamepadAction.LEFT -> if (plans.isNotEmpty()) {
+                        coordinator.selectPlannedAchievement(plans[(idx - 1).coerceAtLeast(0)].achievementId); true
+                    } else false
+                    GamepadAction.DOWN, GamepadAction.RIGHT -> if (plans.isNotEmpty()) {
+                        coordinator.selectPlannedAchievement(plans[(idx + 1).coerceAtMost(plans.lastIndex)].achievementId); true
+                    } else false
+                    GamepadAction.CONFIRM -> selectedPlan?.let {
+                        coordinator.selectRaAchievement(it.achievementId)
+                        selectRaGame(it.gameId)
+                        true
+                    } ?: false
+                    GamepadAction.FAVORITE -> selectedPlan?.let {
+                        removePlannedAchievement(it.achievementId)
+                        true
+                    } ?: false
+                    else -> false
+                }
+            }
+            RaSubTab.WANT_TO_PLAY -> {
+                val games = ra.filteredWantToPlay
+                val highlighted = games.firstOrNull { it.gameId == state.coordinator.highlightedRaGameId }
+                    ?: games.firstOrNull()
+                val idx = games.indexOfFirst { it.gameId == highlighted?.gameId }.coerceAtLeast(0)
+                when (action) {
+                    GamepadAction.UP -> if (games.isEmpty() || idx == 0) {
+                        coordinator.setPageSearchBarFocused(true); true
+                    } else {
+                        coordinator.highlightRaGame(games[idx - 1].gameId); true
+                    }
+                    GamepadAction.LEFT -> if (games.isNotEmpty()) {
+                        coordinator.highlightRaGame(games[(idx - 1).coerceAtLeast(0)].gameId); true
+                    } else false
+                    GamepadAction.DOWN, GamepadAction.RIGHT -> if (games.isNotEmpty()) {
+                        coordinator.highlightRaGame(games[(idx + 1).coerceAtMost(games.lastIndex)].gameId); true
+                    } else false
+                    GamepadAction.CONFIRM -> highlighted?.let {
+                        coordinator.selectRaAchievement(null)
+                        selectRaGame(it.gameId)
+                        true
+                    } ?: false
+                    else -> false
+                }
+            }
+        }
+        else -> false
+    }
+}
+
+private fun InfinityViewModel.handleDownloadsGamepad(
+    state: InfinityUiState,
+    action: GamepadAction
+): Boolean {
+    val coord = state.coordinator
+    val downloads = if (coord.selectedDownloadTab == DownloadsFilterTab.MEDIA_SCRAPING) emptyList() else state.downloads
+    val selected = downloads.firstOrNull { it.entity.id == coord.selectedDownloadId } ?: downloads.firstOrNull()
+    val idx = downloads.indexOfFirst { it.entity.id == selected?.entity?.id }.coerceAtLeast(0)
+
+    return when (action) {
+        GamepadAction.PREV_PLATFORM, GamepadAction.NEXT_PLATFORM -> {
+            val tabs = DownloadsFilterTab.entries
+            val delta = if (action == GamepadAction.PREV_PLATFORM) -1 else 1
+            setDownloadTab(tabs[(tabs.indexOf(coord.selectedDownloadTab) + delta).mod(tabs.size)])
+            true
+        }
+        GamepadAction.UP, GamepadAction.LEFT -> if (downloads.isNotEmpty()) {
+            selectDownloadItem(downloads[(idx - 1).coerceAtLeast(0)].entity.id)
+            true
+        } else false
+        GamepadAction.DOWN, GamepadAction.RIGHT -> if (downloads.isNotEmpty()) {
+            selectDownloadItem(downloads[(idx + 1).coerceAtMost(downloads.lastIndex)].entity.id)
+            true
+        } else false
+        GamepadAction.CONFIRM -> selected?.let { entry ->
+            when (entry.statusEnum) {
+                DownloadStatus.COMPLETED -> entry.entity.localGameId?.let { launchLocalGameById(it) }
+                DownloadStatus.FAILED, DownloadStatus.CANCELLED -> retryDownload(entry.entity.id)
+                else -> Unit
+            }
+            true
+        } ?: false
+        GamepadAction.FAVORITE -> selected?.let { entry ->
+            when (entry.statusEnum) {
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> cancelDownload(entry.entity.id)
+                else -> deleteDownloadRecord(entry.entity.id)
+            }
+            true
+        } ?: false
+        GamepadAction.BACK -> true
+        else -> false
+    }
+}
+
+internal fun findMatchingLocalGame(rom: RommRom, allGames: List<GameEntity>): GameEntity? {
+    val romFile = rom.fileName.trim()
+    val romTitle = rom.name.trim()
+    return allGames.firstOrNull { g ->
+        g.fileName.equals(romFile, ignoreCase = true) ||
+            (g.title.equals(romTitle, ignoreCase = true) &&
+                (rom.platformSlug.isBlank() || g.platformId.equals(rom.platformSlug, ignoreCase = true)))
+    }
+}

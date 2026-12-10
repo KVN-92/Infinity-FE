@@ -2,6 +2,7 @@ package com.infinityfe.app.display
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.DisplayMetrics
@@ -116,18 +117,20 @@ class DisplayTopologyManager(private val context: Context) {
         val descriptors = rawDisplays.mapNotNull { display ->
             runCatching {
                 val mode = display.mode
-                val metrics = DisplayMetrics()
-                @Suppress("DEPRECATION")
-                display.getRealMetrics(metrics)
-                val rawW = mode?.physicalWidth?.takeIf { it > 0 } ?: metrics.widthPixels
-                val rawH = mode?.physicalHeight?.takeIf { it > 0 } ?: metrics.heightPixels
+                val displayMetrics = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    runCatching { context.createDisplayContext(display).resources.displayMetrics }.getOrNull()
+                } else {
+                    DisplayMetrics().also { m ->
+                        @Suppress("DEPRECATION")
+                        display.getRealMetrics(m)
+                    }
+                }
+                val rawW = mode?.physicalWidth?.takeIf { it > 0 } ?: displayMetrics?.widthPixels ?: 0
+                val rawH = mode?.physicalHeight?.takeIf { it > 0 } ?: displayMetrics?.heightPixels ?: 0
                 val width = maxOf(rawW, rawH)
                 val height = minOf(rawW, rawH)
                 val refresh = mode?.refreshRate ?: display.refreshRate
-                val dpi = metrics.densityDpi.takeIf { it > 0 }
-                    ?: runCatching {
-                        context.createDisplayContext(display).resources.displayMetrics.densityDpi
-                    }.getOrDefault(DisplayMetrics.DENSITY_DEFAULT)
+                val dpi = displayMetrics?.densityDpi?.takeIf { it > 0 } ?: DisplayMetrics.DENSITY_DEFAULT
 
                 DisplayDescriptor(
                     id = display.displayId,

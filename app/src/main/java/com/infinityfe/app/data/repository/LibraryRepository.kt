@@ -15,6 +15,7 @@ import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.db.deduplicateGameList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -26,20 +27,26 @@ class LibraryRepository(
     private val customEmulatorDao: CustomEmulatorDao
 ) {
     val platformsWithCount: Flow<List<PlatformWithCount>> = platformDao.observePlatformsWithCount()
+        .distinctUntilChanged()
     val allVisibleGames: Flow<List<GameEntity>> = gameDao.observeAllVisibleGames()
         .map { deduplicateGameList(it) }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
     val allGamesIncludingHidden: Flow<List<GameEntity>> = gameDao.observeAllGamesIncludingHidden()
         .map { deduplicateGameList(it) }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
     val favoriteGames: Flow<List<GameEntity>> = gameDao.observeFavoriteGames()
         .map { deduplicateGameList(it) }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
     val recentGames: Flow<List<GameEntity>> = gameDao.observeRecentGames()
         .map { deduplicateGameList(it) }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
     val mostPlayedGames: Flow<List<GameEntity>> = gameDao.observeMostPlayedGames()
         .map { deduplicateGameList(it) }
+        .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
     val collectionsWithCount: Flow<List<CollectionWithCount>> = collectionDao.observeCollectionsWithCount()
     val customEmulators: Flow<List<CustomEmulatorEntity>> = customEmulatorDao.observeAll()
@@ -87,6 +94,12 @@ class LibraryRepository(
 
     suspend fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {
         platformDao.updateDefaultEmulator(platformId, emulatorId)
+    }
+
+    suspend fun setPlatformDefaultEmulators(updates: Map<String, String?>) {
+        if (updates.isNotEmpty()) {
+            platformDao.updateDefaultEmulators(updates)
+        }
     }
 
     suspend fun setPlatformCustomFolder(platformId: String, folderPath: String?, treeUri: String?) {

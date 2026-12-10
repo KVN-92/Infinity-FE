@@ -92,7 +92,8 @@ class RomDownloadManager(
     private val metadataScraperManager: MetadataScraperManager,
     private val diagnostics: DiagnosticsLogStore? = null,
     private val workScheduler: BackgroundWorkScheduler? = null,
-    private val settingsFlow: Flow<AppSettings>? = null
+    private val settingsFlow: Flow<AppSettings>? = null,
+    baseHttpClient: OkHttpClient? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val concurrencySemaphore = Semaphore(2)
@@ -100,7 +101,7 @@ class RomDownloadManager(
     private val isQueueDraining = AtomicBoolean(false)
     private val queueWakeup = Channel<Unit>(Channel.CONFLATED)
 
-    private val client = OkHttpClient.Builder()
+    private val client = (baseHttpClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.MINUTES)
         .build()

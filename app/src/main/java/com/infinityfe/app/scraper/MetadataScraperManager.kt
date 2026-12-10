@@ -31,9 +31,10 @@ class MetadataScraperManager(
     private val context: Context,
     private val gameDao: GameDao,
     private val diagnostics: DiagnosticsLogStore? = null,
-    private val workScheduler: BackgroundWorkScheduler? = null
+    private val workScheduler: BackgroundWorkScheduler? = null,
+    baseHttpClient: OkHttpClient? = null
 ) {
-    private val client = OkHttpClient.Builder()
+    private val client = (baseHttpClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

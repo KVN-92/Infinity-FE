@@ -68,11 +68,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.data.db.PlannedAchievementEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
@@ -1160,8 +1162,12 @@ private fun RaGameRow(
                     .background(InfinityColors.SurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                if (game.imageIconUrl != null) {
-                    AsyncImage(model = game.imageIconUrl, contentDescription = game.title, modifier = Modifier.fillMaxSize())
+                val context = LocalContext.current
+                val iconReq = remember(game.imageIconUrl) {
+                    artworkImageRequest(context, game.imageIconUrl, 128, 128)
+                }
+                if (iconReq != null) {
+                    AsyncImage(model = iconReq, contentDescription = game.title, modifier = Modifier.fillMaxSize())
                 } else {
                     Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent)
                 }
@@ -1231,8 +1237,12 @@ private fun RaWantToPlayRow(
                     .background(InfinityColors.SurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                if (game.imageIconUrl != null) {
-                    AsyncImage(model = game.imageIconUrl, contentDescription = game.title, modifier = Modifier.fillMaxSize())
+                val context = LocalContext.current
+                val iconReq = remember(game.imageIconUrl) {
+                    artworkImageRequest(context, game.imageIconUrl, 128, 128)
+                }
+                if (iconReq != null) {
+                    AsyncImage(model = iconReq, contentDescription = game.title, modifier = Modifier.fillMaxSize())
                 } else {
                     Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent)
                 }
@@ -1289,9 +1299,12 @@ private fun RaAchievementRow(
                     .background(InfinityColors.SurfaceElevated),
                 contentAlignment = Alignment.Center
             ) {
-                val badge = achievement.badgeUrl
-                if (badge != null) {
-                    AsyncImage(model = badge, contentDescription = achievement.title, modifier = Modifier.fillMaxSize())
+                val context = LocalContext.current
+                val badgeReq = remember(achievement.badgeUrl) {
+                    artworkImageRequest(context, achievement.badgeUrl, 144, 144)
+                }
+                if (badgeReq != null) {
+                    AsyncImage(model = badgeReq, contentDescription = achievement.title, modifier = Modifier.fillMaxSize())
                 } else {
                     Icon(
                         imageVector = if (achievement.isEarned) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
@@ -1391,8 +1404,12 @@ private fun PlannedAchievementCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                raBadgeUrl(item.badgeName, earned = true)?.let { url ->
-                    AsyncImage(model = url, contentDescription = item.title, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+                val context = LocalContext.current
+                val badgeReq = remember(item.badgeName) {
+                    artworkImageRequest(context, raBadgeUrl(item.badgeName, earned = true), 128, 128)
+                }
+                if (badgeReq != null) {
+                    AsyncImage(model = badgeReq, contentDescription = item.title, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(item.title, style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextPrimary)

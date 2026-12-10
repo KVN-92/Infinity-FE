@@ -403,9 +403,11 @@ fun SingleScreenHomeScreen(
                                                     val activeDl = uiState.downloads.firstOrNull {
                                                         it.entity.rommRomId == selectedRom.id
                                                     }
-                                                    val isDownloading = activeDl != null &&
-                                                        (activeDl.statusEnum == DownloadStatus.QUEUED ||
-                                                            activeDl.statusEnum == DownloadStatus.DOWNLOADING)
+                                                    val activeDownload = activeDl?.takeIf {
+                                                        it.statusEnum == DownloadStatus.QUEUED ||
+                                                            it.statusEnum == DownloadStatus.DOWNLOADING
+                                                    }
+                                                    val isDownloading = activeDownload != null
 
                                                     Surface(
                                                         shape = RoundedCornerShape(14.dp),
@@ -506,7 +508,7 @@ fun SingleScreenHomeScreen(
                                                                         }
                                                                         ConsoleOsActionButton(
                                                                             label = when {
-                                                                                isDownloading && activeDl != null -> "${(activeDl.fraction * 100).toInt()}%"
+                                                                                activeDownload != null -> "${(activeDownload.fraction * 100).toInt()}%"
                                                                                 localMatch != null -> ""
                                                                                 else -> "Get"
                                                                             },

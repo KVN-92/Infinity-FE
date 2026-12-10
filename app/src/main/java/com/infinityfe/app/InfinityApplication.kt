@@ -78,6 +78,7 @@ class InfinityApplication : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
+            .okHttpClient { _container?.sharedHttpClient ?: okhttp3.OkHttpClient() }
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.25)

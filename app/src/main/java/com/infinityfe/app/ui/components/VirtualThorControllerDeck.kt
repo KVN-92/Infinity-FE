@@ -1,6 +1,12 @@
 package com.infinityfe.app.ui.components
 
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,30 +32,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.InputMode as ComposeInputMode
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -58,14 +68,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.ui.input.AnalogStickRepeater
 import com.infinityfe.app.ui.input.ButtonGlyphCapShape
 import com.infinityfe.app.ui.input.ButtonGlyphVisualSpec
-import com.infinityfe.app.ui.input.ButtonYReleaseOutcome
-import com.infinityfe.app.ui.input.ControllerButtonYHoldTracker
-import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.GamepadAction
-import com.infinityfe.app.ui.input.ProgressiveRepeatCurve
 import com.infinityfe.app.ui.input.buttonGlyphVisualSpec
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -73,32 +78,85 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
+private fun buildVirtualGamepadKeyEvent(
+    action: Int,
+    keyCode: Int,
+    downTimeMs: Long,
+    eventTimeMs: Long = SystemClock.uptimeMillis(),
+    source: Int = InputDevice.SOURCE_GAMEPAD
+): KeyEvent = KeyEvent(
+    downTimeMs,
+    eventTimeMs,
+    action,
+    keyCode,
+    0,
+    0,
+    KeyCharacterMap.VIRTUAL_KEYBOARD,
+    0,
+    0,
+    source
+)
+
+private fun buildVirtualJoystickMotionEvent(
+    stickX: Float,
+    stickY: Float,
+    downTimeMs: Long,
+    eventTimeMs: Long = SystemClock.uptimeMillis()
+): MotionEvent {
+    val properties = arrayOf(
+        MotionEvent.PointerProperties().apply {
+            id = 0
+            toolType = MotionEvent.TOOL_TYPE_UNKNOWN
+        }
+    )
+    val coords = arrayOf(
+        MotionEvent.PointerCoords().apply {
+            x = stickX
+            y = stickY
+            setAxisValue(MotionEvent.AXIS_X, stickX)
+            setAxisValue(MotionEvent.AXIS_Y, stickY)
+            setAxisValue(MotionEvent.AXIS_HAT_X, 0f)
+            setAxisValue(MotionEvent.AXIS_HAT_Y, 0f)
+        }
+    )
+    return MotionEvent.obtain(
+        downTimeMs,
+        eventTimeMs,
+        MotionEvent.ACTION_MOVE,
+        1,
+        properties,
+        coords,
+        0,
+        0,
+        1f,
+        1f,
+        0,
+        0,
+        InputDevice.SOURCE_JOYSTICK or InputDevice.SOURCE_GAMEPAD,
+        0
+    )
+}
+
 /**
  * High-contrast, large-target matte Obsidian virtual AYN Thor gamepad deck for portrait phone testing.
- * Routes all presses and twin analog stick vectors directly through the hardware controller pipeline.
+ * Handles all touch gestures strictly locally inside each control's pointerInput scope, swallows
+ * dead-space touches across the chassis, and dispatches only hardware-equivalent controller
+ * KeyEvent / MotionEvent signals to the active FocusScope.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun VirtualThorControllerDeck(
     buttonGlyphStyle: ButtonGlyphStyle,
     swapConfirmBackButtons: Boolean,
     analogDeadzone: Float,
-    hapticFeedbackEnabled: Boolean,
     yHoldProgress: Float,
-    onAction: (GamepadAction) -> Boolean,
-    onSwapScreens: () -> Unit,
-    onYHoldProgress: (Float) -> Unit,
+    isControllerMode: Boolean,
+    onDispatchKeyEvent: (KeyEvent) -> Boolean,
+    onDispatchMotionEvent: (MotionEvent) -> Boolean,
     onControllerInput: () -> Unit,
     modifier: Modifier = Modifier,
     buttonGlyphGeneration: ButtonGlyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
@@ -108,44 +166,125 @@ fun VirtualThorControllerDeck(
     }
 ) {
     val accent = LocalAccentColor.current
-    val view = LocalView.current
+    val composeInputModeManager = LocalInputModeManager.current
     val glyphs = buttonGlyphsFor(buttonGlyphGeneration)
-    val currentHaptics by rememberUpdatedState(hapticFeedbackEnabled)
-    val currentOnAction by rememberUpdatedState(onAction)
-    val currentOnSwapScreens by rememberUpdatedState(onSwapScreens)
-    val currentOnYHoldProgress by rememberUpdatedState(onYHoldProgress)
+    val currentIsControllerMode by rememberUpdatedState(isControllerMode)
+    val currentOnDispatchKeyEvent by rememberUpdatedState(onDispatchKeyEvent)
+    val currentOnDispatchMotionEvent by rememberUpdatedState(onDispatchMotionEvent)
     val currentOnControllerInput by rememberUpdatedState(onControllerInput)
 
-    val dispatchVirtualAction = remember(view) {
-        { action: GamepadAction ->
+    val enforceControllerFocusMode = remember(composeInputModeManager) {
+        {
             currentOnControllerInput()
-            val handled = currentOnAction(action)
-            if (handled) {
-                ControllerFeedback.dispatch(
-                    view = view,
-                    action = action,
-                    hapticsEnabled = currentHaptics,
-                    audioTickEnabled = true
-                )
+            runCatching { composeInputModeManager.requestInputMode(ComposeInputMode.Keyboard) }
+            Unit
+        }
+    }
+
+    val preserveControllerModeIfActive = remember(composeInputModeManager) {
+        {
+            if (currentIsControllerMode) {
+                runCatching { composeInputModeManager.requestInputMode(ComposeInputMode.Keyboard) }
             }
             Unit
         }
     }
 
-    val eastAction = if (swapConfirmBackButtons) GamepadAction.BACK else GamepadAction.CONFIRM
-    val southAction = if (swapConfirmBackButtons) GamepadAction.CONFIRM else GamepadAction.BACK
+    val dispatchKeyDown = remember(composeInputModeManager) {
+        { keyCode: Int, downTimeMs: Long, source: Int ->
+            enforceControllerFocusMode()
+            currentOnDispatchKeyEvent(
+                buildVirtualGamepadKeyEvent(
+                    action = KeyEvent.ACTION_DOWN,
+                    keyCode = keyCode,
+                    downTimeMs = downTimeMs,
+                    eventTimeMs = downTimeMs,
+                    source = source
+                )
+            )
+            Unit
+        }
+    }
+
+    val dispatchKeyUp = remember {
+        { keyCode: Int, downTimeMs: Long, source: Int ->
+            currentOnDispatchKeyEvent(
+                buildVirtualGamepadKeyEvent(
+                    action = KeyEvent.ACTION_UP,
+                    keyCode = keyCode,
+                    downTimeMs = downTimeMs,
+                    eventTimeMs = SystemClock.uptimeMillis(),
+                    source = source
+                )
+            )
+            Unit
+        }
+    }
+
+    var leftStickVector by remember { mutableStateOf(Offset.Zero) }
+    var rightStickVector by remember { mutableStateOf(Offset.Zero) }
+
+    val dispatchCombinedStickMotion = remember(composeInputModeManager) {
+        { lx: Float, ly: Float, rx: Float, ry: Float, downTimeMs: Long ->
+            val combinedX = if (abs(lx) >= abs(rx)) lx else rx
+            val combinedY = if (abs(ly) >= abs(ry)) ly else ry
+            val event = buildVirtualJoystickMotionEvent(
+                stickX = combinedX,
+                stickY = combinedY,
+                downTimeMs = downTimeMs,
+                eventTimeMs = SystemClock.uptimeMillis()
+            )
+            try {
+                currentOnDispatchMotionEvent(event)
+            } finally {
+                event.recycle()
+            }
+            Unit
+        }
+    }
+
     val eastLabel = if (swapConfirmBackButtons) glyphs.back else glyphs.confirm
     val southLabel = if (swapConfirmBackButtons) glyphs.confirm else glyphs.back
 
-    Column(
+    Box(
         modifier = modifier
             .testTag("virtual_thor_controller_deck")
             .fillMaxWidth()
+            .clipToBounds()
             .background(InfinityColors.ObsidianBase)
-            .navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .focusProperties { canFocus = false }
     ) {
+        // Dead-space chassis barrier: swallows all stray touches around/between controls
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .focusProperties { canFocus = false }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            var sawDown = false
+                            event.changes.forEach { change ->
+                                if (change.changedToDownIgnoreConsumed()) {
+                                    sawDown = true
+                                }
+                                change.consume()
+                            }
+                            if (sawDown) {
+                                preserveControllerModeIfActive()
+                            }
+                        }
+                    }
+                }
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
         // Shoulder triggers + Select/Start strip (strict 52.dp height prevents vertical expansion)
         Row(
             modifier = Modifier
@@ -157,9 +296,10 @@ fun VirtualThorControllerDeck(
             VirtualHoldActionButton(
                 label = glyphs.leftTrigger,
                 contentDesc = "${glyphs.leftTrigger} Previous Page",
-                repeatable = false,
+                keyCode = KeyEvent.KEYCODE_BUTTON_L2,
                 accent = accent,
-                onTrigger = { dispatchVirtualAction(GamepadAction.PREV_SECTION) },
+                onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
+                onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
@@ -168,9 +308,10 @@ fun VirtualThorControllerDeck(
             VirtualHoldActionButton(
                 label = glyphs.leftBumper,
                 contentDesc = "${glyphs.leftBumper} Previous System",
-                repeatable = true,
+                keyCode = KeyEvent.KEYCODE_BUTTON_L1,
                 accent = accent,
-                onTrigger = { dispatchVirtualAction(GamepadAction.PREV_PLATFORM) },
+                onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
+                onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
@@ -179,9 +320,10 @@ fun VirtualThorControllerDeck(
             VirtualHoldActionButton(
                 label = glyphs.selectShort,
                 contentDesc = "${glyphs.select} Apps Drawer",
-                repeatable = false,
+                keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
                 accent = accent,
-                onTrigger = { dispatchVirtualAction(GamepadAction.TOGGLE_APP_DRAWER) },
+                onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
+                onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
                     .weight(0.92f)
                     .height(52.dp)
@@ -190,9 +332,10 @@ fun VirtualThorControllerDeck(
             VirtualHoldActionButton(
                 label = glyphs.startShort,
                 contentDesc = "${glyphs.start} Settings",
-                repeatable = false,
+                keyCode = KeyEvent.KEYCODE_BUTTON_START,
                 accent = accent,
-                onTrigger = { dispatchVirtualAction(GamepadAction.SETTINGS) },
+                onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
+                onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
                     .weight(0.92f)
                     .height(52.dp)
@@ -201,9 +344,10 @@ fun VirtualThorControllerDeck(
             VirtualHoldActionButton(
                 label = glyphs.rightBumper,
                 contentDesc = "${glyphs.rightBumper} Next System",
-                repeatable = true,
+                keyCode = KeyEvent.KEYCODE_BUTTON_R1,
                 accent = accent,
-                onTrigger = { dispatchVirtualAction(GamepadAction.NEXT_PLATFORM) },
+                onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
+                onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
@@ -212,9 +356,10 @@ fun VirtualThorControllerDeck(
             VirtualHoldActionButton(
                 label = glyphs.rightTrigger,
                 contentDesc = "${glyphs.rightTrigger} Next Page",
-                repeatable = false,
+                keyCode = KeyEvent.KEYCODE_BUTTON_R2,
                 accent = accent,
-                onTrigger = { dispatchVirtualAction(GamepadAction.NEXT_SECTION) },
+                onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
+                onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
@@ -242,7 +387,13 @@ fun VirtualThorControllerDeck(
                 VirtualDPadCluster(
                     size = dpadSize,
                     accent = accent,
-                    onDirection = { dirAction -> dispatchVirtualAction(dirAction) },
+                    onEngageControllerMode = enforceControllerFocusMode,
+                    onKeyDown = { code, downMs ->
+                        dispatchKeyDown(code, downMs, InputDevice.SOURCE_DPAD or InputDevice.SOURCE_GAMEPAD)
+                    },
+                    onKeyUp = { code, downMs ->
+                        dispatchKeyUp(code, downMs, InputDevice.SOURCE_DPAD or InputDevice.SOURCE_GAMEPAD)
+                    },
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .testTag("vpad_dpad")
@@ -261,24 +412,8 @@ fun VirtualThorControllerDeck(
                     southHighlighted = swapConfirmBackButtons,
                     accent = accent,
                     yHoldProgress = yHoldProgress,
-                    onNorthPress = { dispatchVirtualAction(GamepadAction.FAVORITE) },
-                    onSouthPress = { dispatchVirtualAction(southAction) },
-                    onEastPress = { dispatchVirtualAction(eastAction) },
-                    onWestShortPress = { dispatchVirtualAction(GamepadAction.SEARCH) },
-                    onWestSwapTriggered = {
-                        currentOnControllerInput()
-                        currentOnSwapScreens()
-                        ControllerFeedback.dispatch(
-                            view = view,
-                            action = GamepadAction.SWAP_SCREENS,
-                            hapticsEnabled = currentHaptics,
-                            audioTickEnabled = true
-                        )
-                    },
-                    onWestHoldProgress = { progress ->
-                        if (progress > 0f) currentOnControllerInput()
-                        currentOnYHoldProgress(progress)
-                    },
+                    onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
+                    onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                     modifier = Modifier.align(Alignment.TopEnd)
                 )
 
@@ -294,7 +429,11 @@ fun VirtualThorControllerDeck(
                         size = stickSize,
                         deadzone = analogDeadzone,
                         accent = accent,
-                        onAction = { act -> dispatchVirtualAction(act) },
+                        onEngageControllerMode = enforceControllerFocusMode,
+                        onVectorChanged = { x, y, downMs ->
+                            leftStickVector = Offset(x, y)
+                            dispatchCombinedStickMotion(x, y, rightStickVector.x, rightStickVector.y, downMs)
+                        },
                         modifier = Modifier.testTag("vpad_lstick")
                     )
                     VirtualAnalogStick(
@@ -302,11 +441,16 @@ fun VirtualThorControllerDeck(
                         size = stickSize,
                         deadzone = analogDeadzone,
                         accent = accent,
-                        onAction = { act -> dispatchVirtualAction(act) },
+                        onEngageControllerMode = enforceControllerFocusMode,
+                        onVectorChanged = { x, y, downMs ->
+                            rightStickVector = Offset(x, y)
+                            dispatchCombinedStickMotion(leftStickVector.x, leftStickVector.y, x, y, downMs)
+                        },
                         modifier = Modifier.testTag("vpad_rstick")
                     )
                 }
             }
+        }
         }
     }
 }
@@ -321,14 +465,15 @@ private fun virtualKeycapBorder(): Color =
 private fun VirtualHoldActionButton(
     label: String,
     contentDesc: String,
-    repeatable: Boolean,
+    keyCode: Int,
     accent: Color,
-    onTrigger: () -> Unit,
+    onKeyDown: (Int, Long) -> Unit,
+    onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val currentOnTrigger by rememberUpdatedState(onTrigger)
-    val scope = rememberCoroutineScope()
+    val currentOnKeyDown by rememberUpdatedState(onKeyDown)
+    val currentOnKeyUp by rememberUpdatedState(onKeyUp)
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.93f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f),
@@ -351,35 +496,31 @@ private fun VirtualHoldActionButton(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .clipToBounds()
             .clip(RoundedCornerShape(12.dp))
+            .focusProperties { canFocus = false }
             .semantics {
                 role = Role.Button
                 contentDescription = contentDesc
             }
-            .pointerInput(repeatable) {
+            .pointerInput(keyCode) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val pointerId = down.id
+                    val downTimeMs = SystemClock.uptimeMillis()
                     pressed = true
-                    currentOnTrigger()
-                    val repeatJob = if (repeatable) {
-                        scope.launch {
-                            var step = 0
-                            while (isActive) {
-                                delay(ProgressiveRepeatCurve.delayAfterStep(step))
-                                if (!isActive) break
-                                currentOnTrigger()
-                                step++
-                            }
-                        }
-                    } else null
+                    currentOnKeyDown(keyCode, downTimeMs)
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            if (event.changes.none { it.pressed }) break
+                            event.changes.forEach { it.consume() }
+                            val tracked = event.changes.firstOrNull { it.id == pointerId }
+                            if (tracked == null || !tracked.pressed) break
                         }
                     } finally {
-                        repeatJob?.cancel()
                         pressed = false
+                        currentOnKeyUp(keyCode, downTimeMs)
                     }
                 }
             }
@@ -404,13 +545,16 @@ private fun VirtualHoldActionButton(
 private fun VirtualDPadCluster(
     size: Dp,
     accent: Color,
-    onDirection: (GamepadAction) -> Unit,
+    onEngageControllerMode: () -> Unit,
+    onKeyDown: (Int, Long) -> Unit,
+    onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeDirection by remember { mutableStateOf<GamepadAction?>(null) }
     var boxPx by remember { mutableStateOf(Offset.Zero) }
-    val currentOnDirection by rememberUpdatedState(onDirection)
-    val scope = rememberCoroutineScope()
+    val currentOnEngageControllerMode by rememberUpdatedState(onEngageControllerMode)
+    val currentOnKeyDown by rememberUpdatedState(onKeyDown)
+    val currentOnKeyUp by rememberUpdatedState(onKeyUp)
     val dpadFill = virtualKeycapFill()
     val dpadBorder = virtualKeycapBorder()
 
@@ -430,12 +574,22 @@ private fun VirtualDPadCluster(
         }
     }
 
+    fun directionToKeyCode(dir: GamepadAction?): Int? = when (dir) {
+        GamepadAction.UP -> KeyEvent.KEYCODE_DPAD_UP
+        GamepadAction.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+        GamepadAction.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+        GamepadAction.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+        else -> null
+    }
+
     val armWidth = size * 0.38f
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
+            .clipToBounds()
+            .focusProperties { canFocus = false }
             .onSizeChanged { boxPx = Offset(it.width.toFloat(), it.height.toFloat()) }
             .semantics {
                 role = Role.Button
@@ -444,65 +598,33 @@ private fun VirtualDPadCluster(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val pointerId = down.id
+                    currentOnEngageControllerMode()
                     var currentDir = resolveDirection(down.position)
-                    var step = 0
+                    var activeKeyCode = directionToKeyCode(currentDir)
+                    var activeDownTimeMs = SystemClock.uptimeMillis()
                     activeDirection = currentDir
-                    currentDir?.let(currentOnDirection)
+                    activeKeyCode?.let { code -> currentOnKeyDown(code, activeDownTimeMs) }
 
-                    var repeatJob = scope.launch {
-                        while (isActive) {
-                            val dir = activeDirection
-                            if (dir == null) {
-                                step = 0
-                                delay(16L)
-                            } else {
-                                delay(ProgressiveRepeatCurve.delayAfterStep(step))
-                                if (!isActive) break
-                                val latest = activeDirection
-                                if (latest == dir) {
-                                    currentOnDirection(latest)
-                                    step++
-                                } else {
-                                    step = 0
-                                }
-                            }
-                        }
-                    }
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val activePointer = event.changes.firstOrNull { it.pressed } ?: break
-                            val nextDir = resolveDirection(activePointer.position)
+                            event.changes.forEach { it.consume() }
+                            val tracked = event.changes.firstOrNull { it.id == pointerId }
+                            if (tracked == null || !tracked.pressed) break
+                            val nextDir = resolveDirection(tracked.position)
                             if (nextDir != currentDir) {
+                                activeKeyCode?.let { prevCode -> currentOnKeyUp(prevCode, activeDownTimeMs) }
                                 currentDir = nextDir
                                 activeDirection = nextDir
-                                step = 0
-                                repeatJob.cancel()
-                                nextDir?.let(currentOnDirection)
-                                repeatJob = scope.launch {
-                                    var localStep = 0
-                                    while (isActive) {
-                                        val dir = activeDirection
-                                        if (dir == null) {
-                                            localStep = 0
-                                            delay(16L)
-                                        } else {
-                                            delay(ProgressiveRepeatCurve.delayAfterStep(localStep))
-                                            if (!isActive) break
-                                            val latest = activeDirection
-                                            if (latest == dir) {
-                                                currentOnDirection(latest)
-                                                localStep++
-                                            } else {
-                                                localStep = 0
-                                            }
-                                        }
-                                    }
-                                }
+                                activeKeyCode = directionToKeyCode(nextDir)
+                                activeDownTimeMs = SystemClock.uptimeMillis()
+                                activeKeyCode?.let { nextCode -> currentOnKeyDown(nextCode, activeDownTimeMs) }
                             }
                         }
                     } finally {
-                        repeatJob.cancel()
+                        activeKeyCode?.let { prevCode -> currentOnKeyUp(prevCode, activeDownTimeMs) }
                         activeDirection = null
                     }
                 }
@@ -614,23 +736,25 @@ private fun VirtualAbxyCluster(
     southHighlighted: Boolean,
     accent: Color,
     yHoldProgress: Float,
-    onNorthPress: () -> Unit,
-    onWestShortPress: () -> Unit,
-    onWestSwapTriggered: () -> Unit,
-    onWestHoldProgress: (Float) -> Unit,
-    onSouthPress: () -> Unit,
-    onEastPress: () -> Unit,
+    onKeyDown: (Int, Long) -> Unit,
+    onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.size(totalSize)) {
+    Box(
+        modifier = modifier
+            .size(totalSize)
+            .focusProperties { canFocus = false }
+    ) {
         VirtualFaceButton(
             label = northLabel,
             contentDesc = "$northLabel Button",
+            keyCode = KeyEvent.KEYCODE_BUTTON_X,
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
             buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
-            onPress = onNorthPress,
+            onKeyDown = onKeyDown,
+            onKeyUp = onKeyUp,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .testTag("vpad_btn_favorite")
@@ -642,9 +766,8 @@ private fun VirtualAbxyCluster(
             buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
             yHoldProgress = yHoldProgress,
-            onShortPress = onWestShortPress,
-            onSwapTriggered = onWestSwapTriggered,
-            onHoldProgress = onWestHoldProgress,
+            onKeyDown = onKeyDown,
+            onKeyUp = onKeyUp,
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .testTag("vpad_btn_details")
@@ -652,12 +775,14 @@ private fun VirtualAbxyCluster(
         VirtualFaceButton(
             label = eastLabel,
             contentDesc = "$eastLabel Button",
+            keyCode = KeyEvent.KEYCODE_BUTTON_A,
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
             buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
             highlighted = eastHighlighted,
-            onPress = onEastPress,
+            onKeyDown = onKeyDown,
+            onKeyUp = onKeyUp,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .testTag("vpad_btn_confirm")
@@ -665,12 +790,14 @@ private fun VirtualAbxyCluster(
         VirtualFaceButton(
             label = southLabel,
             contentDesc = "$southLabel Button",
+            keyCode = KeyEvent.KEYCODE_BUTTON_B,
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
             buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
             highlighted = southHighlighted,
-            onPress = onSouthPress,
+            onKeyDown = onKeyDown,
+            onKeyUp = onKeyUp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .testTag("vpad_btn_back")
@@ -755,16 +882,19 @@ private fun Modifier.virtualFaceCapSurfaceEffect(spec: ButtonGlyphVisualSpec): M
 private fun VirtualFaceButton(
     label: String,
     contentDesc: String,
+    keyCode: Int,
     size: Dp,
     buttonGlyphStyle: ButtonGlyphStyle,
     buttonGlyphGeneration: ButtonGlyphGeneration,
     accent: Color,
     highlighted: Boolean = false,
-    onPress: () -> Unit,
+    onKeyDown: (Int, Long) -> Unit,
+    onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val currentOnPress by rememberUpdatedState(onPress)
+    val currentOnKeyDown by rememberUpdatedState(onKeyDown)
+    val currentOnKeyUp by rememberUpdatedState(onKeyUp)
     val idleFill = virtualKeycapFill()
     val idleBorder = virtualKeycapBorder()
     val visualSpec = remember(label, buttonGlyphGeneration, accent, highlighted) {
@@ -827,23 +957,31 @@ private fun VirtualFaceButton(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .clipToBounds()
             .clip(capShape)
+            .focusProperties { canFocus = false }
             .semantics {
                 role = Role.Button
                 contentDescription = contentDesc
             }
-            .pointerInput(Unit) {
+            .pointerInput(keyCode) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val pointerId = down.id
+                    val downTimeMs = SystemClock.uptimeMillis()
                     pressed = true
-                    currentOnPress()
+                    currentOnKeyDown(keyCode, downTimeMs)
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            if (event.changes.none { it.pressed }) break
+                            event.changes.forEach { it.consume() }
+                            val tracked = event.changes.firstOrNull { it.id == pointerId }
+                            if (tracked == null || !tracked.pressed) break
                         }
                     } finally {
                         pressed = false
+                        currentOnKeyUp(keyCode, downTimeMs)
                     }
                 }
             }
@@ -886,17 +1024,13 @@ private fun VirtualYHoldButton(
     buttonGlyphGeneration: ButtonGlyphGeneration,
     accent: Color,
     yHoldProgress: Float,
-    onShortPress: () -> Unit,
-    onSwapTriggered: () -> Unit,
-    onHoldProgress: (Float) -> Unit,
+    onKeyDown: (Int, Long) -> Unit,
+    onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val yTracker = remember { ControllerButtonYHoldTracker(holdDurationMs = 2000L) }
-    val currentOnShortPress by rememberUpdatedState(onShortPress)
-    val currentOnSwapTriggered by rememberUpdatedState(onSwapTriggered)
-    val currentOnHoldProgress by rememberUpdatedState(onHoldProgress)
-    val scope = rememberCoroutineScope()
+    val currentOnKeyDown by rememberUpdatedState(onKeyDown)
+    val currentOnKeyUp by rememberUpdatedState(onKeyUp)
     val idleFill = virtualKeycapFill()
     val idleBorder = lerp(virtualKeycapBorder(), accent, 0.32f)
     val pressScale by animateFloatAsState(
@@ -952,51 +1086,31 @@ private fun VirtualYHoldButton(
                 scaleX = pressScale
                 scaleY = pressScale
             }
+            .clipToBounds()
             .clip(capShape)
+            .focusProperties { canFocus = false }
             .semantics {
                 role = Role.Button
                 contentDescription = "$label Button, hold 2 seconds to swap screens"
             }
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val pointerId = down.id
+                    val downTimeMs = SystemClock.uptimeMillis()
                     pressed = true
-                    yTracker.onDown(SystemClock.uptimeMillis())
-                    val holdJob = scope.launch {
-                        while (isActive && yTracker.isHolding()) {
-                            val now = SystemClock.uptimeMillis()
-                            val p = yTracker.progress(now)
-                            currentOnHoldProgress(p)
-                            if (yTracker.pollSwapReady(now)) {
-                                currentOnHoldProgress(0f)
-                                currentOnSwapTriggered()
-                                break
-                            }
-                            delay(40L)
-                        }
-                    }
+                    currentOnKeyDown(KeyEvent.KEYCODE_BUTTON_Y, downTimeMs)
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            if (event.changes.none { it.pressed }) break
+                            event.changes.forEach { it.consume() }
+                            val tracked = event.changes.firstOrNull { it.id == pointerId }
+                            if (tracked == null || !tracked.pressed) break
                         }
-                        holdJob.cancel()
-                        currentOnHoldProgress(0f)
-                        if (yTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_SEARCH) {
-                            currentOnShortPress()
-                        }
-                    } catch (t: Throwable) {
-                        holdJob.cancel()
-                        yTracker.cancel()
-                        currentOnHoldProgress(0f)
-                        throw t
                     } finally {
-                        holdJob.cancel()
-                        if (yTracker.isHolding()) {
-                            yTracker.cancel()
-                            currentOnHoldProgress(0f)
-                        }
                         pressed = false
+                        currentOnKeyUp(KeyEvent.KEYCODE_BUTTON_Y, downTimeMs)
                     }
                 }
             }
@@ -1059,41 +1173,18 @@ private fun VirtualAnalogStick(
     size: Dp,
     deadzone: Float,
     accent: Color,
-    onAction: (GamepadAction) -> Unit,
+    onEngageControllerMode: () -> Unit,
+    onVectorChanged: (Float, Float, Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var stickX by remember { mutableFloatStateOf(0f) }
     var stickY by remember { mutableFloatStateOf(0f) }
     var touching by remember { mutableStateOf(false) }
     var socketSizePx by remember { mutableStateOf(Offset.Zero) }
-    val repeater = remember { AnalogStickRepeater(threshold = deadzone) }
-    val currentOnAction by rememberUpdatedState(onAction)
+    val currentOnEngageControllerMode by rememberUpdatedState(onEngageControllerMode)
+    val currentOnVectorChanged by rememberUpdatedState(onVectorChanged)
 
-    LaunchedEffect(deadzone) {
-        repeater.setDeadzone(deadzone)
-    }
-
-    LaunchedEffect(touching) {
-        if (!touching) {
-            repeater.evaluateAxes(0f, 0f, 0f, 0f, nowMs = SystemClock.uptimeMillis())
-            return@LaunchedEffect
-        }
-        while (isActive && touching) {
-            val action = repeater.evaluateAxes(
-                hatX = 0f,
-                hatY = 0f,
-                stickX = stickX,
-                stickY = stickY,
-                nowMs = SystemClock.uptimeMillis()
-            )
-            if (action != null) {
-                currentOnAction(action)
-            }
-            delay(16L)
-        }
-    }
-
-    fun updateVector(pos: Offset) {
+    fun updateVector(pos: Offset, downTimeMs: Long) {
         val radius = minOf(socketSizePx.x, socketSizePx.y) * 0.36f
         if (radius <= 0f) return
         val cx = socketSizePx.x / 2f
@@ -1103,8 +1194,11 @@ private fun VirtualAnalogStick(
         val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
         val clamped = dist.coerceAtMost(radius)
         val scale = if (dist > 0.001f) clamped / (dist * radius) else 0f
-        stickX = (dx * scale).coerceIn(-1f, 1f)
-        stickY = (dy * scale).coerceIn(-1f, 1f)
+        val nextX = (dx * scale).coerceIn(-1f, 1f)
+        val nextY = (dy * scale).coerceIn(-1f, 1f)
+        stickX = nextX
+        stickY = nextY
+        currentOnVectorChanged(nextX, nextY, downTimeMs)
     }
 
     val knobSize = size * 0.52f
@@ -1118,7 +1212,9 @@ private fun VirtualAnalogStick(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
+            .clipToBounds()
             .clip(CircleShape)
+            .focusProperties { canFocus = false }
             .background(socketFill)
             .border(
                 width = if (engaged) 2.dp else 1.5.dp,
@@ -1133,18 +1229,25 @@ private fun VirtualAnalogStick(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val pointerId = down.id
+                    val downTimeMs = SystemClock.uptimeMillis()
                     touching = true
-                    updateVector(down.position)
+                    currentOnEngageControllerMode()
+                    updateVector(down.position, downTimeMs)
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val active = event.changes.firstOrNull { it.pressed } ?: break
-                            updateVector(active.position)
+                            event.changes.forEach { it.consume() }
+                            val tracked = event.changes.firstOrNull { it.id == pointerId }
+                            if (tracked == null || !tracked.pressed) break
+                            updateVector(tracked.position, downTimeMs)
                         }
                     } finally {
                         touching = false
                         stickX = 0f
                         stickY = 0f
+                        currentOnVectorChanged(0f, 0f, downTimeMs)
                     }
                 }
             }
