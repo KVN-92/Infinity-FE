@@ -48,6 +48,8 @@ import com.infinityfe.app.ui.components.ConsoleActionBadge
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -751,7 +753,7 @@ private fun SettingsDetailTopHeader(
 ) {
     val accent = LocalAccentColor.current
     Surface(
-        color = InfinityColors.SurfaceObsidian,
+        color = InfinityColors.GlassSurfaceTop,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
@@ -773,7 +775,13 @@ private fun SettingsDetailTopHeader(
                         modifier = Modifier.testTag("settings_inline_back_button")
                     )
                 }
-                Icon(Icons.Rounded.Settings, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                InfinityIconBadge(
+                    icon = Icons.Rounded.Settings,
+                    accent = accent,
+                    size = 24.dp,
+                    iconSize = 14.dp,
+                    cornerRadius = 7.dp
+                )
                 Text(
                     text = parentCategory.label,
                     style = MaterialTheme.typography.labelLarge,
@@ -796,7 +804,7 @@ private fun SettingsDetailTopHeader(
                     modifier = Modifier.weight(1f)
                 )
                 if (isEditingText) {
-                    ConsoleActionBadge(text = "EDITING", accent = accent, solid = true)
+                    InfinityPillBadge(text = "EDITING", accent = accent, filled = true)
                 }
             }
             HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)

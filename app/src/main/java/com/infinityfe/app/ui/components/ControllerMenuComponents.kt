@@ -629,9 +629,14 @@ fun ConsoleFocusRowShell(
                     val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
                     // Outer holographic neon halo
                     drawRoundRect(
-                        color = accent.copy(alpha = 0.22f * p),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.28f * p),
+                                InfinityColors.AuroraViolet.copy(alpha = 0.20f * p)
+                            )
+                        ),
                         cornerRadius = cr,
-                        style = Stroke(width = 6.dp.toPx())
+                        style = Stroke(width = 5.5.dp.toPx())
                     )
                 }
             }
@@ -639,40 +644,40 @@ fun ConsoleFocusRowShell(
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 drawRect(
-                    brush = Brush.linearGradient(
+                    brush = Brush.verticalGradient(
                         colors = listOf(
-                            lerp(InfinityColors.GlassSurfaceTop, accent.copy(alpha = 0.20f), p * 0.65f),
+                            lerp(InfinityColors.GlassSurfaceTop, InfinityColors.GlassSurfaceFocusedTop, p),
                             lerp(InfinityColors.GlassSurfaceBottom, InfinityColors.GlassSurfaceFocusedBottom, p)
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height)
+                        )
                     )
                 )
-                if (p > 0.01f) {
-                    // Subtle radial inner glow along the bottom-center / left of focused row
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.16f * p),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.35f, size.height * 0.85f),
-                            radius = size.width * 0.45f
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.05f + 0.16f * p),
+                            InfinityColors.AuroraViolet.copy(alpha = 0.02f + 0.10f * p),
+                            Color.Transparent
                         ),
-                        center = Offset(size.width * 0.35f, size.height * 0.85f),
-                        radius = size.width * 0.45f
+                        center = Offset(size.width * 0.25f, size.height * 0.45f),
+                        radius = size.maxDimension * 0.85f
                     )
-                }
+                )
             }
             .drawWithContent {
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.dp.toPx(), 1.85.dp.toPx(), p)
-                val borderColor = lerp(InfinityColors.BorderSubtle.copy(alpha = 0.9f), accent, p)
+                val borderW = lerpFloat(1.1.dp.toPx(), 1.95.dp.toPx(), p)
+                val borderBrush = Brush.linearGradient(
+                    colors = listOf(
+                        lerp(InfinityColors.GlassRimHighlight, Color.White.copy(alpha = 0.82f), p),
+                        lerp(accent.copy(alpha = 0.28f), accent, p),
+                        lerp(InfinityColors.HairlineBorder, InfinityColors.AuroraViolet.copy(alpha = 0.88f), p)
+                    )
+                )
                 drawOutline(
                     outline = outline,
-                    color = borderColor,
+                    brush = borderBrush,
                     style = Stroke(width = borderW)
                 )
                 if (p > 0.05f) {
@@ -680,8 +685,8 @@ fun ConsoleFocusRowShell(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.50f * p),
-                                accent.copy(alpha = 0.85f * p),
+                                Color.White.copy(alpha = 0.65f * p),
+                                accent.copy(alpha = 0.80f * p),
                                 Color.Transparent
                             )
                         ),
@@ -714,45 +719,17 @@ fun ConsoleSettingsSectionHeader(
     accent: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    InfinitySectionHeader(
+        title = title,
+        subtitle = subtitle,
+        accent = accent,
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = UiTokens.SettingsSectionHeaderTopPadding, bottom = UiTokens.SettingsSectionHeaderBottomPadding),
-        verticalArrangement = Arrangement.spacedBy(1.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 3.dp, height = 12.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accent)
+            .padding(
+                top = UiTokens.SettingsSectionHeaderTopPadding,
+                bottom = UiTokens.SettingsSectionHeaderBottomPadding
             )
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                letterSpacing = 0.8.sp,
-                fontWeight = FontWeight.Bold,
-                color = accent,
-                modifier = Modifier.semantics { heading() }
-            )
-        }
-        if (!subtitle.isNullOrBlank()) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = InfinityColors.TextSecondary,
-                modifier = Modifier.padding(start = 11.dp)
-            )
-        }
-        HorizontalDivider(
-            color = InfinityColors.BorderSubtle,
-            modifier = Modifier.padding(top = 2.dp)
-        )
-    }
+    )
 }
 
 @Composable
@@ -793,18 +770,14 @@ fun ConsoleActionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) {
-                Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = if (isFocused) effectiveTint else effectiveTint.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, effectiveTint.copy(alpha = 0.4f))
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isFocused) highContrastOnAccent(effectiveTint) else effectiveTint,
-                        modifier = Modifier.padding(4.dp).size(15.dp)
-                    )
-                }
+                InfinityIconBadge(
+                    icon = icon,
+                    accent = effectiveTint,
+                    isFocused = isFocused,
+                    size = 28.dp,
+                    iconSize = 15.dp,
+                    shape = RoundedCornerShape(8.dp)
+                )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
@@ -830,20 +803,11 @@ fun ConsoleActionRow(
                 }
             }
             if (!valueBadge.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = InfinityColors.SurfaceElevated,
-                    border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
-                ) {
-                    Text(
-                        text = valueBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (isFocused) effectiveTint else InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+                InfinityPillBadge(
+                    text = valueBadge,
+                    accent = effectiveTint,
+                    filled = isFocused
+                )
             }
             if (isFocused && !secondaryBadgeLabel.isNullOrBlank()) {
                 ConsoleActionBadge(text = secondaryBadgeLabel, accent = effectiveTint, solid = false)
@@ -1019,24 +983,14 @@ fun ConsoleStepperRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (leadingIcon != null) {
-                Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (isFocused) accent.copy(alpha = 0.24f) else InfinityColors.ObsidianElevated.copy(alpha = 0.85f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isFocused) accent.copy(alpha = 0.75f) else InfinityColors.BorderSubtle
-                    ),
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = leadingIcon,
-                            contentDescription = null,
-                            tint = if (isFocused) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
+                InfinityIconBadge(
+                    icon = leadingIcon,
+                    accent = accent,
+                    isFocused = isFocused,
+                    size = 34.dp,
+                    iconSize = 17.dp,
+                    shape = RoundedCornerShape(9.dp)
+                )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
@@ -1064,7 +1018,7 @@ fun ConsoleStepperRow(
 
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = if (isFocused) InfinityColors.OledBlack else InfinityColors.SurfaceElevated,
+                color = if (isFocused) InfinityColors.ObsidianBase.copy(alpha = 0.90f) else InfinityColors.GlassSurfaceTop,
                 border = BorderStroke(1.dp, if (isFocused) accent else InfinityColors.BorderSubtle)
             ) {
                 Row(
@@ -1179,18 +1133,14 @@ fun ConsoleSubpageCardRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(7.dp),
-                color = if (isFocused) accent else accent.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                    modifier = Modifier.padding(4.dp).size(15.dp)
-                )
-            }
+            InfinityIconBadge(
+                icon = icon,
+                accent = accent,
+                isFocused = isFocused,
+                size = 28.dp,
+                iconSize = 15.dp,
+                shape = RoundedCornerShape(8.dp)
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = title,
@@ -1209,10 +1159,10 @@ fun ConsoleSubpageCardRow(
                 )
             }
             if (!statusBadge.isNullOrBlank()) {
-                ConsoleActionBadge(
+                InfinityPillBadge(
                     text = statusBadge,
                     accent = statusColor,
-                    solid = false
+                    filled = false
                 )
             }
             if (isFocused) {

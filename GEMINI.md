@@ -20,6 +20,9 @@
 - **Zero Mobile Chrome:** No Material 3 `TopAppBar`, `NavigationBar`, `NavigationDrawer`, FABs, or drop-shadow cards. Use deep OLED surfaces (`#07080C` to `#10131C`) with subtle radial ambient glow.
 - **Hover-then-A Text Input:** Text fields use `ControllerTextFieldEditEffect` with bounded IME arming to prevent stolen focus.
 - **UI Tokens:** Use `UiTokens` for settings item padding/height, dock bounds, and bottom glyph ordering.
+- **Standardized Local Library Visual System:** Every new and existing screen on Display 0 (Top) and Display 1 (Bottom) MUST use the shared `InfinityCard`, `InfinityPillBadge`, `InfinityIconBadge`, `InfinitySectionHeader`, and `InfinityScreenScaffold` visual system (`ConsoleFocusEngine.kt`).
+- **Unified Glassmorphism & Focus Glow:** All cards and rows across Local Library, RomM, RetroAchievements, Downloads, and Settings must render translucent dark glass fills (`GlassSurfaceTop`–`GlassSurfaceBottom`), gradient rim borders, and double luminous focus borders with outer halo glow (`ConsoleFocusItem` / `ConsoleFocusRowShell`).
+- **Uniform Top HUD & Controller Legend:** All 5 top-level pages must preserve the shared `ConsoleCornerHud` top bar (`∞ INFINITY FE` logo left, centered `L2/R2` 5-icon page switcher pill, telemetry + `[Y]` search right) and `ButtonPromptBar` bottom controller legend (`[L1/R1]`, `[L2/R2]`, `[Select]` left; `[Start]`, `[Y]`, `[X]`, `[B]`, `[A]` right).
 
 ## Room & Persistence Conventions
 - Export Room schemas to `app/schemas/`. Increment `CURRENT_SCHEMA_VERSION` and add explicit contiguous migrations for schema alterations.

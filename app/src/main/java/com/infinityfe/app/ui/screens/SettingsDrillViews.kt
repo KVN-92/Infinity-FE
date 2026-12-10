@@ -71,6 +71,8 @@ import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSubpageCardRow
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.input.buttonGlyphDisplayName
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -540,7 +542,7 @@ private fun SettingsSubcategoriesTopHeader(
 ) {
     val accent = LocalAccentColor.current
     Surface(
-        color = InfinityColors.SurfaceObsidian,
+        color = InfinityColors.GlassSurfaceTop,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
@@ -562,11 +564,12 @@ private fun SettingsSubcategoriesTopHeader(
                         modifier = Modifier.testTag("settings_subcategories_back_button")
                     )
                 }
-                Icon(
-                    imageVector = settingsCategoryIcon(category),
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(16.dp)
+                InfinityIconBadge(
+                    icon = settingsCategoryIcon(category),
+                    accent = accent,
+                    size = 24.dp,
+                    iconSize = 14.dp,
+                    shape = RoundedCornerShape(7.dp)
                 )
                 Text(
                     text = "Settings",
@@ -589,10 +592,10 @@ private fun SettingsSubcategoriesTopHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                ConsoleActionBadge(
+                InfinityPillBadge(
                     text = "${category.subcategories.size} MENUS",
                     accent = accent,
-                    solid = false
+                    filled = false
                 )
             }
             HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)

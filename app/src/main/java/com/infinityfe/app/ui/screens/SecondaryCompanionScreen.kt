@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -54,12 +56,14 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storage
@@ -87,7 +91,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -101,14 +107,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.data.repository.AndroidAppInfo
+import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
+import com.infinityfe.app.display.FAVORITES_FOLDER_ID
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.parseCustomFolderId
@@ -117,6 +127,8 @@ import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.retroachievements.raBadgeUrl
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
 import com.infinityfe.app.ui.components.MultiStorageVolumesCard
 import com.infinityfe.app.ui.components.StorageVolumeInfo
@@ -521,6 +533,7 @@ private fun SecondaryPageCompanionContent(
                                 CompanionConsoleOverview(
                                     uiState = uiState,
                                     onOpenConsole = onOpenConsole,
+                                    onOpenDetails = onOpenDetails,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -528,6 +541,7 @@ private fun SecondaryPageCompanionContent(
                         else -> CompanionConsoleOverview(
                             uiState = uiState,
                             onOpenConsole = onOpenConsole,
+                            onOpenDetails = onOpenDetails,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -956,28 +970,84 @@ private fun CompanionLocalGameShowcase(
 private fun CompanionConsoleOverview(
     uiState: InfinityUiState,
     onOpenConsole: (String) -> Unit,
+    onOpenDetails: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val console = uiState.highlightedConsole
-    val platWithCount = console?.let { tile ->
-        uiState.platforms.firstOrNull { it.platform.id == tile.id }
-    }
     val platAccent = console?.let { DynamicPaletteExtractor.parseColorSafe(it.accentHex, accent) } ?: accent
     val totalPlaytime = remember(uiState.allGames) { uiState.allGames.sumOf { it.playtimeSeconds } }
-    val favCount = remember(uiState.allGames) { uiState.allGames.count { it.isFavorite } }
-    val defaultEmu = remember(platWithCount, uiState.customEmulators) {
-        EmulatorCatalog.findById(platWithCount?.platform?.defaultEmulatorId, uiState.customEmulators)
+    val favGames = remember(uiState.allGames) {
+        uiState.allGames.filter { it.isFavorite }
+    }
+    val recentGames = remember(uiState.allGames) {
+        val played = uiState.allGames
+            .filter { (it.lastPlayedAt ?: 0L) > 0L || it.playtimeSeconds > 0L }
+            .sortedWith(
+                compareByDescending<GameEntity> { it.lastPlayedAt ?: 0L }
+                    .thenByDescending { it.playtimeSeconds }
+            )
+        if (played.size >= 3) {
+            played.take(3)
+        } else {
+            val remaining = uiState.allGames
+                .filterNot { candidate -> played.any { it.id == candidate.id } }
+                .sortedWith(
+                    compareByDescending<GameEntity> { !it.coverArtPath.isNullOrBlank() }
+                        .thenBy { it.title.lowercase() }
+                )
+            (played + remaining).take(3)
+        }
+    }
+    val mostPlayedGame = remember(uiState.allGames) {
+        uiState.allGames.maxByOrNull { it.playtimeSeconds }?.takeIf { it.playtimeSeconds > 0L }
+            ?: uiState.allGames.firstOrNull()
+    }
+    val topSystems = remember(uiState.platforms) {
+        val withGames = uiState.platforms.filter { it.gameCount > 0 }.sortedByDescending { it.gameCount }
+        if (withGames.isNotEmpty()) {
+            withGames.take(6)
+        } else {
+            uiState.platforms.take(6)
+        }
+    }
+    val maxSystemGames = remember(topSystems) {
+        topSystems.maxOfOrNull { it.gameCount }?.coerceAtLeast(1) ?: 1
+    }
+    val chartBars = remember(uiState.allGames, topSystems) {
+        val sortedByPlaytime = uiState.allGames
+            .filter { it.playtimeSeconds > 0L }
+            .sortedByDescending { it.playtimeSeconds }
+            .take(14)
+        if (sortedByPlaytime.size >= 4) {
+            val maxSec = sortedByPlaytime.maxOf { it.playtimeSeconds }.coerceAtLeast(1L).toFloat()
+            List(14) { idx ->
+                val sample = sortedByPlaytime.getOrNull(idx)?.playtimeSeconds?.toFloat()
+                if (sample != null) {
+                    (sample / maxSec).coerceIn(0.16f, 1f)
+                } else {
+                    (0.18f + (idx % 5) * 0.11f).coerceIn(0.16f, 0.85f)
+                }
+            }
+        } else {
+            // Balanced 14-bar skyline profile inspired by the reference dashboard
+            listOf(
+                0.22f, 0.56f, 0.64f, 0.20f, 0.42f, 0.18f, 0.34f,
+                0.50f, 0.46f, 0.72f, 0.84f, 0.60f, 0.76f, 0.94f
+            )
+        }
     }
 
+    var isGridViewSelected by remember { mutableStateOf(true) }
     val context = LocalContext.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .focusProperties { canFocus = false }
     ) {
         val bgPath = console?.previewCovers?.firstOrNull()
+            ?: recentGames.firstOrNull { !it.coverArtPath.isNullOrBlank() }?.coverArtPath
         val bgRequest = remember(context, bgPath) {
             artworkModel(bgPath)?.let { model ->
                 ImageRequest.Builder(context)
@@ -994,8 +1064,8 @@ private fun CompanionConsoleOverview(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(20.dp)
-                    .alpha(0.28f)
+                    .blur(22.dp)
+                    .alpha(0.22f)
             )
         }
         Box(
@@ -1004,8 +1074,8 @@ private fun CompanionConsoleOverview(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            InfinityColors.ObsidianBase.copy(alpha = 0.72f),
-                            InfinityColors.ObsidianBase.copy(alpha = 0.90f),
+                            InfinityColors.ObsidianBase.copy(alpha = 0.76f),
+                            InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
                             InfinityColors.ObsidianBase
                         )
                     )
@@ -1015,249 +1085,840 @@ private fun CompanionConsoleOverview(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(10.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            if (console == null) {
+            // Top Companion Strip: ALL GAMES • 1,248 TITLES | [Q Search] | [Grid / List]
+            val headerTitle = when {
+                console == null || console.kind == ConsoleTileKind.ALL_GAMES_FOLDER -> {
+                    "ALL GAMES • ${String.format(Locale.US, "%,d", uiState.allGamesCount)} TITLES"
+                }
+                else -> {
+                    "${console.displayName.uppercase()} • ${String.format(Locale.US, "%,d", console.gameCount)} TITLES"
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = headerTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.5.sp,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                // Frosted Search Pill
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(999.dp),
                     color = Color.Transparent,
                     border = BorderStroke(
-                        width = 1.4.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                InfinityColors.AuroraCyan.copy(alpha = 0.72f),
-                                InfinityColors.AuroraViolet.copy(alpha = 0.58f)
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                InfinityColors.AuroraCyan.copy(alpha = 0.42f),
+                                InfinityColors.HairlineBorder
                             )
                         )
                     ),
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.GlassSurfaceTop,
-                                    InfinityColors.GlassSurfaceBottom
+                            Brush.horizontalGradient(
+                                listOf(
+                                    InfinityColors.BentoCardTop,
+                                    InfinityColors.BentoCardBottom
                                 )
                             )
                         )
+                        .clickable {
+                            val targetId = console?.id ?: ALL_GAMES_FOLDER_ID
+                            onOpenConsole(targetId)
+                        }
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search Games",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Search",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextSecondary,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.width(18.dp))
+                    }
+                }
+
+                // Grid / List View Switch Pill
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(InfinityColors.BentoCardBottom)
+                        .clickable { isGridViewSelected = !isGridViewSelected }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (isGridViewSelected) {
+                                        InfinityColors.AuroraViolet.copy(alpha = 0.34f)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.AllInclusive, contentDescription = null, tint = InfinityColors.AuroraCyan, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = "Infinity-FE Companion",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary
+                            Icon(
+                                imageVector = Icons.Rounded.GridView,
+                                contentDescription = "Grid View",
+                                tint = if (isGridViewSelected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
+                                modifier = Modifier.size(12.dp)
                             )
                         }
-                        Text(
-                            text = "Set your ROM folder in Settings or launch pinned apps from the dock below.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (!isGridViewSelected) {
+                                        InfinityColors.AuroraViolet.copy(alpha = 0.34f)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            CompanionStatCard(
-                                label = "Local Games",
-                                value = "${uiState.allGamesCount}",
-                                color = InfinityColors.AuroraCyan,
-                                icon = Icons.Rounded.SportsEsports,
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompanionStatCard(
-                                label = "Total Playtime",
-                                value = formatPlaytime(totalPlaytime),
-                                color = InfinityColors.AuroraEmerald,
-                                icon = Icons.Rounded.History,
-                                modifier = Modifier.weight(1f)
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                                contentDescription = "List View",
+                                tint = if (!isGridViewSelected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
+                                modifier = Modifier.size(12.dp)
                             )
                         }
                     }
                 }
-            } else {
-                val heroShape = RoundedCornerShape(18.dp)
-                Surface(
-                    shape = heroShape,
-                    color = Color.Transparent,
-                    border = BorderStroke(
-                        width = 1.5.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.48f),
-                                InfinityColors.AuroraCyan.copy(alpha = 0.78f),
-                                platAccent.copy(alpha = 0.72f),
-                                InfinityColors.AuroraViolet.copy(alpha = 0.65f)
-                            )
-                        )
-                    ),
+            }
+
+            // 2x2 Bento Companion Grid
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                // Top Row: [SYSTEM GAMES] | [SYSTEM PLAYTIME]
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .clip(heroShape)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.GlassSurfaceTop,
-                                    InfinityColors.GlassSurfaceBottom
-                                )
-                            )
-                        )
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Column(
+                    // Top-Left Quadrant: SYSTEM GAMES
+                    BentoDashboardCard(
+                        borderAccent = InfinityColors.AuroraCyan,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(11.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .weight(1f)
+                            .fillMaxHeight()
                     ) {
-                        // Console Header & Artwork Collage
-                        Row(
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .fillMaxSize()
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CompanionBadge(text = console.shortName, color = platAccent, filled = true)
-                                    if (console.usesDualScreen) {
-                                        CompanionBadge(text = "DUAL-SCREEN", color = InfinityColors.AuroraEmerald, filled = true)
-                                    }
-                                    defaultEmu?.let { emu ->
-                                        CompanionBadge(text = emu.name, color = InfinityColors.AuroraCyan)
-                                    }
-                                }
-                                Text(
-                                    text = console.displayName,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                Icon(
+                                    imageVector = Icons.Rounded.SportsEsports,
+                                    contentDescription = null,
+                                    tint = InfinityColors.AuroraCyan,
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = when (console.kind) {
-                                        ConsoleTileKind.ALL_GAMES_FOLDER -> "${console.subtitle ?: "${console.gameCount} games"} • All local games"
-                                        ConsoleTileKind.FAVORITES_FOLDER -> "${console.subtitle ?: "${console.gameCount} games"} • Favorites"
-                                        ConsoleTileKind.RECENT_FOLDER -> "${console.subtitle ?: ""} • Recently launched"
-                                        ConsoleTileKind.COLLECTIONS_FOLDER -> "${console.subtitle ?: ""} • Custom collections"
-                                        ConsoleTileKind.CONSOLES_FOLDER -> "${console.subtitle ?: "Consoles"} • ${console.gameCount} games"
-                                        ConsoleTileKind.CONSOLE_CATEGORY -> "${console.subtitle ?: console.displayName} • ${console.gameCount} games"
-                                        ConsoleTileKind.ANDROID_GAMES -> "Detected & pinned Android games"
-                                        ConsoleTileKind.CUSTOM_FOLDER -> "Custom app folder"
-                                        ConsoleTileKind.ROM_PLATFORM -> "${console.manufacturer} • ${console.releaseYear}"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InfinityColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = "SYSTEM GAMES",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    color = InfinityColors.TextPrimary
                                 )
                             }
 
-                            if (console.previewCovers.isNotEmpty()) {
+                            val pillRows = remember(topSystems) {
+                                topSystems.take(6).chunked(2)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                pillRows.forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        rowItems.forEach { item ->
+                                            val itemColor = DynamicPaletteExtractor.parseColorSafe(
+                                                item.platform.accentHex,
+                                                platAccent
+                                            )
+                                            val progress = (item.gameCount.toFloat() / maxSystemGames.toFloat())
+                                                .coerceIn(0.15f, 1f)
+                                            BentoSystemGamePill(
+                                                shortName = item.platform.shortName,
+                                                gameCount = item.gameCount,
+                                                progress = progress,
+                                                accentColor = itemColor,
+                                                onClick = { onOpenConsole(item.platform.id) },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                            )
+                                        }
+                                        if (rowItems.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Top-Right Quadrant: SYSTEM PLAYTIME
+                    BentoDashboardCard(
+                        borderAccent = InfinityColors.AuroraViolet,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = InfinityColors.AuroraViolet,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "SYSTEM PLAYTIME",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    color = InfinityColors.TextPrimary
+                                )
+                            }
+
+                            // 14-Bar Vertical Cyan-to-Violet Gradient Bar Chart
+                            Canvas(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp, bottom = 1.dp)
+                            ) {
+                                val count = chartBars.size.coerceAtLeast(1)
+                                val spacing = size.width * 0.025f
+                                val barWidth = ((size.width - spacing * (count - 1)) / count).coerceAtLeast(3f)
+                                val maxBarHeight = (size.height - 4f).coerceAtLeast(8f)
+
+                                // Subtle horizontal grid lines
+                                for (step in 1..2) {
+                                    val y = size.height * (step / 3f)
+                                    drawLine(
+                                        color = InfinityColors.HairlineBorder.copy(alpha = 0.45f),
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width, y),
+                                        strokeWidth = 1f
+                                    )
+                                }
+
+                                chartBars.forEachIndexed { idx, norm ->
+                                    val ratio = norm.coerceIn(0.12f, 1f)
+                                    val h = maxBarHeight * ratio
+                                    val x = idx * (barWidth + spacing)
+                                    val topY = size.height - h
+                                    val t = idx.toFloat() / (count - 1).coerceAtLeast(1)
+                                    val topColor = if (t < 0.55f) {
+                                        InfinityColors.AuroraCyan
+                                    } else {
+                                        InfinityColors.AuroraMagenta
+                                    }
+                                    drawRoundRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                topColor,
+                                                InfinityColors.AuroraViolet.copy(alpha = 0.85f),
+                                                InfinityColors.AuroraCyan.copy(alpha = 0.45f)
+                                            ),
+                                            startY = topY,
+                                            endY = size.height
+                                        ),
+                                        topLeft = Offset(x, topY),
+                                        size = Size(barWidth, h),
+                                        cornerRadius = CornerRadius(barWidth * 0.42f, barWidth * 0.42f)
+                                    )
+                                }
+                            }
+
+                            val totalHoursFormatted = remember(totalPlaytime) {
+                                if (totalPlaytime >= 3600L) {
+                                    String.format(Locale.US, "%.1f hrs total", totalPlaytime / 3600.0)
+                                } else if (totalPlaytime > 0L) {
+                                    "${formatPlaytime(totalPlaytime)} total"
+                                } else {
+                                    "0.0 hrs total"
+                                }
+                            }
+                            Text(
+                                text = totalHoursFormatted,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Most Played: ${mostPlayedGame?.title ?: "None yet"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Bottom Row: [FAVORITES] | [RECENTLY PLAYED]
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    // Bottom-Left Quadrant: FAVORITES (2x4 Mini Cover Grid + Pink Heart Badges)
+                    BentoDashboardCard(
+                        borderAccent = Color(0xFFF43F5E),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Row(
-                                    modifier = Modifier.height(68.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    console.previewCovers.take(2).forEach { coverPath ->
-                                        val model = artworkModel(coverPath)
-                                        if (model != null) {
-                                            AsyncImage(
-                                                model = model,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
+                                    Icon(
+                                        imageVector = Icons.Rounded.Favorite,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF43F5E),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "FAVORITES",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.6.sp,
+                                        color = InfinityColors.TextPrimary
+                                    )
+                                }
+                                Text(
+                                    text = "${favGames.size} Titles",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InfinityColors.TextSecondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                for (rowIdx in 0..1) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        for (colIdx in 0..3) {
+                                            val cellIdx = rowIdx * 4 + colIdx
+                                            val favGame = favGames.getOrNull(cellIdx)
+                                            BentoFavoriteCoverCell(
+                                                game = favGame,
+                                                onClick = {
+                                                    if (favGame != null) {
+                                                        onOpenDetails(favGame.id)
+                                                    } else {
+                                                        onOpenConsole(FAVORITES_FOLDER_ID)
+                                                    }
+                                                },
                                                 modifier = Modifier
+                                                    .weight(1f)
                                                     .fillMaxHeight()
-                                                    .aspectRatio(0.70f)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(InfinityColors.SurfaceElevated)
                                             )
                                         }
                                     }
                                 }
                             }
                         }
+                    }
 
-                        // Library & System Stats 2x2 Frosted Glass Grid
+                    // Bottom-Right Quadrant: RECENTLY PLAYED (3 Vertical Cover Cards with Playtime Badges)
+                    BentoDashboardCard(
+                        borderAccent = InfinityColors.AuroraCyan,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
                         Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .focusProperties { canFocus = false },
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                                .fillMaxSize()
+                                .padding(horizontal = 9.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                CompanionStatCard(
-                                    label = if (console.isAndroidApps) "Folder Apps" else "System Games",
-                                    value = "${console.gameCount}",
-                                    color = InfinityColors.AuroraCyan,
-                                    icon = Icons.Rounded.SportsEsports,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = null,
+                                    tint = InfinityColors.AuroraCyan,
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                CompanionStatCard(
-                                    label = if (console.isAndroidApps) "Visible Apps" else "System Playtime",
-                                    value = if (console.isAndroidApps) "${uiState.androidApps.count { !it.isHidden }}" else formatPlaytime(console.totalPlaytimeSeconds),
-                                    color = InfinityColors.AuroraViolet,
-                                    icon = Icons.Rounded.Schedule,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
+                                Text(
+                                    text = "RECENTLY PLAYED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.6.sp,
+                                    color = InfinityColors.TextPrimary
                                 )
                             }
+
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                CompanionStatCard(
-                                    label = "Favorites",
-                                    value = "$favCount",
-                                    color = Color(0xFFF43F5E),
-                                    icon = Icons.Rounded.Favorite,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                )
-                                CompanionStatCard(
-                                    label = "Total Playtime",
-                                    value = formatPlaytime(totalPlaytime),
-                                    color = InfinityColors.AuroraEmerald,
-                                    icon = Icons.Rounded.History,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                )
+                                for (slotIdx in 0..2) {
+                                    val recentGame = recentGames.getOrNull(slotIdx)
+                                    BentoRecentCoverCard(
+                                        game = recentGame,
+                                        onClick = {
+                                            if (recentGame != null) {
+                                                onOpenDetails(recentGame.id)
+                                            } else {
+                                                onOpenConsole(RECENT_FOLDER_ID)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoDashboardCard(
+    borderAccent: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        shape = shape,
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.25.dp,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.28f),
+                    borderAccent.copy(alpha = 0.55f),
+                    InfinityColors.HairlineBorder,
+                    InfinityColors.AuroraViolet.copy(alpha = 0.35f)
+                )
+            )
+        ),
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        InfinityColors.BentoCardTop,
+                        InfinityColors.BentoCardBottom
+                    )
+                )
+            )
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun BentoSystemGamePill(
+    shortName: String,
+    gameCount: Int,
+    progress: Float,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pillShape = RoundedCornerShape(8.dp)
+    Surface(
+        shape = pillShape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorder.copy(alpha = 0.9f)),
+        modifier = modifier
+            .clip(pillShape)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        InfinityColors.GlassInnerChamberTop,
+                        InfinityColors.GlassInnerChamberBottom
+                    )
+                )
+            )
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 12.dp, height = 8.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(accentColor.copy(alpha = 0.85f))
+                    )
+                    Text(
+                        text = shortName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "$gameCount games",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1
+                )
+            }
+
+            // Neon Cyan-to-Violet Progress Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(InfinityColors.ObsidianBase.copy(alpha = 0.85f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0.12f, 1f))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    InfinityColors.AuroraCyan,
+                                    accentColor,
+                                    InfinityColors.AuroraMagenta
+                                )
+                            )
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoFavoriteCoverCell(
+    game: GameEntity?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cellShape = RoundedCornerShape(7.dp)
+    Surface(
+        shape = cellShape,
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (game != null) {
+                Color.White.copy(alpha = 0.24f)
+            } else {
+                InfinityColors.HairlineBorder
+            }
+        ),
+        modifier = modifier
+            .clip(cellShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        InfinityColors.GlassInnerChamberTop,
+                        InfinityColors.GlassInnerChamberBottom
+                    )
+                )
+            )
+            .clickable(onClick = onClick)
+    ) {
+        if (game != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                val model = artworkModel(game.coverArtPath ?: game.screenshotPath)
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        InfinityColors.AuroraViolet.copy(alpha = 0.42f),
+                                        InfinityColors.AuroraCyan.copy(alpha = 0.28f)
+                                    )
+                                )
+                            )
+                            .padding(3.dp),
+                        contentAlignment = Alignment.BottomStart
+                    ) {
+                        Text(
+                            text = game.title,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, lineHeight = 9.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Pink heart badge in top-right corner matching photo
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(2.5.dp)
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(InfinityColors.ObsidianBase.copy(alpha = 0.78f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = null,
+                        tint = Color(0xFFF43F5E),
+                        modifier = Modifier.size(8.dp)
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Add Favorite",
+                    tint = InfinityColors.TextSecondary.copy(alpha = 0.72f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BentoRecentCoverCard(
+    game: GameEntity?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(9.dp)
+    Surface(
+        shape = cardShape,
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (game != null) {
+                Color.White.copy(alpha = 0.26f)
+            } else {
+                InfinityColors.HairlineBorder
+            }
+        ),
+        modifier = modifier
+            .clip(cardShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        InfinityColors.GlassInnerChamberTop,
+                        InfinityColors.GlassInnerChamberBottom
+                    )
+                )
+            )
+            .clickable(onClick = onClick)
+    ) {
+        if (game != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                val model = artworkModel(game.coverArtPath ?: game.screenshotPath)
+                if (model != null) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        InfinityColors.AuroraCyan.copy(alpha = 0.35f),
+                                        InfinityColors.AuroraViolet.copy(alpha = 0.45f),
+                                        InfinityColors.ObsidianBase
+                                    )
+                                )
+                            )
+                            .padding(5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = game.title,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Bottom frosted playtime pill overlay matching photo
+                val badgeLabel = remember(game.playtimeSeconds) {
+                    if (game.playtimeSeconds >= 3600L) {
+                        String.format(Locale.US, "%.1f hrs", game.playtimeSeconds / 3600.0)
+                    } else if (game.playtimeSeconds > 0L) {
+                        formatPlaytime(game.playtimeSeconds)
+                    } else {
+                        "Ready"
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.ObsidianBase.copy(alpha = 0.86f),
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.24f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 3.dp, vertical = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = InfinityColors.AuroraCyan,
+                            modifier = Modifier.size(8.5.dp)
+                        )
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SportsEsports,
+                    contentDescription = "No Recent Game",
+                    tint = InfinityColors.TextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -1289,10 +1950,10 @@ private fun CompanionAndroidFolderOverview(
             color = accent
         )
         if (selected != null) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = InfinityColors.ObsidianContainer,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            InfinityCard(
+                accent = accent,
+                isSelected = true,
+                cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1550,10 +2211,10 @@ private fun CompanionRommOverview(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+            InfinityCard(
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraEmerald,
+                cornerRadius = 12.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -1604,10 +2265,11 @@ private fun CompanionRommOverview(
                 CompanionStatCard(label = "Archive Size", value = formatBytes(totalServerBytes), color = InfinityColors.Success, modifier = Modifier.weight(1f))
             }
             if (highlighted != null) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+                InfinityCard(
+                    accent = accent,
+                    secondaryAccent = InfinityColors.AuroraEmerald,
+                    isSelected = true,
+                    cornerRadius = 12.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1802,10 +2464,11 @@ private fun CompanionRaOverview(
 
         // Combined Profile & Stats Card
         val profile = ra.profile
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        InfinityCard(
+            accent = accent,
+            secondaryAccent = InfinityColors.AuroraGold,
+            isSelected = true,
+            cornerRadius = 12.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1848,10 +2511,10 @@ private fun CompanionRaOverview(
         val highlightedAch = detail?.achievements?.firstOrNull { it.id == uiState.coordinator.selectedRaAchievementId }
 
         if (detail != null) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+            InfinityCard(
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraGold,
+                cornerRadius = 12.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -1877,10 +2540,11 @@ private fun CompanionRaOverview(
                     }
 
                     if (highlightedAch != null) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = InfinityColors.SurfaceElevated,
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+                        InfinityCard(
+                            accent = accent,
+                            secondaryAccent = InfinityColors.AuroraGold,
+                            isSelected = true,
+                            cornerRadius = 10.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1927,10 +2591,11 @@ private fun CompanionRaOverview(
                 }
             }
         } else if (highlightedGame != null) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+            InfinityCard(
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraGold,
+                isSelected = true,
+                cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -2043,10 +2708,11 @@ private fun CompanionDownloadsOverview(
         if (selectedDownload != null) {
             val e = selectedDownload.entity
             val coverReq = rommImageRequest(context, e.coverUrl, uiState.rommState.authHeader)
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+            InfinityCard(
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraLime,
+                isSelected = true,
+                cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2069,10 +2735,11 @@ private fun CompanionDownloadsOverview(
         }
 
         if (scrape.isScraping) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+            InfinityCard(
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraLime,
+                isSelected = true,
+                cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2333,10 +3000,10 @@ fun SettingsTopShowcasePane(
                     val deadzoneFraction = (meta?.deadzoneFraction ?: uiState.settings.analogDeadzone).coerceIn(0.05f, 0.90f)
                     val deadzonePct = (deadzoneFraction * 100f).toInt()
                     val glyphStyleLabel = uiState.settings.resolvedGlyphGeneration.shortLabel
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                    InfinityCard(
+                        accent = accent,
+                        isSelected = true,
+                        cornerRadius = 12.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -2436,10 +3103,10 @@ fun SettingsTopShowcasePane(
                         else -> "Single Screen"
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = InfinityColors.SurfaceObsidian,
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        InfinityCard(
+                            accent = accent,
+                            isSelected = true,
+                            cornerRadius = 12.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2554,10 +3221,9 @@ fun SettingsTopShowcasePane(
                         }
 
                         // Glowing Neon Accent Swatches Card
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = InfinityColors.SurfaceObsidian,
-                            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                        InfinityCard(
+                            accent = accent,
+                            cornerRadius = 12.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2884,21 +3550,12 @@ private fun CompanionBadge(
     color: Color,
     filled: Boolean = false
 ) {
-    Surface(
-        shape = RoundedCornerShape(7.dp),
-        color = if (filled) color.copy(alpha = 0.22f) else InfinityColors.GlassSurfaceTop,
-        border = BorderStroke(1.dp, color.copy(alpha = if (filled) 0.65f else 0.38f))
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (filled) color else InfinityColors.TextPrimary,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    InfinityPillBadge(
+        text = text,
+        accent = color,
+        filled = filled,
+        compact = true
+    )
 }
 
 private fun readStorageHeadroom(romRootPath: String?): Pair<Long, Long>? = runCatching {

@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
@@ -668,12 +669,6 @@ fun ConsoleCornerHud(
                                 .clickable { onOpenAppDrawer() }
                         )
                     }
-                    Icon(
-                        imageVector = if (telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                        contentDescription = if (telemetry.isWifiConnected) "Wi-Fi Connected" else "Wi-Fi Offline",
-                        tint = if (telemetry.isWifiConnected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
-                        modifier = Modifier.size(if (ultraCompact) 12.dp else 14.dp)
-                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -696,6 +691,20 @@ fun ConsoleCornerHud(
                                 color = InfinityColors.TextPrimary
                             )
                         }
+                    }
+                    Icon(
+                        imageVector = if (telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                        contentDescription = if (telemetry.isWifiConnected) "Wi-Fi Connected" else "Wi-Fi Offline",
+                        tint = if (telemetry.isWifiConnected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
+                        modifier = Modifier.size(if (ultraCompact) 12.dp else 14.dp)
+                    )
+                    if (!ultraCompact) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = "Audio",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                     if (telemetry.clockText.isNotBlank()) {
                         Text(
@@ -2088,7 +2097,7 @@ fun ConsoleCard(
     isControllerMode: Boolean = false,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     accentOverride: Color? = null,
-    cornerSecondaryColor: Color = InfinityColors.NeonViolet,
+    cornerSecondaryColor: Color = InfinityColors.AuroraMagenta,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -2111,26 +2120,31 @@ fun ConsoleCard(
                 val glowAlpha = glowAlphaState.value.coerceIn(0f, 1f)
                 if (glowAlpha > 0.01f) {
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
-                    // Holographic outer aurora bloom + crisp dual-tone neon halo
+                    // Cyan-to-magenta outer neon aurora bloom + crisp dual-tone halo
                     drawRoundRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                platColor.copy(alpha = 0.24f * glowAlpha),
-                                cornerSecondaryColor.copy(alpha = 0.20f * glowAlpha)
-                            )
+                                platColor.copy(alpha = 0.28f * glowAlpha),
+                                InfinityColors.AuroraViolet.copy(alpha = 0.24f * glowAlpha),
+                                cornerSecondaryColor.copy(alpha = 0.28f * glowAlpha)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
                         ),
                         cornerRadius = cr,
-                        style = Stroke(width = 11.dp.toPx())
+                        style = Stroke(width = 12.dp.toPx())
                     )
                     drawRoundRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                platColor.copy(alpha = 0.45f * glowAlpha),
-                                cornerSecondaryColor.copy(alpha = 0.38f * glowAlpha)
-                            )
+                                platColor.copy(alpha = 0.52f * glowAlpha),
+                                cornerSecondaryColor.copy(alpha = 0.48f * glowAlpha)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
                         ),
                         cornerRadius = cr,
-                        style = Stroke(width = 4.5.dp.toPx())
+                        style = Stroke(width = 5.dp.toPx())
                     )
                 }
             }
@@ -2160,28 +2174,43 @@ fun ConsoleCard(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 lerp(InfinityColors.GlassRimHighlight, platColor, p),
+                                lerp(InfinityColors.HairlineBorder, InfinityColors.AuroraViolet, p * 0.85f),
                                 lerp(InfinityColors.HairlineBorder, cornerSecondaryColor, p)
                             ),
                             start = Offset.Zero,
                             end = Offset(size.width, size.height)
                         ),
                         cornerRadius = cr,
-                        style = Stroke(width = lerpFloat(1.2.dp.toPx(), 2.2.dp.toPx(), p))
+                        style = Stroke(width = lerpFloat(1.3.dp.toPx(), 2.4.dp.toPx(), p))
                     )
                     if (p > 0.05f) {
-                        // Top specular glass highlight bar
+                        // Top & bottom specular glass highlight flares
                         drawLine(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color.White.copy(alpha = 0.55f * p),
-                                    platColor.copy(alpha = 0.80f * p),
+                                    Color.White.copy(alpha = 0.65f * p),
+                                    platColor.copy(alpha = 0.85f * p),
                                     Color.Transparent
                                 )
                             ),
-                            start = Offset(size.width * 0.16f, 1.5.dp.toPx()),
-                            end = Offset(size.width * 0.84f, 1.5.dp.toPx()),
-                            strokeWidth = 1.8.dp.toPx(),
+                            start = Offset(size.width * 0.14f, 1.5.dp.toPx()),
+                            end = Offset(size.width * 0.86f, 1.5.dp.toPx()),
+                            strokeWidth = 2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    cornerSecondaryColor.copy(alpha = 0.85f * p),
+                                    Color.White.copy(alpha = 0.55f * p),
+                                    Color.Transparent
+                                )
+                            ),
+                            start = Offset(size.width * 0.18f, size.height - 1.5.dp.toPx()),
+                            end = Offset(size.width * 0.82f, size.height - 1.5.dp.toPx()),
+                            strokeWidth = 2.dp.toPx(),
                             cap = StrokeCap.Round
                         )
                     }
@@ -2191,8 +2220,8 @@ fun ConsoleCard(
                         Modifier.neonCornerBrackets(
                             color = platColor,
                             secondaryColor = cornerSecondaryColor,
-                            strokeDp = 2.2.dp,
-                            bracketLengthDp = 14.dp
+                            strokeDp = 2.3.dp,
+                            bracketLengthDp = 15.dp
                         )
                     } else {
                         Modifier
@@ -2209,31 +2238,16 @@ fun ConsoleCard(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                platColor.copy(alpha = if (isSelected) 0.26f else 0.11f),
-                                InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
-                                InfinityColors.ObsidianBase.copy(alpha = 0.95f)
+                                platColor.copy(alpha = if (isSelected) 0.24f else 0.10f),
+                                InfinityColors.GlassSurfaceTop.copy(alpha = 0.86f),
+                                InfinityColors.GlassSurfaceBottom.copy(alpha = 0.94f)
                             )
                         )
                     )
-                    .drawBehind {
-                        // Holographic 3D radial aura behind the centered hardware silhouette
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    platColor.copy(alpha = if (isSelected) 0.36f else 0.14f),
-                                    cornerSecondaryColor.copy(alpha = if (isSelected) 0.14f else 0.04f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.5f, size.height * 0.45f),
-                                radius = size.minDimension * 0.56f
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.45f),
-                            radius = size.minDimension * 0.56f
-                        )
-                    }
             ) {
                 val tightCard = compact || maxWidth < 126.dp
                 val pad = if (tightCard) 7.dp else 10.dp
+                val innerChamberShape = RoundedCornerShape(if (tightCard) 11.dp else 14.dp)
 
                 Column(
                     modifier = Modifier
@@ -2242,14 +2256,48 @@ fun ConsoleCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Center Hero: Hardware-Accurate Console Silhouette
+                    // Recessed Inner Rounded Glass Chamber around the 3D-lit Hardware Silhouette
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .clip(innerChamberShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        InfinityColors.GlassInnerChamberTop,
+                                        InfinityColors.GlassInnerChamberBottom
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        platColor.copy(alpha = if (isSelected) 0.45f else 0.22f),
+                                        cornerSecondaryColor.copy(alpha = if (isSelected) 0.35f else 0.14f)
+                                    )
+                                ),
+                                shape = innerChamberShape
+                            )
+                            .drawBehind {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            platColor.copy(alpha = if (isSelected) 0.42f else 0.20f),
+                                            cornerSecondaryColor.copy(alpha = if (isSelected) 0.20f else 0.08f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                        radius = size.minDimension * 0.58f
+                                    ),
+                                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                    radius = size.minDimension * 0.58f
+                                )
+                            }
                             .padding(
-                                horizontal = if (tightCard) 4.dp else 8.dp,
-                                vertical = if (tightCard) 2.dp else 4.dp
+                                horizontal = if (tightCard) 5.dp else 9.dp,
+                                vertical = if (tightCard) 4.dp else 6.dp
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2262,7 +2310,7 @@ fun ConsoleCard(
                         )
                     }
 
-                    // Bottom Footer: Short console name paired with game count underneath the silhouette
+                    // Bottom Footer: Glowing stadium shortName pill paired with game count underneath the inner chamber
                     val compactCount = when (console.kind) {
                         ConsoleTileKind.ALL_GAMES_FOLDER,
                         ConsoleTileKind.FAVORITES_FOLDER,
@@ -2282,14 +2330,22 @@ fun ConsoleCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = if (tightCard) 3.dp else 5.dp),
+                            .padding(top = if (tightCard) 4.dp else 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(if (tightCard) 4.dp else 6.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = platColor.copy(alpha = if (isSelected) 0.28f else 0.18f),
-                            border = BorderStroke(1.dp, platColor.copy(alpha = if (isSelected) 0.72f else 0.42f)),
+                            shape = RoundedCornerShape(999.dp),
+                            color = platColor.copy(alpha = if (isSelected) 0.34f else 0.22f),
+                            border = BorderStroke(
+                                width = 1.15.dp,
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (isSelected) 0.65f else 0.32f),
+                                        platColor.copy(alpha = if (isSelected) 0.90f else 0.55f)
+                                    )
+                                )
+                            ),
                             modifier = Modifier.weight(1f, fill = false)
                         ) {
                             Text(
@@ -2297,20 +2353,20 @@ fun ConsoleCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (isSelected) InfinityColors.TextPrimary else platColor,
+                                color = InfinityColors.TextPrimary,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(
-                                    horizontal = if (tightCard) 5.dp else 7.dp,
+                                    horizontal = if (tightCard) 6.dp else 9.dp,
                                     vertical = 2.dp
                                 )
                             )
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = InfinityColors.ObsidianBase.copy(alpha = 0.76f),
+                            shape = RoundedCornerShape(999.dp),
+                            color = InfinityColors.ObsidianBase.copy(alpha = 0.78f),
                             border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
                         ) {
                             Text(

@@ -103,6 +103,9 @@ import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
+import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.ConsoleSilhouette
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
@@ -642,10 +645,11 @@ fun RommTopShowcasePane(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
+                InfinityCard(
+                    isHighlighted = true,
+                    accent = accent,
+                    secondaryAccent = InfinityColors.AuroraEmerald,
                     shape = RoundedCornerShape(18.dp),
-                    color = InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth(0.86f)
                 ) {
                     Column(
@@ -653,7 +657,14 @@ fun RommTopShowcasePane(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = accent, modifier = Modifier.size(52.dp))
+                        InfinityIconBadge(
+                            icon = Icons.Rounded.CloudDownload,
+                            accent = accent,
+                            isFocused = true,
+                            size = 56.dp,
+                            iconSize = 30.dp,
+                            shape = RoundedCornerShape(16.dp)
+                        )
                         Text("RomM Server Integration", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
                         Text(
                             text = "Sign in to your self-hosted RomM server on the control panel to browse your remote consoles, search games, and download ROMs directly into your Infinity-FE local library.",
@@ -664,10 +675,10 @@ fun RommTopShowcasePane(
                 }
             }
         } else if (targetKey == "rom_empty") {
-            Surface(
+            InfinityCard(
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraEmerald,
                 shape = RoundedCornerShape(14.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -688,10 +699,11 @@ fun RommTopShowcasePane(
                 (activeDl.statusEnum == DownloadStatus.QUEUED || activeDl.statusEnum == DownloadStatus.DOWNLOADING)
 
             // Exact mirror of SingleScreenLandscapeShowcasePane with RomM Amber accent & download/play actions
-            Surface(
+            InfinityCard(
+                isHighlighted = true,
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraEmerald,
                 shape = RoundedCornerShape(14.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -888,10 +900,10 @@ fun RommTopShowcasePane(
                     .firstOrNull { it.id == targetId }
             }
             if (platform == null || highlightedTile == null) {
-                Surface(
+                InfinityCard(
+                    accent = accent,
+                    secondaryAccent = InfinityColors.AuroraEmerald,
                     shape = RoundedCornerShape(14.dp),
-                    color = InfinityColors.ObsidianContainer,
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -917,26 +929,14 @@ fun RommTopShowcasePane(
                     mappedLocal
                 )
 
-                Surface(
+                InfinityCard(
+                    isHighlighted = true,
+                    accent = accent,
+                    secondaryAccent = InfinityColors.AuroraEmerald,
                     shape = RoundedCornerShape(14.dp),
-                    color = InfinityColors.ObsidianContainer,
-                    border = BorderStroke(1.5.dp, accent.copy(alpha = 0.50f)),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            accent.copy(alpha = 0.14f),
-                                            InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
-                                            InfinityColors.ObsidianBase.copy(alpha = 0.98f)
-                                        )
-                                    )
-                                )
-                        )
                         // Subtle hardware silhouette watermark in bottom-right background
                         ConsoleSilhouette(
                             consoleId = highlightedTile.silhouetteId,
@@ -959,34 +959,18 @@ fun RommTopShowcasePane(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = accent.copy(alpha = 0.22f),
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
-                                ) {
-                                    Text(
-                                        text = highlightedTile.shortName.uppercase(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontFamily = InfinityMonoFont,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accent,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = InfinityColors.Success.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, InfinityColors.Success.copy(alpha = 0.42f))
-                                ) {
-                                    Text(
-                                        text = "ROMM SERVER",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = InfinityMonoFont,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InfinityColors.Success,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                    )
-                                }
+                                InfinityPillBadge(
+                                    text = highlightedTile.shortName.uppercase(),
+                                    accent = accent,
+                                    filled = true,
+                                    monospace = true
+                                )
+                                InfinityPillBadge(
+                                    text = "ROMM SERVER",
+                                    accent = InfinityColors.AuroraEmerald,
+                                    filled = false,
+                                    monospace = true
+                                )
                             }
 
                             Text(
@@ -1026,10 +1010,10 @@ fun RommTopShowcasePane(
                                     ROMM_FAVORITES_ID -> if (romm.openedPlatformId == ROMM_FAVORITES_ID) "${romm.totalRoms}" else "FAVS"
                                     else -> "${platform.romCount}"
                                 }
-                                Surface(
+                                InfinityCard(
+                                    accent = accent,
+                                    secondaryAccent = InfinityColors.AuroraEmerald,
                                     shape = RoundedCornerShape(10.dp),
-                                    color = InfinityColors.ObsidianElevated,
-                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
@@ -1049,10 +1033,10 @@ fun RommTopShowcasePane(
                                     platform.sizeBytes > 0L -> formatBytes(platform.sizeBytes)
                                     else -> "—"
                                 }
-                                Surface(
+                                InfinityCard(
+                                    accent = InfinityColors.AuroraEmerald,
+                                    secondaryAccent = accent,
                                     shape = RoundedCornerShape(10.dp),
-                                    color = InfinityColors.ObsidianElevated,
-                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
@@ -1377,10 +1361,11 @@ private fun RommRomRow(
         isSelected = isSelected,
         isControllerMode = isControllerMode,
         accent = accent,
+        secondaryAccent = InfinityColors.AuroraEmerald,
         shape = RoundedCornerShape(10.dp),
         focusedScale = UiTokens.GameListFocusedScale,
-        containerColor = InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
-        focusedContainerColor = InfinityColors.ObsidianElevated,
+        containerColor = InfinityColors.GlassSurfaceTop,
+        focusedContainerColor = InfinityColors.GlassSurfaceFocusedTop,
         canAutoRequestFocus = false,
         bringIntoViewOnFocus = true,
         onFocused = onSelectFocus,
@@ -1474,12 +1459,10 @@ private fun RommRomRow(
                             modifier = Modifier.weight(1f)
                         )
                         if (isDownloading && downloadEntry != null) {
-                            Text(
+                            InfinityPillBadge(
                                 text = "${(downloadEntry.fraction * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
+                                accent = accent,
+                                monospace = true
                             )
                         }
                         if (matchedLocalGame != null) {
@@ -1496,20 +1479,12 @@ private fun RommRomRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = accent.copy(alpha = 0.20f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f))
-                        ) {
-                            Text(
-                                text = platShort,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                        InfinityPillBadge(
+                            text = platShort,
+                            accent = accent,
+                            monospace = true,
+                            shape = RoundedCornerShape(6.dp)
+                        )
 
                         val meta = listOfNotNull(
                             rom.regions.firstOrNull()?.takeIf { it.isNotBlank() },
@@ -1588,19 +1563,11 @@ private fun RommRomRow(
 
 @Composable
 private fun RommBadge(text: String, color: Color, filled: Boolean = false) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = if (filled) color.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
-        border = BorderStroke(1.dp, color.copy(alpha = 0.5f))
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
-    }
+    InfinityPillBadge(
+        text = text,
+        accent = color,
+        filled = filled
+    )
 }
 
 private fun findMatchingLocalGame(rom: RommRom, allGames: List<GameEntity>): GameEntity? {

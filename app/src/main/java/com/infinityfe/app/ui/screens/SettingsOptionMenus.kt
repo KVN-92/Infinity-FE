@@ -83,6 +83,7 @@ import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
+import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.ButtonGlyphLabels
 import com.infinityfe.app.ui.input.buttonGlyphDisplayName
@@ -397,10 +398,10 @@ private fun LibraryScanningMenu(
         subtitle = "${uiState.allGamesCount} ROMs indexed across ${uiState.platforms.count { it.gameCount > 0 }} consoles"
     )
     if (uiState.scanProgress.isScanning || !uiState.scanProgress.lastMessage.isNullOrBlank()) {
-        Surface(
+        InfinityCard(
+            isHighlighted = uiState.scanProgress.isScanning,
+            accent = accent,
             shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

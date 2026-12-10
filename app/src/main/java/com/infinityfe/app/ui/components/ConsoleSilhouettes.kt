@@ -65,26 +65,26 @@ fun ConsoleSilhouette(
         val oy = (size.height - unit) / 2f
 
         val baseLight = if (isFocused) {
-            lerp(Color(0xFFF1F5F9), accentColor, 0.12f)
+            lerp(Color(0xFFE0F2FE), accentColor, 0.26f)
         } else {
-            lerp(InfinityColors.TextSecondary, Color(0xFF94A3B8), 0.35f).copy(alpha = 0.80f)
+            lerp(Color(0xFFBAE6FD), accentColor, 0.34f).copy(alpha = 0.86f)
         }
         val baseDark = if (isFocused) {
-            lerp(Color(0xFFCBD5E1), accentColor, 0.16f)
+            lerp(Color(0xFFC4B5FD), accentColor, 0.38f)
         } else {
-            Color(0xFF64748B).copy(alpha = 0.72f)
+            lerp(Color(0xFF7DD3FC), Color(0xFF818CF8), 0.55f).copy(alpha = 0.76f)
         }
         val palette = SilhouettePalette(
             bodyTop = baseLight,
             bodyBottom = baseDark,
-            bodySecondary = if (isFocused) lerp(Color(0xFF94A3B8), accentColor, 0.22f) else Color(0xFF475569).copy(alpha = 0.78f),
-            outline = if (isFocused) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
-            recess = Color(0xFF0A0D15),
-            accent = if (isFocused) accentColor else accentColor.copy(alpha = 0.65f),
-            accentSoft = accentColor.copy(alpha = if (isFocused) 0.36f else 0.16f),
-            screenBg = Color(0xFF080B12),
-            screenGlow = accentColor.copy(alpha = if (isFocused) 0.28f else 0.11f),
-            strokePx = (unit * 0.014f).coerceAtLeast(1.2f)
+            bodySecondary = if (isFocused) lerp(Color(0xFFA5B4FC), accentColor, 0.32f) else Color(0xFF64748B).copy(alpha = 0.82f),
+            outline = if (isFocused) Color.White.copy(alpha = 0.75f) else Color(0xFFE0F2FE).copy(alpha = 0.36f),
+            recess = Color(0xFF0E162B),
+            accent = if (isFocused) accentColor else accentColor.copy(alpha = 0.72f),
+            accentSoft = accentColor.copy(alpha = if (isFocused) 0.42f else 0.22f),
+            screenBg = Color(0xFF0B1122),
+            screenGlow = accentColor.copy(alpha = if (isFocused) 0.34f else 0.16f),
+            strokePx = (unit * 0.015f).coerceAtLeast(1.35f)
         )
 
         val key = resolveSilhouetteKey(consoleId, kind)

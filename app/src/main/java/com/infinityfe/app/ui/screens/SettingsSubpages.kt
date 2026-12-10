@@ -109,6 +109,9 @@ import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
@@ -382,10 +385,10 @@ internal fun SettingsStandardDetailSubcategory(
                 val metrics = LocalThorDisplayMetrics.current
                 val secAlive = uiState.coordinator.secondaryActivityAlive
 
-                Surface(
+                InfinityCard(
+                    isHighlighted = true,
+                    accent = accent,
                     shape = RoundedCornerShape(12.dp),
-                    color = InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2468,34 +2471,20 @@ internal fun ManageAllEmulatorsSubpage(
             ) {
                 // Owned Games Only vs Show All controller-focusable toggle card (Slot 0)
                 val toggleFocused = detailFocusActive && safeFocusIdx == 0
-                val toggleShape = RoundedCornerShape(10.dp)
-                Surface(
-                    shape = toggleShape,
-                    color = when {
-                        toggleFocused -> accent.copy(alpha = 0.22f)
-                        ownedGamesOnly -> accent.copy(alpha = 0.10f)
-                        else -> InfinityColors.SurfaceElevated
+                ConsoleFocusRowShell(
+                    isFocused = toggleFocused,
+                    accent = accent,
+                    bringIntoViewOnFocus = false,
+                    onClick = {
+                        actions.onTouchInput()
+                        ownedGamesOnly = !ownedGamesOnly
                     },
-                    border = BorderStroke(
-                        width = if (toggleFocused) 2.dp else 1.dp,
-                        color = when {
-                            toggleFocused -> accent
-                            ownedGamesOnly -> accent.copy(alpha = 0.50f)
-                            else -> InfinityColors.BorderSubtle
-                        }
-                    ),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = UiTokens.SettingsItemMinHeight)
-                        .clip(toggleShape)
-                        .focusProperties { canFocus = false }
                         .semantics {
                             role = Role.Switch
                             selected = toggleFocused
-                        }
-                        .clickable {
-                            actions.onTouchInput()
-                            ownedGamesOnly = !ownedGamesOnly
                         }
                         .testTag("manage_emulators_owned_toggle")
                 ) {
@@ -2578,8 +2567,8 @@ internal fun ManageAllEmulatorsSubpage(
                         shape = chipShape,
                         color = when {
                             isChipFocused -> accent
-                            isSelectedFilter -> accent.copy(alpha = 0.20f)
-                            else -> InfinityColors.SurfaceElevated
+                            isSelectedFilter -> accent.copy(alpha = 0.22f)
+                            else -> InfinityColors.GlassSurfaceTop
                         },
                         border = BorderStroke(
                             width = if (isChipFocused) 2.dp else 1.dp,
@@ -2648,10 +2637,9 @@ internal fun ManageAllEmulatorsSubpage(
                         .padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = InfinityColors.SurfaceElevated,
-                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle)
+                    InfinityCard(
+                        accent = accent,
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -2706,10 +2694,9 @@ internal fun ManageAllEmulatorsSubpage(
                     ) { idx ->
                         when (val item = gridItems.getOrNull(idx) ?: return@items) {
                             is ManageEmulatorGridItem.Header -> {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = accent.copy(alpha = 0.12f),
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                InfinityCard(
+                                    accent = accent,
+                                    shape = RoundedCornerShape(7.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 2.dp, bottom = 1.dp)
@@ -2788,20 +2775,14 @@ private fun ManageConsoleEmulatorCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (isFocused) accent else accent.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.4f))
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (isFocused) highContrastOnAccent(accent) else accent,
-                    modifier = Modifier
-                        .padding(4.dp)
-                        .size(14.dp)
-                )
-            }
+            InfinityIconBadge(
+                icon = icon,
+                accent = accent,
+                isFocused = isFocused,
+                size = 26.dp,
+                iconSize = 14.dp,
+                shape = RoundedCornerShape(7.dp)
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -2825,37 +2806,18 @@ private fun ManageConsoleEmulatorCard(
             }
 
             // Right-aligned active emulator or RetroArch core badge
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = badgeTint.copy(alpha = if (isFocused) 0.24f else 0.13f),
-                border = BorderStroke(1.dp, badgeTint.copy(alpha = 0.48f)),
+            InfinityPillBadge(
+                text = row.badgeText,
+                accent = badgeTint,
+                filled = isFocused && row.isInstalled,
+                leadingIcon = if (row.isInstalled) {
+                    if (row.usesCore) Icons.Rounded.Memory else Icons.Rounded.SportsEsports
+                } else null,
+                shape = RoundedCornerShape(7.dp),
                 modifier = Modifier
                     .widthIn(max = 132.dp)
                     .testTag("emu_console_badge_${p.id}")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (row.isInstalled) {
-                        Icon(
-                            imageVector = if (row.usesCore) Icons.Rounded.Memory else Icons.Rounded.SportsEsports,
-                            contentDescription = null,
-                            tint = badgeTint,
-                            modifier = Modifier.size(11.dp)
-                        )
-                    }
-                    Text(
-                        text = row.badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (row.isInstalled) badgeTint else InfinityColors.TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            )
         }
     }
 }

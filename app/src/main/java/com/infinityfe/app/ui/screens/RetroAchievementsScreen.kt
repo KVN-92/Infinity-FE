@@ -92,6 +92,9 @@ import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -213,10 +216,11 @@ fun RaNavigatorPane(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
         // Profile strip
-        Surface(
+        InfinityCard(
+            isHighlighted = true,
+            accent = accent,
+            secondaryAccent = InfinityColors.AuroraGold,
             shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -227,23 +231,25 @@ fun RaNavigatorPane(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val pic = ra.profile?.userPicUrl
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(InfinityColors.SurfaceElevated),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (pic != null) {
-                        AsyncImage(
-                            model = pic,
-                            contentDescription = ra.username,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent)
-                    }
+                if (pic != null) {
+                    AsyncImage(
+                        model = pic,
+                        contentDescription = ra.username,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(InfinityColors.SurfaceElevated)
+                    )
+                } else {
+                    InfinityIconBadge(
+                        icon = Icons.Rounded.EmojiEvents,
+                        accent = InfinityColors.AuroraGold,
+                        isFocused = true,
+                        size = 40.dp,
+                        iconSize = 22.dp,
+                        shape = RoundedCornerShape(12.dp)
+                    )
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -548,10 +554,11 @@ fun RaTopDetailPane(
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
+                    InfinityCard(
+                        isHighlighted = true,
+                        accent = accent,
+                        secondaryAccent = InfinityColors.AuroraGold,
                         shape = RoundedCornerShape(18.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth(0.86f)
                     ) {
                         Column(
@@ -559,7 +566,14 @@ fun RaTopDetailPane(
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent, modifier = Modifier.size(52.dp))
+                            InfinityIconBadge(
+                                icon = Icons.Rounded.EmojiEvents,
+                                accent = InfinityColors.AuroraGold,
+                                isFocused = true,
+                                size = 56.dp,
+                                iconSize = 30.dp,
+                                shape = RoundedCornerShape(16.dp)
+                            )
                             Text("RetroAchievements Tracker & Planner", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
                             Text(
                                 text = "Sign in with your RetroAchievements username and Web API Key to inspect completion progress, view locked/earned badges, spot missable & progression achievements, and plan what to unlock next.",
@@ -579,10 +593,11 @@ fun RaTopDetailPane(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Surface(
+                    InfinityCard(
+                        isHighlighted = true,
+                        accent = accent,
+                        secondaryAccent = InfinityColors.AuroraGold,
                         shape = RoundedCornerShape(16.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -627,10 +642,10 @@ fun RaTopDetailPane(
                         RaMetricCard("Beaten", "${ra.beatenCount}", InfinityColors.Warning, Modifier.weight(1f))
                     }
 
-                    Surface(
+                    InfinityCard(
+                        accent = accent,
+                        secondaryAccent = InfinityColors.AuroraGold,
                         shape = RoundedCornerShape(16.dp),
-                        color = InfinityColors.SurfaceObsidian,
-                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -651,28 +666,33 @@ fun RaTopDetailPane(
                                 )
                             } else {
                                 activePlans.take(6).forEach { plan ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(InfinityColors.SurfaceElevated)
-                                            .clickable { onSelectGame(plan.gameId) }
-                                            .padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    InfinityCard(
+                                        accent = accent,
+                                        secondaryAccent = InfinityColors.AuroraGold,
+                                        shape = RoundedCornerShape(10.dp),
+                                        onClick = { onSelectGame(plan.gameId) },
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        raBadgeUrl(plan.badgeName, earned = true)?.let { badge ->
-                                            AsyncImage(
-                                                model = badge,
-                                                contentDescription = plan.title,
-                                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))
-                                            )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            raBadgeUrl(plan.badgeName, earned = true)?.let { badge ->
+                                                AsyncImage(
+                                                    model = badge,
+                                                    contentDescription = plan.title,
+                                                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))
+                                                )
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(plan.title, style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text("${plan.gameTitle} • ${plan.points} pts", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
+                                            }
+                                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Game", tint = accent, modifier = Modifier.size(18.dp))
                                         }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(plan.title, style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text("${plan.gameTitle} • ${plan.points} pts", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
-                                        }
-                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open Game", tint = accent, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -734,10 +754,11 @@ fun RaTopDetailPane(
                 ) {
         // Game Header Card
         item(key = "header") {
-            Surface(
+            InfinityCard(
+                isHighlighted = true,
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraGold,
                 shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -814,10 +835,11 @@ fun RaTopDetailPane(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(combined, key = { "ra_badge_${it.first}_${it.second.id}" }) { (tag, ach) ->
                             val isPlanned = ach.id in ra.plannedIds
-                            Surface(
+                            InfinityCard(
+                                isHighlighted = isPlanned,
+                                accent = accent,
+                                secondaryAccent = InfinityColors.AuroraGold,
                                 shape = RoundedCornerShape(12.dp),
-                                color = InfinityColors.SurfaceObsidian,
-                                border = BorderStroke(1.dp, if (isPlanned) accent else InfinityColors.BorderSubtle),
                                 modifier = Modifier.width(236.dp)
                             ) {
                                 Column(
@@ -1090,54 +1112,16 @@ private fun RaGameRow(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val scaleState = animateFloatAsState(
-        targetValue = if (isSelected) UiTokens.GameListFocusedScale else 1f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "raGameScale"
-    )
-    val focusProgressState = animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
-        label = "raGameFocus"
-    )
-    val rowShape = RoundedCornerShape(10.dp)
-    Box(
+    InfinityCard(
+        isFocused = isSelected,
+        accent = accent,
+        secondaryAccent = InfinityColors.AuroraGold,
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = UiTokens.GameListFocusedScale,
+        onClick = onClick,
         modifier = Modifier
-            .zIndex(if (isSelected) 1f else 0f)
             .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                if (p > 0.01f) {
-                    val outline = rowShape.createOutline(size, layoutDirection, this)
-                    drawOutline(
-                        outline = outline,
-                        color = accent.copy(alpha = 0.24f * p),
-                        style = Stroke(width = 5.dp.toPx())
-                    )
-                }
-            }
-            .clip(rowShape)
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
-            }
-            .drawWithContent {
-                drawContent()
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                val outline = rowShape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    color = lerp(InfinityColors.BorderSubtle, accent, p),
-                    style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
-                )
-            }
-            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(
@@ -1199,54 +1183,16 @@ private fun RaWantToPlayRow(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val scaleState = animateFloatAsState(
-        targetValue = if (isSelected) UiTokens.GameListFocusedScale else 1f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "raWtpScale"
-    )
-    val focusProgressState = animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
-        label = "raWtpFocus"
-    )
-    val rowShape = RoundedCornerShape(10.dp)
-    Box(
+    InfinityCard(
+        isFocused = isSelected,
+        accent = accent,
+        secondaryAccent = InfinityColors.AuroraGold,
+        shape = RoundedCornerShape(10.dp),
+        focusedScale = UiTokens.GameListFocusedScale,
+        onClick = onClick,
         modifier = Modifier
-            .zIndex(if (isSelected) 1f else 0f)
             .padding(horizontal = UiTokens.GameListFocusInset)
             .fillMaxWidth()
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                if (p > 0.01f) {
-                    val outline = rowShape.createOutline(size, layoutDirection, this)
-                    drawOutline(
-                        outline = outline,
-                        color = accent.copy(alpha = 0.24f * p),
-                        style = Stroke(width = 5.dp.toPx())
-                    )
-                }
-            }
-            .clip(rowShape)
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
-            }
-            .drawWithContent {
-                drawContent()
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                val outline = rowShape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    color = lerp(InfinityColors.BorderSubtle, accent, p),
-                    style = Stroke(width = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p))
-                )
-            }
-            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(
@@ -1294,47 +1240,20 @@ private fun RaAchievementRow(
     onTogglePlan: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val scaleState = animateFloatAsState(
-        targetValue = if (isSelected) 1.015f else 1f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "raAchScale"
-    )
-    val focusProgressState = animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
-        label = "raAchFocus"
-    )
-    val baseBg = if (achievement.isEarned) InfinityColors.SurfaceObsidian else InfinityColors.SurfaceCard.copy(alpha = 0.7f)
-    val baseBorder = when {
-        isPlanned -> accent.copy(alpha = 0.75f)
-        achievement.isEarned -> InfinityColors.Success.copy(alpha = 0.45f)
-        else -> InfinityColors.BorderSubtle
+    val rowAccent = when {
+        isPlanned -> accent
+        achievement.isEarned -> InfinityColors.Success
+        else -> accent
     }
-    val rowShape = RoundedCornerShape(12.dp)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .clip(rowShape)
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                drawRect(color = lerp(baseBg, accent.copy(alpha = 0.16f), p))
-            }
-            .drawWithContent {
-                drawContent()
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                val outline = rowShape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    color = lerp(baseBorder, accent, p),
-                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
-                )
-            }
-            .clickable(enabled = !achievement.isEarned, onClick = onTogglePlan)
+    InfinityCard(
+        isFocused = isSelected,
+        isHighlighted = isPlanned || achievement.isEarned,
+        accent = rowAccent,
+        secondaryAccent = InfinityColors.AuroraGold,
+        shape = RoundedCornerShape(12.dp),
+        focusedScale = 1.015f,
+        onClick = if (!achievement.isEarned) onTogglePlan else null,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -1434,43 +1353,16 @@ private fun PlannedAchievementCard(
 ) {
     val accent = LocalAccentColor.current
     var noteDraft by remember(item.achievementId, item.note) { mutableStateOf(item.note) }
-    val scaleState = animateFloatAsState(
-        targetValue = if (isSelected) 1.015f else 1f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "raPlanScale"
-    )
-    val focusProgressState = animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
-        label = "raPlanFocus"
-    )
-    val baseBorder = if (item.isCompleted) InfinityColors.Success.copy(alpha = 0.5f) else accent.copy(alpha = 0.45f)
-    val rowShape = RoundedCornerShape(12.dp)
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .clip(rowShape)
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
-            }
-            .drawWithContent {
-                drawContent()
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                val outline = rowShape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    color = lerp(baseBorder, accent, p),
-                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
-                )
-            }
-            .clickable(onClick = onOpenGame)
+    InfinityCard(
+        isFocused = isSelected,
+        isHighlighted = true,
+        accent = if (item.isCompleted) InfinityColors.Success else accent,
+        secondaryAccent = InfinityColors.AuroraGold,
+        shape = RoundedCornerShape(12.dp),
+        focusedScale = 1.015f,
+        onClick = onOpenGame,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -1550,10 +1442,10 @@ private fun PlannedAchievementCard(
 
 @Composable
 private fun RaMetricCard(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
-    Surface(
+    InfinityCard(
+        accent = valueColor,
+        secondaryAccent = InfinityColors.AuroraGold,
         shape = RoundedCornerShape(12.dp),
-        color = InfinityColors.SurfaceObsidian,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1583,17 +1475,9 @@ private fun RaTypeBadge(rawType: String, overrideColor: Color? = null) {
         "EASIEST", "EARNED" -> InfinityColors.Success
         else -> InfinityColors.TextSecondary
     }
-    Surface(
-        shape = RoundedCornerShape(5.dp),
-        color = color.copy(alpha = 0.18f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.5f))
-    ) {
-        Text(
-            text = rawType.replace('_', ' '),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
+    InfinityPillBadge(
+        text = rawType.replace('_', ' '),
+        accent = color,
+        filled = false
+    )
 }

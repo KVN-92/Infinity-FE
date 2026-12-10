@@ -97,6 +97,10 @@ import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.InfinitySectionHeader
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -710,7 +714,7 @@ fun EmulatorPickerScreen(
             // 1. Top Header Bar: Back button (B), console title, subtitle, Assigned pill,
             //    and Local-Library-style magnifying glass + [Y] search trigger & expandable search overlay
             Surface(
-                color = InfinityColors.SurfaceObsidian,
+                color = InfinityColors.GlassSurfaceTop,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1128,10 +1132,9 @@ fun EmulatorPickerScreen(
                             }
 
                             is PickerGridItem.InfoBanner -> {
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = InfinityColors.SurfaceElevated,
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                InfinityCard(
+                                    accent = accent,
+                                    cornerRadius = 11.dp,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
@@ -1251,39 +1254,12 @@ private fun CompactPickerSectionHeader(
     subtitle: String?,
     accent: Color
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 1.dp, bottom = 1.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 3.dp, height = 11.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(accent)
-        )
-        Text(
-            text = title.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 0.7.sp,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            maxLines = 1,
-            modifier = Modifier.semantics { heading() }
-        )
-        if (!subtitle.isNullOrBlank()) {
-            Text(
-                text = "• $subtitle",
-                style = MaterialTheme.typography.labelSmall,
-                color = InfinityColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
+    InfinitySectionHeader(
+        title = title,
+        accent = accent,
+        subtitle = subtitle,
+        modifier = Modifier.padding(top = 1.dp, bottom = 1.dp)
+    )
 }
 
 @Composable
@@ -1367,27 +1343,18 @@ private fun CompactFullSpanAutoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(9.dp)
     val scaleState = animateFloatAsState(
         targetValue = if (isFocused) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "pickerAutoScale"
     )
-    val bgColor = when {
-        isFocused -> accent.copy(alpha = 0.20f)
-        isSelected -> accent.copy(alpha = 0.10f)
-        else -> InfinityColors.SurfaceElevated
-    }
-    val borderColor = when {
-        isFocused -> accent
-        isSelected -> accent.copy(alpha = 0.55f)
-        else -> InfinityColors.BorderSubtle
-    }
 
-    Surface(
-        shape = shape,
-        color = bgColor,
-        border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor),
+    InfinityCard(
+        isFocused = isFocused,
+        isSelected = isSelected,
+        accent = accent,
+        secondaryAccent = InfinityColors.AuroraViolet,
+        cornerRadius = 11.dp,
         modifier = modifier
             .fillMaxWidth()
             .zIndex(if (isFocused) 1f else 0f)
@@ -1396,18 +1363,7 @@ private fun CompactFullSpanAutoCard(
                 scaleX = s
                 scaleY = s
             }
-            .drawBehind {
-                if (isFocused) {
-                    val outline = shape.createOutline(size, layoutDirection, this)
-                    drawOutline(
-                        outline = outline,
-                        color = accent.copy(alpha = 0.24f),
-                        style = Stroke(width = 3.5.dp.toPx())
-                    )
-                }
-            }
-            .heightIn(min = 36.dp)
-            .clip(shape)
+            .heightIn(min = 38.dp)
             .focusProperties { canFocus = false }
             .semantics {
                 role = Role.Button
@@ -1422,11 +1378,14 @@ private fun CompactFullSpanAutoCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = if (isSelected || isFocused) accent else InfinityColors.TextSecondary,
-                modifier = Modifier.size(16.dp)
+            InfinityIconBadge(
+                icon = leadingIcon,
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraViolet,
+                isFocused = isFocused || isSelected,
+                size = 24.dp,
+                iconSize = 14.dp,
+                cornerRadius = 7.dp
             )
             Row(
                 modifier = Modifier.weight(1f),
@@ -1479,27 +1438,18 @@ private fun EmulatorPickerGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(9.dp)
     val scaleState = animateFloatAsState(
         targetValue = if (isFocused) UiTokens.GameListFocusedScale else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "pickerGridCardScale"
     )
-    val bgColor = when {
-        isFocused -> accent.copy(alpha = 0.22f)
-        isSelected -> accent.copy(alpha = 0.11f)
-        else -> InfinityColors.SurfaceElevated
-    }
-    val borderColor = when {
-        isFocused -> accent
-        isSelected -> accent.copy(alpha = 0.55f)
-        else -> InfinityColors.BorderSubtle
-    }
 
-    Surface(
-        shape = shape,
-        color = bgColor,
-        border = BorderStroke(if (isFocused) 2.dp else 1.dp, borderColor),
+    InfinityCard(
+        isFocused = isFocused,
+        isSelected = isSelected,
+        accent = accent,
+        secondaryAccent = InfinityColors.AuroraViolet,
+        cornerRadius = 11.dp,
         modifier = modifier
             .fillMaxWidth()
             .zIndex(if (isFocused) 1f else 0f)
@@ -1508,18 +1458,7 @@ private fun EmulatorPickerGridCard(
                 scaleX = s
                 scaleY = s
             }
-            .drawBehind {
-                if (isFocused) {
-                    val outline = shape.createOutline(size, layoutDirection, this)
-                    drawOutline(
-                        outline = outline,
-                        color = accent.copy(alpha = 0.24f),
-                        style = Stroke(width = 3.5.dp.toPx())
-                    )
-                }
-            }
-            .heightIn(min = 44.dp)
-            .clip(shape)
+            .heightIn(min = 46.dp)
             .focusProperties { canFocus = false }
             .semantics {
                 role = Role.Button
@@ -1530,7 +1469,7 @@ private fun EmulatorPickerGridCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = 5.dp),
+                .padding(horizontal = 9.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Row(
@@ -1538,11 +1477,14 @@ private fun EmulatorPickerGridCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = if (isSelected || isFocused) accent else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(15.dp)
+                InfinityIconBadge(
+                    icon = leadingIcon,
+                    accent = accent,
+                    secondaryAccent = InfinityColors.AuroraViolet,
+                    isFocused = isFocused || isSelected,
+                    size = 22.dp,
+                    iconSize = 13.dp,
+                    cornerRadius = 6.dp
                 )
                 Text(
                     text = title,
@@ -1604,20 +1546,10 @@ private fun PickerCompactBadge(
     label: String,
     badgeColor: Color
 ) {
-    Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = badgeColor.copy(alpha = 0.15f),
-        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f))
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = badgeColor,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-        )
-    }
+    InfinityPillBadge(
+        text = label,
+        accent = badgeColor,
+        filled = true,
+        compact = true
+    )
 }

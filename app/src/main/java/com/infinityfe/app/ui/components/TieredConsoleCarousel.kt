@@ -133,7 +133,7 @@ fun TieredConsolesCarouselView(
     testTagPrefix: String = "consoles",
     headerEndInset: Dp = 68.dp,
     accentOverride: Color? = null,
-    secondaryAccentOverride: Color = InfinityColors.NeonViolet,
+    secondaryAccentOverride: Color = InfinityColors.AuroraMagenta,
     modifier: Modifier = Modifier
 ) {
     if (tiers.isEmpty()) return
@@ -469,18 +469,27 @@ private fun TierDirectionalArrowPill(
     val density = LocalDensity.current
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        color = InfinityColors.GlassSurfaceTop,
+        border = BorderStroke(
+            width = 1.15.dp,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    InfinityColors.GlassRimHighlight,
+                    accent.copy(alpha = 0.58f),
+                    InfinityColors.AuroraViolet.copy(alpha = 0.45f)
+                )
+            )
+        ),
         modifier = modifier
             .focusProperties { canFocus = false }
             .clickable(onClick = onClick)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(
-                horizontal = if (compact) 8.dp else 10.dp,
-                vertical = if (compact) 2.dp else 3.dp
+                horizontal = if (compact) 10.dp else 13.dp,
+                vertical = if (compact) 2.5.dp else 4.dp
             )
         ) {
             Icon(
@@ -497,9 +506,8 @@ private fun TierDirectionalArrowPill(
             Text(
                 text = targetTierTitle,
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.Bold,
-                color = InfinityColors.TextSecondary,
+                color = InfinityColors.TextPrimary.copy(alpha = 0.92f),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -1003,31 +1011,41 @@ private fun TierSectionHeader(
                 )
         )
 
-        // Compact position / count pill
+        // Zero-padded position / count pill (e.g. "01 / 03") matching reference photo
+        val formattedCounter = remember(activePosition, itemCount) {
+            java.lang.String.format(java.util.Locale.US, "%02d / %02d", activePosition, itemCount)
+        }
         Surface(
-            shape = RoundedCornerShape(99.dp),
-            color = if (isActive) tierAccent.copy(alpha = 0.16f) else InfinityColors.ObsidianBase.copy(alpha = 0.6f),
-            border = BorderStroke(1.dp, if (isActive) tierAccent.copy(alpha = 0.48f) else InfinityColors.HairlineBorder)
+            shape = RoundedCornerShape(999.dp),
+            color = if (isActive) InfinityColors.GlassSurfaceTop else InfinityColors.ObsidianBase.copy(alpha = 0.65f),
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.horizontalGradient(
+                    colors = if (isActive) {
+                        listOf(
+                            InfinityColors.GlassRimHighlight,
+                            tierAccent.copy(alpha = 0.55f)
+                        )
+                    } else {
+                        listOf(
+                            InfinityColors.HairlineBorder,
+                            InfinityColors.HairlineBorder
+                        )
+                    }
+                )
+            )
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
             ) {
-                if (showVerticalNavHint) {
-                    Icon(
-                        imageVector = Icons.Rounded.UnfoldMore,
-                        contentDescription = "Switch brand tier",
-                        tint = tierAccent,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
                 Text(
-                    text = "$activePosition / $itemCount",
+                    text = formattedCounter,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = InfinityMonoFont,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isActive) tierAccent else InfinityColors.TextMuted,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isActive) InfinityColors.TextPrimary else InfinityColors.TextMuted,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -1212,30 +1230,44 @@ private fun StylizedBrandWordmark(
         }
 
         ConsoleBrandTier.QUICK_VIEWS -> {
-            // Geometric 4-point diamond compass emblem + sleek QUICK VIEWS wordmark
+            // Glowing cyan-to-magenta double diamond emblem + sleek QUICK VIEWS wordmark
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Canvas(modifier = Modifier.size(if (compact) 16.dp else 18.dp)) {
+                Canvas(modifier = Modifier.size(if (compact) 18.dp else 20.dp)) {
                     val c = Offset(size.width / 2f, size.height / 2f)
-                    val r = size.minDimension * 0.44f
-                    val diamond = Path().apply {
+                    val r = size.minDimension * 0.46f
+                    val outerDiamond = Path().apply {
                         moveTo(c.x, c.y - r)
                         lineTo(c.x + r, c.y)
                         lineTo(c.x, c.y + r)
                         lineTo(c.x - r, c.y)
                         close()
                     }
-                    drawPath(diamond, color = tierAccent.copy(alpha = if (isActive) 0.24f else 0.10f))
-                    drawPath(diamond, color = accentTint, style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
-                    drawCircle(color = accentTint, radius = r * 0.26f, center = c)
+                    val innerR = r * 0.52f
+                    val innerDiamond = Path().apply {
+                        moveTo(c.x, c.y - innerR)
+                        lineTo(c.x + innerR, c.y)
+                        lineTo(c.x, c.y + innerR)
+                        lineTo(c.x - innerR, c.y)
+                        close()
+                    }
+                    val diamondBrush = Brush.linearGradient(
+                        colors = listOf(
+                            InfinityColors.AuroraCyan.copy(alpha = contentAlpha),
+                            InfinityColors.AuroraMagenta.copy(alpha = contentAlpha)
+                        )
+                    )
+                    drawPath(outerDiamond, color = tierAccent.copy(alpha = if (isActive) 0.22f else 0.10f))
+                    drawPath(outerDiamond, brush = diamondBrush, style = Stroke(width = 1.7.dp.toPx(), join = StrokeJoin.Round))
+                    drawPath(innerDiamond, brush = diamondBrush)
                 }
                 Text(
                     text = "QUICK VIEWS",
-                    fontSize = if (compact) 13.sp else 14.5.sp,
+                    fontSize = if (compact) 13.5.sp else 15.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 1.5.sp,
+                    letterSpacing = 1.4.sp,
                     color = wordmarkColor,
                     maxLines = 1,
                     softWrap = false

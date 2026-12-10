@@ -74,6 +74,9 @@ import com.infinityfe.app.scraper.ScrapeItemStatus
 import com.infinityfe.app.scraper.ScrapeJobItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
+import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -281,10 +284,11 @@ fun DownloadsNavigatorPane(
                                     color = InfinityColors.TextPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Surface(
+                                InfinityCard(
+                                    isHighlighted = scrape.isScraping,
+                                    accent = accent,
+                                    secondaryAccent = InfinityColors.AuroraLime,
                                     shape = RoundedCornerShape(12.dp),
-                                    color = InfinityColors.SurfaceObsidian,
-                                    border = BorderStroke(1.dp, if (scrape.isScraping) accent.copy(alpha = 0.55f) else InfinityColors.BorderSubtle),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -346,16 +350,17 @@ fun DownloadsTopShowcasePane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraLime)
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (activeCount > 0 || uiState.isBackgroundDownloadActive || scrape.isScraping) {
-            Surface(
+            InfinityCard(
+                isHighlighted = true,
+                accent = accent,
+                secondaryAccent = InfinityColors.AuroraLime,
                 shape = RoundedCornerShape(10.dp),
-                color = accent.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -391,10 +396,10 @@ fun DownloadsTopShowcasePane(
         }
 
         // Destination Info Card
-        Surface(
+        InfinityCard(
+            accent = accent,
+            secondaryAccent = InfinityColors.AuroraLime,
             shape = RoundedCornerShape(14.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -423,10 +428,11 @@ fun DownloadsTopShowcasePane(
                 val st = currentDl.statusEnum
                 val context = LocalContext.current
 
-                Surface(
+                InfinityCard(
+                    isHighlighted = true,
+                    accent = accent,
+                    secondaryAccent = InfinityColors.AuroraLime,
                     shape = RoundedCornerShape(16.dp),
-                    color = InfinityColors.SurfaceObsidian,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -525,42 +531,14 @@ private fun DownloadRowCard(
     val e = entry.entity
     val st = entry.statusEnum
     val context = LocalContext.current
-    val scaleState = animateFloatAsState(
-        targetValue = if (isSelected) 1.015f else 1f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "dlRowScale"
-    )
-    val focusProgressState = animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
-        label = "dlRowFocus"
-    )
-    val rowShape = RoundedCornerShape(12.dp)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                val s = scaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .clip(rowShape)
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                drawRect(color = lerp(InfinityColors.SurfaceObsidian, accent.copy(alpha = 0.16f), p))
-            }
-            .drawWithContent {
-                drawContent()
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                val outline = rowShape.createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    color = lerp(InfinityColors.BorderSubtle, accent, p),
-                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
-                )
-            }
-            .clickable(onClick = onSelect)
+    InfinityCard(
+        isFocused = isSelected,
+        accent = accent,
+        secondaryAccent = InfinityColors.AuroraLime,
+        shape = RoundedCornerShape(12.dp),
+        focusedScale = 1.015f,
+        onClick = onSelect,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -653,10 +631,10 @@ private fun ScrapeItemCard(item: ScrapeJobItem) {
         ScrapeItemStatus.FAILED -> "FAILED" to InfinityColors.Danger
         ScrapeItemStatus.CANCELLED -> "CANCELLED" to InfinityColors.TextMuted
     }
-    Surface(
+    InfinityCard(
+        accent = color,
+        secondaryAccent = InfinityColors.AuroraLime,
         shape = RoundedCornerShape(10.dp),
-        color = InfinityColors.SurfaceObsidian,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -664,15 +642,16 @@ private fun ScrapeItemCard(item: ScrapeJobItem) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                imageVector = when (item.status) {
+            InfinityIconBadge(
+                icon = when (item.status) {
                     ScrapeItemStatus.SUCCEEDED -> Icons.Rounded.CheckCircle
                     ScrapeItemStatus.FAILED -> Icons.Rounded.ErrorOutline
                     else -> Icons.Rounded.AutoAwesome
                 },
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(18.dp)
+                accent = color,
+                size = 28.dp,
+                iconSize = 15.dp,
+                shape = RoundedCornerShape(8.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(item.title, style = MaterialTheme.typography.titleMedium, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -684,13 +663,11 @@ private fun ScrapeItemCard(item: ScrapeJobItem) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Surface(
-                shape = RoundedCornerShape(5.dp),
-                color = color.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, color.copy(alpha = 0.45f))
-            ) {
-                Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = color, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-            }
+            InfinityPillBadge(
+                text = label,
+                accent = color,
+                filled = false
+            )
         }
     }
 }
@@ -704,27 +681,19 @@ private fun DownloadStatusBadge(status: DownloadStatus) {
         DownloadStatus.FAILED -> "FAILED" to InfinityColors.Danger
         DownloadStatus.CANCELLED -> "CANCELLED" to InfinityColors.Warning
     }
-    Surface(
-        shape = RoundedCornerShape(5.dp),
-        color = color.copy(alpha = 0.18f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.5f))
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-    }
+    InfinityPillBadge(
+        text = label,
+        accent = color,
+        filled = status == DownloadStatus.DOWNLOADING
+    )
 }
 
 @Composable
 private fun DownloadStatCard(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Surface(
+    InfinityCard(
+        accent = color,
+        secondaryAccent = InfinityColors.AuroraLime,
         shape = RoundedCornerShape(12.dp),
-        color = InfinityColors.GlassSurfaceBottom,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

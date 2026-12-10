@@ -54,10 +54,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -419,25 +425,25 @@ fun SecondaryBottomDock(
             val iconSizePx = with(density) { iconSize.toPx() }
             val appIconInnerSize = minOf(baseAppIconInnerSize, (iconSize - 14.dp).coerceAtLeast(20.dp))
 
-            val dockShape = RoundedCornerShape(24.dp)
+            val dockShape = RoundedCornerShape(22.dp)
             val appsBtnShape = RoundedCornerShape(14.dp)
             Surface(
                 shape = dockShape,
                 color = Color.Transparent,
                 border = BorderStroke(
-                    width = if (isEditMode) 1.75.dp else 1.25.dp,
+                    width = if (isEditMode) 1.75.dp else 1.35.dp,
                     brush = Brush.linearGradient(
                         colors = if (isEditMode) {
                             listOf(
-                                InfinityColors.AuroraEmerald,
-                                InfinityColors.AuroraCyan
+                                InfinityColors.AuroraCyan,
+                                InfinityColors.AuroraMagenta
                             )
                         } else {
                             listOf(
                                 InfinityColors.GlassRimHighlight,
-                                InfinityColors.AuroraEmerald.copy(alpha = 0.38f),
-                                InfinityColors.AuroraCyan.copy(alpha = 0.25f),
-                                InfinityColors.GlassRimShadow
+                                InfinityColors.AuroraCyan.copy(alpha = 0.42f),
+                                InfinityColors.AuroraViolet.copy(alpha = 0.36f),
+                                InfinityColors.AuroraMagenta.copy(alpha = 0.28f)
                             )
                         }
                     )
@@ -471,18 +477,18 @@ fun SecondaryBottomDock(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Rounded-square neon-emerald Apps drawer button matching mockup
-                    val appsAccent = InfinityColors.AuroraEmerald
+                    // Left rounded-square glossy navy-indigo Apps drawer squircle button matching photo
+                    val appsAccent = InfinityColors.AuroraCyan
                     Surface(
                         shape = appsBtnShape,
                         color = Color.Transparent,
                         border = BorderStroke(
-                            width = 1.75.dp,
+                            width = 1.65.dp,
                             brush = Brush.linearGradient(
                                 colors = listOf(
                                     Color.White.copy(alpha = 0.72f),
                                     appsAccent,
-                                    InfinityColors.AuroraCyan.copy(alpha = 0.85f)
+                                    InfinityColors.AuroraMagenta.copy(alpha = 0.85f)
                                 )
                             )
                         ),
@@ -492,7 +498,7 @@ fun SecondaryBottomDock(
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            appsAccent.copy(alpha = if (isDrawerOpen) 0.50f else 0.34f),
+                                            appsAccent.copy(alpha = if (isDrawerOpen) 0.50f else 0.32f),
                                             Color.Transparent
                                         ),
                                         radius = size.minDimension * 0.72f
@@ -505,12 +511,12 @@ fun SecondaryBottomDock(
                                     colors = if (isDrawerOpen) {
                                         listOf(
                                             appsAccent.copy(alpha = 0.85f),
-                                            appsAccent.copy(alpha = 0.65f)
+                                            InfinityColors.AuroraViolet.copy(alpha = 0.75f)
                                         )
                                     } else {
                                         listOf(
-                                            appsAccent.copy(alpha = 0.26f),
-                                            InfinityColors.GlassSurfaceBottom
+                                            Color(0xFF283655),
+                                            Color(0xFF131B2E)
                                         )
                                     }
                                 )
@@ -528,10 +534,10 @@ fun SecondaryBottomDock(
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(
-                                imageVector = Icons.Rounded.GridView,
+                                imageVector = if (isDrawerOpen) Icons.Rounded.GridView else Icons.Rounded.SportsEsports,
                                 contentDescription = "App Drawer",
-                                tint = if (isDrawerOpen) InfinityColors.SpaceBase else appsAccent,
-                                modifier = Modifier.size((appIconInnerSize - 4.dp).coerceAtLeast(22.dp))
+                                tint = Color.White,
+                                modifier = Modifier.size((appIconInnerSize - 3.dp).coerceAtLeast(22.dp))
                             )
                         }
                     }
@@ -546,7 +552,7 @@ fun SecondaryBottomDock(
                                     colors = listOf(
                                         Color.Transparent,
                                         InfinityColors.GlassRimHighlight,
-                                        InfinityColors.AuroraEmerald.copy(alpha = 0.42f),
+                                        InfinityColors.AuroraCyan.copy(alpha = 0.42f),
                                         Color.Transparent
                                     )
                                 )
@@ -717,43 +723,52 @@ fun SecondaryBottomDock(
                                         slotBoundsPx[slotIdx] = coords.boundsInParent()
                                     }
                             ) {
+                                val slotShape = RoundedCornerShape(14.dp)
+                                val (slotTopColor, slotBottomColor, slotDefaultIcon) = when (slotIdx % 6) {
+                                    0 -> Triple(Color(0xFF7B8BA3), Color(0xFF475569), Icons.Rounded.Settings)
+                                    1 -> Triple(Color(0xFF38BDF8), Color(0xFF0284C7), Icons.Rounded.Folder)
+                                    2 -> Triple(Color(0xFFFB7185), Color(0xFFE11D48), Icons.Rounded.MusicNote)
+                                    3 -> Triple(Color(0xFFFBBF24), Color(0xFFD97706), Icons.Rounded.ShoppingBag)
+                                    4 -> Triple(Color(0xFF38BDF8), Color(0xFFA855F7), Icons.Rounded.Brush)
+                                    else -> Triple(Color(0xFF60A5FA), Color(0xFF2563EB), Icons.Rounded.Language)
+                                }
+
                                 // Subtle slot drop target ring visible underneath the dragged icon
                                 if (isDraggingThis) {
                                     Box(
                                         modifier = Modifier
                                             .size(iconSize)
-                                            .clip(CircleShape)
+                                            .clip(slotShape)
                                             .border(
                                                 width = 1.5.dp,
-                                                color = accent.copy(alpha = 0.45f),
-                                                shape = CircleShape
+                                                color = accent.copy(alpha = 0.55f),
+                                                shape = slotShape
                                             )
                                     )
                                 }
 
-                                val orbBorderBrush = when {
+                                val squircleBorderBrush = when {
                                     isHoldingThis || isDraggingThis -> Brush.linearGradient(
-                                        listOf(Color.White, accent, InfinityColors.AuroraCyan)
+                                        listOf(Color.White, accent, InfinityColors.AuroraMagenta)
                                     )
                                     targetCueColor != null -> Brush.linearGradient(
                                         listOf(
-                                            Color.White.copy(alpha = 0.65f),
-                                            targetCueColor.copy(alpha = 0.85f),
+                                            Color.White.copy(alpha = 0.72f),
+                                            targetCueColor.copy(alpha = 0.88f),
                                             InfinityColors.GlassRimShadow
                                         )
                                     )
                                     else -> Brush.linearGradient(
                                         listOf(
-                                            Color.White.copy(alpha = 0.48f),
-                                            InfinityColors.AuroraCyan.copy(alpha = 0.34f),
-                                            Color(0xFF101827).copy(alpha = 0.65f),
-                                            Color.White.copy(alpha = 0.22f)
+                                            Color.White.copy(alpha = 0.62f),
+                                            slotTopColor.copy(alpha = 0.75f),
+                                            slotBottomColor.copy(alpha = 0.85f)
                                         )
                                     )
                                 }
 
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = slotShape,
                                     color = Color.Transparent,
                                     border = BorderStroke(
                                         width = when {
@@ -762,7 +777,7 @@ fun SecondaryBottomDock(
                                             targetCueColor != null -> 1.6.dp
                                             else -> 1.35.dp
                                         },
-                                        brush = orbBorderBrush
+                                        brush = squircleBorderBrush
                                     ),
                                     modifier = Modifier
                                         .size(iconSize)
@@ -800,41 +815,34 @@ fun SecondaryBottomDock(
                                             scaleX = dragScale
                                             scaleY = dragScale
                                         }
-                                        .clip(CircleShape)
+                                        .clip(slotShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                colors = if (app != null) {
+                                                    listOf(
+                                                        Color(0xFF283756),
+                                                        Color(0xFF141D33)
+                                                    )
+                                                } else {
+                                                    listOf(
+                                                        slotTopColor,
+                                                        slotBottomColor
+                                                    )
+                                                },
+                                                start = Offset.Zero,
+                                                end = Offset(120f, 120f)
+                                            )
+                                        )
                                         .drawBehind {
-                                            val r = size.minDimension / 2f
-                                            // 3D Glass Orb spherical radial body gradient
+                                            // Top glossy specular highlight arc across squircle
                                             drawCircle(
                                                 brush = Brush.radialGradient(
                                                     colors = listOf(
-                                                        Color(0xFF2B3D5B).copy(alpha = 0.88f),
-                                                        Color(0xFF152034).copy(alpha = 0.92f),
-                                                        Color(0xFF0A101C).copy(alpha = 0.96f)
-                                                    ),
-                                                    center = Offset(size.width * 0.34f, size.height * 0.28f),
-                                                    radius = r * 1.18f
-                                                )
-                                            )
-                                            // Inner bottom-right cyan refraction rim glow
-                                            drawCircle(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        Color.Transparent,
-                                                        InfinityColors.AuroraCyan.copy(alpha = 0.16f)
-                                                    ),
-                                                    center = Offset(size.width * 0.65f, size.height * 0.70f),
-                                                    radius = r * 0.96f
-                                                )
-                                            )
-                                            // Specular upper-left glass highlight dot
-                                            drawCircle(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        Color.White.copy(alpha = 0.24f),
+                                                        Color.White.copy(alpha = 0.28f),
                                                         Color.Transparent
                                                     ),
-                                                    center = Offset(size.width * 0.32f, size.height * 0.24f),
-                                                    radius = r * 0.46f
+                                                    center = Offset(size.width * 0.35f, size.height * 0.18f),
+                                                    radius = size.minDimension * 0.68f
                                                 )
                                             )
                                         }
@@ -865,13 +873,13 @@ fun SecondaryBottomDock(
                                                     contentDescription = app.label,
                                                     modifier = Modifier
                                                         .size(appIconInnerSize)
-                                                        .clip(CircleShape)
+                                                        .clip(RoundedCornerShape(10.dp))
                                                 )
                                             } else {
                                                 Icon(
                                                     imageVector = Icons.Rounded.SportsEsports,
                                                     contentDescription = app.label,
-                                                    tint = accent,
+                                                    tint = Color.White,
                                                     modifier = Modifier.size((appIconInnerSize - 6.dp).coerceAtLeast(16.dp))
                                                 )
                                             }
@@ -879,7 +887,7 @@ fun SecondaryBottomDock(
                                                 Box(
                                                     modifier = Modifier
                                                         .align(Alignment.BottomEnd)
-                                                        .padding(4.dp)
+                                                        .padding(3.5.dp)
                                                         .size(7.dp)
                                                         .clip(CircleShape)
                                                         .background(targetCueColor)
@@ -893,10 +901,10 @@ fun SecondaryBottomDock(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.Add,
+                                                imageVector = if (isEditMode) Icons.Rounded.Add else slotDefaultIcon,
                                                 contentDescription = "Pin App to Slot ${slotIdx + 1}",
-                                                tint = InfinityColors.TextPrimary.copy(alpha = 0.78f),
-                                                modifier = Modifier.size(21.dp)
+                                                tint = Color.White,
+                                                modifier = Modifier.size(22.dp)
                                             )
                                         }
                                     }
