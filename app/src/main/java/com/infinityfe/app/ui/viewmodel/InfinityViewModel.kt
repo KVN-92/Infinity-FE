@@ -954,33 +954,32 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                         onConsoleLevel1 -> state.highlightedConsole?.previewCovers?.firstOrNull()
                         else -> state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
                     }
-                    val consoleAccent = when {
-                        activeSection != FrontendSection.LOCAL_LIBRARY -> null
-                        onConsoleLevel1 -> state.highlightedConsole?.accentHex
-                        else -> state.selectedPlatform?.accentHex
-                    }
-                    Triple(activeSection, artPath, consoleAccent) to
-                        Pair(state.settings.dynamicAccentEnabled, state.settings.fixedAccentHex)
+                    Triple(activeSection, artPath, state.settings.dynamicAccentEnabled) to
+                        state.settings.fixedAccentHex
                 }
                 .distinctUntilChanged()
-                .collectLatest { (tuple, accentSettings) ->
-                    val (activeSection, artPath, platformAccent) = tuple
-                    if (activeSection != FrontendSection.LOCAL_LIBRARY) {
-                        coordinator.setDynamicAccentColor(InfinityColors.sectionSignatureArgb(activeSection))
+                .collectLatest { (tuple, fixedHex) ->
+                    val (activeSection, artPath, dynamicEnabled) = tuple
+                    val unifiedArgb = DynamicPaletteExtractor.parseColorArgb(fixedHex)
+                    if (activeSection != FrontendSection.LOCAL_LIBRARY || !dynamicEnabled) {
+                        coordinator.setAccentColors(
+                            unifiedArgb = unifiedArgb,
+                            backdropGlowArgb = unifiedArgb
+                        )
                         return@collectLatest
                     }
-                    val (dynamicEnabled, fixedHex) = accentSettings
-                    if (dynamicEnabled) {
-                        kotlinx.coroutines.delay(110L)
-                    }
-                    val fallback = if (dynamicEnabled) (platformAccent ?: fixedHex) else fixedHex
-                    val argb = DynamicPaletteExtractor.extractAccentArgb(
+                    // Immediately apply unified UI accent while softly updating Library backdrop wash
+                    kotlinx.coroutines.delay(110L)
+                    val backdropArgb = DynamicPaletteExtractor.extractAccentArgb(
                         context = container.appContext,
                         imagePathOrUri = artPath,
-                        fallbackHex = fallback,
-                        dynamicEnabled = dynamicEnabled
+                        fallbackHex = fixedHex,
+                        dynamicEnabled = true
                     )
-                    coordinator.setDynamicAccentColor(argb)
+                    coordinator.setAccentColors(
+                        unifiedArgb = unifiedArgb,
+                        backdropGlowArgb = backdropArgb
+                    )
                 }
         }
     }

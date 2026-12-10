@@ -217,7 +217,7 @@ enum class SettingsSubcategory(
     ),
     APPEARANCE_AND_THEME(
         label = "OLED Theme & Accent Colors",
-        description = "Dynamic box-art accent extraction or fixed high-contrast neon accent swatches"
+        description = "Curated obsidian accent presets and optional subtle Local Library box-art backdrop glow"
     )
 }
 

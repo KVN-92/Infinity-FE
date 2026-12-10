@@ -561,7 +561,7 @@ private fun DetailActionSection(
                         Icon(
                             imageVector = Icons.Rounded.Favorite,
                             contentDescription = "Favorite",
-                            tint = Color(0xFFF43F5E),
+                            tint = InfinityColors.Danger,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -594,7 +594,7 @@ private fun DetailActionSection(
             ConsoleOsActionButton(
                 label = "",
                 leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                accent = Color(0xFFF43F5E),
+                accent = InfinityColors.Danger,
                 primary = false,
                 onClick = onToggleFavorite
             )

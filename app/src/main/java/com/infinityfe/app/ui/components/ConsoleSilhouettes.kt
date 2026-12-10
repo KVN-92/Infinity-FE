@@ -64,26 +64,19 @@ fun ConsoleSilhouette(
         val ox = (size.width - unit) / 2f
         val oy = (size.height - unit) / 2f
 
-        val baseLight = if (isFocused) {
-            lerp(Color(0xFFE0F2FE), accentColor, 0.26f)
-        } else {
-            lerp(Color(0xFFBAE6FD), accentColor, 0.34f).copy(alpha = 0.86f)
-        }
-        val baseDark = if (isFocused) {
-            lerp(Color(0xFFC4B5FD), accentColor, 0.38f)
-        } else {
-            lerp(Color(0xFF7DD3FC), Color(0xFF818CF8), 0.55f).copy(alpha = 0.76f)
-        }
+        // Brushed silver-graphite hardware finish; unified accent reserved for LEDs & focus screen glow
+        val baseLight = if (isFocused) Color(0xFFD8DCE4) else Color(0xFF9EA4B0).copy(alpha = 0.88f)
+        val baseDark = if (isFocused) Color(0xFF7E8594) else Color(0xFF565C68).copy(alpha = 0.82f)
         val palette = SilhouettePalette(
             bodyTop = baseLight,
             bodyBottom = baseDark,
-            bodySecondary = if (isFocused) lerp(Color(0xFFA5B4FC), accentColor, 0.32f) else Color(0xFF64748B).copy(alpha = 0.82f),
-            outline = if (isFocused) Color.White.copy(alpha = 0.75f) else Color(0xFFE0F2FE).copy(alpha = 0.36f),
-            recess = Color(0xFF0E162B),
-            accent = if (isFocused) accentColor else accentColor.copy(alpha = 0.72f),
-            accentSoft = accentColor.copy(alpha = if (isFocused) 0.42f else 0.22f),
-            screenBg = Color(0xFF0B1122),
-            screenGlow = accentColor.copy(alpha = if (isFocused) 0.34f else 0.16f),
+            bodySecondary = if (isFocused) Color(0xFF9AA1AF) else Color(0xFF666D7A).copy(alpha = 0.84f),
+            outline = if (isFocused) Color(0xFFF4F5F7).copy(alpha = 0.68f) else Color(0xFFD8DCE4).copy(alpha = 0.28f),
+            recess = Color(0xFF0A0B0F),
+            accent = if (isFocused) accentColor else Color(0xFF8A90A0).copy(alpha = 0.60f),
+            accentSoft = if (isFocused) accentColor.copy(alpha = 0.28f) else Color(0xFF6E7482).copy(alpha = 0.16f),
+            screenBg = Color(0xFF07080C),
+            screenGlow = if (isFocused) accentColor.copy(alpha = 0.24f) else Color.Transparent,
             strokePx = (unit * 0.015f).coerceAtLeast(1.35f)
         )
 
@@ -887,13 +880,13 @@ private fun DrawScope.drawGameBoyColor(ox: Float, oy: Float, u: Float, p: Silhou
         quadraticTo(x, y, x + topR, y)
         close()
     }
-    drawPath(gbc, brush = Brush.verticalGradient(listOf(p.accent.copy(alpha = 0.92f), p.bodyBottom), y, y + h))
+    drawPath(gbc, brush = p.bodyBrush(y, y + h))
     drawPath(gbc, color = p.outline, style = Stroke(width = p.strokePx))
 
-    // Screen bezel + TFT square screen + left LED
+    // Screen bezel + TFT square screen + left power LED
     drawRoundRect(color = p.recess, topLeft = Offset(x + w * 0.09f, y + h * 0.07f), size = Size(w * 0.82f, h * 0.42f), cornerRadius = CornerRadius(u * 0.035f, u * 0.035f))
     drawScreen(x + w * 0.19f, y + h * 0.12f, w * 0.62f, h * 0.30f, u * 0.015f, p)
-    drawCircle(color = Color(0xFFEF4444), radius = u * 0.014f, center = Offset(x + w * 0.14f, y + h * 0.24f))
+    drawCircle(color = p.accent, radius = u * 0.014f, center = Offset(x + w * 0.14f, y + h * 0.24f))
 
     // D-pad & A/B buttons
     drawDPad(x + w * 0.25f, y + h * 0.65f, u * 0.135f, u * 0.045f, p.recess)
@@ -1022,8 +1015,9 @@ private fun DrawScope.drawVirtualBoy(ox: Float, oy: Float, u: Float, p: Silhouet
     drawLine(color = p.recess, start = Offset(ox + u * 0.18f, oy + u * 0.87f), end = Offset(ox + u * 0.30f, oy + u * 0.87f), strokeWidth = legStroke, cap = StrokeCap.Round)
     drawLine(color = p.recess, start = Offset(ox + u * 0.70f, oy + u * 0.87f), end = Offset(ox + u * 0.82f, oy + u * 0.87f), strokeWidth = legStroke, cap = StrokeCap.Round)
 
-    // Red visor hood
-    drawChassisRect(visorX, visorY, visorW, visorH, u * 0.10f, p, fillColor = p.accent.copy(alpha = 0.88f))
+    // Brushed visor hood
+    drawChassisRect(visorX, visorY, visorW, visorH, u * 0.10f, p)
+    drawCircle(color = p.accent, radius = u * 0.014f, center = Offset(visorX + visorW * 0.50f, visorY + visorH * 0.16f))
     // Twin stereoscopic eyepiece cups
     drawRoundRect(color = p.recess, topLeft = Offset(visorX + visorW * 0.14f, visorY + visorH * 0.28f), size = Size(visorW * 0.30f, visorH * 0.46f), cornerRadius = CornerRadius(u * 0.05f, u * 0.05f))
     drawRoundRect(color = p.recess, topLeft = Offset(visorX + visorW * 0.56f, visorY + visorH * 0.28f), size = Size(visorW * 0.30f, visorH * 0.46f), cornerRadius = CornerRadius(u * 0.05f, u * 0.05f))
@@ -1086,9 +1080,9 @@ private fun DrawScope.drawPs2(ox: Float, oy: Float, u: Float, p: SilhouettePalet
     drawVentLines(x + w * 0.05f, y + upperH * 0.22f, w * 0.42f, upperH * 0.56f, 5, true, p.recess, p.strokePx * 1.15f)
     // Right sleek optical DVD tray
     drawRoundRect(color = p.recess, topLeft = Offset(x + w * 0.52f, y + upperH * 0.22f), size = Size(w * 0.42f, upperH * 0.34f), cornerRadius = CornerRadius(u * 0.01f, u * 0.01f))
-    // Iconic tiny glowing blue Eject & green Reset/Power LEDs
+    // Iconic tiny glowing Eject & Power LEDs
     drawRect(color = p.accent, topLeft = Offset(x + w * 0.84f, y + upperH * 0.68f), size = Size(u * 0.032f, u * 0.018f))
-    drawRect(color = Color(0xFF22C55E), topLeft = Offset(x + w * 0.90f, y + upperH * 0.68f), size = Size(u * 0.032f, u * 0.018f))
+    drawRect(color = p.accent.copy(alpha = 0.65f), topLeft = Offset(x + w * 0.90f, y + upperH * 0.68f), size = Size(u * 0.032f, u * 0.018f))
 
     // Twin controller & memory card slots in recessed lower tier
     val lowY = y + upperH + lowerH * 0.28f
@@ -1122,7 +1116,7 @@ private fun DrawScope.drawPs3(ox: Float, oy: Float, u: Float, p: SilhouettePalet
     drawLine(color = p.accent, start = Offset(x + w * 0.06f, baseY - u * 0.11f), end = Offset(x + w * 0.94f, baseY - u * 0.11f), strokeWidth = p.strokePx * 1.5f)
     drawLine(color = p.recess, start = Offset(x + w * 0.20f, baseY - u * 0.055f), end = Offset(x + w * 0.72f, baseY - u * 0.055f), strokeWidth = p.strokePx * 1.8f, cap = StrokeCap.Round)
     drawCircle(color = p.accent, radius = u * 0.014f, center = Offset(x + w * 0.84f, baseY - u * 0.055f))
-    drawCircle(color = Color(0xFF22C55E), radius = u * 0.014f, center = Offset(x + w * 0.90f, baseY - u * 0.055f))
+    drawCircle(color = p.accent.copy(alpha = 0.65f), radius = u * 0.014f, center = Offset(x + w * 0.90f, baseY - u * 0.055f))
 }
 
 private fun DrawScope.drawPsp(ox: Float, oy: Float, u: Float, p: SilhouettePalette) {

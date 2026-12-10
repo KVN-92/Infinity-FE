@@ -221,7 +221,6 @@ fun RaNavigatorPane(
         InfinityCard(
             isHighlighted = true,
             accent = accent,
-            secondaryAccent = InfinityColors.AuroraGold,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -246,7 +245,7 @@ fun RaNavigatorPane(
                 } else {
                     InfinityIconBadge(
                         icon = Icons.Rounded.EmojiEvents,
-                        accent = InfinityColors.AuroraGold,
+                        accent = accent,
                         isFocused = true,
                         size = 40.dp,
                         iconSize = 22.dp,
@@ -571,8 +570,7 @@ fun RaTopDetailPane(
                     InfinityCard(
                         isHighlighted = true,
                         accent = accent,
-                        secondaryAccent = InfinityColors.AuroraGold,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(0.86f)
                     ) {
                         Column(
@@ -582,11 +580,11 @@ fun RaTopDetailPane(
                         ) {
                             InfinityIconBadge(
                                 icon = Icons.Rounded.EmojiEvents,
-                                accent = InfinityColors.AuroraGold,
+                                accent = accent,
                                 isFocused = true,
                                 size = 56.dp,
                                 iconSize = 30.dp,
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(14.dp)
                             )
                             Text("RetroAchievements Tracker & Planner", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
                             Text(
@@ -610,8 +608,7 @@ fun RaTopDetailPane(
                     InfinityCard(
                         isHighlighted = true,
                         accent = accent,
-                        secondaryAccent = InfinityColors.AuroraGold,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -658,8 +655,7 @@ fun RaTopDetailPane(
 
                     InfinityCard(
                         accent = accent,
-                        secondaryAccent = InfinityColors.AuroraGold,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -682,7 +678,6 @@ fun RaTopDetailPane(
                                 activePlans.take(6).forEach { plan ->
                                     InfinityCard(
                                         accent = accent,
-                                        secondaryAccent = InfinityColors.AuroraGold,
                                         shape = RoundedCornerShape(10.dp),
                                         onClick = { onSelectGame(plan.gameId) },
                                         modifier = Modifier.fillMaxWidth()
@@ -771,8 +766,7 @@ fun RaTopDetailPane(
             InfinityCard(
                 isHighlighted = true,
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraGold,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -823,6 +817,8 @@ fun RaTopDetailPane(
                         }
                         LinearProgressIndicator(
                             progress = { if (detail.numAwardedToUserHardcore > 0) hcFrac else scFrac },
+                            color = accent,
+                            trackColor = InfinityColors.TrackGraphite,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -858,7 +854,6 @@ fun RaTopDetailPane(
                             InfinityCard(
                                 isHighlighted = isPlanned,
                                 accent = accent,
-                                secondaryAccent = InfinityColors.AuroraGold,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.width(236.dp)
                             ) {
@@ -1021,22 +1016,14 @@ private fun RaLoginCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraGold)
+            .neonAmbientBackdrop(accent)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(14.dp),
             color = InfinityColors.GlassSurfaceBottom,
-            border = BorderStroke(
-                width = 1.5.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        InfinityColors.AuroraGold.copy(alpha = 0.72f),
-                        InfinityColors.AuroraEmerald.copy(alpha = 0.50f)
-                    )
-                )
-            ),
+            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1059,13 +1046,13 @@ private fun RaLoginCard(
                     Icon(
                         imageVector = Icons.Rounded.EmojiEvents,
                         contentDescription = null,
-                        tint = InfinityColors.AuroraGold,
+                        tint = accent,
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
                         text = "Sign In to RetroAchievements",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
                     )
                 }
@@ -1115,7 +1102,7 @@ private fun RaLoginCard(
                     title = if (isLoading) "Signing In..." else "Sign In & Sync Achievements",
                     subtitle = username.ifBlank { "Enter username and Web API Key above" },
                     icon = Icons.Rounded.EmojiEvents,
-                    accent = InfinityColors.AuroraGold,
+                    accent = accent,
                     isFocused = isControllerMode && safeFocus == 2,
                     enabled = !isLoading && username.isNotBlank() && apiKey.isNotBlank(),
                     actionBadgeLabel = "${glyphs.confirm} Sign In",
@@ -1139,7 +1126,6 @@ private fun RaGameRow(
     InfinityCard(
         isFocused = isSelected,
         accent = accent,
-        secondaryAccent = InfinityColors.AuroraGold,
         shape = RoundedCornerShape(10.dp),
         focusedScale = UiTokens.GameListFocusedScale,
         onClick = onClick,
@@ -1197,6 +1183,8 @@ private fun RaGameRow(
                 )
                 LinearProgressIndicator(
                     progress = { game.completionFraction },
+                    color = accent,
+                    trackColor = InfinityColors.TrackGraphite,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1214,7 +1202,6 @@ private fun RaWantToPlayRow(
     InfinityCard(
         isFocused = isSelected,
         accent = accent,
-        secondaryAccent = InfinityColors.AuroraGold,
         shape = RoundedCornerShape(10.dp),
         focusedScale = UiTokens.GameListFocusedScale,
         onClick = onClick,
@@ -1281,7 +1268,6 @@ private fun RaAchievementRow(
         isFocused = isSelected,
         isHighlighted = isPlanned || achievement.isEarned,
         accent = rowAccent,
-        secondaryAccent = InfinityColors.AuroraGold,
         shape = RoundedCornerShape(12.dp),
         focusedScale = 1.015f,
         onClick = if (!achievement.isEarned) onTogglePlan else null,
@@ -1393,7 +1379,6 @@ private fun PlannedAchievementCard(
         isFocused = isSelected,
         isHighlighted = true,
         accent = if (item.isCompleted) InfinityColors.Success else accent,
-        secondaryAccent = InfinityColors.AuroraGold,
         shape = RoundedCornerShape(12.dp),
         focusedScale = 1.015f,
         onClick = onOpenGame,
@@ -1483,7 +1468,6 @@ private fun PlannedAchievementCard(
 private fun RaMetricCard(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
     InfinityCard(
         accent = valueColor,
-        secondaryAccent = InfinityColors.AuroraGold,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
     ) {
@@ -1496,10 +1480,11 @@ private fun RaMetricCard(label: String, value: String, valueColor: Color, modifi
 
 @Composable
 private fun RaAwardBadge(kind: String) {
+    val accent = LocalAccentColor.current
     val (label, color) = when (kind.lowercase()) {
         "mastered" -> "MASTERED" to InfinityColors.Warning
         "completed" -> "COMPLETED" to InfinityColors.Success
-        "beaten-hardcore" -> "BEATEN HC" to Color(0xFF38BDF8)
+        "beaten-hardcore" -> "BEATEN HC" to accent
         "beaten-softcore" -> "BEATEN" to InfinityColors.TextSecondary
         else -> kind.uppercase() to InfinityColors.TextSecondary
     }
@@ -1508,9 +1493,10 @@ private fun RaAwardBadge(kind: String) {
 
 @Composable
 private fun RaTypeBadge(rawType: String, overrideColor: Color? = null) {
+    val accent = LocalAccentColor.current
     val color = overrideColor ?: when (rawType.uppercase()) {
         "MISSABLE" -> InfinityColors.Danger
-        "PROGRESSION", "WIN_CONDITION" -> Color(0xFF38BDF8)
+        "PROGRESSION", "WIN_CONDITION" -> accent
         "EASIEST", "EARNED" -> InfinityColors.Success
         else -> InfinityColors.TextSecondary
     }

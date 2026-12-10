@@ -62,8 +62,10 @@ import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -144,7 +146,10 @@ fun InGameCompanionScreen(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = telemetry.clockText.ifBlank { formatDurationTimer(elapsedSec) },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = InfinityColors.TextMuted.copy(alpha = 0.45f)
                 )
                 Spacer(Modifier.height(6.dp))
@@ -167,7 +172,7 @@ fun InGameCompanionScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.OledBlack)
+            .background(InfinityColors.ObsidianBase)
             .padding(if (isCompact) 8.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)
     ) {
@@ -179,19 +184,22 @@ fun InGameCompanionScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = accent.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.ObsidianCapsule,
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = formatDurationTimer(elapsedSec),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontFeatureSettings = "tnum"
+                            ),
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary
                         )
@@ -200,23 +208,24 @@ fun InGameCompanionScreen(
                 if (session.isPaused) {
                     Spacer(Modifier.width(6.dp))
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = InfinityColors.Warning.copy(alpha = 0.2f),
-                        border = BorderStroke(1.dp, InfinityColors.Warning.copy(alpha = 0.65f))
+                        shape = RoundedCornerShape(999.dp),
+                        color = InfinityColors.Warning.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, InfinityColors.Warning.copy(alpha = 0.55f))
                     ) {
                         Text(
                             text = "PAUSED",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.Warning,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "IN-GAME COMPANION",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                    fontWeight = FontWeight.SemiBold,
                     color = InfinityColors.TextSecondary
                 )
             }
@@ -254,8 +263,8 @@ fun InGameCompanionScreen(
         // Active Game Card
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+            color = InfinityColors.GlassSurfaceTop,
+            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -409,9 +418,9 @@ private fun TelemetryTile(
 ) {
     val accent = LocalAccentColor.current
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = InfinityColors.SurfaceObsidian,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+        shape = RoundedCornerShape(12.dp),
+        color = InfinityColors.GlassSurfaceTop,
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
         modifier = modifier
     ) {
         Row(
@@ -425,7 +434,15 @@ private fun TelemetryTile(
             Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
             Column {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-                Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary)
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary
+                )
             }
         }
     }

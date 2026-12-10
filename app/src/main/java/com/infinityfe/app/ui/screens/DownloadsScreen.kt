@@ -115,7 +115,7 @@ fun DownloadsNavigatorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraLime)
+            .neonAmbientBackdrop(accent)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -131,7 +131,7 @@ fun DownloadsNavigatorPane(
                 ConsoleOsPill(
                     label = tab.label,
                     selected = activeTab == tab,
-                    accent = InfinityColors.AuroraLime,
+                    accent = accent,
                     onClick = { onSelectTab(tab) }
                 )
             }
@@ -215,8 +215,7 @@ fun DownloadsNavigatorPane(
                         modifier = Modifier.padding(horizontal = 16.dp)
                     ) {
                         DownloadsHolographicPortal(
-                            primaryColor = InfinityColors.AuroraCyan,
-                            secondaryColor = InfinityColors.AuroraLime,
+                            primaryColor = accent,
                             modifier = Modifier.size(132.dp)
                         )
                         Text(
@@ -291,7 +290,6 @@ fun DownloadsNavigatorPane(
                                 InfinityCard(
                                     isHighlighted = scrape.isScraping,
                                     accent = accent,
-                                    secondaryAccent = InfinityColors.AuroraLime,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -300,6 +298,8 @@ fun DownloadsNavigatorPane(
                                             val total = scrape.total.coerceAtLeast(1)
                                             LinearProgressIndicator(
                                                 progress = { scrape.completed.toFloat() / total.toFloat() },
+                                                color = accent,
+                                                trackColor = InfinityColors.TrackGraphite,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
@@ -366,7 +366,7 @@ fun DownloadsTopShowcasePane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraLime)
+            .neonAmbientBackdrop(accent)
             .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -375,8 +375,7 @@ fun DownloadsTopShowcasePane(
             InfinityCard(
                 isHighlighted = true,
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraLime,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -414,7 +413,6 @@ fun DownloadsTopShowcasePane(
         // Destination Info Card
         InfinityCard(
             accent = accent,
-            secondaryAccent = InfinityColors.AuroraLime,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -447,8 +445,7 @@ fun DownloadsTopShowcasePane(
                 InfinityCard(
                     isHighlighted = true,
                     accent = accent,
-                    secondaryAccent = InfinityColors.AuroraLime,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -473,7 +470,12 @@ fun DownloadsTopShowcasePane(
                         }
 
                         if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED) {
-                            LinearProgressIndicator(progress = { currentDl.fraction }, modifier = Modifier.fillMaxWidth())
+                            LinearProgressIndicator(
+                                progress = { currentDl.fraction },
+                                color = accent,
+                                trackColor = InfinityColors.TrackGraphite,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             val speed = currentDl.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
                             val eta = currentDl.liveProgress?.etaSeconds?.let { "ETA ${formatDurationTimer(it)}" }.orEmpty()
                             Text(
@@ -550,7 +552,6 @@ private fun DownloadRowCard(
     InfinityCard(
         isFocused = isSelected,
         accent = accent,
-        secondaryAccent = InfinityColors.AuroraLime,
         shape = RoundedCornerShape(12.dp),
         focusedScale = 1.015f,
         onClick = onSelect,
@@ -630,7 +631,12 @@ private fun DownloadRowCard(
             }
 
             if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED) {
-                LinearProgressIndicator(progress = { entry.fraction }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    progress = { entry.fraction },
+                    color = accent,
+                    trackColor = InfinityColors.TrackGraphite,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -649,8 +655,7 @@ private fun ScrapeItemCard(item: ScrapeJobItem) {
     }
     InfinityCard(
         accent = color,
-        secondaryAccent = InfinityColors.AuroraLime,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -708,13 +713,17 @@ private fun DownloadStatusBadge(status: DownloadStatus) {
 private fun DownloadStatCard(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     InfinityCard(
         accent = color,
-        secondaryAccent = InfinityColors.AuroraLime,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = color
+            )
         }
     }
 }
@@ -722,7 +731,6 @@ private fun DownloadStatCard(label: String, value: String, color: Color, modifie
 @Composable
 private fun DownloadsHolographicPortal(
     primaryColor: Color,
-    secondaryColor: Color,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -734,12 +742,12 @@ private fun DownloadsHolographicPortal(
             val cy = size.height * 0.5f
             val maxR = size.minDimension * 0.48f
 
-            // Ambient radial nebula glow
+            // Subtle single-tone radial wash
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = 0.28f),
-                        secondaryColor.copy(alpha = 0.14f),
+                        primaryColor.copy(alpha = 0.16f),
+                        InfinityColors.BrushedSilverMid.copy(alpha = 0.06f),
                         Color.Transparent
                     ),
                     center = Offset(cx, cy),
@@ -749,38 +757,36 @@ private fun DownloadsHolographicPortal(
                 center = Offset(cx, cy)
             )
 
-            // Outer tech ring + segmented telemetry arcs
+            // Outer brushed-graphite ring + crisp single-accent telemetry arcs
             drawCircle(
-                color = primaryColor.copy(alpha = 0.30f),
+                color = InfinityColors.HairlineBorderFocus.copy(alpha = 0.65f),
                 radius = maxR * 0.92f,
                 center = Offset(cx, cy),
-                style = Stroke(width = 1.5.dp.toPx())
+                style = Stroke(width = 1.25.dp.toPx())
             )
             val arcRadius = maxR * 0.84f
             val arcTopLeft = Offset(cx - arcRadius, cy - arcRadius)
             val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
             for (angle in listOf(-40f, 55f, 145f, 230f)) {
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(primaryColor, secondaryColor, primaryColor)
-                    ),
+                    color = primaryColor.copy(alpha = 0.72f),
                     startAngle = angle,
                     sweepAngle = 52f,
                     useCenter = false,
                     topLeft = arcTopLeft,
                     size = arcSize,
-                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
-            // Radial compass tick marks
+            // Radial compass tick marks in neutral graphite & silver
             val tickCount = 24
             for (i in 0 until tickCount) {
                 val rad = Math.toRadians((i * (360.0 / tickCount)))
                 val innerR = maxR * (if (i % 3 == 0) 0.66f else 0.70f)
                 val outerR = maxR * 0.76f
                 drawLine(
-                    color = if (i % 3 == 0) secondaryColor.copy(alpha = 0.78f) else primaryColor.copy(alpha = 0.38f),
+                    color = if (i % 3 == 0) InfinityColors.BrushedSilverMid.copy(alpha = 0.72f) else InfinityColors.HairlineBorderFocus.copy(alpha = 0.55f),
                     start = Offset(
                         cx + (innerR * cos(rad)).toFloat(),
                         cy + (innerR * sin(rad)).toFloat()
@@ -789,17 +795,17 @@ private fun DownloadsHolographicPortal(
                         cx + (outerR * cos(rad)).toFloat(),
                         cy + (outerR * sin(rad)).toFloat()
                     ),
-                    strokeWidth = if (i % 3 == 0) 1.8.dp.toPx() else 1.dp.toPx(),
+                    strokeWidth = if (i % 3 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
                     cap = StrokeCap.Round
                 )
             }
 
-            // Inner glowing glass core ring
+            // Inner smoked glass core ring with hairline accent rim
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        InfinityColors.ObsidianElevated.copy(alpha = 0.92f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.96f)
+                        InfinityColors.ObsidianElevated.copy(alpha = 0.96f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.98f)
                     ),
                     center = Offset(cx, cy),
                     radius = maxR * 0.56f
@@ -808,22 +814,20 @@ private fun DownloadsHolographicPortal(
                 center = Offset(cx, cy)
             )
             drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(primaryColor, secondaryColor)
-                ),
+                color = primaryColor.copy(alpha = 0.85f),
                 radius = maxR * 0.56f,
                 center = Offset(cx, cy),
-                style = Stroke(width = 2.2.dp.toPx())
+                style = Stroke(width = 1.6.dp.toPx())
             )
 
-            // 4 cardinal light flares
+            // 4 cardinal brushed-silver nodes
             for (deg in listOf(0.0, 90.0, 180.0, 270.0)) {
                 val rad = Math.toRadians(deg)
                 val fx = cx + (maxR * 0.84f * cos(rad)).toFloat()
                 val fy = cy + (maxR * 0.84f * sin(rad)).toFloat()
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.85f),
-                    radius = 2.4.dp.toPx(),
+                    color = InfinityColors.BrushedSilverLight.copy(alpha = 0.85f),
+                    radius = 2.dp.toPx(),
                     center = Offset(fx, fy)
                 )
             }
@@ -833,7 +837,7 @@ private fun DownloadsHolographicPortal(
             imageVector = Icons.Rounded.Downloading,
             contentDescription = null,
             tint = InfinityColors.TextPrimary,
-            modifier = Modifier.size(38.dp)
+            modifier = Modifier.size(36.dp)
         )
     }
 }

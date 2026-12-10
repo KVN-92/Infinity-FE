@@ -95,6 +95,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.RESTRAINED_THEME_SWATCHES
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -131,37 +132,11 @@ internal fun settingsSubcategoryIcon(subcategory: SettingsSubcategory): ImageVec
     SettingsSubcategory.APPEARANCE_AND_THEME -> Icons.Rounded.Palette
 }
 
-internal fun settingsCategoryAccentColor(category: SettingsCategory): Color = when (category) {
-    SettingsCategory.LIBRARY -> InfinityColors.AuroraLime
-    SettingsCategory.DISPLAY -> InfinityColors.NeonCyan
-    SettingsCategory.ACCOUNTS -> InfinityColors.NeonMagenta
-    SettingsCategory.EMULATORS -> InfinityColors.NeonViolet
-    SettingsCategory.CONTROLS -> InfinityColors.AuroraGold
-}
+@Suppress("UNUSED_PARAMETER")
+internal fun settingsCategoryAccentColor(category: SettingsCategory): Color = InfinityColors.DefaultAccent
 
-internal fun settingsSubcategoryAccentColor(subcategory: SettingsSubcategory): Color = when (subcategory) {
-    SettingsSubcategory.STORAGE_AND_FOLDERS -> InfinityColors.AuroraLime
-    SettingsSubcategory.PLATFORM_FOLDERS -> InfinityColors.NeonCyan
-    SettingsSubcategory.LIBRARY_SCANNING -> InfinityColors.AuroraEmerald
-    SettingsSubcategory.ARTWORK_AND_SCRAPING -> InfinityColors.NeonMagenta
-    SettingsSubcategory.BACKUP_AND_RESTORE -> InfinityColors.AuroraGold
-    SettingsSubcategory.DISPLAY_MODE -> InfinityColors.NeonCyan
-    SettingsSubcategory.IN_GAME_COMPANION -> InfinityColors.NeonViolet
-    SettingsSubcategory.SECONDARY_BOTTOM_DOCK -> InfinityColors.NeonMagenta
-    SettingsSubcategory.DISPLAY_DIAGNOSTICS -> InfinityColors.AuroraEmerald
-    SettingsSubcategory.ROMM_ACCOUNT -> InfinityColors.AuroraCoral
-    SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT -> InfinityColors.AuroraGold
-    SettingsSubcategory.ARTWORK_SCRAPERS -> InfinityColors.NeonMagenta
-    SettingsSubcategory.EMULATOR_AUTO_SETUP -> InfinityColors.NeonViolet
-    SettingsSubcategory.MANAGE_ALL_EMULATORS -> InfinityColors.NeonCyan
-    SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> InfinityColors.AuroraEmerald
-    SettingsSubcategory.SYSTEM_PERMISSIONS -> InfinityColors.AuroraLime
-    SettingsSubcategory.SYSTEM_LAUNCHER -> InfinityColors.AuroraViolet
-    SettingsSubcategory.DIAGNOSTICS_LOGS -> InfinityColors.AuroraGold
-    SettingsSubcategory.CONTROLLER_MAPPING -> InfinityColors.AuroraGold
-    SettingsSubcategory.ANALOG_SENSITIVITY -> InfinityColors.NeonCyan
-    SettingsSubcategory.APPEARANCE_AND_THEME -> InfinityColors.NeonMagenta
-}
+@Suppress("UNUSED_PARAMETER")
+internal fun settingsSubcategoryAccentColor(subcategory: SettingsSubcategory): Color = InfinityColors.DefaultAccent
 
 /**
  * Smoothly scrolls a locked 3x2 Settings LazyVerticalGrid to frame the focused item's 3x2 set.
@@ -260,6 +235,7 @@ internal fun SettingsCategoriesView(
         uiState.settings.screenMode,
         uiState.isVerticalTestActive,
         uiState.settings.dynamicAccentEnabled,
+        uiState.settings.fixedAccentHex,
         uiState.settings.buttonGlyphStyle,
         uiState.settings.buttonGlyphGeneration,
         uiState.rommState.isConnected,
@@ -270,6 +246,9 @@ internal fun SettingsCategoriesView(
         val emuOverrides = uiState.platforms.count { it.platform.defaultEmulatorId != null }
         val connectedServices = (if (uiState.rommState.isConnected) 1 else 0) +
             (if (uiState.raState.isLoggedIn) 1 else 0)
+        val presetName = RESTRAINED_THEME_SWATCHES.firstOrNull { (hex, _) ->
+            uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
+        }?.second ?: uiState.settings.fixedAccentHex
         mapOf(
             SettingsCategory.LIBRARY to "${uiState.allGamesCount} ROMs",
             SettingsCategory.DISPLAY to when {
@@ -283,7 +262,7 @@ internal fun SettingsCategoriesView(
                 emuOverrides > 0 -> "$emuOverrides set • ${uiState.androidApps.size} apps"
                 else -> "${uiState.androidApps.size} apps"
             },
-            SettingsCategory.CONTROLS to "${uiState.settings.resolvedGlyphGeneration.shortLabel} • ${if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed"}"
+            SettingsCategory.CONTROLS to "${uiState.settings.resolvedGlyphGeneration.shortLabel} • $presetName"
         )
     }
 
@@ -304,9 +283,9 @@ internal fun SettingsCategoriesView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraEmerald)
+            .neonAmbientBackdrop(accent)
     ) {
-        // Header Bar: Gear icon + SETTINGS • Choose a Category + dynamic subtitle + CATEGORIES pill
+        // Header Bar: Gear icon + Settings • Choose a Category + dynamic subtitle + CATEGORIES pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -332,17 +311,17 @@ internal fun SettingsCategoriesView(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "SETTINGS",
+                        text = "Settings",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1
                     )
                     Text(
                         text = "• Choose a Category",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
+                        fontWeight = FontWeight.Medium,
+                        color = InfinityColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -357,43 +336,11 @@ internal fun SettingsCategoriesView(
             }
 
             if (!metrics.isCompactDisplay) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.GlassSurfaceBottom,
-                    border = BorderStroke(1.2.dp, InfinityColors.AuroraEmerald.copy(alpha = 0.72f))
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SportsEsports,
-                            contentDescription = null,
-                            tint = InfinityColors.NeonViolet,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.Devices,
-                            contentDescription = null,
-                            tint = InfinityColors.NeonCyan,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.Palette,
-                            contentDescription = null,
-                            tint = InfinityColors.AuroraGold,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "${categories.size} CATEGORIES",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1
-                        )
-                    }
-                }
+                InfinityPillBadge(
+                    text = "${categories.size} CATEGORIES",
+                    accent = accent,
+                    filled = false
+                )
             }
         }
 
@@ -410,7 +357,7 @@ internal fun SettingsCategoriesView(
 
             ConsoleScrollIndicatorsBox(
                 gridState = gridState,
-                accent = InfinityColors.AuroraEmerald,
+                accent = accent,
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyVerticalGrid(
@@ -432,12 +379,11 @@ internal fun SettingsCategoriesView(
                         contentType = { "settings_category_card" }
                     ) { category ->
                         val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
-                        val categoryColor = settingsCategoryAccentColor(category)
                         SettingsVisualGridCard(
                             focusKey = "settings_category_card_${category.name}",
                             label = category.label,
                             contentDescriptionText = "${category.label}. ${category.description}",
-                            cardColor = categoryColor,
+                            cardColor = accent,
                             isFocused = isFocused,
                             isControllerMode = isControllerMode,
                             canAutoRequestFocus = categoryFocusActive,
@@ -454,7 +400,7 @@ internal fun SettingsCategoriesView(
                         ) { activeFocus ->
                             SettingsCategoryIllustration(
                                 category = category,
-                                accentColor = categoryColor,
+                                accentColor = accent,
                                 isFocused = activeFocus,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -490,15 +436,12 @@ private fun SettingsVisualGridCard(
     val cardShape = RoundedCornerShape(UiTokens.SettingsCategoryCardCornerRadius)
     val baseFontSize = UiTokens.settingsCategoryLabelFontSize(metrics)
     val minFontSize = UiTokens.settingsCategoryLabelMinFontSize(metrics)
-    val focusAccent = if (isFocused) cardColor else cardColor.copy(alpha = 0.85f)
-    val secondaryAccent = if (isFocused) InfinityColors.AuroraCyan else InfinityColors.AuroraViolet
-
     ConsoleFocusItem(
         focusKey = focusKey,
         isSelected = isFocused,
         isControllerMode = isControllerMode,
-        accent = focusAccent,
-        secondaryAccent = secondaryAccent,
+        accent = cardColor,
+        secondaryAccent = cardColor,
         shape = cardShape,
         focusedScale = UiTokens.SettingsCategoryCardFocusedScale,
         canAutoRequestFocus = canAutoRequestFocus,
@@ -651,7 +594,7 @@ internal fun SettingsSubcategoriesView(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val categoryAccent = settingsCategoryAccentColor(category)
+    val categoryAccent = accent
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
@@ -791,13 +734,12 @@ internal fun SettingsSubcategoriesView(
                         contentType = { _, _ -> "settings_subcategory_card" }
                     ) { index, sub ->
                         val isFocused = subcategoryFocusActive && coord.focusedSettingsItemIndex == index
-                        val subColor = settingsSubcategoryAccentColor(sub)
                         val statusBadge = subcategoryStatusBadge(sub, uiState)
                         SettingsVisualGridCard(
                             focusKey = "settings_subcategory_card_${sub.name}",
                             label = sub.label,
                             contentDescriptionText = "${sub.label}. $statusBadge. ${sub.description}",
-                            cardColor = subColor,
+                            cardColor = accent,
                             isFocused = isFocused,
                             isControllerMode = isControllerMode,
                             canAutoRequestFocus = subcategoryFocusActive,
@@ -814,7 +756,7 @@ internal fun SettingsSubcategoriesView(
                         ) { activeFocus ->
                             SettingsSubcategoryIllustration(
                                 subcategory = sub,
-                                accentColor = subColor,
+                                accentColor = accent,
                                 isFocused = activeFocus,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1028,12 +970,9 @@ private fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityUi
     }
     SettingsSubcategory.ANALOG_SENSITIVITY -> "${(uiState.settings.analogDeadzone * 100).toInt()}% Deadzone"
     SettingsSubcategory.APPEARANCE_AND_THEME -> {
-        if (uiState.settings.dynamicAccentEnabled) {
-            "Dynamic Art"
-        } else {
-            NEON_THEME_SWATCHES.firstOrNull { (hex, _) ->
-                uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
-            }?.second ?: uiState.settings.fixedAccentHex
-        }
+        val presetName = RESTRAINED_THEME_SWATCHES.firstOrNull { (hex, _) ->
+            uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
+        }?.second ?: uiState.settings.fixedAccentHex
+        if (uiState.settings.dynamicAccentEnabled) "$presetName • Glow" else presetName
     }
 }

@@ -258,7 +258,6 @@ fun ConsoleCornerHud(
     val accent = LocalAccentColor.current
     val logoAccent = headerAccentColor ?: accent
     val metrics = LocalThorDisplayMetrics.current
-    val density = LocalDensity.current
     val compact = metrics.compactHud
     val ultraCompact = metrics.isCompactDisplay || metrics.widthDp < 500
     val horizontalPadding = when {
@@ -271,15 +270,16 @@ fun ConsoleCornerHud(
     } else {
         UiTokens.TopHeaderVerticalPadding
     }
-    val logoSize = if (ultraCompact) 26.dp else if (compact) 28.dp else 32.dp
+    val logoWidth = if (ultraCompact) 26.dp else if (compact) 30.dp else 34.dp
+    val logoHeight = if (ultraCompact) 15.dp else if (compact) 17.dp else 19.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.ObsidianBase.copy(alpha = 0.92f),
-                        InfinityColors.ObsidianContainer.copy(alpha = 0.78f)
+                        InfinityColors.ObsidianBase.copy(alpha = 0.96f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.88f)
                     )
                 )
             )
@@ -293,24 +293,16 @@ fun ConsoleCornerHud(
         ) {
             val measuredCenterWidthDp = if (ultraCompact) 224.dp else if (compact) 258.dp else 308.dp
             val availableLeftWidth = ((maxWidth - measuredCenterWidthDp) / 2f - UiTokens.TopHeaderSlotSpacing)
-                .coerceAtLeast(logoSize)
+                .coerceAtLeast(logoWidth)
             val glyphStyle = LocalButtonGlyphStyle.current
             val glyphGeneration = LocalButtonGlyphGeneration.current
             val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
 
-            // Center: Frosted glass stadium rail housing LT + 5-page tabs + RT
+            // Center: Recessed smoked obsidian stadium rail housing LT + 5-page tabs + RT
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            InfinityColors.GlassRimHighlight,
-                            InfinityColors.HairlineBorder.copy(alpha = 0.85f)
-                        )
-                    )
-                ),
+                color = InfinityColors.ObsidianContainer.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -340,29 +332,31 @@ fun ConsoleCornerHud(
                     ) {
                         FrontendSection.entries.forEach { section ->
                             val isTabSelected = section == activeSection
-                            val sectionSignatureColor = InfinityColors.sectionSignatureColor(section)
-                            val activeTabAccent = sectionSignatureColor
                             val bgColor by animateColorAsState(
                                 targetValue = if (isTabSelected) {
-                                    activeTabAccent.copy(alpha = 0.24f)
+                                    accent.copy(alpha = 0.16f)
                                 } else {
-                                    InfinityColors.ObsidianElevated.copy(alpha = 0.72f)
+                                    Color.Transparent
                                 },
                                 animationSpec = ConsoleMotion.MicroColorSpec,
                                 label = "topTabBg"
                             )
                             val borderColor by animateColorAsState(
-                                targetValue = if (isTabSelected) activeTabAccent else sectionSignatureColor.copy(alpha = 0.34f),
+                                targetValue = if (isTabSelected) {
+                                    accent.copy(alpha = 0.72f)
+                                } else {
+                                    Color.Transparent
+                                },
                                 animationSpec = ConsoleMotion.MicroColorSpec,
                                 label = "topTabBorder"
                             )
                             val iconTint by animateColorAsState(
-                                targetValue = if (isTabSelected) activeTabAccent else sectionSignatureColor.copy(alpha = 0.88f),
+                                targetValue = if (isTabSelected) accent else InfinityColors.TextSecondary,
                                 animationSpec = ConsoleMotion.MicroColorSpec,
                                 label = "topTabIconTint"
                             )
                             val iconPopState = animateFloatAsState(
-                                targetValue = if (isTabSelected) 1.08f else 0.96f,
+                                targetValue = if (isTabSelected) 1.05f else 0.96f,
                                 animationSpec = ConsoleMotion.FocusSpring,
                                 label = "topTabIconPop"
                             )
@@ -377,19 +371,10 @@ fun ConsoleCornerHud(
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = bgColor,
-                                border = BorderStroke(if (isTabSelected) 1.5.dp else 1.dp, borderColor),
+                                border = BorderStroke(1.dp, borderColor),
                                 shadowElevation = 0.dp,
                                 modifier = Modifier
                                     .testTag("hud_section_${section.name.lowercase()}")
-                                    .drawBehind {
-                                        if (isTabSelected) {
-                                            drawRoundRect(
-                                                color = activeTabAccent.copy(alpha = 0.24f),
-                                                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-                                                style = Stroke(width = 3.dp.toPx())
-                                            )
-                                        }
-                                    }
                                     .clip(RoundedCornerShape(999.dp))
                                     .semantics {
                                         role = Role.Tab
@@ -442,8 +427,10 @@ fun ConsoleCornerHud(
                                             Spacer(Modifier.width(5.dp))
                                             Text(
                                                 text = if (compact || ultraCompact) section.shortLabel else section.label,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.ExtraBold,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    letterSpacing = 0.2.sp
+                                                ),
+                                                fontWeight = FontWeight.Bold,
                                                 color = InfinityColors.TextPrimary,
                                                 maxLines = 1,
                                                 softWrap = false
@@ -455,14 +442,14 @@ fun ConsoleCornerHud(
                                         Spacer(Modifier.width(4.dp))
                                         Surface(
                                             shape = CircleShape,
-                                            color = activeTabAccent
+                                            color = accent
                                         ) {
                                             Text(
                                                 text = "$activeActivityCount",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontFamily = InfinityMonoFont,
                                                 fontWeight = FontWeight.Bold,
-                                                color = highContrastOnAccent(activeTabAccent),
+                                                color = highContrastOnAccent(accent),
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                             )
                                         }
@@ -482,7 +469,7 @@ fun ConsoleCornerHud(
                 }
             }
 
-            // Left: Luminous Infinity emblem + INFINITY FE wordmark (or folder/platform title & count)
+            // Left: Brushed silver interlocking dual-ring mark + concise INFINITY wordmark (or active folder/console title)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing),
@@ -490,30 +477,16 @@ fun ConsoleCornerHud(
                     .align(Alignment.CenterStart)
                     .widthIn(max = availableLeftWidth)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = InfinityColors.GlassSurfaceTop,
-                    border = BorderStroke(
-                        width = 1.25.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(InfinityColors.AuroraCyan, InfinityColors.AuroraViolet)
-                        )
-                    ),
-                    modifier = Modifier.size(logoSize)
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.AllInclusive,
-                            contentDescription = "Infinity FE",
-                            tint = logoAccent,
-                            modifier = Modifier.size(if (ultraCompact) 15.dp else if (compact) 17.dp else 19.dp)
-                        )
-                    }
-                }
+                InfinityBrandMark(
+                    width = logoWidth,
+                    height = logoHeight,
+                    accent = logoAccent,
+                    contentDescriptionText = "Infinity"
+                )
 
                 val isYHolding by remember(yHoldProgress) { derivedStateOf { yHoldProgress > 0.01f } }
 
-                if (!isYHolding && !headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 44.dp) {
+                if (!isYHolding && !headerTitle.isNullOrBlank() && availableLeftWidth >= logoWidth + 44.dp) {
                     val useSingleLineMeta = availableLeftWidth >= 140.dp
                     if (useSingleLineMeta) {
                         Row(
@@ -570,20 +543,14 @@ fun ConsoleCornerHud(
                             }
                         }
                     }
-                } else if (!isYHolding && headerTitle.isNullOrBlank() && availableLeftWidth >= logoSize + 76.dp) {
+                } else if (!isYHolding && headerTitle.isNullOrBlank() && availableLeftWidth >= logoWidth + 68.dp) {
                     Text(
-                        text = "INFINITY FE",
+                        text = "INFINITY",
                         style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
                             fontFamily = InfinityDisplayFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.8.sp,
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    InfinityColors.AuroraCyan,
-                                    logoAccent,
-                                    InfinityColors.AuroraViolet
-                                )
-                            )
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = if (compact) 1.4.sp else 1.8.sp,
+                            color = InfinityColors.TextPrimary
                         ),
                         maxLines = 1,
                         softWrap = false,
@@ -605,8 +572,8 @@ fun ConsoleCornerHud(
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = accent.copy(alpha = 0.22f),
-                        border = BorderStroke(1.5.dp, accent)
+                        color = accent.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.80f))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -631,19 +598,11 @@ fun ConsoleCornerHud(
                 }
             }
 
-            // Right: Frosted Glass Telemetry Capsule (Apps, Wi-Fi, Battery, Clock)
+            // Right: Recessed smoked obsidian telemetry capsule (Apps, Battery, Wi-Fi, Audio, Clock)
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            InfinityColors.GlassRimHighlight,
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
+                color = InfinityColors.ObsidianContainer.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 Row(
@@ -675,16 +634,17 @@ fun ConsoleCornerHud(
                             contentDescription = "Battery",
                             tint = when {
                                 telemetry.batteryPercent <= 15 -> InfinityColors.Danger
-                                else -> InfinityColors.Success
+                                telemetry.isCharging -> InfinityColors.Success
+                                else -> InfinityColors.TextSecondary
                             },
                             modifier = Modifier.size(if (ultraCompact) 13.dp else 15.dp)
                         )
                         if (metrics.widthDp >= 340) {
                             Text(
                                 text = "${telemetry.batteryPercent}%",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = InfinityColors.TextPrimary
                             )
                         }
@@ -692,7 +652,7 @@ fun ConsoleCornerHud(
                     Icon(
                         imageVector = if (telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
                         contentDescription = if (telemetry.isWifiConnected) "Wi-Fi Connected" else "Wi-Fi Offline",
-                        tint = if (telemetry.isWifiConnected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
+                        tint = if (telemetry.isWifiConnected) InfinityColors.TextPrimary.copy(alpha = 0.86f) else InfinityColors.TextMuted,
                         modifier = Modifier.size(if (ultraCompact) 12.dp else 14.dp)
                     )
                     if (!ultraCompact) {
@@ -706,9 +666,12 @@ fun ConsoleCornerHud(
                     if (telemetry.clockText.isNotBlank()) {
                         Text(
                             text = telemetry.clockText,
-                            style = if (ultraCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                            style = (if (ultraCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
+                                fontFeatureSettings = "tnum",
+                                letterSpacing = 0.sp
+                            ),
                             fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary
                         )
                     }
@@ -720,27 +683,17 @@ fun ConsoleCornerHud(
             LinearProgressIndicator(
                 progress = { yHoldProgress.coerceIn(0f, 1f) },
                 color = accent,
-                trackColor = InfinityColors.HairlineBorder,
+                trackColor = InfinityColors.TrackGraphite,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp)
+                    .height(2.dp)
             )
         } else {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                InfinityColors.HairlineBorder,
-                                accent.copy(alpha = 0.45f),
-                                InfinityColors.HairlineBorder,
-                                Color.Transparent
-                            )
-                        )
-                    )
+                    .background(InfinityColors.HairlineBorder)
             )
         }
     }

@@ -53,19 +53,13 @@ import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.RESTRAINED_THEME_SWATCHES
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
-internal val NEON_THEME_SWATCHES = listOf(
-    "#22D3EE" to "Neon Cyan",
-    "#A855F7" to "Neon Violet",
-    "#E879F9" to "Neon Magenta",
-    "#22C55E" to "Neon Lime",
-    "#F59E0B" to "Amber Gold",
-    "#EF4444" to "Crimson Edge"
-)
+internal val NEON_THEME_SWATCHES: List<Pair<String, String>> = RESTRAINED_THEME_SWATCHES
 
 data class SettingsActions(
     val onSelectCategory: (SettingsCategory?) -> Unit,

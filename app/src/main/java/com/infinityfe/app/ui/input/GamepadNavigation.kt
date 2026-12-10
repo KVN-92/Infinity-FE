@@ -466,7 +466,7 @@ private val GenericBorder = Color(0xFF3A445C)
 fun buttonGlyphVisualSpec(
     key: String,
     style: ButtonGlyphStyle,
-    fallbackAccent: Color = Color(0xFF38BDF8),
+    fallbackAccent: Color = Color(0xFF7DD3FC),
     highlighted: Boolean = false
 ): ButtonGlyphVisualSpec = buttonGlyphVisualSpec(
     key = key,
@@ -478,7 +478,7 @@ fun buttonGlyphVisualSpec(
 fun buttonGlyphVisualSpec(
     key: String,
     generation: ButtonGlyphGeneration,
-    fallbackAccent: Color = Color(0xFF38BDF8),
+    fallbackAccent: Color = Color(0xFF7DD3FC),
     highlighted: Boolean = false
 ): ButtonGlyphVisualSpec {
     val trimmed = key.trim()

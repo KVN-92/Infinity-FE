@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Environment
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import com.infinityfe.app.BuildConfig
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +85,9 @@ import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
+import com.infinityfe.app.ui.components.InfinityBrandMark
 import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.highContrastOnAccent
 import com.infinityfe.app.ui.input.ButtonGlyphLabels
 import com.infinityfe.app.ui.input.buttonGlyphDisplayName
@@ -96,6 +99,7 @@ import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.RESTRAINED_THEME_SWATCHES
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -1301,6 +1305,7 @@ private fun SystemLauncherMenu(
     focusScope: DetailFocusScope,
     glyphs: ButtonGlyphLabels
 ) {
+    val accent = LocalAccentColor.current
     val defaultHomeStatus = if (uiState.isDefaultHomeLauncher) "Active Default" else "Not Default"
     ConsoleSettingsSectionHeader(
         title = "Android Home Launcher",
@@ -1333,6 +1338,71 @@ private fun SystemLauncherMenu(
         },
         modifier = Modifier.testTag("settings_default_home_row")
     )
+
+    ConsoleSettingsSectionHeader(
+        title = "About Infinity",
+        subtitle = "Dual-screen handheld console OS & launcher identity"
+    )
+    InfinityCard(
+        isHighlighted = false,
+        accent = accent,
+        cornerRadius = 14.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_about_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = InfinityColors.OledBlack,
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
+            ) {
+                InfinityBrandMark(
+                    width = 52.dp,
+                    height = 30.dp,
+                    accent = accent,
+                    showAmbientHalo = true,
+                    contentDescriptionText = "Infinity Emblem",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "INFINITY",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary
+                    )
+                    InfinityPillBadge(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        accent = accent,
+                        compact = true,
+                        monospace = true
+                    )
+                }
+                Text(
+                    text = "AYN Thor Dual-Screen Console OS • Neutral OLED Obsidian",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1638,24 +1708,126 @@ private fun AppearanceAndThemeMenu(
     accent: Color
 ) {
     ConsoleSettingsSectionHeader(
-        title = "OLED Theme & Accent Colors",
-        subtitle = "Pure #000000 OLED surfaces with dynamic artwork glow or fixed neon swatches"
+        title = "OLED Theme & Unified Accent",
+        subtitle = "Obsidian OLED surfaces with one unified accent and optional Local Library backdrop wash"
     )
+
+    val swatches = RESTRAINED_THEME_SWATCHES
+    val curIdx = swatches.indexOfFirst { (hex, _) ->
+        uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
+    }.let { if (it >= 0) it else 0 }
+    val currentSwatch = swatches[curIdx]
+    val fSwatch = focusScope.item(
+        "disp_accent_picker", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "disp_accent_picker",
+            title = "Unified Accent Color",
+            description = "Left / Right cycles through 6 curated obsidian-grade accent presets across all screens.",
+            currentValue = currentSwatch.second,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Next Color",
+            accentHex = currentSwatch.first
+        ),
+        onStep = { delta ->
+            val next = swatches[(curIdx + delta).mod(swatches.size)]
+            actions.onSetFixedAccentHex(next.first)
+        }
+    ) {
+        val next = swatches[(curIdx + 1).mod(swatches.size)]
+        actions.onSetFixedAccentHex(next.first)
+    }
+    ConsoleStepperRow(
+        title = "Unified Accent Color",
+        currentValue = currentSwatch.second,
+        subtitle = currentSwatch.first,
+        swatchColor = DynamicPaletteExtractor.parseColorSafe(currentSwatch.first, accent),
+        isFocused = fSwatch,
+        onStep = { delta ->
+            actions.onTouchInput()
+            val next = swatches[(curIdx + delta).mod(swatches.size)]
+            actions.onSetFixedAccentHex(next.first)
+        }
+    )
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = InfinityColors.GlassSurfaceBottom,
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            swatches.forEach { (hex, name) ->
+                val swatchColor = remember(hex, accent) {
+                    DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                }
+                val isSelected = uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
+                val swatchScaleState = animateFloatAsState(
+                    targetValue = if (isSelected) 1.20f else 1f,
+                    animationSpec = ConsoleMotion.FocusSpring,
+                    label = "accentSwatchScale"
+                )
+                val ringColor by animateColorAsState(
+                    targetValue = if (isSelected) InfinityColors.TextPrimary else InfinityColors.HairlineBorder,
+                    animationSpec = ConsoleMotion.MicroColorSpec,
+                    label = "accentSwatchRing"
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            actions.onTouchInput()
+                            actions.onSetFixedAccentHex(hex)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = swatchColor,
+                        border = BorderStroke(if (isSelected) 2.dp else 1.dp, ringColor),
+                        modifier = Modifier
+                            .size(26.dp)
+                            .graphicsLayer {
+                                val s = swatchScaleState.value
+                                scaleX = s
+                                scaleY = s
+                            }
+                    ) {}
+                    Text(
+                        text = name.substringBefore(' '),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+
     val fDyn = focusScope.item(
-        "disp_dynamic_accent", 10,
+        "disp_dynamic_accent", 20,
         meta = FocusedSettingsItemMeta(
             key = "disp_dynamic_accent",
-            title = "Dynamic Box-Art Accent Color",
-            description = "Extracts an accent highlight directly from the highlighted console or box artwork on pure #000000 OLED.",
-            currentValue = if (uiState.settings.dynamicAccentEnabled) "Dynamic" else "Fixed",
+            title = "Library Box-Art Backdrop Glow",
+            description = "Subtly tints only the Local Library backdrop from focused box art while keeping all UI chrome locked to your unified accent.",
+            currentValue = if (uiState.settings.dynamicAccentEnabled) "On" else "Off",
             kind = SettingsControlKind.TOGGLE,
             confirmLabel = "Toggle",
             accentHex = uiState.settings.fixedAccentHex
         )
     ) { actions.onSetDynamicAccentEnabled(!uiState.settings.dynamicAccentEnabled) }
     ConsoleToggleRow(
-        title = "Dynamic Box-Art Accent Color",
-        subtitle = "Extracts vibrant highlights from cover art & console banners",
+        title = "Library Box-Art Backdrop Glow",
+        subtitle = "Subtly tints only the Local Library backdrop from cover art; UI chrome stays unified",
         checked = uiState.settings.dynamicAccentEnabled,
         onCheckedChange = {
             actions.onTouchInput()
@@ -1664,109 +1836,6 @@ private fun AppearanceAndThemeMenu(
         isFocused = fDyn,
         confirmGlyph = glyphs.confirm
     )
-
-    if (!uiState.settings.dynamicAccentEnabled) {
-        val swatches = NEON_THEME_SWATCHES
-        val curIdx = swatches.indexOfFirst { (hex, _) ->
-            uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
-        }.let { if (it >= 0) it else 0 }
-        val currentSwatch = swatches[curIdx]
-        val fSwatch = focusScope.item(
-            "disp_accent_picker", 20,
-            meta = FocusedSettingsItemMeta(
-                key = "disp_accent_picker",
-                title = "Fixed OLED Accent Color",
-                description = "Left / Right cycles through curated high-contrast AMOLED accent swatches.",
-                currentValue = currentSwatch.second,
-                kind = SettingsControlKind.STEPPER,
-                confirmLabel = "Next Color",
-                accentHex = currentSwatch.first
-            ),
-            onStep = { delta ->
-                val next = swatches[(curIdx + delta).mod(swatches.size)]
-                actions.onSetFixedAccentHex(next.first)
-            }
-        ) {
-            val next = swatches[(curIdx + 1).mod(swatches.size)]
-            actions.onSetFixedAccentHex(next.first)
-        }
-        ConsoleStepperRow(
-            title = "Fixed Accent Color",
-            currentValue = currentSwatch.second,
-            subtitle = currentSwatch.first,
-            swatchColor = DynamicPaletteExtractor.parseColorSafe(currentSwatch.first, accent),
-            isFocused = fSwatch,
-            onStep = { delta ->
-                actions.onTouchInput()
-                val next = swatches[(curIdx + delta).mod(swatches.size)]
-                actions.onSetFixedAccentHex(next.first)
-            }
-        )
-
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceObsidian.copy(alpha = 0.85f),
-            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                swatches.forEach { (hex, name) ->
-                    val swatchColor = remember(hex, accent) {
-                        DynamicPaletteExtractor.parseColorSafe(hex, accent)
-                    }
-                    val isSelected = uiState.settings.fixedAccentHex.equals(hex, ignoreCase = true)
-                    val swatchScaleState = animateFloatAsState(
-                        targetValue = if (isSelected) 1.26f else 1f,
-                        animationSpec = ConsoleMotion.FocusSpring,
-                        label = "accentSwatchScale"
-                    )
-                    val ringColor by animateColorAsState(
-                        targetValue = if (isSelected) InfinityColors.TextPrimary else swatchColor.copy(alpha = 0.45f),
-                        animationSpec = ConsoleMotion.MicroColorSpec,
-                        label = "accentSwatchRing"
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .focusProperties { canFocus = false }
-                            .clickable {
-                                actions.onTouchInput()
-                                actions.onSetFixedAccentHex(hex)
-                            }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = swatchColor,
-                            border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, ringColor),
-                            modifier = Modifier
-                                .size(28.dp)
-                                .graphicsLayer {
-                                    val s = swatchScaleState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                        ) {}
-                        Text(
-                            text = name.substringAfter(' '),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) swatchColor else InfinityColors.TextMuted,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-    }
 
     ConsoleSettingsSectionHeader(
         title = "Startup Setup Wizard",

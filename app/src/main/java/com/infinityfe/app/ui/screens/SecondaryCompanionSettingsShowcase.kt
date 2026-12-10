@@ -64,6 +64,7 @@ import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.RESTRAINED_THEME_SWATCHES
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -96,29 +97,33 @@ fun SettingsTopShowcasePane(
             .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // 4-Pill Frosted Glass Hardware Telemetry Strip (Battery / Thermal / RAM / Storage Free)
+        // 4-Pill Smoked Obsidian Hardware Telemetry Strip (Battery / Thermal / RAM / Storage Free)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val batColor = if (telemetry.batteryPercent <= 15) InfinityColors.Danger else InfinityColors.AuroraEmerald
+            val batColor = when {
+                telemetry.batteryPercent <= 15 -> InfinityColors.Danger
+                telemetry.isCharging -> InfinityColors.Success
+                else -> InfinityColors.TextPrimary
+            }
             CompanionTelemetryPill(
                 icon = Icons.Rounded.BatteryStd,
-                iconTint = batColor,
+                iconTint = if (telemetry.batteryPercent <= 15) InfinityColors.Danger else if (telemetry.isCharging) InfinityColors.Success else InfinityColors.BrushedSilverMid,
                 text = "${if (telemetry.isCharging) "CHG " else "BAT "}${telemetry.batteryPercent}%",
                 textColor = batColor
             )
-            val tempColor = if (telemetry.batteryTempCelsius >= 45f) InfinityColors.Warning else InfinityColors.AuroraCoral
+            val tempColor = if (telemetry.batteryTempCelsius >= 45f) InfinityColors.Warning else InfinityColors.BrushedSilverMid
             CompanionTelemetryPill(
                 icon = Icons.Rounded.DeviceThermostat,
                 iconTint = tempColor,
                 text = String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius),
-                textColor = InfinityColors.TextPrimary
+                textColor = if (telemetry.batteryTempCelsius >= 45f) InfinityColors.Warning else InfinityColors.TextPrimary
             )
             CompanionTelemetryPill(
                 icon = Icons.Rounded.Equalizer,
-                iconTint = InfinityColors.AuroraCyan,
+                iconTint = InfinityColors.BrushedSilverMid,
                 text = if (telemetry.ramTotalMb > 0) "RAM ${telemetry.ramUsedMb} / ${telemetry.ramTotalMb} MB" else "RAM —",
                 textColor = InfinityColors.TextPrimary,
                 modifier = Modifier.weight(1f)
@@ -126,7 +131,7 @@ fun SettingsTopShowcasePane(
             freeBytes?.let { free ->
                 CompanionTelemetryPill(
                     icon = Icons.Rounded.Storage,
-                    iconTint = InfinityColors.AuroraCyan,
+                    iconTint = InfinityColors.BrushedSilverMid,
                     text = "${formatBytes(free)} FREE",
                     textColor = InfinityColors.TextPrimary
                 )
@@ -136,36 +141,18 @@ fun SettingsTopShowcasePane(
         // Animated Plain-English Live Guide Inspector Card
         val emulatorTarget = coord.emulatorPickerTarget
         val targetStateKey = Triple(emulatorTarget != null, coord.focusedEmulatorPickerTitle ?: "", Triple(focusedCategory, activeSubpage, meta?.key ?: ""))
-        val guideAccent = if (isEditingText) InfinityColors.AuroraEmerald else settingsCategoryAccentColor(focusedCategory)
-        val guideShape = RoundedCornerShape(16.dp)
+        val guideAccent = if (isEditingText) InfinityColors.Success else accent
+        val guideShape = RoundedCornerShape(14.dp)
 
         Surface(
             shape = guideShape,
             color = Color.Transparent,
             border = BorderStroke(
-                width = 1.6.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.58f),
-                        guideAccent,
-                        InfinityColors.AuroraCyan.copy(alpha = 0.72f)
-                    )
-                )
+                width = 1.dp,
+                color = if (isEditingText) InfinityColors.Success.copy(alpha = 0.65f) else InfinityColors.HairlineBorder
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                guideAccent.copy(alpha = 0.30f),
-                                InfinityColors.AuroraCyan.copy(alpha = 0.16f)
-                            )
-                        ),
-                        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
-                        style = Stroke(width = 5.dp.toPx())
-                    )
-                }
                 .clip(guideShape)
                 .background(
                     Brush.verticalGradient(
@@ -240,7 +227,7 @@ fun SettingsTopShowcasePane(
                             }
                             CompanionBadge(
                                 text = badgeLabel,
-                                color = if (isEditingText) InfinityColors.AuroraEmerald else guideAccent,
+                                color = if (isEditingText) InfinityColors.Success else guideAccent,
                                 filled = true
                             )
                         }
@@ -389,7 +376,7 @@ fun SettingsTopShowcasePane(
                                 LinearProgressIndicator(
                                     progress = { deadzoneFraction },
                                     color = accent,
-                                    trackColor = InfinityColors.SurfaceElevated,
+                                    trackColor = InfinityColors.TrackGraphite,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(5.dp)
@@ -537,12 +524,15 @@ fun SettingsTopShowcasePane(
                             }
                         }
 
-                        // Glowing Neon Accent Swatches Card
+                        // Unified Obsidian Accent Swatches Card
                         InfinityCard(
                             accent = accent,
                             cornerRadius = 12.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
+                            val activePresetLabel = RESTRAINED_THEME_SWATCHES.firstOrNull { (hex, _) ->
+                                activeHex.equals(hex, ignoreCase = true)
+                            }?.second ?: activeHex.uppercase()
                             Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -550,13 +540,17 @@ fun SettingsTopShowcasePane(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = if (uiState.settings.dynamicAccentEnabled) "Theme • Dynamic Artwork" else "OLED Neon Accent",
+                                        text = if (uiState.settings.dynamicAccentEnabled) {
+                                            "Unified Accent • Library Glow"
+                                        } else {
+                                            "Unified Obsidian Accent"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = InfinityColors.TextPrimary
                                     )
                                     CompanionBadge(
-                                        text = if (uiState.settings.dynamicAccentEnabled) "DYNAMIC" else activeHex.uppercase(),
+                                        text = activePresetLabel.uppercase(),
                                         color = accent,
                                         filled = true
                                     )
@@ -566,14 +560,13 @@ fun SettingsTopShowcasePane(
                                     horizontalArrangement = Arrangement.SpaceEvenly,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    NEON_THEME_SWATCHES.forEach { (hex, _) ->
+                                    RESTRAINED_THEME_SWATCHES.forEach { (hex, _) ->
                                         val swatchColor = remember(hex, accent) {
                                             DynamicPaletteExtractor.parseColorSafe(hex, accent)
                                         }
-                                        val selected = !uiState.settings.dynamicAccentEnabled &&
-                                            activeHex.equals(hex, ignoreCase = true)
+                                        val selected = activeHex.equals(hex, ignoreCase = true)
                                         val swatchScaleState = animateFloatAsState(
-                                            targetValue = if (selected) 1f else 0.75f,
+                                            targetValue = if (selected) 1f else 0.78f,
                                             animationSpec = ConsoleMotion.FocusSpring,
                                             label = "companionSwatchScale"
                                         )
@@ -582,10 +575,10 @@ fun SettingsTopShowcasePane(
                                             color = swatchColor,
                                             border = BorderStroke(
                                                 width = if (selected) 2.dp else 1.dp,
-                                                color = if (selected) InfinityColors.TextPrimary else InfinityColors.BorderSubtle
+                                                color = if (selected) InfinityColors.TextPrimary else InfinityColors.HairlineBorder
                                             ),
                                             modifier = Modifier
-                                                .size(24.dp)
+                                                .size(22.dp)
                                                 .graphicsLayer {
                                                     val s = swatchScaleState.value
                                                     scaleX = s
@@ -609,21 +602,21 @@ fun SettingsTopShowcasePane(
                         CompanionStatCard(
                             label = "RomM",
                             value = if (uiState.rommState.isConnected) "Online" else "Offline",
-                            color = if (uiState.rommState.isConnected) InfinityColors.AuroraEmerald else InfinityColors.TextMuted,
+                            color = if (uiState.rommState.isConnected) InfinityColors.Success else InfinityColors.TextMuted,
                             icon = Icons.Rounded.CloudDownload,
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
                             label = "RA",
                             value = if (uiState.raState.isLoggedIn) "${uiState.raState.profile?.totalPoints ?: 0} pts" else "Signed Out",
-                            color = if (uiState.raState.isLoggedIn) InfinityColors.AuroraGold else InfinityColors.TextMuted,
+                            color = if (uiState.raState.isLoggedIn) accent else InfinityColors.TextMuted,
                             icon = Icons.Rounded.EmojiEvents,
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
                             label = "Scrapers",
                             value = if (hasScraperKeys) "Custom" else "Libretro",
-                            color = InfinityColors.AuroraCyan,
+                            color = accent,
                             icon = Icons.Rounded.Image,
                             modifier = Modifier.weight(1f)
                         )
@@ -642,7 +635,7 @@ fun SettingsTopShowcasePane(
                         CompanionStatCard(
                             label = "ROMs",
                             value = "${uiState.allGamesCount}",
-                            color = InfinityColors.AuroraEmerald,
+                            color = accent,
                             icon = Icons.Rounded.Folder,
                             trailingIcon = Icons.Rounded.Memory,
                             modifier = Modifier.weight(1f)
@@ -650,18 +643,18 @@ fun SettingsTopShowcasePane(
                         CompanionStatCard(
                             label = "Systems",
                             value = "$populatedCount / ${uiState.platforms.size}",
-                            color = InfinityColors.AuroraEmerald,
+                            color = accent,
                             icon = Icons.Rounded.SportsEsports,
-                            iconTint = InfinityColors.AuroraViolet,
+                            iconTint = accent,
                             badgeText = "SYSTEM",
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
                             label = "Overrides",
                             value = "$customFolders",
-                            color = InfinityColors.AuroraEmerald,
+                            color = accent,
                             icon = Icons.Rounded.Memory,
-                            iconTint = InfinityColors.AuroraGold,
+                            iconTint = InfinityColors.BrushedSilverMid,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -677,21 +670,21 @@ fun SettingsTopShowcasePane(
                         CompanionStatCard(
                             label = "RA Cores",
                             value = "${scan.detectedCoreCount}",
-                            color = if (scan.detectedCoreCount > 0) InfinityColors.AuroraEmerald else InfinityColors.TextMuted,
+                            color = if (scan.detectedCoreCount > 0) InfinityColors.Success else InfinityColors.TextMuted,
                             icon = Icons.Rounded.Memory,
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
                             label = "Android Apps",
                             value = "${uiState.androidApps.size}",
-                            color = InfinityColors.AuroraCyan,
+                            color = accent,
                             icon = Icons.Rounded.SportsEsports,
                             modifier = Modifier.weight(1f)
                         )
                         CompanionStatCard(
                             label = "Assigned",
                             value = "$explicitEmuCount",
-                            color = InfinityColors.AuroraViolet,
+                            color = accent,
                             icon = Icons.Rounded.CheckCircle,
                             modifier = Modifier.weight(1f)
                         )

@@ -218,7 +218,8 @@ data class DualScreenUiState(
     val appDrawerActionMenuSlotIndex: Int? = null,
     val appDrawerActionMenuFocusIndex: Int = 0,
     val appDrawerAssigningDockSlot: Int? = null,
-    val dynamicAccentColorArgb: Long = 0xFF38BDF8L,
+    val unifiedAccentColorArgb: Long = 0xFF7DD3FCL,
+    val dynamicAccentColorArgb: Long = 0xFF7DD3FCL,
     val yHoldProgress: Float = 0f,
     val isPortraitTestMode: Boolean = false,
     val focusedEmulatorPickerTitle: String? = null,
@@ -1595,6 +1596,21 @@ class DualScreenCoordinator(
 
     fun setDynamicAccentColor(argb: Long) {
         _state.update { it.copy(dynamicAccentColorArgb = argb) }
+    }
+
+    fun setAccentColors(unifiedArgb: Long, backdropGlowArgb: Long) {
+        _state.update { current ->
+            if (current.unifiedAccentColorArgb == unifiedArgb &&
+                current.dynamicAccentColorArgb == backdropGlowArgb
+            ) {
+                current
+            } else {
+                current.copy(
+                    unifiedAccentColorArgb = unifiedArgb,
+                    dynamicAccentColorArgb = backdropGlowArgb
+                )
+            }
+        }
     }
 
     fun setYHoldProgress(progress: Float) {

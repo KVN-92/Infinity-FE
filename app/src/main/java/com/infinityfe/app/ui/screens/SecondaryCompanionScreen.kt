@@ -756,7 +756,7 @@ private fun CompanionLocalGameShowcase(
                             Icon(
                                 imageVector = Icons.Rounded.Favorite,
                                 contentDescription = "Favorite",
-                                tint = Color(0xFFF43F5E),
+                                tint = InfinityColors.Danger,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -945,7 +945,7 @@ private fun CompanionLocalGameShowcase(
                 ConsoleOsActionButton(
                     label = if (game.isFavorite) "Saved" else "Fav",
                     onClick = { onToggleFavorite(game.id) },
-                    accent = Color(0xFFF43F5E),
+                    accent = InfinityColors.Danger,
                     primary = true,
                     compact = true,
                     leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

@@ -477,7 +477,8 @@ class MainActivity : ComponentActivity() {
             }
 
             InfinityTheme(
-                accentColorArgb = coord.dynamicAccentColorArgb,
+                accentColorArgb = coord.unifiedAccentColorArgb,
+                backdropGlowColorArgb = coord.dynamicAccentColorArgb,
                 buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                 buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration
             ) {

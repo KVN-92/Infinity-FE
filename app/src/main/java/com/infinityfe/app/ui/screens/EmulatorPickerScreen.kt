@@ -1087,7 +1087,7 @@ fun EmulatorPickerScreen(
                                     resolved?.detectionSource == DetectionSource.RETROARCH_CORE ->
                                         "DETECTED" to InfinityColors.Success
                                     resolved?.detectionSource == DetectionSource.STANDALONE_APP ->
-                                        "STANDALONE" to InfinityColors.NeonCyan
+                                        "STANDALONE" to accent
                                     resolved?.isInstalled == true -> "READY" to InfinityColors.Success
                                     else -> null
                                 }
@@ -1154,7 +1154,7 @@ fun EmulatorPickerScreen(
                                 val statusBadge: Pair<String, Color> = when {
                                     isSelected -> "ACTIVE" to accent
                                     coreOpt.isDetectedOnDisk -> "DETECTED" to InfinityColors.Success
-                                    scanResult.hasRetroArchInstalled -> "CORE" to InfinityColors.NeonCyan
+                                    scanResult.hasRetroArchInstalled -> "CORE" to accent
                                     else -> "NO RA" to InfinityColors.TextMuted
                                 }
                                 EmulatorPickerGridCard(
@@ -1185,7 +1185,7 @@ fun EmulatorPickerScreen(
                                         app.packageName in activeSelectedItem.profile.allCandidatePackages())
                                 val statusBadge: Pair<String, Color> = when {
                                     isSelected -> "ACTIVE" to accent
-                                    appOpt.isCapableForPlatform -> "COMPAT" to InfinityColors.NeonCyan
+                                    appOpt.isCapableForPlatform -> "COMPAT" to accent
                                     else -> "APP" to InfinityColors.TextSecondary
                                 }
                                 EmulatorPickerGridCard(
@@ -1354,7 +1354,6 @@ private fun CompactFullSpanAutoCard(
         isFocused = isFocused,
         isSelected = isSelected,
         accent = accent,
-        secondaryAccent = InfinityColors.AuroraViolet,
         cornerRadius = 11.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -1382,7 +1381,6 @@ private fun CompactFullSpanAutoCard(
             InfinityIconBadge(
                 icon = leadingIcon,
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraViolet,
                 isFocused = isFocused || isSelected,
                 size = 24.dp,
                 iconSize = 14.dp,
@@ -1449,7 +1447,6 @@ private fun EmulatorPickerGridCard(
         isFocused = isFocused,
         isSelected = isSelected,
         accent = accent,
-        secondaryAccent = InfinityColors.AuroraViolet,
         cornerRadius = 11.dp,
         modifier = modifier
             .fillMaxWidth()
@@ -1481,7 +1478,6 @@ private fun EmulatorPickerGridCard(
                 InfinityIconBadge(
                     icon = leadingIcon,
                     accent = accent,
-                    secondaryAccent = InfinityColors.AuroraViolet,
                     isFocused = isFocused || isSelected,
                     size = 22.dp,
                     iconSize = 13.dp,

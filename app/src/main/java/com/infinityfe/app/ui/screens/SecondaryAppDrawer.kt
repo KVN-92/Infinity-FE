@@ -431,22 +431,8 @@ fun SecondaryBottomDock(
                 shape = dockShape,
                 color = Color.Transparent,
                 border = BorderStroke(
-                    width = if (isEditMode) 1.75.dp else 1.35.dp,
-                    brush = Brush.linearGradient(
-                        colors = if (isEditMode) {
-                            listOf(
-                                InfinityColors.AuroraCyan,
-                                InfinityColors.AuroraMagenta
-                            )
-                        } else {
-                            listOf(
-                                InfinityColors.GlassRimHighlight,
-                                InfinityColors.AuroraCyan.copy(alpha = 0.42f),
-                                InfinityColors.AuroraViolet.copy(alpha = 0.36f),
-                                InfinityColors.AuroraMagenta.copy(alpha = 0.28f)
-                            )
-                        }
-                    )
+                    width = if (isEditMode) 1.5.dp else 1.dp,
+                    color = if (isEditMode) accent else InfinityColors.HairlineBorder
                 ),
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -477,46 +463,28 @@ fun SecondaryBottomDock(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left rounded-square glossy navy-indigo Apps drawer squircle button matching photo
-                    val appsAccent = InfinityColors.AuroraCyan
+                    // Left smoked obsidian Apps drawer squircle button
                     Surface(
                         shape = appsBtnShape,
                         color = Color.Transparent,
                         border = BorderStroke(
-                            width = 1.65.dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.72f),
-                                    appsAccent,
-                                    InfinityColors.AuroraMagenta.copy(alpha = 0.85f)
-                                )
-                            )
+                            width = if (isDrawerOpen) 1.5.dp else 1.dp,
+                            color = if (isDrawerOpen) accent else InfinityColors.HairlineBorderFocus
                         ),
                         modifier = Modifier
                             .size(iconSize)
-                            .drawBehind {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            appsAccent.copy(alpha = if (isDrawerOpen) 0.50f else 0.32f),
-                                            Color.Transparent
-                                        ),
-                                        radius = size.minDimension * 0.72f
-                                    )
-                                )
-                            }
                             .clip(appsBtnShape)
                             .background(
                                 Brush.verticalGradient(
                                     colors = if (isDrawerOpen) {
                                         listOf(
-                                            appsAccent.copy(alpha = 0.85f),
-                                            InfinityColors.AuroraViolet.copy(alpha = 0.75f)
+                                            accent.copy(alpha = 0.24f),
+                                            InfinityColors.ObsidianElevated
                                         )
                                     } else {
                                         listOf(
-                                            Color(0xFF283655),
-                                            Color(0xFF131B2E)
+                                            InfinityColors.ObsidianElevated,
+                                            InfinityColors.ObsidianContainer
                                         )
                                     }
                                 )
@@ -536,7 +504,7 @@ fun SecondaryBottomDock(
                             Icon(
                                 imageVector = Icons.Rounded.GridView,
                                 contentDescription = "App Drawer",
-                                tint = Color.White,
+                                tint = if (isDrawerOpen) accent else InfinityColors.TextPrimary,
                                 modifier = Modifier.size((appIconInnerSize - 3.dp).coerceAtLeast(22.dp))
                             )
                         }
@@ -545,18 +513,9 @@ fun SecondaryBottomDock(
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 8.dp)
-                            .width(1.2.dp)
-                            .height(32.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        InfinityColors.GlassRimHighlight,
-                                        InfinityColors.AuroraCyan.copy(alpha = 0.42f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
+                            .width(1.dp)
+                            .height(30.dp)
+                            .background(InfinityColors.HairlineBorder)
                     )
 
                     // Configurable circular app shortcut slots (2..6, default 5) distributed evenly across fixed dock bar width.
@@ -739,30 +698,11 @@ fun SecondaryBottomDock(
                                     )
                                 }
 
-                                val squircleBorderBrush = when {
-                                    isHoldingThis || isDraggingThis -> Brush.linearGradient(
-                                        listOf(Color.White, accent, InfinityColors.AuroraMagenta)
-                                    )
-                                    targetCueColor != null -> Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.72f),
-                                            targetCueColor.copy(alpha = 0.88f),
-                                            InfinityColors.GlassRimShadow
-                                        )
-                                    )
-                                    app != null -> Brush.linearGradient(
-                                        listOf(
-                                            Color.White.copy(alpha = 0.55f),
-                                            InfinityColors.GlassRimHighlight,
-                                            InfinityColors.GlassRimShadow
-                                        )
-                                    )
-                                    else -> Brush.linearGradient(
-                                        listOf(
-                                            InfinityColors.GlassRimHighlight,
-                                            InfinityColors.HairlineBorder.copy(alpha = 0.72f)
-                                        )
-                                    )
+                                val squircleBorderColor = when {
+                                    isHoldingThis || isDraggingThis -> accent
+                                    targetCueColor != null -> targetCueColor.copy(alpha = 0.45f)
+                                    app != null -> InfinityColors.HairlineBorderFocus
+                                    else -> InfinityColors.HairlineBorder
                                 }
 
                                 Surface(
@@ -770,13 +710,10 @@ fun SecondaryBottomDock(
                                     color = Color.Transparent,
                                     border = BorderStroke(
                                         width = when {
-                                            isHoldingThis -> 2.dp
-                                            isDraggingThis -> 2.dp
-                                            targetCueColor != null -> 1.6.dp
-                                            app != null -> 1.35.dp
+                                            isHoldingThis || isDraggingThis -> 1.5.dp
                                             else -> 1.dp
                                         },
-                                        brush = squircleBorderBrush
+                                        color = squircleBorderColor
                                     ),
                                     modifier = Modifier
                                         .size(iconSize)
@@ -816,37 +753,20 @@ fun SecondaryBottomDock(
                                         }
                                         .clip(slotShape)
                                         .background(
-                                            Brush.linearGradient(
+                                            Brush.verticalGradient(
                                                 colors = if (app != null) {
                                                     listOf(
-                                                        Color(0xFF283756),
-                                                        Color(0xFF141D33)
+                                                        InfinityColors.ObsidianElevated,
+                                                        InfinityColors.ObsidianContainer
                                                     )
                                                 } else {
                                                     listOf(
                                                         InfinityColors.GlassSurfaceTop,
                                                         InfinityColors.GlassSurfaceBottom
                                                     )
-                                                },
-                                                start = Offset.Zero,
-                                                end = Offset(120f, 120f)
+                                                }
                                             )
                                         )
-                                        .drawBehind {
-                                            if (app != null) {
-                                                // Top glossy specular highlight arc across populated squircle
-                                                drawCircle(
-                                                    brush = Brush.radialGradient(
-                                                        colors = listOf(
-                                                            Color.White.copy(alpha = 0.28f),
-                                                            Color.Transparent
-                                                        ),
-                                                        center = Offset(size.width * 0.35f, size.height * 0.18f),
-                                                        radius = size.minDimension * 0.68f
-                                                    )
-                                                )
-                                            }
-                                        }
                                         .focusProperties { canFocus = false }
                                         .then(
                                             if (isEditMode && app == null) {
@@ -1000,9 +920,9 @@ fun AppDrawerSheetContent(
     }
 
     Surface(
-        color = InfinityColors.SpaceBase.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-        border = BorderStroke(1.25.dp, accent.copy(alpha = 0.55f)),
+        color = InfinityColors.ObsidianBase.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
         modifier = modifier
             .fillMaxSize()
     ) {
@@ -1328,7 +1248,7 @@ fun AppDrawerSheetContent(
                                     Icon(
                                         imageVector = Icons.Rounded.Favorite,
                                         contentDescription = "Favorite",
-                                        tint = Color(0xFFF43F5E),
+                                        tint = InfinityColors.Danger,
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .size(12.dp)
@@ -1380,7 +1300,7 @@ fun AppQuickActionOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.76f))
+            .background(InfinityColors.ModalScrim)
             .clickable { onDismiss() }
             .padding(16.dp),
         contentAlignment = Alignment.Center
@@ -1391,9 +1311,9 @@ fun AppQuickActionOverlay(
             exit = ConsoleMotion.modalExitTransition()
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SurfaceObsidian,
-                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(14.dp),
+                color = InfinityColors.ObsidianElevated,
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = Modifier
                     .widthIn(max = 460.dp)
                     .fillMaxWidth()

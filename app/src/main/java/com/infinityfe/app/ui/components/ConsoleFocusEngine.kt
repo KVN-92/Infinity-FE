@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -44,9 +45,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,7 +70,8 @@ import com.infinityfe.app.ui.theme.neonAmbientBackdrop
  * Hardware Controller Focus Engine shell for interactive Console OS items.
  * - Explicit FocusRequester + onFocusChanged state per item
  * - Smooth render-layer spring animation scaling focused items to 1.06f (or custom scale)
- * - Frosted glass vertical gradient + 2.dp luminous double neon border with specular flares and radial halo
+ * - Smoked dark glass surface with crisp 1dp neutral hairline unfocused, and a thin 1.5dp
+ *   single-tone accent border + soft single-tone outer halo on focus
  * - Automatic BringIntoViewRequester centering when focus activates
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -82,7 +82,7 @@ fun ConsoleFocusItem(
     isControllerMode: Boolean,
     accent: Color,
     modifier: Modifier = Modifier,
-    secondaryAccent: Color = InfinityColors.AuroraViolet,
+    @Suppress("UNUSED_PARAMETER") secondaryAccent: Color = accent,
     shape: Shape = RoundedCornerShape(14.dp),
     focusedScale: Float = 1.06f,
     containerColor: Color = InfinityColors.GlassSurfaceTop,
@@ -127,18 +127,13 @@ fun ConsoleFocusItem(
                 scaleY = s
             }
             .drawBehind {
-                val p = focusProgressState.value
+                val p = focusProgressState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
                     val outline = shape.createOutline(size, layoutDirection, this)
                     drawOutline(
                         outline = outline,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.34f * p),
-                                secondaryAccent.copy(alpha = 0.24f * p)
-                            )
-                        ),
-                        style = Stroke(width = 5.5.dp.toPx())
+                        color = accent.copy(alpha = 0.22f * p),
+                        style = Stroke(width = 4.5.dp.toPx())
                     )
                 }
             }
@@ -156,71 +151,30 @@ fun ConsoleFocusItem(
                         colors = listOf(topBg, botBg)
                     )
                 )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.06f + 0.20f * p),
-                            secondaryAccent.copy(alpha = 0.03f + 0.12f * p),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.25f, size.height * 0.35f),
-                        radius = size.maxDimension * 0.85f
+                if (p > 0.01f) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.09f * p),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.25f, size.height * 0.25f),
+                            radius = size.maxDimension * 0.85f
+                        )
                     )
-                )
+                }
             }
             .drawWithContent {
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.15.dp.toPx(), 2.1.dp.toPx(), p)
-                val borderBrush = Brush.linearGradient(
-                    colors = listOf(
-                        lerp(InfinityColors.GlassRimHighlight, Color.White.copy(alpha = 0.82f), p),
-                        lerp(accent.copy(alpha = 0.28f), accent, p),
-                        lerp(InfinityColors.HairlineBorder, secondaryAccent.copy(alpha = 0.92f), p)
-                    )
-                )
+                val borderW = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p)
+                val borderColor = lerp(InfinityColors.HairlineBorder, accent, p)
                 drawOutline(
                     outline = outline,
-                    brush = borderBrush,
+                    color = borderColor,
                     style = Stroke(width = borderW)
                 )
-                if (p > 0.08f) {
-                    val flareYTop = 1.dp.toPx()
-                    val flareYBottom = size.height - 1.dp.toPx()
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.72f * p),
-                                accent.copy(alpha = 0.65f * p),
-                                Color.Transparent
-                            ),
-                            startX = size.width * 0.12f,
-                            endX = size.width * 0.88f
-                        ),
-                        start = Offset(size.width * 0.12f, flareYTop),
-                        end = Offset(size.width * 0.88f, flareYTop),
-                        strokeWidth = 1.6.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                secondaryAccent.copy(alpha = 0.65f * p),
-                                Color.White.copy(alpha = 0.65f * p),
-                                Color.Transparent
-                            ),
-                            startX = size.width * 0.16f,
-                            endX = size.width * 0.84f
-                        ),
-                        start = Offset(size.width * 0.16f, flareYBottom),
-                        end = Offset(size.width * 0.84f, flareYBottom),
-                        strokeWidth = 1.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
             }
             .focusRequester(focusRequester)
             .onFocusChanged { state ->
@@ -236,9 +190,9 @@ fun ConsoleFocusItem(
 }
 
 /**
- * Shared Local-Library-style glassmorphic dark card (#07080C–#10131C / Midnight-Indigo base
- * with translucent frosted fill, gradient rim border, luminous focus border + outer glow,
- * and specular light flares).
+ * Shared smoked dark charcoal glass card on true OLED near-black surfaces:
+ * precision medium curves (12–14dp), crisp 1dp neutral hairline unfocused, and
+ * thin 1.5dp single-tone accent border + soft single-tone outer halo on focus.
  */
 @Composable
 fun InfinityCard(
@@ -247,7 +201,7 @@ fun InfinityCard(
     isHighlighted: Boolean = false,
     isSelected: Boolean = false,
     accent: Color = LocalAccentColor.current,
-    secondaryAccent: Color = InfinityColors.AuroraViolet,
+    @Suppress("UNUSED_PARAMETER") secondaryAccent: Color = accent,
     cornerRadius: Dp = 14.dp,
     shape: Shape = RoundedCornerShape(cornerRadius),
     focusedScale: Float = 1.015f,
@@ -264,7 +218,7 @@ fun InfinityCard(
     val focusProgressState = animateFloatAsState(
         targetValue = when {
             isFocused -> 1f
-            highlighted -> 0.55f
+            highlighted -> 0.45f
             else -> 0f
         },
         animationSpec = ConsoleMotion.MicroFloatSpec,
@@ -280,18 +234,13 @@ fun InfinityCard(
                 scaleY = s
             }
             .drawBehind {
-                val p = focusProgressState.value
+                val p = focusProgressState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
                     val outline = shape.createOutline(size, layoutDirection, this)
                     drawOutline(
                         outline = outline,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.34f * p),
-                                secondaryAccent.copy(alpha = 0.24f * p)
-                            )
-                        ),
-                        style = Stroke(width = 5.dp.toPx())
+                        color = accent.copy(alpha = 0.20f * p),
+                        style = Stroke(width = 4.dp.toPx())
                     )
                 }
             }
@@ -305,54 +254,30 @@ fun InfinityCard(
                         colors = listOf(topBg, botBg)
                     )
                 )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.05f + 0.18f * p),
-                            secondaryAccent.copy(alpha = 0.03f + 0.10f * p),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.22f, size.height * 0.32f),
-                        radius = size.maxDimension * 0.85f
+                if (p > 0.01f) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.07f * p),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.22f, size.height * 0.28f),
+                            radius = size.maxDimension * 0.85f
+                        )
                     )
-                )
+                }
             }
             .drawWithContent {
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.15.dp.toPx(), 2.dp.toPx(), p)
-                val borderBrush = Brush.linearGradient(
-                    colors = listOf(
-                        lerp(InfinityColors.GlassRimHighlight, Color.White.copy(alpha = 0.82f), p),
-                        lerp(accent.copy(alpha = 0.32f), accent, p),
-                        lerp(InfinityColors.HairlineBorder, secondaryAccent.copy(alpha = 0.90f), p)
-                    )
-                )
+                val borderW = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p)
+                val borderColor = lerp(InfinityColors.HairlineBorder, accent, p)
                 drawOutline(
                     outline = outline,
-                    brush = borderBrush,
+                    color = borderColor,
                     style = Stroke(width = borderW)
                 )
-                if (p > 0.12f) {
-                    val flareYTop = 1.dp.toPx()
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.70f * p),
-                                accent.copy(alpha = 0.62f * p),
-                                Color.Transparent
-                            ),
-                            startX = size.width * 0.14f,
-                            endX = size.width * 0.86f
-                        ),
-                        start = Offset(size.width * 0.14f, flareYTop),
-                        end = Offset(size.width * 0.86f, flareYTop),
-                        strokeWidth = 1.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
             }
             .then(
                 if (onClick != null) {
@@ -370,8 +295,7 @@ fun InfinityCard(
 }
 
 /**
- * Shared Local-Library-style frosted pill badge with luminous gradient rim border
- * and optional leading icon.
+ * Shared smoked glass stadium pill badge with crisp thin border and optional leading icon.
  */
 @Composable
 fun InfinityPillBadge(
@@ -386,46 +310,16 @@ fun InfinityPillBadge(
 ) {
     Surface(
         shape = shape,
-        color = Color.Transparent,
+        color = if (filled) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
         border = BorderStroke(
             width = 1.dp,
-            brush = Brush.linearGradient(
-                colors = if (filled) {
-                    listOf(
-                        Color.White.copy(alpha = 0.65f),
-                        accent,
-                        accent.copy(alpha = 0.78f)
-                    )
-                } else {
-                    listOf(
-                        InfinityColors.GlassRimHighlight,
-                        accent.copy(alpha = 0.62f),
-                        accent.copy(alpha = 0.36f)
-                    )
-                }
-            )
+            color = if (filled) accent.copy(alpha = 0.72f) else accent.copy(alpha = 0.36f)
         ),
-        modifier = modifier
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    colors = if (filled) {
-                        listOf(
-                            accent.copy(alpha = 0.34f),
-                            accent.copy(alpha = 0.22f)
-                        )
-                    } else {
-                        listOf(
-                            accent.copy(alpha = 0.18f),
-                            InfinityColors.GlassSurfaceTop
-                        )
-                    }
-                )
-            )
+        modifier = modifier.clip(shape)
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (compact) 6.dp else 8.dp,
+                horizontal = if (compact) 7.dp else 9.dp,
                 vertical = if (compact) 2.dp else 3.dp
             ),
             verticalAlignment = Alignment.CenterVertically,
@@ -435,16 +329,18 @@ fun InfinityPillBadge(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (filled) Color.White else accent,
+                    tint = if (filled) InfinityColors.TextPrimary else accent,
                     modifier = Modifier.size(12.dp)
                 )
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFeatureSettings = if (monospace) "tnum" else null
+                ),
                 fontFamily = if (monospace) InfinityMonoFont else MaterialTheme.typography.labelSmall.fontFamily,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (filled) Color.White else accent,
+                fontWeight = FontWeight.Bold,
+                color = if (filled) InfinityColors.TextPrimary else accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -453,15 +349,14 @@ fun InfinityPillBadge(
 }
 
 /**
- * Shared Local-Library-style glowing squircle icon container with radial chamber glow
- * and gradient border.
+ * Shared smoked obsidian squircle icon badge with single-tone accent highlight.
  */
 @Composable
 fun InfinityIconBadge(
     icon: ImageVector,
     accent: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier,
-    secondaryAccent: Color = InfinityColors.AuroraViolet,
+    @Suppress("UNUSED_PARAMETER") secondaryAccent: Color = accent,
     isFocused: Boolean = false,
     size: Dp = 36.dp,
     iconSize: Dp = 19.dp,
@@ -475,28 +370,11 @@ fun InfinityIconBadge(
             .clip(shape)
             .drawBehind {
                 drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = if (isFocused) {
-                            listOf(
-                                accent.copy(alpha = 0.42f),
-                                secondaryAccent.copy(alpha = 0.24f)
-                            )
-                        } else {
-                            listOf(
-                                accent.copy(alpha = 0.22f),
-                                InfinityColors.ObsidianBase.copy(alpha = 0.72f)
-                            )
-                        }
-                    )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accent.copy(alpha = if (isFocused) 0.45f else 0.26f),
-                            Color.Transparent
-                        )
-                    ),
-                    radius = this.size.minDimension * 0.65f
+                    color = if (isFocused) {
+                        accent.copy(alpha = 0.22f)
+                    } else {
+                        InfinityColors.ObsidianElevated
+                    }
                 )
             }
             .drawWithContent {
@@ -504,28 +382,23 @@ fun InfinityIconBadge(
                 val outline = shape.createOutline(this.size, layoutDirection, this)
                 drawOutline(
                     outline = outline,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (isFocused) 0.75f else 0.38f),
-                            accent.copy(alpha = if (isFocused) 0.95f else 0.58f)
-                        )
-                    ),
-                    style = Stroke(width = if (isFocused) 1.5.dp.toPx() else 1.dp.toPx())
+                    color = if (isFocused) accent.copy(alpha = 0.82f) else InfinityColors.HairlineBorder,
+                    style = Stroke(width = if (isFocused) 1.25.dp.toPx() else 1.dp.toPx())
                 )
             }
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isFocused) Color.White else accent,
+            tint = if (isFocused) InfinityColors.TextPrimary else accent,
             modifier = Modifier.size(iconSize)
         )
     }
 }
 
 /**
- * Shared Local-Library-style section header with glowing neon diamond badge,
- * tracked uppercase title, fading gradient rule, and optional counter pill.
+ * Shared restrained section header with crisp vertical accent bar, tracked uppercase micro-label,
+ * neutral hairline divider rule, and optional counter pill.
  */
 @Composable
 fun InfinitySectionHeader(
@@ -534,52 +407,26 @@ fun InfinitySectionHeader(
     subtitle: String? = null,
     badgeText: String? = null,
     accent: Color = LocalAccentColor.current,
-    secondaryAccent: Color = InfinityColors.AuroraViolet
+    @Suppress("UNUSED_PARAMETER") secondaryAccent: Color = accent
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier.size(18.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val r = size.minDimension * 0.44f
-                val diamond = Path().apply {
-                    moveTo(cx, cy - r)
-                    lineTo(cx + r, cy)
-                    lineTo(cx, cy + r)
-                    lineTo(cx - r, cy)
-                    close()
-                }
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.40f), Color.Transparent)
-                    ),
-                    radius = r * 1.35f,
-                    center = Offset(cx, cy)
-                )
-                drawPath(
-                    path = diamond,
-                    brush = Brush.linearGradient(listOf(accent, secondaryAccent))
-                )
-                drawPath(
-                    path = diamond,
-                    color = Color.White.copy(alpha = 0.75f),
-                    style = Stroke(width = 1.dp.toPx())
-                )
-            }
+        Canvas(modifier = Modifier.size(width = 3.dp, height = 14.dp)) {
+            drawRoundRect(
+                color = accent,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f, size.width / 2f)
+            )
         }
 
         Text(
             text = title.uppercase(),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 1.1.sp,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.0.sp
+            ),
             color = InfinityColors.TextPrimary,
             maxLines = 1,
             modifier = Modifier.semantics { heading() }
@@ -599,12 +446,12 @@ fun InfinitySectionHeader(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 4.dp)
-                .size(height = 1.5.dp, width = 24.dp)
+                .height(1.dp)
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.55f),
-                            secondaryAccent.copy(alpha = 0.25f),
+                            InfinityColors.HairlineBorder,
+                            InfinityColors.HairlineBorder.copy(alpha = 0.35f),
                             Color.Transparent
                         )
                     )
@@ -622,14 +469,13 @@ fun InfinitySectionHeader(
 }
 
 /**
- * Shared Local-Library-style screen scaffold providing the deep Midnight-Indigo
- * ambient aurora backdrop across Display 0 and Display 1 screens.
+ * Shared screen scaffold providing the true OLED obsidian base with a calm static single-tone radial wash.
  */
 @Composable
 fun InfinityScreenScaffold(
     modifier: Modifier = Modifier,
     accent: Color = LocalAccentColor.current,
-    secondaryAccent: Color = InfinityColors.AuroraViolet,
+    @Suppress("UNUSED_PARAMETER") secondaryAccent: Color = accent,
     topBar: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -637,7 +483,7 @@ fun InfinityScreenScaffold(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = secondaryAccent)
+            .neonAmbientBackdrop(accent)
     ) {
         topBar?.invoke()
         Column(

@@ -65,8 +65,8 @@ import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatPlaytime
-import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -82,7 +82,6 @@ internal fun CompanionConsoleOverview(
 ) {
     val accent = LocalAccentColor.current
     val console = uiState.highlightedConsole
-    val platAccent = console?.let { DynamicPaletteExtractor.parseColorSafe(it.accentHex, accent) } ?: accent
     val totalPlaytime = remember(uiState.allGames) { uiState.allGames.sumOf { it.playtimeSeconds } }
     val favGames = remember(uiState.allGames) {
         uiState.allGames.filter { it.isFavorite }
@@ -213,15 +212,7 @@ internal fun CompanionConsoleOverview(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.Transparent,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        brush = Brush.horizontalGradient(
-                            listOf(
-                                InfinityColors.AuroraCyan.copy(alpha = 0.42f),
-                                InfinityColors.HairlineBorder
-                            )
-                        )
-                    ),
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(
@@ -278,7 +269,7 @@ internal fun CompanionConsoleOverview(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (isGridViewSelected) {
-                                        InfinityColors.AuroraViolet.copy(alpha = 0.34f)
+                                        accent.copy(alpha = 0.20f)
                                     } else {
                                         Color.Transparent
                                     }
@@ -289,7 +280,7 @@ internal fun CompanionConsoleOverview(
                             Icon(
                                 imageVector = Icons.Rounded.GridView,
                                 contentDescription = "Grid View",
-                                tint = if (isGridViewSelected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
+                                tint = if (isGridViewSelected) accent else InfinityColors.TextMuted,
                                 modifier = Modifier.size(12.dp)
                             )
                         }
@@ -298,7 +289,7 @@ internal fun CompanionConsoleOverview(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (!isGridViewSelected) {
-                                        InfinityColors.AuroraViolet.copy(alpha = 0.34f)
+                                        accent.copy(alpha = 0.20f)
                                     } else {
                                         Color.Transparent
                                     }
@@ -309,7 +300,7 @@ internal fun CompanionConsoleOverview(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
                                 contentDescription = "List View",
-                                tint = if (!isGridViewSelected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
+                                tint = if (!isGridViewSelected) accent else InfinityColors.TextMuted,
                                 modifier = Modifier.size(12.dp)
                             )
                         }
@@ -333,7 +324,6 @@ internal fun CompanionConsoleOverview(
                 ) {
                     // Top-Left Quadrant: SYSTEM GAMES
                     BentoDashboardCard(
-                        borderAccent = InfinityColors.AuroraCyan,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -351,7 +341,7 @@ internal fun CompanionConsoleOverview(
                                 Icon(
                                     imageVector = Icons.Rounded.SportsEsports,
                                     contentDescription = null,
-                                    tint = InfinityColors.AuroraCyan,
+                                    tint = accent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
@@ -380,17 +370,13 @@ internal fun CompanionConsoleOverview(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         rowItems.forEach { item ->
-                                            val itemColor = DynamicPaletteExtractor.parseColorSafe(
-                                                item.platform.accentHex,
-                                                platAccent
-                                            )
                                             val progress = (item.gameCount.toFloat() / maxSystemGames.toFloat())
                                                 .coerceIn(0.15f, 1f)
                                             BentoSystemGamePill(
                                                 shortName = item.platform.shortName,
                                                 gameCount = item.gameCount,
                                                 progress = progress,
-                                                accentColor = itemColor,
+                                                accentColor = accent,
                                                 onClick = { onOpenConsole(item.platform.id) },
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -408,7 +394,6 @@ internal fun CompanionConsoleOverview(
 
                     // Top-Right Quadrant: SYSTEM PLAYTIME
                     BentoDashboardCard(
-                        borderAccent = InfinityColors.AuroraViolet,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -426,7 +411,7 @@ internal fun CompanionConsoleOverview(
                                 Icon(
                                     imageVector = Icons.Rounded.Schedule,
                                     contentDescription = null,
-                                    tint = InfinityColors.AuroraViolet,
+                                    tint = accent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
@@ -481,34 +466,32 @@ internal fun CompanionConsoleOverview(
                                         val barBrush = when {
                                             bucket.isToday && hasTime -> Brush.verticalGradient(
                                                 colors = listOf(
-                                                    InfinityColors.AuroraCyan,
-                                                    InfinityColors.AuroraMagenta.copy(alpha = 0.92f),
-                                                    InfinityColors.AuroraViolet.copy(alpha = 0.65f)
+                                                    accent,
+                                                    accent.copy(alpha = 0.62f)
                                                 ),
                                                 startY = topY,
                                                 endY = size.height
                                             )
                                             hasTime -> Brush.verticalGradient(
                                                 colors = listOf(
-                                                    InfinityColors.AuroraCyan.copy(alpha = 0.92f),
-                                                    InfinityColors.AuroraViolet.copy(alpha = 0.85f),
-                                                    InfinityColors.AuroraCyan.copy(alpha = 0.40f)
+                                                    accent.copy(alpha = 0.72f),
+                                                    accent.copy(alpha = 0.36f)
                                                 ),
                                                 startY = topY,
                                                 endY = size.height
                                             )
                                             bucket.isToday -> Brush.verticalGradient(
                                                 colors = listOf(
-                                                    InfinityColors.AuroraCyan.copy(alpha = 0.55f),
-                                                    InfinityColors.AuroraViolet.copy(alpha = 0.35f)
+                                                    accent.copy(alpha = 0.42f),
+                                                    InfinityColors.TrackGraphite
                                                 ),
                                                 startY = topY,
                                                 endY = size.height
                                             )
                                             else -> Brush.verticalGradient(
                                                 colors = listOf(
-                                                    InfinityColors.HairlineBorder.copy(alpha = 0.75f),
-                                                    InfinityColors.HairlineBorder.copy(alpha = 0.35f)
+                                                    InfinityColors.TrackGraphite,
+                                                    InfinityColors.TrackGraphite.copy(alpha = 0.65f)
                                                 ),
                                                 startY = topY,
                                                 endY = size.height
@@ -540,7 +523,7 @@ internal fun CompanionConsoleOverview(
                                                 ),
                                                 fontWeight = if (bucket.isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
                                                 color = when {
-                                                    bucket.isToday -> InfinityColors.AuroraCyan
+                                                    bucket.isToday -> accent
                                                     bucket.playtimeSeconds > 0L -> InfinityColors.TextPrimary
                                                     else -> InfinityColors.TextMuted
                                                 },
@@ -562,8 +545,11 @@ internal fun CompanionConsoleOverview(
                             }
                             Text(
                                 text = totalHoursFormatted,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = InfinityMonoFont,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -586,9 +572,8 @@ internal fun CompanionConsoleOverview(
                         .fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    // Bottom-Left Quadrant: FAVORITES (2x4 Mini Cover Grid + Pink Heart Badges)
+                    // Bottom-Left Quadrant: FAVORITES (2x4 Mini Cover Grid + Muted Semantic Heart Badges)
                     BentoDashboardCard(
-                        borderAccent = Color(0xFFF43F5E),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -611,7 +596,7 @@ internal fun CompanionConsoleOverview(
                                     Icon(
                                         imageVector = Icons.Rounded.Favorite,
                                         contentDescription = null,
-                                        tint = Color(0xFFF43F5E),
+                                        tint = InfinityColors.Danger,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
@@ -668,7 +653,6 @@ internal fun CompanionConsoleOverview(
 
                     // Bottom-Right Quadrant: RECENTLY PLAYED (3 Vertical Cover Cards with Playtime Badges)
                     BentoDashboardCard(
-                        borderAccent = InfinityColors.AuroraCyan,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
@@ -686,7 +670,7 @@ internal fun CompanionConsoleOverview(
                                 Icon(
                                     imageVector = Icons.Rounded.Schedule,
                                     contentDescription = null,
-                                    tint = InfinityColors.AuroraCyan,
+                                    tint = accent,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
@@ -731,7 +715,6 @@ internal fun CompanionConsoleOverview(
 
 @Composable
 private fun BentoDashboardCard(
-    borderAccent: Color,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -739,17 +722,7 @@ private fun BentoDashboardCard(
     Surface(
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(
-            width = 1.25.dp,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    borderAccent.copy(alpha = 0.55f),
-                    InfinityColors.HairlineBorder,
-                    InfinityColors.AuroraViolet.copy(alpha = 0.35f)
-                )
-            )
-        ),
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
         modifier = modifier
             .clip(shape)
             .background(
@@ -778,7 +751,7 @@ private fun BentoSystemGamePill(
     Surface(
         shape = pillShape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder.copy(alpha = 0.9f)),
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
         modifier = modifier
             .clip(pillShape)
             .background(
@@ -809,49 +782,45 @@ private fun BentoSystemGamePill(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 12.dp, height = 8.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .size(width = 6.dp, height = 6.dp)
+                            .clip(CircleShape)
                             .background(accentColor.copy(alpha = 0.85f))
                     )
                     Text(
                         text = shortName,
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text(
-                    text = "$gameCount games",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    text = "$gameCount",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum"
+                    ),
                     color = InfinityColors.TextSecondary,
                     maxLines = 1
                 )
             }
 
-            // Neon Cyan-to-Violet Progress Bar
+            // Graphite Track + Unified Accent Progress Bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(InfinityColors.ObsidianBase.copy(alpha = 0.85f))
+                    .background(InfinityColors.TrackGraphite)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progress.coerceIn(0.12f, 1f))
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    InfinityColors.AuroraCyan,
-                                    accentColor,
-                                    InfinityColors.AuroraMagenta
-                                )
-                            )
-                        )
+                        .background(accentColor.copy(alpha = 0.90f))
                 )
             }
         }
@@ -906,10 +875,10 @@ private fun BentoFavoriteCoverCell(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.linearGradient(
+                                Brush.verticalGradient(
                                     listOf(
-                                        InfinityColors.AuroraViolet.copy(alpha = 0.42f),
-                                        InfinityColors.AuroraCyan.copy(alpha = 0.28f)
+                                        InfinityColors.ObsidianElevated,
+                                        InfinityColors.ObsidianBase
                                     )
                                 )
                             )
@@ -927,20 +896,20 @@ private fun BentoFavoriteCoverCell(
                     }
                 }
 
-                // Pink heart badge in top-right corner matching photo
+                // Muted semantic crimson heart badge in top-right corner
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(2.5.dp)
                         .size(12.dp)
                         .clip(CircleShape)
-                        .background(InfinityColors.ObsidianBase.copy(alpha = 0.78f)),
+                        .background(InfinityColors.ObsidianBase.copy(alpha = 0.82f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = null,
-                        tint = Color(0xFFF43F5E),
+                        tint = InfinityColors.Danger,
                         modifier = Modifier.size(8.dp)
                     )
                 }
@@ -967,6 +936,7 @@ private fun BentoRecentCoverCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAccentColor.current
     val cardShape = RoundedCornerShape(9.dp)
     Surface(
         shape = cardShape,
@@ -974,7 +944,7 @@ private fun BentoRecentCoverCard(
         border = BorderStroke(
             width = 1.dp,
             color = if (game != null) {
-                Color.White.copy(alpha = 0.26f)
+                InfinityColors.HairlineBorderFocus
             } else {
                 InfinityColors.HairlineBorder
             }
@@ -1011,8 +981,7 @@ private fun BentoRecentCoverCard(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        InfinityColors.AuroraCyan.copy(alpha = 0.35f),
-                                        InfinityColors.AuroraViolet.copy(alpha = 0.45f),
+                                        InfinityColors.ObsidianElevated,
                                         InfinityColors.ObsidianBase
                                     )
                                 )
@@ -1023,7 +992,7 @@ private fun BentoRecentCoverCard(
                         Text(
                             text = game.title,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 11.sp),
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis
@@ -1031,7 +1000,7 @@ private fun BentoRecentCoverCard(
                     }
                 }
 
-                // Bottom frosted playtime pill overlay matching photo
+                // Bottom frosted playtime pill overlay
                 val badgeLabel = remember(game.playtimeSeconds) {
                     if (game.playtimeSeconds >= 3600L) {
                         String.format(Locale.US, "%.1f hrs", game.playtimeSeconds / 3600.0)
@@ -1043,8 +1012,8 @@ private fun BentoRecentCoverCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.ObsidianBase.copy(alpha = 0.86f),
-                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.24f)),
+                    color = InfinityColors.ObsidianBase.copy(alpha = 0.88f),
+                    border = BorderStroke(0.75.dp, InfinityColors.HairlineBorderFocus),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(horizontal = 3.dp, vertical = 4.dp)
@@ -1057,12 +1026,16 @@ private fun BentoRecentCoverCard(
                         Icon(
                             imageVector = Icons.Rounded.Schedule,
                             contentDescription = null,
-                            tint = InfinityColors.AuroraCyan,
+                            tint = accent,
                             modifier = Modifier.size(8.5.dp)
                         )
                         Text(
                             text = badgeLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 8.sp,
+                                fontFamily = InfinityMonoFont,
+                                fontFeatureSettings = "tnum"
+                            ),
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 1

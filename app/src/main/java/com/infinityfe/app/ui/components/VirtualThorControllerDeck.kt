@@ -251,7 +251,22 @@ fun VirtualThorControllerDeck(
             .testTag("virtual_thor_controller_deck")
             .fillMaxWidth()
             .clipToBounds()
-            .background(InfinityColors.ObsidianBase)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        InfinityColors.ObsidianElevated,
+                        InfinityColors.ObsidianBase
+                    )
+                )
+            )
+            .drawBehind {
+                drawLine(
+                    color = InfinityColors.HairlineBorderFocus,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
             .focusProperties { canFocus = false }
     ) {
         // Dead-space chassis barrier: swallows all stray touches around/between controls
@@ -455,11 +470,9 @@ fun VirtualThorControllerDeck(
     }
 }
 
-private fun virtualKeycapFill(): Color =
-    lerp(InfinityColors.SurfaceCard, InfinityColors.TextMuted, 0.22f)
+private fun virtualKeycapFill(): Color = InfinityColors.ObsidianContainer
 
-private fun virtualKeycapBorder(): Color =
-    lerp(InfinityColors.BorderSubtle, InfinityColors.TextSecondary, 0.45f)
+private fun virtualKeycapBorder(): Color = InfinityColors.BrushedSilverMid.copy(alpha = 0.52f)
 
 @Composable
 private fun VirtualHoldActionButton(
@@ -484,9 +497,9 @@ private fun VirtualHoldActionButton(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (pressed) accent.copy(alpha = 0.36f) else idleFill,
+        color = if (pressed) accent.copy(alpha = 0.24f) else idleFill,
         border = BorderStroke(
-            width = if (pressed) 2.25.dp else 1.5.dp,
+            width = if (pressed) 1.75.dp else 1.25.dp,
             color = if (pressed) accent else idleBorder
         ),
         shadowElevation = 0.dp,
@@ -532,7 +545,7 @@ private fun VirtualHoldActionButton(
                 fontFamily = InfinityMonoFont,
                 fontSize = if (label.length >= 4) 11.sp else 13.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (pressed) accent else InfinityColors.TextPrimary,
+                color = if (pressed) accent else InfinityColors.BrushedSilverLight,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -636,7 +649,7 @@ private fun VirtualDPadCluster(
                 .size(width = size, height = armWidth)
                 .clip(RoundedCornerShape(12.dp))
                 .background(dpadFill)
-                .border(1.75.dp, dpadBorder, RoundedCornerShape(12.dp))
+                .border(1.5.dp, dpadBorder, RoundedCornerShape(12.dp))
         )
         // Vertical bar
         Box(
@@ -644,7 +657,7 @@ private fun VirtualDPadCluster(
                 .size(width = armWidth, height = size)
                 .clip(RoundedCornerShape(12.dp))
                 .background(dpadFill)
-                .border(1.75.dp, dpadBorder, RoundedCornerShape(12.dp))
+                .border(1.5.dp, dpadBorder, RoundedCornerShape(12.dp))
         )
         // Seamless center fill + subtle concave pivot ring
         Box(
@@ -657,8 +670,8 @@ private fun VirtualDPadCluster(
                 modifier = Modifier
                     .size(armWidth * 0.44f)
                     .clip(CircleShape)
-                    .background(InfinityColors.ObsidianElevated)
-                    .border(1.dp, dpadBorder.copy(alpha = 0.6f), CircleShape)
+                    .background(InfinityColors.ObsidianBase)
+                    .border(1.dp, dpadBorder.copy(alpha = 0.65f), CircleShape)
             )
         }
 
@@ -708,16 +721,16 @@ private fun DPadArmCap(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (pressed) accent.copy(alpha = 0.34f) else Color.Transparent)
+            .background(if (pressed) accent.copy(alpha = 0.24f) else Color.Transparent)
             .then(
-                if (pressed) Modifier.border(2.dp, accent, RoundedCornerShape(10.dp)) else Modifier
+                if (pressed) Modifier.border(1.5.dp, accent, RoundedCornerShape(10.dp)) else Modifier
             )
     ) {
         Text(
             text = glyph,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.ExtraBold,
-            color = if (pressed) accent else InfinityColors.TextPrimary
+            color = if (pressed) accent else InfinityColors.BrushedSilverLight
         )
     }
 }
@@ -1204,9 +1217,9 @@ private fun VirtualAnalogStick(
     val knobSize = size * 0.52f
     val maxTravelPx = (minOf(socketSizePx.x, socketSizePx.y) * 0.25f).coerceAtLeast(0f)
     val engaged = touching || hypot(stickX.toDouble(), stickY.toDouble()) >= deadzone
-    val socketFill = lerp(InfinityColors.ObsidianElevated, InfinityColors.SurfaceCard, 0.65f)
+    val socketFill = InfinityColors.ObsidianBase
     val rimColor = virtualKeycapBorder()
-    val knobFill = lerp(virtualKeycapFill(), InfinityColors.TextSecondary, 0.14f)
+    val knobFill = InfinityColors.ObsidianElevated
 
     Box(
         contentAlignment = Alignment.Center,
@@ -1217,7 +1230,7 @@ private fun VirtualAnalogStick(
             .focusProperties { canFocus = false }
             .background(socketFill)
             .border(
-                width = if (engaged) 2.dp else 1.5.dp,
+                width = if (engaged) 1.75.dp else 1.25.dp,
                 color = if (engaged) accent else rimColor,
                 shape = CircleShape
             )
@@ -1254,10 +1267,10 @@ private fun VirtualAnalogStick(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (engaged) accent.copy(alpha = 0.34f) else knobFill,
+            color = if (engaged) accent.copy(alpha = 0.24f) else knobFill,
             border = BorderStroke(
-                width = 2.dp,
-                color = if (engaged) accent else lerp(rimColor, InfinityColors.TextPrimary, 0.22f)
+                width = 1.75.dp,
+                color = if (engaged) accent else InfinityColors.BrushedSilverLight.copy(alpha = 0.68f)
             ),
             shadowElevation = 0.dp,
             modifier = Modifier
@@ -1275,7 +1288,7 @@ private fun VirtualAnalogStick(
                     style = MaterialTheme.typography.titleSmall,
                     fontFamily = InfinityMonoFont,
                     fontWeight = FontWeight.ExtraBold,
-                    color = if (engaged) accent else InfinityColors.TextPrimary
+                    color = if (engaged) accent else InfinityColors.BrushedSilverLight
                 )
             }
         }

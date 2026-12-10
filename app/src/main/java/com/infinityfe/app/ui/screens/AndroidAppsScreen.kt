@@ -323,7 +323,7 @@ private fun AndroidAppRow(
                     Icon(
                         imageVector = Icons.Rounded.Favorite,
                         contentDescription = "Favorite",
-                        tint = Color(0xFFF43F5E),
+                        tint = InfinityColors.Danger,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -335,7 +335,7 @@ private fun AndroidAppRow(
                     Icon(
                         imageVector = if (app.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = "Favorite",
-                        tint = if (app.isFavorite) Color(0xFFF43F5E) else InfinityColors.TextSecondary,
+                        tint = if (app.isFavorite) InfinityColors.Danger else InfinityColors.TextSecondary,
                         modifier = Modifier.size(20.dp)
                     )
                 }

@@ -760,7 +760,7 @@ private fun ManageConsoleEmulatorCard(
         !row.isInstalled -> InfinityColors.TextMuted
         row.hasExplicitOverride -> accent
         row.usesCore -> InfinityColors.Success
-        else -> InfinityColors.NeonCyan
+        else -> accent
     }
 
     ConsoleFocusRowShell(

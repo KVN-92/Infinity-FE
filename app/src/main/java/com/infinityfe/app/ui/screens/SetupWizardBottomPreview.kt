@@ -37,11 +37,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.emulator.formatReadableStoragePath
+import com.infinityfe.app.ui.components.InfinityBrandMark
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
+import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -59,8 +61,9 @@ fun SetupWizardBottomPreview(
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.isCompactHeight
     val wiz = uiState.coordinator.setupWizard
+    val accent = LocalAccentColor.current
     val step = wiz.currentStep.coerceIn(1, 7)
-    val meta = wizardStepMetaFor(step)
+    val meta = wizardStepMetaFor(step, accent)
     val settings = uiState.settings
     val perms = uiState.systemPermissions
     val detectedConsoles = remember(uiState.platforms) { uiState.platforms.count { it.gameCount > 0 } }
@@ -75,7 +78,7 @@ fun SetupWizardBottomPreview(
         modifier = modifier
             .testTag("setup_wizard_bottom_preview")
             .fillMaxSize()
-            .neonAmbientBackdrop(accent = meta.accent, secondaryAccent = InfinityColors.AuroraViolet)
+            .neonAmbientBackdrop(accent = accent)
             .padding(if (compact) 12.dp else 16.dp)
     ) {
         Column(
@@ -154,8 +157,8 @@ fun SetupWizardBottomPreview(
             // Live Configuration Snapshot Grid
             InfinityCard(
                 isHighlighted = false,
-                accent = InfinityColors.AuroraCyan,
-                cornerRadius = 16.dp,
+                accent = accent,
+                cornerRadius = 14.dp,
                 contentPadding = PaddingValues(if (compact) 10.dp else 12.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -172,7 +175,7 @@ fun SetupWizardBottomPreview(
                         icon = Icons.Rounded.DisplaySettings,
                         label = "Display & Home",
                         value = "${if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single"} • Dock ${if (settings.autoHideBottomDock) "Auto-Hide" else "Pinned"} • Home ${if (uiState.isDefaultHomeLauncher) "Active" else "Not Set"}",
-                        accent = InfinityColors.AuroraViolet,
+                        accent = accent,
                         highlighted = step == 2
                     )
                     PreviewStatusRow(
@@ -186,21 +189,21 @@ fun SetupWizardBottomPreview(
                         icon = Icons.Rounded.FolderCopy,
                         label = "ROMs & Media",
                         value = "$romPath • $mediaPath",
-                        accent = InfinityColors.AuroraGold,
+                        accent = accent,
                         highlighted = step == 4
                     )
                     PreviewStatusRow(
                         icon = Icons.Rounded.SportsEsports,
                         label = "Systems & Cores",
                         value = "$detectedConsoles console(s) with ROMs • Auto-detect active",
-                        accent = InfinityColors.AuroraCyan,
+                        accent = accent,
                         highlighted = step == 5
                     )
                     PreviewStatusRow(
                         icon = Icons.Rounded.CloudDone,
                         label = "Online Services",
                         value = "RomM: ${if (uiState.rommState.isConnected) "Connected" else "Optional"} • RA: ${if (uiState.raState.isLoggedIn) uiState.raState.username else "Optional"}",
-                        accent = InfinityColors.AuroraMagenta,
+                        accent = accent,
                         highlighted = step == 6
                     )
                 }
@@ -216,11 +219,10 @@ fun SetupWizardBottomPreview(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    InfinityIconBadge(
-                        icon = Icons.Rounded.AllInclusive,
-                        accent = InfinityColors.AuroraCyan,
-                        size = 24.dp,
-                        iconSize = 13.dp
+                    InfinityBrandMark(
+                        width = 24.dp,
+                        height = 14.dp,
+                        accent = accent
                     )
                     Text(
                         text = "Controller controls top display",

@@ -702,8 +702,8 @@ fun ButtonPromptBar(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.96f)
+                        InfinityColors.ObsidianContainer.copy(alpha = 0.94f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.98f)
                     )
                 )
             )
@@ -712,17 +712,7 @@ fun ButtonPromptBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            InfinityColors.HairlineBorder.copy(alpha = 0.45f),
-                            accent.copy(alpha = 0.65f),
-                            Color.White.copy(alpha = 0.72f),
-                            accent.copy(alpha = 0.65f),
-                            InfinityColors.HairlineBorder.copy(alpha = 0.45f)
-                        )
-                    )
-                )
+                .background(InfinityColors.HairlineBorder)
         )
         val horizontalPad = UiTokens.bottomGlyphBarHorizontalPadding(metrics)
         val itemSpacing = UiTokens.bottomGlyphBarItemSpacing(metrics)

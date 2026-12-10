@@ -307,8 +307,8 @@ fun RommNavigatorPane(
                                     rememberedTileIdByTier = rememberedTileByTier,
                                     isControllerMode = isControllerMode,
                                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                    accentOverride = InfinityColors.RommAccent,
-                                    secondaryAccentOverride = InfinityColors.RommAccentSecondary,
+                                    accentOverride = accent,
+                                    secondaryAccentOverride = accent,
                                     onHighlightTile = { tileId ->
                                         parseRommPlatformTileId(tileId)?.let(onHighlightPlatform)
                                     },
@@ -663,8 +663,7 @@ fun RommTopShowcasePane(
                 InfinityCard(
                     isHighlighted = true,
                     accent = accent,
-                    secondaryAccent = InfinityColors.AuroraEmerald,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(0.86f)
                 ) {
                     Column(
@@ -678,7 +677,7 @@ fun RommTopShowcasePane(
                             isFocused = true,
                             size = 56.dp,
                             iconSize = 30.dp,
-                            shape = RoundedCornerShape(16.dp)
+                            shape = RoundedCornerShape(14.dp)
                         )
                         Text("RomM Server Integration", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
                         Text(
@@ -692,7 +691,6 @@ fun RommTopShowcasePane(
         } else if (targetKey == "rom_empty") {
             InfinityCard(
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraEmerald,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -715,11 +713,10 @@ fun RommTopShowcasePane(
             }
             val isDownloading = activeDownload != null
 
-            // Exact mirror of SingleScreenLandscapeShowcasePane with RomM Amber accent & download/play actions
+            // Exact mirror of SingleScreenLandscapeShowcasePane with unified obsidian accent & download/play actions
             InfinityCard(
                 isHighlighted = true,
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraEmerald,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -826,7 +823,7 @@ fun RommTopShowcasePane(
                                             RommBadge("IN LOCAL LIBRARY", InfinityColors.Success, filled = true)
                                         }
                                         if (selectedRom.raGameId != null) {
-                                            RommBadge("RA", InfinityColors.RommAccentLight, filled = false)
+                                            RommBadge("RA", accent, filled = false)
                                         }
                                     }
                                 }
@@ -860,13 +857,13 @@ fun RommTopShowcasePane(
                             LinearProgressIndicator(
                                 progress = { activeDownload.fraction },
                                 color = accent,
-                                trackColor = InfinityColors.HairlineBorder,
+                                trackColor = InfinityColors.TrackGraphite,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             val speedStr = activeDownload.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
                             Text(
                                 text = "Downloading ${formatBytes(activeDownload.effectiveDownloaded)} / ${formatBytes(activeDownload.effectiveTotal)} $speedStr",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 fontFamily = InfinityMonoFont,
                                 color = accent,
                                 maxLines = 1,
@@ -919,7 +916,6 @@ fun RommTopShowcasePane(
             if (platform == null || highlightedTile == null) {
                 InfinityCard(
                     accent = accent,
-                    secondaryAccent = InfinityColors.AuroraEmerald,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -949,7 +945,6 @@ fun RommTopShowcasePane(
                 InfinityCard(
                     isHighlighted = true,
                     accent = accent,
-                    secondaryAccent = InfinityColors.AuroraEmerald,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -984,7 +979,7 @@ fun RommTopShowcasePane(
                                 )
                                 InfinityPillBadge(
                                     text = "ROMM SERVER",
-                                    accent = InfinityColors.AuroraEmerald,
+                                    accent = InfinityColors.TextSecondary,
                                     filled = false,
                                     monospace = true
                                 )
@@ -1029,7 +1024,6 @@ fun RommTopShowcasePane(
                                 }
                                 InfinityCard(
                                     accent = accent,
-                                    secondaryAccent = InfinityColors.AuroraEmerald,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -1037,7 +1031,7 @@ fun RommTopShowcasePane(
                                         Text(firstLabel, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
                                         Text(
                                             text = firstValue,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                             fontFamily = InfinityMonoFont,
                                             fontWeight = FontWeight.Bold,
                                             color = accent
@@ -1051,8 +1045,7 @@ fun RommTopShowcasePane(
                                     else -> "—"
                                 }
                                 InfinityCard(
-                                    accent = InfinityColors.AuroraEmerald,
-                                    secondaryAccent = accent,
+                                    accent = accent,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -1060,7 +1053,7 @@ fun RommTopShowcasePane(
                                         Text(secondLabel, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
                                         Text(
                                             text = secondValue,
-                                            style = MaterialTheme.typography.titleMedium,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                                             fontFamily = InfinityMonoFont,
                                             fontWeight = FontWeight.Bold,
                                             color = InfinityColors.TextPrimary,
@@ -1187,23 +1180,15 @@ private fun RommLoginCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.AuroraEmerald)
+            .neonAmbientBackdrop(accent)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(14.dp),
             color = InfinityColors.GlassSurfaceBottom,
-            border = BorderStroke(
-                width = 1.5.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        InfinityColors.AuroraCyan.copy(alpha = 0.72f),
-                        InfinityColors.AuroraEmerald.copy(alpha = 0.50f)
-                    )
-                )
-            ),
+            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1226,13 +1211,13 @@ private fun RommLoginCard(
                     Icon(
                         imageVector = Icons.Rounded.CloudDownload,
                         contentDescription = null,
-                        tint = InfinityColors.AuroraCyan,
+                        tint = accent,
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
                         text = "Connect to RomM Server",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
                     )
                 }
@@ -1263,7 +1248,7 @@ private fun RommLoginCard(
                     currentValue = authLabel,
                     subtitle = "Left / Right toggles password vs API token",
                     leadingIcon = Icons.Rounded.Security,
-                    accent = InfinityColors.AuroraEmerald,
+                    accent = accent,
                     isFocused = isControllerMode && safeFocus == 1,
                     onStep = {
                         onTouchInput()
@@ -1334,7 +1319,7 @@ private fun RommLoginCard(
                     title = if (isConnecting) "Connecting to RomM..." else "Connect to RomM",
                     subtitle = serverUrl.ifBlank { "Enter your RomM server URL above" },
                     icon = Icons.Rounded.CloudDownload,
-                    accent = InfinityColors.AuroraEmerald,
+                    accent = accent,
                     isFocused = isControllerMode && safeFocus == connectIdx,
                     enabled = !isConnecting && serverUrl.isNotBlank(),
                     actionBadgeLabel = "${glyphs.confirm} Connect",
@@ -1374,13 +1359,12 @@ private fun RommRomRow(
     val thumbHeight = if (compact) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
     val platShort = rom.platformSlug.ifBlank { rom.platformName }.take(6).uppercase()
 
-    // Exact structural & visual parity with GameListRow, styled in RomM Amber accent
+    // Exact structural & visual parity with GameListRow under unified obsidian accent
     ConsoleFocusItem(
         focusKey = rom.id,
         isSelected = isSelected,
         isControllerMode = isControllerMode,
         accent = accent,
-        secondaryAccent = InfinityColors.AuroraEmerald,
         shape = RoundedCornerShape(10.dp),
         focusedScale = UiTokens.GameListFocusedScale,
         containerColor = InfinityColors.GlassSurfaceTop,
@@ -1575,7 +1559,7 @@ private fun RommRomRow(
                 LinearProgressIndicator(
                     progress = { activeDownload.fraction },
                     color = accent,
-                    trackColor = InfinityColors.HairlineBorder,
+                    trackColor = InfinityColors.TrackGraphite,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

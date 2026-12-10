@@ -90,22 +90,13 @@ internal fun CompanionRommOverview(
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // Frosted Glass Server Health Banner
-        val statusAccent = if (romm.isConnected) InfinityColors.AuroraEmerald else InfinityColors.AuroraCoral
-        val bannerShape = RoundedCornerShape(15.dp)
+        // Smoked Obsidian Server Health Banner
+        val statusAccent = if (romm.isConnected) InfinityColors.Success else InfinityColors.Danger
+        val bannerShape = RoundedCornerShape(14.dp)
         Surface(
             shape = bannerShape,
             color = Color.Transparent,
-            border = BorderStroke(
-                width = 1.35.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        InfinityColors.GlassRimHighlight,
-                        statusAccent.copy(alpha = 0.62f),
-                        InfinityColors.AuroraCyan.copy(alpha = 0.35f)
-                    )
-                )
-            ),
+            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(bannerShape)
@@ -125,15 +116,15 @@ internal fun CompanionRommOverview(
             ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = statusAccent.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.55f)),
+                    color = statusAccent.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.42f)),
                     modifier = Modifier.size(36.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = if (romm.isConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudDownload,
                             contentDescription = null,
-                            tint = if (romm.isConnected) InfinityColors.AuroraEmerald else InfinityColors.AuroraCyan,
+                            tint = if (romm.isConnected) InfinityColors.Success else InfinityColors.BrushedSilverMid,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -142,7 +133,7 @@ internal fun CompanionRommOverview(
                     Text(
                         text = if (romm.isConnected) "RomM Connected" else "RomM Disconnected",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
                     )
                     Text(
@@ -158,12 +149,12 @@ internal fun CompanionRommOverview(
                     )
                 }
                 if (romm.isConnected) {
-                    CompanionBadge(text = "${romm.platforms.size} sys", color = InfinityColors.AuroraEmerald, filled = true)
+                    CompanionBadge(text = "${romm.platforms.size} sys", color = InfinityColors.Success, filled = true)
                 } else {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = InfinityColors.AuroraCoral.copy(alpha = 0.20f),
-                        border = BorderStroke(1.dp, InfinityColors.AuroraCoral.copy(alpha = 0.72f))
+                        color = InfinityColors.Danger.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, InfinityColors.Danger.copy(alpha = 0.55f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -173,14 +164,14 @@ internal fun CompanionRommOverview(
                             Icon(
                                 imageVector = Icons.Rounded.Warning,
                                 contentDescription = null,
-                                tint = InfinityColors.AuroraCoral,
+                                tint = InfinityColors.Danger,
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = "OFFLINE",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = InfinityColors.AuroraCoral
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.Danger
                             )
                         }
                     }
@@ -198,7 +189,7 @@ internal fun CompanionRommOverview(
                 CompanionStatCard(
                     label = "Local ROMs",
                     value = "${uiState.allGamesCount}",
-                    color = InfinityColors.AuroraEmerald,
+                    color = accent,
                     icon = Icons.Rounded.Folder,
                     trailingIcon = Icons.Rounded.Memory,
                     modifier = Modifier
@@ -208,7 +199,7 @@ internal fun CompanionRommOverview(
                 CompanionStatCard(
                     label = "Queued",
                     value = "${uiState.downloads.count { it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING }}",
-                    color = InfinityColors.AuroraGold,
+                    color = accent,
                     icon = Icons.Rounded.Downloading,
                     modifier = Modifier
                         .weight(1f)
@@ -292,7 +283,6 @@ internal fun CompanionRommOverview(
 
             InfinityCard(
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraEmerald,
                 cornerRadius = 12.dp,
                 modifier = Modifier
                     .weight(1f)
@@ -346,7 +336,6 @@ internal fun CompanionRommOverview(
             if (highlighted != null) {
                 InfinityCard(
                     accent = accent,
-                    secondaryAccent = InfinityColors.AuroraEmerald,
                     isSelected = true,
                     cornerRadius = 12.dp,
                     modifier = Modifier.fillMaxWidth()
@@ -399,20 +388,11 @@ internal fun CompanionRaOverview(
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         if (!ra.isLoggedIn) {
-            val raShape = RoundedCornerShape(18.dp)
+            val raShape = RoundedCornerShape(14.dp)
             Surface(
                 shape = raShape,
                 color = Color.Transparent,
-                border = BorderStroke(
-                    width = 1.5.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.45f),
-                            InfinityColors.AuroraGold.copy(alpha = 0.82f),
-                            InfinityColors.AuroraEmerald.copy(alpha = 0.58f)
-                        )
-                    )
-                ),
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -430,53 +410,48 @@ internal fun CompanionRaOverview(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Geometric circuit lines, hexagonal laurel crest & golden stardust backdrop
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cx = size.width / 2f
                         val cy = size.height * 0.40f
                         val r = size.minDimension * 0.24f
 
-                        // Soft golden radial aura
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    InfinityColors.AuroraGold.copy(alpha = 0.28f),
-                                    InfinityColors.AuroraEmerald.copy(alpha = 0.08f),
+                                    accent.copy(alpha = 0.14f),
                                     Color.Transparent
                                 ),
                                 center = Offset(cx, cy),
-                                radius = r * 2.4f
+                                radius = r * 2.2f
                             ),
-                            radius = r * 2.4f,
+                            radius = r * 2.2f,
                             center = Offset(cx, cy)
                         )
 
-                        // Horizontal circuit traces radiating left and right from the crest
-                        val traceColor = InfinityColors.AuroraGold.copy(alpha = 0.24f)
+                        val traceColor = InfinityColors.HairlineBorder
                         drawLine(
                             color = traceColor,
                             start = Offset(cx - r * 2.6f, cy),
                             end = Offset(cx - r * 1.15f, cy),
-                            strokeWidth = 1.4.dp.toPx()
+                            strokeWidth = 1.dp.toPx()
                         )
                         drawLine(
                             color = traceColor,
                             start = Offset(cx + r * 1.15f, cy),
                             end = Offset(cx + r * 2.6f, cy),
-                            strokeWidth = 1.4.dp.toPx()
+                            strokeWidth = 1.dp.toPx()
                         )
                         drawCircle(
-                            color = InfinityColors.AuroraGold.copy(alpha = 0.55f),
-                            radius = 2.5.dp.toPx(),
+                            color = accent.copy(alpha = 0.65f),
+                            radius = 2.dp.toPx(),
                             center = Offset(cx - r * 2.6f, cy)
                         )
                         drawCircle(
-                            color = InfinityColors.AuroraGold.copy(alpha = 0.55f),
-                            radius = 2.5.dp.toPx(),
+                            color = accent.copy(alpha = 0.65f),
+                            radius = 2.dp.toPx(),
                             center = Offset(cx + r * 2.6f, cy)
                         )
 
-                        // Outer hexagonal crest
                         val hexPath = Path().apply {
                             for (i in 0 until 6) {
                                 val angle = Math.toRadians((60.0 * i) - 90.0)
@@ -490,14 +465,14 @@ internal fun CompanionRaOverview(
                             path = hexPath,
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    InfinityColors.AuroraGold.copy(alpha = 0.85f),
-                                    InfinityColors.AuroraEmerald.copy(alpha = 0.55f)
+                                    InfinityColors.BrushedSilverLight.copy(alpha = 0.65f),
+                                    accent.copy(alpha = 0.72f)
                                 )
                             ),
-                            style = Stroke(width = 2.dp.toPx())
+                            style = Stroke(width = 1.5.dp.toPx())
                         )
                         drawCircle(
-                            color = InfinityColors.AuroraGold.copy(alpha = 0.32f),
+                            color = InfinityColors.HairlineBorder,
                             radius = r * 1.25f,
                             center = Offset(cx, cy),
                             style = Stroke(width = 1.dp.toPx())
@@ -518,16 +493,16 @@ internal fun CompanionRaOverview(
                             Icon(
                                 imageVector = Icons.Rounded.EmojiEvents,
                                 contentDescription = null,
-                                tint = InfinityColors.AuroraGold,
-                                modifier = Modifier.size(36.dp)
+                                tint = accent,
+                                modifier = Modifier.size(34.dp)
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "RetroAchievements",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InfinityColors.AuroraGold
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -546,7 +521,6 @@ internal fun CompanionRaOverview(
         val profile = ra.profile
         InfinityCard(
             accent = accent,
-            secondaryAccent = InfinityColors.AuroraGold,
             isSelected = true,
             cornerRadius = 12.dp,
             modifier = Modifier.fillMaxWidth()
@@ -572,7 +546,7 @@ internal fun CompanionRaOverview(
                                 .clip(CircleShape)
                         )
                     } else {
-                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(26.dp))
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent, modifier = Modifier.size(26.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(profile?.username ?: ra.username, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -581,7 +555,7 @@ internal fun CompanionRaOverview(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CompanionStatCard(label = "Mastered", value = "${ra.masteredCount}", color = Color(0xFFFBBF24), modifier = Modifier.weight(1f))
+                    CompanionStatCard(label = "Mastered", value = "${ra.masteredCount}", color = InfinityColors.Warning, modifier = Modifier.weight(1f))
                     CompanionStatCard(label = "Beaten", value = "${ra.beatenCount}", color = InfinityColors.Success, modifier = Modifier.weight(1f))
                     CompanionStatCard(label = "Planned", value = "${ra.activePlannedCount}", color = accent, modifier = Modifier.weight(1f))
                 }
@@ -596,7 +570,6 @@ internal fun CompanionRaOverview(
         if (detail != null) {
             InfinityCard(
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraGold,
                 cornerRadius = 12.dp,
                 modifier = Modifier
                     .weight(1f)
@@ -628,7 +601,6 @@ internal fun CompanionRaOverview(
                     if (highlightedAch != null) {
                         InfinityCard(
                             accent = accent,
-                            secondaryAccent = InfinityColors.AuroraGold,
                             isSelected = true,
                             cornerRadius = 10.dp,
                             modifier = Modifier.fillMaxWidth()
@@ -685,7 +657,6 @@ internal fun CompanionRaOverview(
         } else if (highlightedGame != null) {
             InfinityCard(
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraGold,
                 isSelected = true,
                 cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
@@ -711,7 +682,12 @@ internal fun CompanionRaOverview(
                         Text(highlightedGame.consoleName, style = MaterialTheme.typography.labelSmall, color = accent)
                         Text(highlightedGame.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = InfinityColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${highlightedGame.bestEarnedCount}/${highlightedGame.maxPossible} (${highlightedGame.completionPercentInt}%)", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
-                        LinearProgressIndicator(progress = { highlightedGame.completionFraction }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            progress = { highlightedGame.completionFraction },
+                            color = accent,
+                            trackColor = InfinityColors.TrackGraphite,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -766,21 +742,21 @@ internal fun CompanionDownloadsOverview(
             CompanionStatCard(
                 label = "Active / Queue",
                 value = "${activeList.size}",
-                color = InfinityColors.AuroraGold,
+                color = accent,
                 icon = Icons.Rounded.Downloading,
                 modifier = Modifier.weight(1f)
             )
             CompanionStatCard(
                 label = "Completed",
                 value = "$completedCount",
-                color = InfinityColors.AuroraEmerald,
+                color = InfinityColors.Success,
                 icon = Icons.Rounded.CheckCircle,
                 modifier = Modifier.weight(1f)
             )
             CompanionStatCard(
                 label = "Speed",
                 value = if (totalSpeed > 0L) "${formatBytes(totalSpeed)}/s" else "Idle",
-                color = InfinityColors.AuroraCyan,
+                color = accent,
                 icon = Icons.Rounded.Speed,
                 modifier = Modifier.weight(1f)
             )
@@ -807,7 +783,6 @@ internal fun CompanionDownloadsOverview(
             }
             InfinityCard(
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraLime,
                 isSelected = true,
                 cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
@@ -825,7 +800,12 @@ internal fun CompanionDownloadsOverview(
                         }
                     }
                     if (selectedDownload.statusEnum == DownloadStatus.DOWNLOADING || selectedDownload.statusEnum == DownloadStatus.QUEUED) {
-                        LinearProgressIndicator(progress = { selectedDownload.fraction }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(
+                            progress = { selectedDownload.fraction },
+                            color = accent,
+                            trackColor = InfinityColors.TrackGraphite,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -834,7 +814,6 @@ internal fun CompanionDownloadsOverview(
         if (scrape.isScraping) {
             InfinityCard(
                 accent = accent,
-                secondaryAccent = InfinityColors.AuroraLime,
                 isSelected = true,
                 cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
@@ -842,7 +821,12 @@ internal fun CompanionDownloadsOverview(
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Scraping ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val frac = if (scrape.total > 0) (scrape.completed.toFloat() / scrape.total.toFloat()).coerceIn(0f, 1f) else 0f
-                    LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        progress = { frac },
+                        color = accent,
+                        trackColor = InfinityColors.TrackGraphite,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }

@@ -939,7 +939,7 @@ fun SingleScreenHomeScreen(
                                                                     ConsoleOsActionButton(
                                                                         label = "",
                                                                         leadingIcon = if (selectedGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                                        accent = Color(0xFFF43F5E),
+                                                                        accent = InfinityColors.Danger,
                                                                         primary = false,
                                                                         compact = true,
                                                                         onClick = { onToggleFavorite(selectedGame.id) }
@@ -1161,7 +1161,7 @@ private fun SingleScreenLandscapeShowcasePane(
                         ConsoleOsActionButton(
                             label = "",
                             leadingIcon = if (targetGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            accent = Color(0xFFF43F5E),
+                            accent = InfinityColors.Danger,
                             primary = false,
                             onClick = { onToggleFavorite(targetGame.id) }
                         )

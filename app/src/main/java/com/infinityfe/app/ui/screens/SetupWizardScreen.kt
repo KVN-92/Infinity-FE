@@ -98,6 +98,7 @@ import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.components.ButtonPrompt
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleFocusItem
+import com.infinityfe.app.ui.components.InfinityBrandMark
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
@@ -141,14 +142,17 @@ internal data class WizardStepMeta(
     val icon: ImageVector
 )
 
-internal fun wizardStepMetaFor(step: Int): WizardStepMeta = when (step.coerceIn(1, 7)) {
-    1 -> WizardStepMeta(1, "Welcome", "Infinity FE Console Setup", InfinityColors.AuroraCyan, Icons.Rounded.AllInclusive)
-    2 -> WizardStepMeta(2, "Display & Home", "Screen layout, dock & launcher role", InfinityColors.AuroraViolet, Icons.Rounded.DisplaySettings)
-    3 -> WizardStepMeta(3, "Permissions", "Required file access & enhancements", InfinityColors.AuroraEmerald, Icons.Rounded.Security)
-    4 -> WizardStepMeta(4, "Game Storage", "ROMs & scraped media directories", InfinityColors.AuroraGold, Icons.Rounded.FolderCopy)
-    5 -> WizardStepMeta(5, "Emulators & Cores", "Detected systems & RetroArch cores", InfinityColors.AuroraCyan, Icons.Rounded.SportsEsports)
-    6 -> WizardStepMeta(6, "Online Services", "Optional RomM & RetroAchievements", InfinityColors.AuroraMagenta, Icons.Rounded.CloudDone)
-    else -> WizardStepMeta(7, "Ready to Play", "Review selections & launch library", InfinityColors.AuroraLime, Icons.Rounded.RocketLaunch)
+internal fun wizardStepMetaFor(
+    step: Int,
+    accent: Color = InfinityColors.DefaultAccent
+): WizardStepMeta = when (step.coerceIn(1, 7)) {
+    1 -> WizardStepMeta(1, "Welcome", "Infinity Console Setup", accent, Icons.Rounded.AllInclusive)
+    2 -> WizardStepMeta(2, "Display & Home", "Screen layout, dock & launcher role", accent, Icons.Rounded.DisplaySettings)
+    3 -> WizardStepMeta(3, "Permissions", "Required file access & enhancements", accent, Icons.Rounded.Security)
+    4 -> WizardStepMeta(4, "Game Storage", "ROMs & scraped media directories", accent, Icons.Rounded.FolderCopy)
+    5 -> WizardStepMeta(5, "Emulators & Cores", "Detected systems & RetroArch cores", accent, Icons.Rounded.SportsEsports)
+    6 -> WizardStepMeta(6, "Online Services", "Optional RomM & RetroAchievements", accent, Icons.Rounded.CloudDone)
+    else -> WizardStepMeta(7, "Ready to Play", "Review selections & launch library", accent, Icons.Rounded.RocketLaunch)
 }
 
 @Composable
@@ -162,8 +166,9 @@ fun SetupWizardScreen(
     val compactWidth = metrics.isCompactDisplay
     val compact = metrics.isCompactDisplay || metrics.isCompactHeight
     val wiz = uiState.coordinator.setupWizard
+    val accent = LocalAccentColor.current
     val step = wiz.currentStep.coerceIn(1, 7)
-    val meta = wizardStepMetaFor(step)
+    val meta = wizardStepMetaFor(step, accent)
     val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
     val canSkipStep = (step in setOf(2, 4, 5, 6) || (step == 3 && uiState.systemPermissions.allFilesAccess)) &&
@@ -234,7 +239,7 @@ fun SetupWizardScreen(
         modifier = modifier
             .testTag("setup_wizard_screen")
             .fillMaxSize()
-            .neonAmbientBackdrop(accent = meta.accent, secondaryAccent = InfinityColors.AuroraViolet)
+            .neonAmbientBackdrop(accent = accent)
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             SetupWizardTopBar(
@@ -398,22 +403,32 @@ private fun SetupWizardTopBar(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
             modifier = Modifier.weight(1f)
         ) {
-            InfinityIconBadge(
-                icon = meta.icon,
-                accent = meta.accent,
-                isFocused = true,
-                size = if (compact) 28.dp else 34.dp,
-                iconSize = if (compact) 15.dp else 18.dp,
-                cornerRadius = 9.dp
-            )
+            if (step == 1) {
+                InfinityBrandMark(
+                    width = if (compact) 30.dp else 36.dp,
+                    height = if (compact) 17.dp else 20.dp,
+                    accent = meta.accent
+                )
+            } else {
+                InfinityIconBadge(
+                    icon = meta.icon,
+                    accent = meta.accent,
+                    isFocused = true,
+                    size = if (compact) 28.dp else 34.dp,
+                    iconSize = if (compact) 15.dp else 18.dp,
+                    cornerRadius = 9.dp
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (step == 1) "INFINITY FE" else meta.title,
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                        text = if (step == 1) "INFINITY" else meta.title,
+                        style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge).copy(
+                            letterSpacing = if (step == 1) 1.6.sp else 0.sp
+                        ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
@@ -501,7 +516,7 @@ private fun SetupWizardTopBar(
                     Icon(
                         imageVector = Icons.Rounded.Wifi,
                         contentDescription = null,
-                        tint = if (telemetry.isWifiConnected) InfinityColors.AuroraCyan else InfinityColors.TextMuted,
+                        tint = if (telemetry.isWifiConnected) InfinityColors.TextPrimary.copy(alpha = 0.86f) else InfinityColors.TextMuted,
                         modifier = Modifier.size(12.dp)
                     )
                     Text(
@@ -560,6 +575,7 @@ private fun WizardWelcomeStep(
     onTouchInput: () -> Unit,
     onStart: () -> Unit
 ) {
+    val accent = LocalAccentColor.current
     val (idx, focused) = scope.register("welcome_start", row = 0, col = 0, action = onStart)
     Box(
         contentAlignment = Alignment.Center,
@@ -570,12 +586,11 @@ private fun WizardWelcomeStep(
     ) {
         InfinityCard(
             isHighlighted = true,
-            accent = InfinityColors.AuroraCyan,
-            secondaryAccent = InfinityColors.AuroraViolet,
-            cornerRadius = 22.dp,
+            accent = accent,
+            cornerRadius = 16.dp,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = if (compact) 18.dp else 34.dp,
-                vertical = if (compact) 16.dp else 24.dp
+                vertical = if (compact) 18.dp else 26.dp
             ),
             modifier = Modifier
                 .fillMaxWidth(if (compact) 0.94f else 0.72f)
@@ -588,34 +603,27 @@ private fun WizardWelcomeStep(
                     .fillMaxWidth()
                     .wrapContentHeight()
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(if (compact) 64.dp else 80.dp)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = InfinityColors.OledBlack,
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                    modifier = Modifier.padding(bottom = 2.dp)
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    InfinityColors.AuroraCyan.copy(alpha = 0.40f),
-                                    InfinityColors.AuroraViolet.copy(alpha = 0.22f),
-                                    Color.Transparent
-                                )
-                            )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(
+                            horizontal = if (compact) 18.dp else 24.dp,
+                            vertical = if (compact) 12.dp else 16.dp
                         )
-                        drawCircle(
-                            brush = Brush.linearGradient(
-                                colors = listOf(InfinityColors.AuroraCyan, InfinityColors.AuroraMagenta)
-                            ),
-                            radius = size.minDimension * 0.42f,
-                            style = Stroke(width = 2.4.dp.toPx())
+                    ) {
+                        InfinityBrandMark(
+                            width = if (compact) 76.dp else 96.dp,
+                            height = if (compact) 42.dp else 54.dp,
+                            accent = accent,
+                            showAmbientHalo = true,
+                            contentDescriptionText = "Infinity Dual-Screen Emblem"
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.AllInclusive,
-                        contentDescription = "Infinity FE Emblem",
-                        tint = InfinityColors.TextPrimary,
-                        modifier = Modifier.size(if (compact) 32.dp else 42.dp)
-                    )
                 }
 
                 Column(
@@ -624,7 +632,7 @@ private fun WizardWelcomeStep(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Welcome to Infinity FE",
+                        text = "Welcome to Infinity",
                         style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
@@ -642,7 +650,7 @@ private fun WizardWelcomeStep(
                     focusKey = "wiz_start_setup",
                     isSelected = focused,
                     isControllerMode = scope.isControllerMode,
-                    accent = InfinityColors.AuroraCyan,
+                    accent = accent,
                     shape = RoundedCornerShape(999.dp),
                     focusedScale = 1.06f,
                     bringIntoViewOnFocus = true,
@@ -652,7 +660,7 @@ private fun WizardWelcomeStep(
                         label = "Start Setup",
                         buttonGlyph = glyphConfirm,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                        accent = InfinityColors.AuroraCyan,
+                        accent = accent,
                         onClick = {
                             onTouchInput()
                             scope.onSelectIndex(idx)
@@ -679,6 +687,7 @@ private fun WizardDisplayAndHomeStep(
     onRequestHomeRole: () -> Unit,
     onContinue: () -> Unit
 ) {
+    val accent = LocalAccentColor.current
     val isDualSelected = uiState.settings.screenMode == ScreenMode.AUTO_DUAL
     val isHomeActive = uiState.isDefaultHomeLauncher
     val autoHideDock = uiState.settings.autoHideBottomDock
@@ -701,7 +710,7 @@ private fun WizardDisplayAndHomeStep(
                     focusKey = "wiz_disp_next",
                     isSelected = focusNext,
                     isControllerMode = scope.isControllerMode,
-                    accent = InfinityColors.AuroraViolet,
+                    accent = accent,
                     shape = RoundedCornerShape(999.dp),
                     focusedScale = 1.05f,
                     onFocused = { scope.onSelectIndex(idxNext) }
@@ -710,7 +719,7 @@ private fun WizardDisplayAndHomeStep(
                         label = "Continue to Permissions",
                         buttonGlyph = glyphConfirm,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                        accent = InfinityColors.AuroraViolet,
+                        accent = accent,
                         onClick = {
                             onTouchInput()
                             scope.onSelectIndex(idxNext)
@@ -738,7 +747,7 @@ private fun WizardDisplayAndHomeStep(
                 active = isDualSelected,
                 isFocused = focusDual,
                 isControllerMode = scope.isControllerMode,
-                accent = InfinityColors.AuroraCyan,
+                accent = accent,
                 compactWidth = compactWidth,
                 compact = compact,
                 minHeight = modeCardMinHeight,
@@ -762,7 +771,7 @@ private fun WizardDisplayAndHomeStep(
                 active = !isDualSelected,
                 isFocused = focusSingle,
                 isControllerMode = scope.isControllerMode,
-                accent = InfinityColors.AuroraViolet,
+                accent = accent,
                 compactWidth = compactWidth,
                 compact = compact,
                 minHeight = modeCardMinHeight,
@@ -789,7 +798,7 @@ private fun WizardDisplayAndHomeStep(
                 checked = autoHideDock,
                 isFocused = focusDock,
                 isControllerMode = scope.isControllerMode,
-                accent = InfinityColors.AuroraCyan,
+                accent = accent,
                 compact = compact,
                 onFocused = { scope.onSelectIndex(idxDock) },
                 onToggle = {
@@ -833,7 +842,7 @@ private fun WizardDisplayAndHomeStep(
                     checked = autoHideDock,
                     isFocused = focusDock,
                     isControllerMode = scope.isControllerMode,
-                    accent = InfinityColors.AuroraCyan,
+                    accent = accent,
                     compact = compact,
                     onFocused = { scope.onSelectIndex(idxDock) },
                     onToggle = {
@@ -956,11 +965,12 @@ private fun DefaultHomeLauncherOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAccentColor.current
     ConsoleFocusItem(
         focusKey = focusKey,
         isSelected = isFocused,
         isControllerMode = isControllerMode,
-        accent = if (isHomeActive) InfinityColors.Success else InfinityColors.AuroraViolet,
+        accent = if (isHomeActive) InfinityColors.Success else accent,
         focusedScale = 1.02f,
         bringIntoViewOnFocus = true,
         onFocused = onFocused,
@@ -984,7 +994,7 @@ private fun DefaultHomeLauncherOptionCard(
         ) {
             InfinityIconBadge(
                 icon = Icons.Rounded.Home,
-                accent = if (isHomeActive) InfinityColors.Success else InfinityColors.AuroraViolet,
+                accent = if (isHomeActive) InfinityColors.Success else accent,
                 isFocused = isFocused,
                 size = if (compact) 28.dp else 32.dp,
                 iconSize = 15.dp
@@ -1027,8 +1037,9 @@ private fun DualDisplaySchematicGraphic(
     active: Boolean,
     compact: Boolean
 ) {
-    val strokeColor = if (active) InfinityColors.AuroraCyan else InfinityColors.TextMuted
-    val fillTop = if (active) InfinityColors.AuroraCyan.copy(alpha = 0.24f) else InfinityColors.ObsidianElevated
+    val accent = LocalAccentColor.current
+    val strokeColor = if (active) accent else InfinityColors.TextMuted
+    val fillTop = if (active) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianElevated
     Canvas(modifier = Modifier.size(width = if (compact) 48.dp else 56.dp, height = if (compact) 36.dp else 42.dp)) {
         val w = size.width
         val h = size.height
@@ -1100,6 +1111,7 @@ private fun WizardPermissionsStep(
     callbacks: ActivityCallbacks,
     onContinue: () -> Unit
 ) {
+    val accent = LocalAccentColor.current
     val perms = uiState.systemPermissions
     val allFilesGranted = perms.allFilesAccess
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
@@ -1132,7 +1144,7 @@ private fun WizardPermissionsStep(
                     focusKey = "wiz_perm_next",
                     isSelected = focusNext,
                     isControllerMode = scope.isControllerMode,
-                    accent = if (allFilesGranted) InfinityColors.AuroraEmerald else InfinityColors.Warning,
+                    accent = if (allFilesGranted) accent else InfinityColors.Warning,
                     shape = RoundedCornerShape(999.dp),
                     focusedScale = 1.05f,
                     onFocused = { scope.onSelectIndex(idxNext) }
@@ -1141,7 +1153,7 @@ private fun WizardPermissionsStep(
                         label = if (allFilesGranted) "Continue to Storage" else "Grant All Files First",
                         buttonGlyph = glyphConfirm,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                        accent = if (allFilesGranted) InfinityColors.AuroraEmerald else InfinityColors.Warning,
+                        accent = if (allFilesGranted) accent else InfinityColors.Warning,
                         enabled = allFilesGranted,
                         onClick = {
                             onTouchInput()
@@ -1206,7 +1218,7 @@ private fun WizardPermissionsStep(
         Column(verticalArrangement = Arrangement.spacedBy(UiTokens.wizardSectionSpacing(compact))) {
             InfinityPillBadge(
                 text = "OPTIONAL ENHANCEMENTS (4)",
-                accent = InfinityColors.AuroraCyan,
+                accent = accent,
                 compact = true
             )
             if (compactWidth) {
@@ -1430,10 +1442,11 @@ private fun PermissionDetailCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeAccent = LocalAccentColor.current
     val accent = when {
         granted -> InfinityColors.Success
         required -> InfinityColors.Warning
-        else -> InfinityColors.AuroraCyan
+        else -> themeAccent
     }
     ConsoleFocusItem(
         focusKey = focusKey,
@@ -1537,7 +1550,7 @@ internal fun WizardCompactToggleCard(
         focusKey = focusKey,
         isSelected = isFocused,
         isControllerMode = isControllerMode,
-        accent = if (checked) accent else InfinityColors.AuroraViolet,
+        accent = accent,
         focusedScale = 1.02f,
         bringIntoViewOnFocus = true,
         onFocused = onFocused,

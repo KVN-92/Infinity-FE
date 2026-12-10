@@ -1054,7 +1054,7 @@ fun GameListRow(
                         Icon(
                             imageVector = Icons.Rounded.Favorite,
                             contentDescription = "Favorite",
-                            tint = Color(0xFFF43F5E),
+                            tint = InfinityColors.Danger,
                             modifier = Modifier.size(13.dp)
                         )
                     }

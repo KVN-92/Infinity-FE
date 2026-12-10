@@ -273,7 +273,7 @@ data class AppSettings(
     val hapticFeedbackEnabled: Boolean = true,
     val analogDeadzone: Float = 0.55f,
     val dynamicAccentEnabled: Boolean = true,
-    val fixedAccentHex: String = "#38BDF8",
+    val fixedAccentHex: String = "#7DD3FC",
     val autoImportLocalMedia: Boolean = true,
     val steamGridDbApiKey: String = "",
     val screenScraperUser: String = "",
@@ -418,7 +418,7 @@ class SettingsRepository(
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
             analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: 0.55f).coerceIn(0.20f, 0.85f),
             dynamicAccentEnabled = prefs[Keys.DYNAMIC_ACCENT_ENABLED] ?: true,
-            fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX] ?: "#38BDF8",
+            fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX] ?: "#7DD3FC",
             autoImportLocalMedia = prefs[Keys.AUTO_IMPORT_LOCAL_MEDIA] ?: true,
             steamGridDbApiKey = readSecret(creds, prefs, Keys.STEAM_GRID_DB_KEY),
             screenScraperUser = prefs[Keys.SCREEN_SCRAPER_USER] ?: "",
@@ -798,7 +798,7 @@ class SettingsRepository(
             prefs[Keys.COMPANION_ENABLED] = true
             prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = true
             prefs[Keys.DYNAMIC_ACCENT_ENABLED] = true
-            prefs[Keys.FIXED_ACCENT_HEX] = "#38BDF8"
+            prefs[Keys.FIXED_ACCENT_HEX] = "#7DD3FC"
             prefs[Keys.DECK_COMPACT_LIST_MODE] = false
             prefs[Keys.COMPANION_DIM_OLED] = false
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false

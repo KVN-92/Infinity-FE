@@ -13,6 +13,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -25,97 +26,106 @@ import androidx.compose.ui.unit.sp
 import com.infinityfe.app.R
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import com.infinityfe.app.display.FrontendSection
-import kotlin.math.cos
-import kotlin.math.sin
 
 object InfinityColors {
+    // True OLED Neutral Obsidian surface hierarchy (zero blue/indigo tint)
     val OledBlack = Color(0xFF000000)
-    val ObsidianBase = Color(0xFF070A14)
-    val ObsidianContainer = Color(0xFF0C1222)
-    val ObsidianElevated = Color(0xFF121A30)
-    val HairlineBorder = Color(0xFF22304E)
+    val ObsidianBase = Color(0xFF050507)
+    val ObsidianContainer = Color(0xFF0C0D11)
+    val ObsidianElevated = Color(0xFF13151B)
+    val ObsidianCapsule = Color(0xE80A0C10)
+    val HairlineBorder = Color(0xFF23262F)
+    val HairlineBorderFocus = Color(0xFF343946)
 
-    // Midnight-Indigo & Cyan-Magenta Neon Glass palette tokens
-    val GlassSurfaceTop = Color(0xDC18243E)
-    val GlassSurfaceBottom = Color(0xEC0D1426)
-    val GlassSurfaceFocusedTop = Color(0xE81F3052)
-    val GlassSurfaceFocusedBottom = Color(0xF2101A31)
-    val GlassInnerChamberTop = Color(0xCC1E2D4F)
-    val GlassInnerChamberBottom = Color(0xD8111A30)
-    val BentoCardTop = Color(0xE2152038)
-    val BentoCardBottom = Color(0xEE0B1121)
-    val GlassRimHighlight = Color(0x42FFFFFF)
-    val GlassRimShadow = Color(0x16FFFFFF)
-    val AuroraCyan = Color(0xFF00F0FF)
-    val AuroraEmerald = Color(0xFF10B981)
-    val AuroraViolet = Color(0xFFA855F7)
-    val AuroraMagenta = Color(0xFFE879F9)
-    val AuroraGold = Color(0xFFF59E0B)
-    val AuroraLime = Color(0xFF22C55E)
-    val AuroraCoral = Color(0xFFF43F5E)
+    // Smoked dark glass surfaces with crisp thin rims
+    val GlassSurfaceTop = Color(0xE014161C)
+    val GlassSurfaceBottom = Color(0xF00E1015)
+    val GlassSurfaceFocusedTop = Color(0xEB1A1D25)
+    val GlassSurfaceFocusedBottom = Color(0xF512141B)
+    val GlassInnerChamberTop = Color(0xD80F1117)
+    val GlassInnerChamberBottom = Color(0xE60A0B0F)
+    val BentoCardTop = Color(0xE613151B)
+    val BentoCardBottom = Color(0xF20C0D12)
+    val ModalSurfaceTop = Color(0xF5171920)
+    val ModalSurfaceBottom = Color(0xFA101218)
+    val ModalScrim = Color(0xBD000000)
+    val TrackGraphite = Color(0xFF1D2028)
+    val GlassRimHighlight = Color(0x1AFFFFFF)
+    val GlassRimShadow = Color(0x0DFFFFFF)
 
-    // Semantic aliases preserved for existing callers mapped to Console OS Obsidian tokens
+    // Default unified restrained accent: Crisp Ice Silver-Blue
+    const val DefaultAccentHex: String = "#7DD3FC"
+    const val DefaultAccentArgb: Long = 0xFF7DD3FCL
+    val DefaultAccent = Color(DefaultAccentArgb)
+
+    // Brushed metallic silver accents for hardware art & trim
+    val BrushedSilverLight = Color(0xFFE4E7EE)
+    val BrushedSilverMid = Color(0xFFA8AFBE)
+    val BrushedSilverDark = Color(0xFF5A6070)
+    val BrushedSilverHigh = BrushedSilverLight
+    val BrushedSilverLow = BrushedSilverDark
+
+    // Muted semantic status tokens
+    val Success = Color(0xFF34A876)
+    val Warning = Color(0xFFD4A754)
+    val Danger = Color(0xFFD95C66)
+
+    // Crisp OLED neutral text hierarchy
+    val TextPrimary = Color(0xFFF4F5F7)
+    val TextSecondary = Color(0xFFA1A6B4)
+    val TextMuted = Color(0xFF6C7280)
+
+    // Restrained semantic/unified aliases preserved for existing callers (zero rainbow chrome)
     val SpaceBase = ObsidianBase
     val MidnightViolet = ObsidianContainer
     val DeepVioletGlow = ObsidianElevated
-    val NeonCyan = Color(0xFF38BDF8)
-    val NeonViolet = Color(0xFF818CF8)
-    val NeonMagenta = Color(0xFFE879F9)
-    val NeonLime = Color(0xFF4ADE80)
     val SurfaceObsidian = ObsidianContainer
     val SurfaceElevated = ObsidianElevated
-    val SurfaceCard = Color(0xFF141E34)
+    val SurfaceCard = Color(0xFF12141A)
     val BorderSubtle = HairlineBorder
-    val BorderCyan = Color(0x8838BDF8)
-    val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFFB8C7E2)
-    val TextMuted = Color(0xFF7E90B0)
-    val Success = Color(0xFF22C55E)
-    val Warning = Color(0xFFF59E0B)
-    val Danger = Color(0xFFEF4444)
-    val DefaultAccent = NeonCyan
+    val BorderCyan = Color(0x667DD3FC)
+    val NeonCyan = DefaultAccent
+    val NeonViolet = BrushedSilverMid
+    val NeonMagenta = DefaultAccent
+    val NeonLime = Success
+    val AuroraCyan = DefaultAccent
+    val AuroraEmerald = Success
+    val AuroraViolet = BrushedSilverMid
+    val AuroraMagenta = DefaultAccent
+    val AuroraGold = Warning
+    val AuroraLime = Success
+    val AuroraCoral = Danger
 
-    // Unique 5-page signature accent palette (each page icon & page theme has a distinct color)
-    const val LocalLibraryAccentArgb: Long = 0xFFA855F7L
-    val LocalLibraryAccent = Color(LocalLibraryAccentArgb)
-    const val RommAccentArgb: Long = 0xFFF97316L
-    val RommAccent = Color(RommAccentArgb)
-    val RommAccentSecondary = Color(0xFFFB923C)
-    val RommAccentLight = Color(0xFFFBBF24)
-    const val RaAccentArgb: Long = 0xFFFACC15L
-    val RaAccent = Color(RaAccentArgb)
-    const val DownloadsAccentArgb: Long = 0xFF38BDF8L
-    val DownloadsAccent = Color(DownloadsAccentArgb)
-    const val SettingsAccentArgb: Long = 0xFF10B981L
-    val SettingsAccent = Color(SettingsAccentArgb)
+    // All 5 sections share the unified restrained accent (no per-page rainbow overrides)
+    const val LocalLibraryAccentArgb: Long = DefaultAccentArgb
+    val LocalLibraryAccent = DefaultAccent
+    const val RommAccentArgb: Long = DefaultAccentArgb
+    val RommAccent = DefaultAccent
+    val RommAccentSecondary = BrushedSilverMid
+    val RommAccentLight = Warning
+    const val RaAccentArgb: Long = DefaultAccentArgb
+    val RaAccent = DefaultAccent
+    const val DownloadsAccentArgb: Long = DefaultAccentArgb
+    val DownloadsAccent = DefaultAccent
+    const val SettingsAccentArgb: Long = DefaultAccentArgb
+    val SettingsAccent = DefaultAccent
 
-    fun sectionSignatureColor(section: FrontendSection): Color = when (section) {
-        FrontendSection.LOCAL_LIBRARY -> LocalLibraryAccent
-        FrontendSection.ROMM_SERVER -> RommAccent
-        FrontendSection.RETRO_ACHIEVEMENTS -> RaAccent
-        FrontendSection.DOWNLOADS -> DownloadsAccent
-        FrontendSection.SETTINGS -> SettingsAccent
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun sectionSignatureColor(section: FrontendSection): Color = DefaultAccent
 
-    fun sectionSignatureArgb(section: FrontendSection): Long = when (section) {
-        FrontendSection.LOCAL_LIBRARY -> LocalLibraryAccentArgb
-        FrontendSection.ROMM_SERVER -> RommAccentArgb
-        FrontendSection.RETRO_ACHIEVEMENTS -> RaAccentArgb
-        FrontendSection.DOWNLOADS -> DownloadsAccentArgb
-        FrontendSection.SETTINGS -> SettingsAccentArgb
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun sectionSignatureArgb(section: FrontendSection): Long = DefaultAccentArgb
 }
+
+val RESTRAINED_THEME_SWATCHES: List<Pair<String, String>> = listOf(
+    "#7DD3FC" to "Ice Silver",
+    "#E4E4E7" to "Platinum",
+    "#60A5FA" to "Steel Cobalt",
+    "#34D399" to "Soft Jade",
+    "#E5B567" to "Warm Amber",
+    "#E06C75" to "Muted Crimson"
+)
 
 val InfinityDisplayFont = FontFamily(
     Font(R.font.space_grotesk, FontWeight.Normal),
@@ -138,34 +148,36 @@ val InfinityMonoFont = FontFamily(
 )
 
 val LocalAccentColor = compositionLocalOf { InfinityColors.DefaultAccent }
+val LocalBackdropGlowColor = compositionLocalOf { InfinityColors.DefaultAccent }
 val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.XBOX }
 val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.XBOX_SERIES }
 
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.5).sp
+        letterSpacing = (-0.4).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.3).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.SemiBold
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.15).sp
     ),
     titleLarge = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontSize = 17.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.SemiBold
     ),
     titleMedium = TextStyle(
@@ -202,37 +214,39 @@ private val InfinityTypography = Typography(
         fontFamily = InfinityBodyFont,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.85.sp
     ),
     labelSmall = TextStyle(
         fontFamily = InfinityMonoFont,
         fontSize = 10.sp,
-        lineHeight = 12.sp,
+        lineHeight = 13.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp
+        letterSpacing = 0.4.sp,
+        fontFeatureSettings = "tnum"
     )
 )
 
+/**
+ * Calm single-tone radial ambient obsidian backdrop.
+ * Removes animated aurora waves, perspective grids, and stardust for a serene
+ * OLED finish and minimal 120Hz GPU overhead. Uses [LocalBackdropGlowColor] when
+ * no explicit accent override is passed so Local Library can subtly reflect box art
+ * while all UI chrome stays unified to [LocalAccentColor].
+ */
 fun Modifier.neonAmbientBackdrop(
-    accent: Color = InfinityColors.DefaultAccent,
-    secondaryAccent: Color = InfinityColors.AuroraMagenta,
+    accent: Color = Color.Unspecified,
+    @Suppress("UNUSED_PARAMETER") secondaryAccent: Color = Color.Unspecified,
     enabled: Boolean = true
 ): Modifier {
     if (!enabled) return this
     return composed {
-        val infiniteTransition = rememberInfiniteTransition(label = "neonAuroraWaveTransition")
-        val wavePhaseState = infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = (Math.PI * 2.0).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4500, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "auroraWavePhase"
+        val resolvedTarget = if (accent != Color.Unspecified) accent else LocalBackdropGlowColor.current
+        val animatedGlow by animateColorAsState(
+            targetValue = resolvedTarget,
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            label = "obsidianBackdropGlow"
         )
-        val wavePath = remember { Path() }
-        val secondaryWavePath = remember { Path() }
 
         Modifier
             .background(InfinityColors.ObsidianBase)
@@ -240,178 +254,52 @@ fun Modifier.neonAmbientBackdrop(
                 val w = size.width
                 val h = size.height
                 val maxDim = maxOf(w, h).coerceAtLeast(1f)
-                val phase = wavePhaseState.value
-                val driftX = cos(phase) * (w * 0.025f)
-                val driftY = sin(phase) * (h * 0.025f)
 
-                // 1. Primary top-left and bottom-right ambient aurora nebula clouds with gentle orbital drift
+                // Calm top-left single-tone radial ambient wash fading cleanly into OLED near-black
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.22f),
-                            InfinityColors.AuroraViolet.copy(alpha = 0.12f),
-                            InfinityColors.ObsidianContainer.copy(alpha = 0.52f),
+                            animatedGlow.copy(alpha = 0.14f),
+                            animatedGlow.copy(alpha = 0.045f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.22f + driftX, h * 0.18f + driftY),
-                        radius = maxDim * 0.82f
+                        center = Offset(w * 0.24f, h * 0.16f),
+                        radius = maxDim * 0.84f
                     )
                 )
+                // Very subtle neutral charcoal bottom-right atmospheric lift
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            secondaryAccent.copy(alpha = 0.18f),
-                            InfinityColors.AuroraViolet.copy(alpha = 0.11f),
-                            InfinityColors.ObsidianElevated.copy(alpha = 0.42f),
+                            InfinityColors.ObsidianElevated.copy(alpha = 0.36f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.78f - driftX, h * 0.78f - driftY),
-                        radius = maxDim * 0.76f
+                        center = Offset(w * 0.82f, h * 0.86f),
+                        radius = maxDim * 0.72f
                     )
                 )
-
-                // 2. Subtle holographic perspective tech grid mesh
-                val gridCols = 14
-                val gridRows = 9
-                val gridLineColor = accent.copy(alpha = 0.055f)
-                val colStep = w / gridCols.toFloat()
-                val rowStep = h / gridRows.toFloat()
-                for (c in 1 until gridCols) {
-                    val x = c * colStep
-                    drawLine(
-                        color = gridLineColor,
-                        start = Offset(x, 0f),
-                        end = Offset(x, h),
-                        strokeWidth = 1f
-                    )
-                }
-                for (r in 1 until gridRows) {
-                    val y = r * rowStep
-                    drawLine(
-                        color = gridLineColor,
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1f
-                    )
-                }
-
-                // 3. Flowing sinusoidal aurora wave ribbons (~4.5s continuous wave cycle)
-                val segments = 24
-                val primaryAmp = h * 0.042f
-                val secondaryAmp = h * 0.028f
-                wavePath.reset()
-                secondaryWavePath.reset()
-
-                for (i in 0..segments) {
-                    val t = i.toFloat() / segments.toFloat()
-                    val x = w * t
-                    val baseDiagonalY = h * (0.82f - 0.64f * t)
-                    val primaryWaveOffset = sin(t * Math.PI.toFloat() * 2.2f - phase) * primaryAmp +
-                        cos(t * Math.PI.toFloat() * 1.1f - phase * 0.5f) * (primaryAmp * 0.45f)
-                    val secondaryWaveOffset = sin(t * Math.PI.toFloat() * 1.8f - phase + 1.1f) * secondaryAmp
-                    val y1 = baseDiagonalY + primaryWaveOffset
-                    val y2 = h * (0.86f - 0.72f * t) + secondaryWaveOffset
-
-                    if (i == 0) {
-                        wavePath.moveTo(x, y1)
-                        secondaryWavePath.moveTo(x, y2)
-                    } else {
-                        wavePath.lineTo(x, y1)
-                        secondaryWavePath.lineTo(x, y2)
-                    }
-                }
-
-                val ribbonBrush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        accent.copy(alpha = 0.16f),
-                        secondaryAccent.copy(alpha = 0.20f),
-                        Color.Transparent
-                    ),
-                    start = Offset(0f, h * 0.82f),
-                    end = Offset(w, h * 0.18f)
-                )
-                drawPath(
-                    path = wavePath,
-                    brush = ribbonBrush,
-                    style = Stroke(width = maxDim * 0.085f, cap = StrokeCap.Round)
-                )
-                drawPath(
-                    path = wavePath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.14f),
-                            accent.copy(alpha = 0.28f),
-                            secondaryAccent.copy(alpha = 0.24f),
-                            Color.Transparent
-                        ),
-                        start = Offset(0f, h * 0.82f),
-                        end = Offset(w, h * 0.18f)
-                    ),
-                    style = Stroke(width = 2.2f, cap = StrokeCap.Round)
-                )
-                drawPath(
-                    path = secondaryWavePath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            secondaryAccent.copy(alpha = 0.15f),
-                            accent.copy(alpha = 0.18f),
-                            Color.Transparent
-                        ),
-                        start = Offset(w * 0.08f, h * 0.86f),
-                        end = Offset(w * 0.92f, h * 0.14f)
-                    ),
-                    style = Stroke(width = 1.4f, cap = StrokeCap.Round)
-                )
-
-                // 4. Subtle ambient stardust light nodes with gentle wave bobbing
-                val starNormalizedOffsets = arrayOf(
-                    0.12f to 0.22f,
-                    0.28f to 0.74f,
-                    0.44f to 0.15f,
-                    0.63f to 0.84f,
-                    0.82f to 0.26f,
-                    0.91f to 0.64f,
-                    0.18f to 0.52f,
-                    0.73f to 0.42f
-                )
-                for ((idx, pair) in starNormalizedOffsets.withIndex()) {
-                    val (nx, ny) = pair
-                    val sx = w * nx
-                    val sy = h * ny + sin(phase + idx * 0.9f) * 3.5f
-                    drawCircle(
-                        color = accent.copy(alpha = 0.20f),
-                        radius = 3.5f,
-                        center = Offset(sx, sy)
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.42f),
-                        radius = 1.3f,
-                        center = Offset(sx, sy)
-                    )
-                }
             }
     }
 }
 
 @Composable
 fun InfinityTheme(
-    accentColorArgb: Long = 0xFF38BDF8L,
+    accentColorArgb: Long = InfinityColors.DefaultAccentArgb,
+    backdropGlowColorArgb: Long = accentColorArgb,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     content: @Composable () -> Unit
 ) {
     val targetAccent = remember(accentColorArgb) { Color(accentColorArgb) }
+    val targetBackdropGlow = remember(backdropGlowColorArgb) { Color(backdropGlowColorArgb) }
 
     val scheme = remember(targetAccent) {
         darkColorScheme(
             primary = targetAccent,
             onPrimary = InfinityColors.ObsidianBase,
-            primaryContainer = targetAccent.copy(alpha = 0.18f),
+            primaryContainer = targetAccent.copy(alpha = 0.16f),
             onPrimaryContainer = InfinityColors.TextPrimary,
-            secondary = targetAccent.copy(alpha = 0.82f),
+            secondary = InfinityColors.BrushedSilverMid,
             onSecondary = InfinityColors.ObsidianBase,
             background = InfinityColors.ObsidianBase,
             onBackground = InfinityColors.TextPrimary,
@@ -430,6 +318,7 @@ fun InfinityTheme(
     }
     CompositionLocalProvider(
         LocalAccentColor provides targetAccent,
+        LocalBackdropGlowColor provides targetBackdropGlow,
         LocalButtonGlyphStyle provides buttonGlyphStyle,
         LocalButtonGlyphGeneration provides resolvedGen
     ) {

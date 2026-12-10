@@ -212,22 +212,17 @@ fun NeonGradientActionPill(
     modifier: Modifier = Modifier
 ) {
     val pillShape = RoundedCornerShape(999.dp)
-    val gradientColors = if (enabled) {
-        listOf(accent, InfinityColors.NeonViolet)
-    } else {
-        listOf(InfinityColors.SurfaceElevated, InfinityColors.SurfaceCard)
-    }
-    val textColor = if (enabled) InfinityColors.SpaceBase else InfinityColors.TextMuted
+    val bgColor = if (enabled) accent else InfinityColors.ObsidianElevated
+    val textColor = if (enabled) highContrastOnAccent(accent) else InfinityColors.TextMuted
     Surface(
         shape = pillShape,
-        color = Color.Transparent,
+        color = bgColor,
         border = BorderStroke(
             width = 1.dp,
-            color = if (enabled) Color.White.copy(alpha = 0.28f) else InfinityColors.BorderSubtle
+            color = if (enabled) Color.White.copy(alpha = 0.18f) else InfinityColors.HairlineBorder
         ),
         modifier = modifier
             .clip(pillShape)
-            .background(Brush.horizontalGradient(gradientColors), pillShape)
             .clickable(enabled = enabled, onClick = onClick)
     ) {
         Row(
@@ -255,7 +250,7 @@ fun NeonGradientActionPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 color = textColor,
                 maxLines = 1,
                 softWrap = false,
@@ -628,16 +623,11 @@ fun ConsoleFocusRowShell(
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
                     val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
-                    // Outer holographic neon halo
+                    // Soft single-tone outer halo
                     drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.28f * p),
-                                InfinityColors.AuroraViolet.copy(alpha = 0.20f * p)
-                            )
-                        ),
+                        color = accent.copy(alpha = 0.20f * p),
                         cornerRadius = cr,
-                        style = Stroke(width = 5.5.dp.toPx())
+                        style = Stroke(width = 4.dp.toPx())
                     )
                 }
             }
@@ -652,51 +642,30 @@ fun ConsoleFocusRowShell(
                         )
                     )
                 )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.05f + 0.16f * p),
-                            InfinityColors.AuroraViolet.copy(alpha = 0.02f + 0.10f * p),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.25f, size.height * 0.45f),
-                        radius = size.maxDimension * 0.85f
+                if (p > 0.01f) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.08f * p),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.20f, size.height * 0.45f),
+                            radius = size.maxDimension * 0.80f
+                        )
                     )
-                )
+                }
             }
             .drawWithContent {
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.1.dp.toPx(), 1.95.dp.toPx(), p)
-                val borderBrush = Brush.linearGradient(
-                    colors = listOf(
-                        lerp(InfinityColors.GlassRimHighlight, Color.White.copy(alpha = 0.82f), p),
-                        lerp(accent.copy(alpha = 0.28f), accent, p),
-                        lerp(InfinityColors.HairlineBorder, InfinityColors.AuroraViolet.copy(alpha = 0.88f), p)
-                    )
-                )
+                val borderW = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p)
+                val borderColor = lerp(InfinityColors.HairlineBorder, accent, p)
                 drawOutline(
                     outline = outline,
-                    brush = borderBrush,
+                    color = borderColor,
                     style = Stroke(width = borderW)
                 )
-                if (p > 0.05f) {
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.65f * p),
-                                accent.copy(alpha = 0.80f * p),
-                                Color.Transparent
-                            )
-                        ),
-                        start = Offset(size.width * 0.12f, 1.dp.toPx()),
-                        end = Offset(size.width * 0.88f, 1.dp.toPx()),
-                        strokeWidth = 1.5.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
             }
             .focusProperties { canFocus = false }
             .then(
@@ -1787,7 +1756,7 @@ fun ConsoleModalBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.78f))
+            .background(InfinityColors.ModalScrim)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -1803,15 +1772,23 @@ fun ConsoleModalBackdrop(
             enter = ConsoleMotion.modalEnterTransition(),
             exit = ConsoleMotion.modalExitTransition()
         ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
-                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
+            val modalShape = RoundedCornerShape(14.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
                     .widthIn(max = maxWidthDp.dp)
                     .heightIn(max = 600.dp)
                     .fillMaxHeight(maxHeightFraction)
+                    .clip(modalShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                InfinityColors.ModalSurfaceTop,
+                                InfinityColors.ModalSurfaceBottom
+                            )
+                        )
+                    )
+                    .border(1.dp, InfinityColors.HairlineBorder, modalShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -1855,7 +1832,7 @@ fun ConsoleOptionsOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.SpaceBase.copy(alpha = 0.80f))
+            .background(InfinityColors.ModalScrim)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -1871,13 +1848,21 @@ fun ConsoleOptionsOverlay(
             enter = ConsoleMotion.modalEnterTransition(),
             exit = ConsoleMotion.modalExitTransition()
         ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
-                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
+            val modalShape = RoundedCornerShape(14.dp)
+            Box(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
                     .fillMaxWidth()
+                    .clip(modalShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                InfinityColors.ModalSurfaceTop,
+                                InfinityColors.ModalSurfaceBottom
+                            )
+                        )
+                    )
+                    .border(1.dp, InfinityColors.HairlineBorder, modalShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null

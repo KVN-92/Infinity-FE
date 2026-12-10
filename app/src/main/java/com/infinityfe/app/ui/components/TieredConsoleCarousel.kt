@@ -133,10 +133,11 @@ fun TieredConsolesCarouselView(
     testTagPrefix: String = "consoles",
     headerEndInset: Dp = 68.dp,
     accentOverride: Color? = null,
-    secondaryAccentOverride: Color = InfinityColors.AuroraMagenta,
+    secondaryAccentOverride: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier
 ) {
     if (tiers.isEmpty()) return
+    val unifiedAccent = accentOverride ?: LocalAccentColor.current
 
     val activeTierIndex = remember(tiers, highlightedTileId) {
         tiers.indexOfFirst { grp -> grp.tiles.any { it.id == highlightedTileId } }
@@ -393,13 +394,10 @@ fun TieredConsolesCarouselView(
                     .zIndex(3f)
             ) {
                 if (prevTier != null) {
-                    val prevAccent = remember(prevTier.tier.accentHex, accentOverride) {
-                        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(prevTier.tier.accentHex, InfinityColors.NeonCyan)
-                    }
                     TierDirectionalArrowPill(
                         isUp = true,
                         targetTierTitle = prevTier.tier.title,
-                        accent = prevAccent,
+                        accent = unifiedAccent,
                         nudgeDpState = arrowNudgeDpState,
                         compact = compactHeight,
                         onClick = { selectVerticalTier(currentVerticalPage - 1) },
@@ -419,13 +417,10 @@ fun TieredConsolesCarouselView(
                     .zIndex(3f)
             ) {
                 if (nextTier != null) {
-                    val nextAccent = remember(nextTier.tier.accentHex, accentOverride) {
-                        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(nextTier.tier.accentHex, InfinityColors.NeonCyan)
-                    }
                     TierDirectionalArrowPill(
                         isUp = false,
                         targetTierTitle = nextTier.tier.title,
-                        accent = nextAccent,
+                        accent = unifiedAccent,
                         nudgeDpState = arrowNudgeDpState,
                         compact = compactHeight,
                         onClick = { selectVerticalTier(currentVerticalPage + 1) },
@@ -462,16 +457,7 @@ private fun TierDirectionalArrowPill(
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = InfinityColors.GlassSurfaceTop,
-        border = BorderStroke(
-            width = 1.15.dp,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    InfinityColors.GlassRimHighlight,
-                    accent.copy(alpha = 0.58f),
-                    InfinityColors.AuroraViolet.copy(alpha = 0.45f)
-                )
-            )
-        ),
+        border = BorderStroke(1.dp, InfinityColors.HairlineBorderFocus),
         modifier = modifier
             .focusProperties { canFocus = false }
             .clickable(onClick = onClick)
@@ -528,9 +514,7 @@ private fun VerticalTierRailIndicator(
     ) {
         tiers.forEachIndexed { idx, group ->
             val isActive = idx == activeTierIndex
-            val tierAccent = remember(group.tier.accentHex, accent, accentOverride) {
-                accentOverride ?: DynamicPaletteExtractor.parseColorSafe(group.tier.accentHex, accent)
-            }
+            val tierAccent = accentOverride ?: accent
             val progressState = animateFloatAsState(
                 targetValue = if (isActive) 1f else 0f,
                 animationSpec = ConsoleMotion.ContainerSpring,
@@ -577,12 +561,10 @@ private fun TierCarouselSection(
     onOpenTile: (String) -> Unit,
     testTagPrefix: String,
     accentOverride: Color? = null,
-    secondaryAccentOverride: Color = InfinityColors.NeonViolet
+    secondaryAccentOverride: Color = LocalAccentColor.current
 ) {
     val accent = LocalAccentColor.current
-    val tierAccent = remember(group.tier.accentHex, accent, accentOverride) {
-        accentOverride ?: DynamicPaletteExtractor.parseColorSafe(group.tier.accentHex, accent)
-    }
+    val tierAccent = accentOverride ?: accent
     val tierFocusFactorState = animateFloatAsState(
         targetValue = if (isTierActive) 1f else 0f,
         animationSpec = ConsoleMotion.FocusSpring,
@@ -894,12 +876,7 @@ private fun TierCarouselSection(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val activeTile = tiles.getOrNull(settledOrCurrentPage)
-                    val dotAccent = remember(activeTile?.accentHex, tierAccent, accentOverride) {
-                        accentOverride ?: activeTile?.let {
-                            DynamicPaletteExtractor.parseColorSafe(it.accentHex, tierAccent)
-                        } ?: tierAccent
-                    }
+                    val dotAccent = accentOverride ?: tierAccent
 
                     if (tiles.size <= 14) {
                         tiles.forEachIndexed { idx, _ ->
@@ -1012,19 +989,7 @@ private fun TierSectionHeader(
             color = if (isActive) InfinityColors.GlassSurfaceTop else InfinityColors.ObsidianBase.copy(alpha = 0.65f),
             border = BorderStroke(
                 width = 1.dp,
-                brush = Brush.horizontalGradient(
-                    colors = if (isActive) {
-                        listOf(
-                            InfinityColors.GlassRimHighlight,
-                            tierAccent.copy(alpha = 0.55f)
-                        )
-                    } else {
-                        listOf(
-                            InfinityColors.HairlineBorder,
-                            InfinityColors.HairlineBorder
-                        )
-                    }
-                )
+                color = if (isActive) InfinityColors.HairlineBorderFocus else InfinityColors.HairlineBorder
             )
         ) {
             Row(
@@ -1034,9 +999,9 @@ private fun TierSectionHeader(
             ) {
                 Text(
                     text = formattedCounter,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     fontFamily = InfinityMonoFont,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     color = if (isActive) InfinityColors.TextPrimary else InfinityColors.TextMuted,
                     maxLines = 1,
                     softWrap = false
@@ -1245,15 +1210,9 @@ private fun StylizedBrandWordmark(
                         lineTo(c.x - innerR, c.y)
                         close()
                     }
-                    val diamondBrush = Brush.linearGradient(
-                        colors = listOf(
-                            InfinityColors.AuroraCyan.copy(alpha = contentAlpha),
-                            InfinityColors.AuroraMagenta.copy(alpha = contentAlpha)
-                        )
-                    )
-                    drawPath(outerDiamond, color = tierAccent.copy(alpha = if (isActive) 0.22f else 0.10f))
-                    drawPath(outerDiamond, brush = diamondBrush, style = Stroke(width = 1.7.dp.toPx(), join = StrokeJoin.Round))
-                    drawPath(innerDiamond, brush = diamondBrush)
+                    drawPath(outerDiamond, color = tierAccent.copy(alpha = if (isActive) 0.18f else 0.08f))
+                    drawPath(outerDiamond, color = accentTint, style = Stroke(width = 1.7.dp.toPx(), join = StrokeJoin.Round))
+                    drawPath(innerDiamond, color = accentTint)
                 }
                 Text(
                     text = "QUICK VIEWS",

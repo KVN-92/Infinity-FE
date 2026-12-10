@@ -20,7 +20,7 @@ object DynamicPaletteExtractor {
     private val parsedHexCache = ConcurrentHashMap<String, Color>()
     private val extractedAccentCache = LruCache<String, Long>(256)
 
-    fun parseColorSafe(hex: String?, fallback: Color = Color(0xFF38BDF8)): Color {
+    fun parseColorSafe(hex: String?, fallback: Color = InfinityColors.DefaultAccent): Color {
         if (hex.isNullOrBlank()) return fallback
         val normalized = hex.trim()
         parsedHexCache[normalized]?.let { return it }
@@ -33,15 +33,24 @@ object DynamicPaletteExtractor {
         }.getOrDefault(fallback)
     }
 
+    fun parseColorArgb(hex: String?, fallbackArgb: Long = InfinityColors.DefaultAccentArgb): Long {
+        val parsed = parseColorSafe(hex, Color(fallbackArgb))
+        return parsed.toArgb().toLong() and 0xFFFFFFFFL
+    }
+
+    /**
+     * Extracts a tasteful, desaturated ambient tint from cover artwork for the subtle
+     * Local Library radial backdrop wash while leaving all UI chrome locked to the user's accent.
+     */
     suspend fun extractAccentArgb(
         context: Context,
         imagePathOrUri: String?,
         fallbackHex: String,
         dynamicEnabled: Boolean
     ): Long {
-        val fallbackColor = parseColorSafe(fallbackHex)
+        val fallbackArgb = parseColorArgb(fallbackHex)
         if (!dynamicEnabled || imagePathOrUri.isNullOrBlank()) {
-            return ensureOledLegible(fallbackColor.toArgb()).toLong() and 0xFFFFFFFFL
+            return fallbackArgb
         }
 
         val cacheKey = imagePathOrUri
@@ -63,17 +72,17 @@ object DynamicPaletteExtractor {
                 (drawable as? BitmapDrawable)?.bitmap
             }
             if (bitmap == null) {
-                return@withContext ensureOledLegible(fallbackColor.toArgb()).toLong() and 0xFFFFFFFFL
+                return@withContext fallbackArgb
             }
 
             val palette = Palette.from(bitmap).maximumColorCount(16).generate()
-            val rawRgb = palette.vibrantSwatch?.rgb
-                ?: palette.lightVibrantSwatch?.rgb
-                ?: palette.mutedSwatch?.rgb
+            val rawRgb = palette.mutedSwatch?.rgb
+                ?: palette.vibrantSwatch?.rgb
+                ?: palette.lightMutedSwatch?.rgb
                 ?: palette.dominantSwatch?.rgb
-                ?: fallbackColor.toArgb()
+                ?: fallbackArgb.toInt()
 
-            val resolved = ensureOledLegible(rawRgb).toLong() and 0xFFFFFFFFL
+            val resolved = softenBackdropTint(rawRgb).toLong() and 0xFFFFFFFFL
             synchronized(extractedAccentCache) {
                 extractedAccentCache.put(cacheKey, resolved)
             }
@@ -81,13 +90,12 @@ object DynamicPaletteExtractor {
         }
     }
 
-    private fun ensureOledLegible(argb: Int): Int {
+    private fun softenBackdropTint(argb: Int): Int {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(argb, hsl)
-        // Guarantee vividness and legibility against #000000 AMOLED canvas
-        if (hsl[1] < 0.45f) hsl[1] = 0.55f
-        if (hsl[2] < 0.56f) hsl[2] = 0.60f
-        if (hsl[2] > 0.78f) hsl[2] = 0.74f
+        // Restrain saturation and luminance so backdrop glows stay calm and never clash with obsidian UI
+        hsl[1] = hsl[1].coerceIn(0.24f, 0.50f)
+        hsl[2] = hsl[2].coerceIn(0.46f, 0.64f)
         return ColorUtils.HSLToColor(hsl)
     }
 }
