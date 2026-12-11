@@ -56,8 +56,9 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.shouldSecondaryActivityFinish
+import com.infinityfe.app.display.shouldSecondaryConsumeControllerKey
 import com.infinityfe.app.display.shouldSecondaryMoveToBackground
-import com.infinityfe.app.display.shouldSecondaryWindowBeFocusable
+import com.infinityfe.app.display.shouldSecondaryOwnTextEdit
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.components.hideAndroidSoftKeyboard
@@ -253,12 +254,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
             finish()
             return
         }
-        val initialSwapped = intent?.getBooleanExtra(EXTRA_INITIAL_SCREEN_SWAPPED, false) == true
-        if (initialSwapped) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        } else {
-            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        }
+        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         markInstanceAlive()
 
@@ -365,7 +361,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 if (shouldSecondaryActivityFinish(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays)) {
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
-                    window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                     markInstanceNotAliveIfCurrent()
                     if (coord.activeSession == null) {
                         MainActivity.transferFocusToPrimaryDisplay(
@@ -405,28 +400,22 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     ProvideThorDisplayMetrics {
                         val secondaryRootFocusRequester = remember { FocusRequester() }
                         var secondaryHasFocus by remember { mutableStateOf(false) }
-                        val secondaryShouldBeFocusable = shouldSecondaryWindowBeFocusable(
-                            isScreenSwapped = uiState.settings.isScreenSwapped,
-                            activeTextEditId = coord.activeTextEditId,
-                            appDrawerOnPrimaryTop = coord.appDrawerOnPrimaryTop
-                        )
                         LaunchedEffect(
                             uiState.isHydrated,
-                            secondaryShouldBeFocusable,
                             uiState.settings.isScreenSwapped
                         ) {
                             if (!uiState.isHydrated) return@LaunchedEffect
-                            if (secondaryShouldBeFocusable) {
-                                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-                                if (uiState.settings.isScreenSwapped) {
-                                    delay(245L)
-                                    window.decorView.requestFocus()
-                                    if (!secondaryHasFocus) {
-                                        runCatching { secondaryRootFocusRequester.requestFocus() }
-                                    }
+                            // Never set FLAG_NOT_FOCUSABLE on a live foreground Activity window:
+                            // when Display 1 is Android's top-focused display, FLAG_NOT_FOCUSABLE
+                            // leaves InputDispatcher with no focused window and triggers a 5s ANR.
+                            // Controller events received here forward directly through DualScreenCoordinator.
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                            if (uiState.settings.isScreenSwapped) {
+                                delay(245L)
+                                window.decorView.requestFocus()
+                                if (!secondaryHasFocus) {
+                                    runCatching { secondaryRootFocusRequester.requestFocus() }
                                 }
-                            } else {
-                                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                             }
                         }
 
@@ -474,23 +463,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         applyImmersiveLandscapeSystemBars(window)
-        val coordNow = appContainer.dualScreenCoordinator.state.value
-        val swappedNow = intent.getBooleanExtra(
-            EXTRA_INITIAL_SCREEN_SWAPPED,
-            viewModel.uiState.value.settings.isScreenSwapped
-        )
-        if (
-            shouldSecondaryWindowBeFocusable(
-                isScreenSwapped = swappedNow,
-                activeTextEditId = coordNow.activeTextEditId,
-                appDrawerOnPrimaryTop = coordNow.appDrawerOnPrimaryTop
-            )
-        ) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        } else {
-            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        }
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         markInstanceAlive()
     }
@@ -511,6 +485,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         markInstanceAlive()
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         viewModel.refreshSystemPermissions()
@@ -582,12 +557,21 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private fun handleKeyEvent(event: KeyEvent): Boolean {
         val state = viewModel.uiState.value
         val settings = state.settings
+        if (!state.isHydrated) {
+            return isAlwaysConsumedControllerKey(event)
+        }
         if (state.coordinator.activeTextEditId != null) {
             val action = GamepadKeyMapper.mapKeyEvent(
                 event = event,
                 swapConfirmBack = settings.swapConfirmBackButtons
             )
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            val secondaryOwnsTextEdit = shouldSecondaryOwnTextEdit(
+                isScreenSwapped = settings.isScreenSwapped,
+                activeTextEditId = state.coordinator.activeTextEditId,
+                appDrawerOnPrimaryTop = state.coordinator.appDrawerOnPrimaryTop
+            )
+            if (secondaryOwnsTextEdit &&
+                event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
                 (event.keyCode == KeyEvent.KEYCODE_BUTTON_A ||
                  event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
                  action == GamepadAction.CONFIRM ||
@@ -597,7 +581,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
             ) {
                 return false
             }
-            if (action == GamepadAction.BACK) {
+            if (action == GamepadAction.BACK ||
+                event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+                event.keyCode == KeyEvent.KEYCODE_BACK
+            ) {
                 clearFocusAndKeyboard?.invoke()
                 viewModel.endTextEdit()
                 return true
@@ -609,7 +596,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 viewModel.endTextEdit()
                 return true
             }
-            if (KeyEvent.isGamepadButton(event.keyCode)) {
+            if (isAlwaysConsumedControllerKey(event)) {
                 return true
             }
             return false
@@ -679,7 +666,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (action.allowsKeyRepeat) {
             startKeyHoldRepeat(event.keyCode, action)
         }
-        return handled || (isAlwaysConsumedControllerKey(event) && action != GamepadAction.CONFIRM)
+        return shouldSecondaryConsumeControllerKey(
+            isScreenSwapped = settings.isScreenSwapped,
+            isAlwaysConsumedControllerKey = isAlwaysConsumedControllerKey(event),
+            isConfirmAction = action == GamepadAction.CONFIRM,
+            handled = handled
+        )
     }
 
     private fun dispatchSecondaryAction(action: GamepadAction): Boolean {
@@ -709,6 +701,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         val state = viewModel.uiState.value
+        if (!state.isHydrated) {
+            cancelAnalogHold()
+            return false
+        }
         if (state.coordinator.activeTextEditId != null) {
             cancelAnalogHold()
             return false
@@ -890,14 +886,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
         const val EXTRA_TARGET_DISPLAY_ID = "com.infinityfe.app.extra.TARGET_DISPLAY_ID"
         const val EXTRA_HOST_DISPLAY_ID = "com.infinityfe.app.extra.HOST_DISPLAY_ID"
-        const val EXTRA_INITIAL_SCREEN_SWAPPED = "com.infinityfe.app.extra.INITIAL_SCREEN_SWAPPED"
 
         fun launchOnDisplay(
             context: Context,
             displayId: Int,
             hostDisplayId: Int = Display.DEFAULT_DISPLAY,
-            diagnostics: DiagnosticsLogStore? = null,
-            initialScreenSwapped: Boolean = false
+            diagnostics: DiagnosticsLogStore? = null
         ): Boolean {
             return try {
                 val intent = Intent(context, SecondaryDisplayActivity::class.java).apply {
@@ -907,7 +901,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
                     putExtra(EXTRA_TARGET_DISPLAY_ID, displayId)
                     putExtra(EXTRA_HOST_DISPLAY_ID, hostDisplayId)
-                    putExtra(EXTRA_INITIAL_SCREEN_SWAPPED, initialScreenSwapped)
                 }
                 val am = context.getSystemService(ActivityManager::class.java)
                 val allowed = runCatching {

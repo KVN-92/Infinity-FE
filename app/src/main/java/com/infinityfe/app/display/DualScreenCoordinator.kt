@@ -1978,37 +1978,25 @@ fun shouldSecondaryActivityFinish(
     return !isDualScreenActive || !hasDualDisplays
 }
 
-fun shouldSecondaryWindowBeFocusable(
+fun shouldSecondaryOwnTextEdit(
     isScreenSwapped: Boolean,
     activeTextEditId: String?,
     appDrawerOnPrimaryTop: Boolean
 ): Boolean {
+    if (activeTextEditId == null) return false
     if (isScreenSwapped) return true
-    if (activeTextEditId?.startsWith("companion_notes_") == true) return true
+    if (activeTextEditId.startsWith("companion_notes_")) return true
     if (activeTextEditId == "app_drawer_search" && !appDrawerOnPrimaryTop) return true
     return false
 }
 
-fun shouldReclaimPrimaryDisplayFocus(
-    isMainResumed: Boolean,
-    hasPrimaryWindowFocus: Boolean,
-    isDualScreenActive: Boolean,
+fun shouldSecondaryConsumeControllerKey(
     isScreenSwapped: Boolean,
-    isLaunchingExternalIntent: Boolean,
-    coord: DualScreenUiState
+    isAlwaysConsumedControllerKey: Boolean,
+    isConfirmAction: Boolean,
+    handled: Boolean
 ): Boolean {
-    if (!isMainResumed || hasPrimaryWindowFocus) return false
-    if (!isDualScreenActive || isScreenSwapped) return false
-    if (isLaunchingExternalIntent) return false
-    if (coord.activeSession != null || coord.secondaryExternalActivityOpen) return false
-    if (
-        shouldSecondaryWindowBeFocusable(
-            isScreenSwapped = false,
-            activeTextEditId = coord.activeTextEditId,
-            appDrawerOnPrimaryTop = coord.appDrawerOnPrimaryTop
-        )
-    ) {
-        return false
-    }
-    return true
+    if (handled) return true
+    if (!isAlwaysConsumedControllerKey) return false
+    return !isScreenSwapped || !isConfirmAction
 }

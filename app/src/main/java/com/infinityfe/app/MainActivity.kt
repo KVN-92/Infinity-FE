@@ -60,7 +60,6 @@ import com.infinityfe.app.display.applySystemBars
 import com.infinityfe.app.display.isWithinExternalLaunchGrace
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.display.shouldAutoLaunchSecondaryDisplay
-import com.infinityfe.app.display.shouldReclaimPrimaryDisplayFocus
 import com.infinityfe.app.display.shouldRestoreSecondaryOnPrimaryForeground
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
@@ -113,8 +112,6 @@ class MainActivity : ComponentActivity() {
     private var homeIntentNonce by mutableIntStateOf(0)
     private var primaryFocusRequestNonce by mutableIntStateOf(0)
     private var suppressResumeSecondaryRestoreUntilElapsedMs: Long = 0L
-    private var pendingPrimaryFocusReclaimUntilElapsedMs: Long = 0L
-    private var pendingPrimaryFocusReclaimJob: Job? = null
     private var userLeftMain = false
     private var isLaunchingInternalExternalIntent = false
     private var verticalTestTopBounds: RectF? = null
@@ -424,16 +421,12 @@ class MainActivity : ComponentActivity() {
 
                 if (canRestoreToFront) {
                     lastRestoredSignal = restoreSignal
-                    val launched = SecondaryDisplayActivity.launchOnDisplay(
+                    SecondaryDisplayActivity.launchOnDisplay(
                         context = this@MainActivity,
                         displayId = target.id,
                         hostDisplayId = hostDisplayId,
-                        diagnostics = appContainer.diagnosticsLogStore,
-                        initialScreenSwapped = uiState.settings.isScreenSwapped
+                        diagnostics = appContainer.diagnosticsLogStore
                     )
-                    if (launched) {
-                        armPrimaryFocusReclaim(hostDisplayId, uiState.settings.isScreenSwapped)
-                    }
                     delay(200L)
                     val latestCoord = appContainer.dualScreenCoordinator.state.value
                     val latestElapsed = SystemClock.elapsedRealtime()
@@ -442,16 +435,12 @@ class MainActivity : ComponentActivity() {
                         !isWithinExternalLaunchGrace(latestCoord, latestElapsed) &&
                         !latestCoord.secondaryActivityAlive
                     ) {
-                        val retried = SecondaryDisplayActivity.launchOnDisplay(
+                        SecondaryDisplayActivity.launchOnDisplay(
                             context = this@MainActivity,
                             displayId = target.id,
                             hostDisplayId = hostDisplayId,
-                            diagnostics = appContainer.diagnosticsLogStore,
-                            initialScreenSwapped = uiState.settings.isScreenSwapped
+                            diagnostics = appContainer.diagnosticsLogStore
                         )
-                        if (retried) {
-                            armPrimaryFocusReclaim(hostDisplayId, uiState.settings.isScreenSwapped)
-                        }
                         delay(350L)
                         val retryCoord = appContainer.dualScreenCoordinator.state.value
                         val retryElapsed = SystemClock.elapsedRealtime()
@@ -460,16 +449,12 @@ class MainActivity : ComponentActivity() {
                             !isWithinExternalLaunchGrace(retryCoord, retryElapsed) &&
                             !retryCoord.secondaryActivityAlive
                         ) {
-                            val finalLaunched = SecondaryDisplayActivity.launchOnDisplay(
+                            SecondaryDisplayActivity.launchOnDisplay(
                                 context = this@MainActivity,
                                 displayId = target.id,
                                 hostDisplayId = hostDisplayId,
-                                diagnostics = appContainer.diagnosticsLogStore,
-                                initialScreenSwapped = uiState.settings.isScreenSwapped
+                                diagnostics = appContainer.diagnosticsLogStore
                             )
-                            if (finalLaunched) {
-                                armPrimaryFocusReclaim(hostDisplayId, uiState.settings.isScreenSwapped)
-                            }
                         }
                     }
                 } else if (shouldAutoLaunchMissing) {
@@ -485,16 +470,12 @@ class MainActivity : ComponentActivity() {
                     ) {
                         lastRestoredSignal = restoreSignal
                         consecutiveLaunchAttempts++
-                        val launched = SecondaryDisplayActivity.launchOnDisplay(
+                        SecondaryDisplayActivity.launchOnDisplay(
                             context = this@MainActivity,
                             displayId = target.id,
                             hostDisplayId = hostDisplayId,
-                            diagnostics = appContainer.diagnosticsLogStore,
-                            initialScreenSwapped = uiState.settings.isScreenSwapped
+                            diagnostics = appContainer.diagnosticsLogStore
                         )
-                        if (launched) {
-                            armPrimaryFocusReclaim(hostDisplayId, uiState.settings.isScreenSwapped)
-                        }
                     }
                 }
             }
@@ -618,62 +599,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun armPrimaryFocusReclaim(hostDisplayId: Int, isScreenSwapped: Boolean) {
-        if (isScreenSwapped) {
-            pendingPrimaryFocusReclaimUntilElapsedMs = 0L
-            pendingPrimaryFocusReclaimJob?.cancel()
-            pendingPrimaryFocusReclaimJob = null
-            return
-        }
-        pendingPrimaryFocusReclaimUntilElapsedMs = SystemClock.elapsedRealtime() + 1500L
-        pendingPrimaryFocusReclaimJob?.cancel()
-        pendingPrimaryFocusReclaimJob = lifecycleScope.launch {
-            delay(140L)
-            attemptOneShotPrimaryFocusReclaim(hostDisplayId)
-        }
-    }
-
-    private fun attemptOneShotPrimaryFocusReclaim(hostDisplayId: Int) {
-        val now = SystemClock.elapsedRealtime()
-        if (pendingPrimaryFocusReclaimUntilElapsedMs <= 0L || now > pendingPrimaryFocusReclaimUntilElapsedMs) {
-            return
-        }
-        val state = viewModel.uiState.value
-        val shouldReclaim = shouldReclaimPrimaryDisplayFocus(
-            isMainResumed = isMainResumed,
-            hasPrimaryWindowFocus = hasWindowFocus(),
-            isDualScreenActive = state.isDualScreenActive,
-            isScreenSwapped = state.settings.isScreenSwapped,
-            isLaunchingExternalIntent = isLaunchingInternalExternalIntent,
-            coord = state.coordinator
-        )
-        if (shouldReclaim) {
-            pendingPrimaryFocusReclaimUntilElapsedMs = 0L
-            MainActivity.transferFocusToPrimaryDisplay(
-                context = this@MainActivity,
-                hostDisplayId = hostDisplayId
-            )
-        }
-    }
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            pendingPrimaryFocusReclaimUntilElapsedMs = 0L
-            pendingPrimaryFocusReclaimJob?.cancel()
-            pendingPrimaryFocusReclaimJob = null
             applySystemBars(window = window, immersiveHide = true)
         } else {
             cancelAllInputHolds()
-            val deadline = pendingPrimaryFocusReclaimUntilElapsedMs
-            if (deadline > 0L && SystemClock.elapsedRealtime() <= deadline) {
-                val hostId = currentDisplayId()
-                pendingPrimaryFocusReclaimJob?.cancel()
-                pendingPrimaryFocusReclaimJob = lifecycleScope.launch {
-                    delay(60L)
-                    attemptOneShotPrimaryFocusReclaim(hostId)
-                }
-            }
         }
     }
 
@@ -688,9 +619,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_FOCUS_PRIMARY_DISPLAY, false)) {
-            pendingPrimaryFocusReclaimUntilElapsedMs = 0L
-            pendingPrimaryFocusReclaimJob?.cancel()
-            pendingPrimaryFocusReclaimJob = null
             suppressResumeSecondaryRestoreUntilElapsedMs = SystemClock.elapsedRealtime() + 1000L
             userLeftMain = false
             isLaunchingInternalExternalIntent = false
@@ -757,11 +685,6 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         isMainResumed = false
-        pendingPrimaryFocusReclaimJob?.cancel()
-        pendingPrimaryFocusReclaimJob = null
-        if (userLeftMain || isLaunchingInternalExternalIntent) {
-            pendingPrimaryFocusReclaimUntilElapsedMs = 0L
-        }
         cancelAllInputHolds()
     }
 
@@ -778,9 +701,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        pendingPrimaryFocusReclaimJob?.cancel()
-        pendingPrimaryFocusReclaimJob = null
-        pendingPrimaryFocusReclaimUntilElapsedMs = 0L
         cancelAllInputHolds()
     }
 

@@ -1557,51 +1557,58 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun secondaryWindowFocusabilityOnlyEnablesWhenSwappedOrEditingBottomField() {
+    fun secondaryTextEditOwnershipMatchesScreenSwapAndBottomFields() {
         assertFalse(
-            shouldSecondaryWindowBeFocusable(
+            shouldSecondaryOwnTextEdit(
                 isScreenSwapped = false,
                 activeTextEditId = null,
                 appDrawerOnPrimaryTop = false
             )
         )
-        assertTrue(
-            shouldSecondaryWindowBeFocusable(
+        assertFalse(
+            shouldSecondaryOwnTextEdit(
                 isScreenSwapped = true,
                 activeTextEditId = null,
                 appDrawerOnPrimaryTop = false
             )
         )
         assertTrue(
-            shouldSecondaryWindowBeFocusable(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = true,
+                activeTextEditId = "library_search",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryOwnTextEdit(
                 isScreenSwapped = false,
                 activeTextEditId = "companion_notes_42",
                 appDrawerOnPrimaryTop = false
             )
         )
         assertTrue(
-            shouldSecondaryWindowBeFocusable(
+            shouldSecondaryOwnTextEdit(
                 isScreenSwapped = false,
                 activeTextEditId = "app_drawer_search",
                 appDrawerOnPrimaryTop = false
             )
         )
         assertFalse(
-            shouldSecondaryWindowBeFocusable(
+            shouldSecondaryOwnTextEdit(
                 isScreenSwapped = false,
                 activeTextEditId = "app_drawer_search",
                 appDrawerOnPrimaryTop = true
             )
         )
         assertFalse(
-            shouldSecondaryWindowBeFocusable(
+            shouldSecondaryOwnTextEdit(
                 isScreenSwapped = false,
                 activeTextEditId = "library_search",
                 appDrawerOnPrimaryTop = false
             )
         )
         assertFalse(
-            shouldSecondaryWindowBeFocusable(
+            shouldSecondaryOwnTextEdit(
                 isScreenSwapped = false,
                 activeTextEditId = "wiz_romm_url",
                 appDrawerOnPrimaryTop = false
@@ -1610,120 +1617,47 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun primaryDisplayFocusReclaimPolicyGuardsAgainstLoopsAndActiveSessions() {
-        val baseCoord = DualScreenUiState()
+    fun secondaryControllerKeyConsumptionLocksBottomWhenUnswapped() {
         assertTrue(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
+            shouldSecondaryConsumeControllerKey(
                 isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord
+                isAlwaysConsumedControllerKey = false,
+                isConfirmAction = true,
+                handled = true
             )
         )
-
-        assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = true,
-                isDualScreenActive = true,
+        // Unswapped bottom display is strictly touch-only: absorb even unhandled CONFIRM so it never clicks bottom UI.
+        assertTrue(
+            shouldSecondaryConsumeControllerKey(
                 isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord
+                isAlwaysConsumedControllerKey = true,
+                isConfirmAction = true,
+                handled = false
             )
         )
+        // Swapped secondary display hosts Primary Top UI: preserve CONFIRM passthrough when unhandled.
         assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = false,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
-                isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord
-            )
-        )
-        assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = false,
-                isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord
-            )
-        )
-        assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
+            shouldSecondaryConsumeControllerKey(
                 isScreenSwapped = true,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord
+                isAlwaysConsumedControllerKey = true,
+                isConfirmAction = true,
+                handled = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryConsumeControllerKey(
+                isScreenSwapped = true,
+                isAlwaysConsumedControllerKey = true,
+                isConfirmAction = false,
+                handled = false
             )
         )
         assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
+            shouldSecondaryConsumeControllerKey(
                 isScreenSwapped = false,
-                isLaunchingExternalIntent = true,
-                coord = baseCoord
-            )
-        )
-        assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
-                isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord.copy(
-                    activeSession = ActiveGameSession(
-                        gameId = 1L,
-                        title = "Test",
-                        platformId = "snes",
-                        platformName = "SNES",
-                        coverArtPath = null,
-                        heroArtPath = null,
-                        notes = "",
-                        startedAtMs = 1000L,
-                        emulatorName = "Snes9x",
-                        emulatorUsesDualScreen = false
-                    )
-                )
-            )
-        )
-        assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
-                isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord.copy(secondaryExternalActivityOpen = true)
-            )
-        )
-        assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
-                isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord.copy(activeTextEditId = "companion_notes_1")
-            )
-        )
-        assertFalse(
-            shouldReclaimPrimaryDisplayFocus(
-                isMainResumed = true,
-                hasPrimaryWindowFocus = false,
-                isDualScreenActive = true,
-                isScreenSwapped = false,
-                isLaunchingExternalIntent = false,
-                coord = baseCoord.copy(activeTextEditId = "app_drawer_search", appDrawerOnPrimaryTop = false)
+                isAlwaysConsumedControllerKey = false,
+                isConfirmAction = false,
+                handled = false
             )
         )
     }
