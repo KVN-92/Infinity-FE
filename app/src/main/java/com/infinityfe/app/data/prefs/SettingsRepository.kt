@@ -26,8 +26,9 @@ const val BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
 const val MIN_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MIN_DOCK_SLOTS
 const val MAX_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MAX_DOCK_SLOTS
 const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
-const val DEFAULT_UI_SOUND_VOLUME = 0.75f
-const val DEFAULT_MUSIC_VOLUME = 0.65f
+const val DEFAULT_UI_SOUND_VOLUME = 0.55f
+const val DEFAULT_MUSIC_VOLUME = 0.45f
+const val DEFAULT_HOME_MUSIC_ENABLED = true
 
 fun normalizeBottomDockSlotCount(count: Int): Int =
     count.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
@@ -276,7 +277,7 @@ data class AppSettings(
     val hapticFeedbackEnabled: Boolean = true,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
-    val homeMusicEnabled: Boolean = false,
+    val homeMusicEnabled: Boolean = DEFAULT_HOME_MUSIC_ENABLED,
     val analogDeadzone: Float = 0.55f,
     val dynamicAccentEnabled: Boolean = true,
     val fixedAccentHex: String = "AUTO",
@@ -429,7 +430,7 @@ class SettingsRepository(
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
             uiSoundVolume = (prefs[Keys.UI_SOUND_VOLUME] ?: DEFAULT_UI_SOUND_VOLUME).coerceIn(0f, 1f),
             musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: DEFAULT_MUSIC_VOLUME).coerceIn(0f, 1f),
-            homeMusicEnabled = prefs[Keys.HOME_MUSIC_ENABLED] ?: false,
+            homeMusicEnabled = prefs[Keys.HOME_MUSIC_ENABLED] ?: DEFAULT_HOME_MUSIC_ENABLED,
             analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: 0.55f).coerceIn(0.20f, 0.85f),
             dynamicAccentEnabled = prefs[Keys.DYNAMIC_ACCENT_ENABLED] ?: true,
             fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX] ?: "AUTO",

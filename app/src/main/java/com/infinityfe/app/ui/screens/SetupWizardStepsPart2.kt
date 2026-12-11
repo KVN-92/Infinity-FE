@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
@@ -1828,8 +1829,8 @@ internal fun WizardSummaryStep(
             }
             WizardCompactToggleCard(
                 focusKey = "wiz_sum_scan",
-                title = "Find Games & Art on Start",
-                subtitle = "Scans folders and downloads missing box art",
+                title = "Find Games & Art",
+                subtitle = "Scans folders and fetches missing box art",
                 icon = Icons.Rounded.Refresh,
                 checked = wiz.scanAndScrapeOnLaunch,
                 isFocused = fScan,
@@ -1871,6 +1872,32 @@ internal fun WizardSummaryStep(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+            )
+
+            val homeMusicOn = uiState.settings.homeMusicEnabled
+            val (iMusic, fMusic) = scope.register("sum_home_music_toggle", row = 2, col = 2) {
+                viewModel.setHomeMusicEnabled(!homeMusicOn)
+            }
+            WizardCompactToggleCard(
+                focusKey = "wiz_sum_home_music",
+                title = "Home Menu Music",
+                subtitle = "Cozy 87 BPM lounge song while browsing",
+                icon = Icons.Rounded.MusicNote,
+                checked = homeMusicOn,
+                isFocused = fMusic,
+                isControllerMode = scope.isControllerMode,
+                accent = InfinityColors.CyberPurple,
+                compact = compact,
+                onFocused = { scope.onSelectIndex(iMusic) },
+                onToggle = {
+                    viewModel.onTouchInput()
+                    scope.onSelectIndex(iMusic)
+                    viewModel.setHomeMusicEnabled(!homeMusicOn)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("wizard_home_music_toggle")
             )
         }
     }

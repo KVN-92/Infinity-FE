@@ -3014,10 +3014,16 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setUiSoundVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
+        val previous = uiState.value.settings.uiSoundVolume
         viewModelScope.launch { settingsRepo.setUiSoundVolume(clamped) }
         if (clamped > 0.005f) {
+            val previewKind = if (clamped < previous - 0.001f) {
+                UiSoundKind.MOVE_LEFT
+            } else {
+                UiSoundKind.MOVE_RIGHT
+            }
             InfinityAudioBridge.playUiSound(
-                kind = UiSoundKind.MOVE,
+                kind = previewKind,
                 previewVolumeOverride = clamped
             )
         }

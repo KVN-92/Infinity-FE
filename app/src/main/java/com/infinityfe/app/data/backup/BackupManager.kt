@@ -19,6 +19,7 @@ import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
+import com.infinityfe.app.data.prefs.DEFAULT_HOME_MUSIC_ENABLED
 import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
 import com.infinityfe.app.data.prefs.DualScreenPreset
@@ -54,7 +55,7 @@ data class BackupSettingsSnapshot(
     val hapticFeedbackEnabled: Boolean = true,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
-    val homeMusicEnabled: Boolean = false,
+    val homeMusicEnabled: Boolean = DEFAULT_HOME_MUSIC_ENABLED,
     val analogDeadzone: Float = 0.55f,
     val dynamicAccentEnabled: Boolean = true,
     val fixedAccentHex: String = "AUTO",

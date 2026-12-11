@@ -216,7 +216,11 @@ fun SetupWizardBottomPreview(
                 LargeWizardChecklistCard(
                     icon = Icons.Rounded.RocketLaunch,
                     title = "Ready to Play",
-                    statusText = if (step == 7) "Review & Launch Infinity FE" else "Finish Setup to Start Playing",
+                    statusText = if (step == 7) {
+                        "${if (settings.homeMusicEnabled) "Home Music On" else "Home Music Off"} • Review & Launch"
+                    } else {
+                        "Finish Setup to Start Playing"
+                    },
                     accent = InfinityColors.NeonCyan,
                     isCompleted = false,
                     isCurrent = step == 7

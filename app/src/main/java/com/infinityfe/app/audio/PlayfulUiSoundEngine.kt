@@ -10,53 +10,64 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlin.random.Random
 
 /**
- * Five distinct playful sonic families for UI feedback across controller and touchscreen.
+ * Deterministic sonic families for UI feedback across controller and touchscreen:
+ * - Four distinct spatial felt-marimba directional tones ([MOVE_UP], [MOVE_RIGHT], [MOVE_LEFT], [MOVE_DOWN])
+ * - Consistent fixed mellow F-major signatures for [CONFIRM], [BACK], [TAB_PREV], [TAB_NEXT], and [GAME_LAUNCH].
  */
 enum class UiSoundKind {
+    MOVE_UP,
+    MOVE_RIGHT,
+    MOVE_LEFT,
+    MOVE_DOWN,
+    /** Generic non-directional touch selection highlight (resolves deterministically to settled [MOVE_RIGHT] tone). */
     MOVE,
     CONFIRM,
     BACK,
     TAB_PREV,
     TAB_NEXT,
-    GAME_LAUNCH
+    GAME_LAUNCH;
+
+    val isDirectionalMove: Boolean
+        get() = this == MOVE_UP ||
+            this == MOVE_RIGHT ||
+            this == MOVE_LEFT ||
+            this == MOVE_DOWN ||
+            this == MOVE
 }
 
 /**
- * Selects notes randomly from a harmonious 6-note C Major-9th / Pentatonic chord
- * (`C5, D5, E5, G5, A5, B5`) while strictly preventing back-to-back identical repeats so
- * rapid navigation always feels musical, organic, and never monotonous or jarring.
+ * Four distinct deterministic spatial directions mapped to mellow mid-range F-major felt-marimba tones:
+ * - [DOWN]  -> `C4` (`261.63 Hz`, grounded lower fifth)
+ * - [LEFT]  -> `F4` (`349.23 Hz`, settled warm tonic root)
+ * - [RIGHT] -> `G4` (`392.00 Hz`, gently advancing warm ninth)
+ * - [UP]    -> `A4` (`440.00 Hz`, mellow uplifting major third)
  */
-class PentatonicMoveSelector(
-    private val noteCount: Int = PlayfulUiSoundSynthesizer.PENTATONIC_MOVE_FREQS_HZ.size,
-    private val random: Random = Random.Default
-) {
-    private var lastIndex: Int = -1
+enum class MoveDirectionTone(val index: Int, val frequencyHz: Float) {
+    DOWN(0, 261.63f),
+    LEFT(1, 349.23f),
+    RIGHT(2, 392.00f),
+    UP(3, 440.00f);
 
-    fun nextNoteIndex(): Int {
-        if (noteCount <= 1) return 0
-        var candidate = random.nextInt(noteCount - 1)
-        if (lastIndex >= 0 && candidate >= lastIndex) {
-            candidate += 1
+    companion object {
+        fun forSoundKind(kind: UiSoundKind): MoveDirectionTone = when (kind) {
+            UiSoundKind.MOVE_DOWN -> DOWN
+            UiSoundKind.MOVE_LEFT -> LEFT
+            UiSoundKind.MOVE_RIGHT -> RIGHT
+            UiSoundKind.MOVE_UP -> UP
+            else -> RIGHT
         }
-        lastIndex = candidate
-        return candidate
-    }
-
-    fun nextMicroPitchRate(): Float {
-        // Gentle ±1.1% organic mallet humanization
-        return 0.989f + random.nextFloat() * 0.022f
     }
 }
 
 /**
  * Anti-annoyance fast-scroll governor:
- * - Single taps (`elapsed >= 170ms`): crisp full-volume marimba pluck (`1.0f` gain, `46ms` min gate)
- * - Brisk taps (`115ms..170ms`): softened `0.72f` gain (`56ms` min gate)
- * - Held rapid scrolling (`< 115ms` streak): throttles trigger rate to `84ms` and ducks gain to
- *   `0.38f` so flying through hundreds of games produces a soft, relaxing wooden purr.
+ * - Single deliberate taps (`elapsed >= 195ms`): crisp full-volume marimba pluck (`1.0f` gain, `46ms` min gate)
+ * - Brisk taps (`135ms..195ms`): softened `0.72f` gain (`68ms` min gate)
+ * - Held rapid scrolling (`< 135ms` streak): throttles trigger rate to `86ms` and ducks gain to
+ *   `0.36f` at a steady `1.0f` pitch rate so flying through hundreds of games produces a calm,
+ *   consistent wooden purr without pitch drift.
  */
 data class MoveTriggerDecision(
     val shouldPlay: Boolean,
@@ -97,8 +108,7 @@ class FastScrollAudioGovernor {
             rapidStreak >= 1 -> 0.72f
             else -> 1.0f
         }
-        val rate = if (rapidStreak >= 4) 0.965f else 1.0f
-        return MoveTriggerDecision(shouldPlay = true, gainMultiplier = gain, rateMultiplier = rate)
+        return MoveTriggerDecision(shouldPlay = true, gainMultiplier = gain, rateMultiplier = 1.0f)
     }
 
     fun reset() {
@@ -109,129 +119,132 @@ class FastScrollAudioGovernor {
 }
 
 /**
- * Pure-Kotlin studio waveform generator producing warm wooden marimba & rounded synth-pluck
- * 16-bit mono WAV files (44.1 kHz) tuned to the C Major-9th key of the ambient soundtrack.
+ * Pure-Kotlin studio waveform generator producing mellow mid-range felt-mallet marimba & warm
+ * Rhodes-pluck 16-bit mono WAV files (44.1 kHz) tuned to the cozy F Major-9th key of the 87 BPM
+ * Setup Wizard and Home Menu soundtracks, calibrated ~-3.6 dB gentler for relaxed listening.
  */
 object PlayfulUiSoundSynthesizer {
     const val SAMPLE_RATE = 44_100
+    const val REFERENCE_SFX_SCALE = 0.66f
 
-    // Cozy Cmaj9 / Major Pentatonic chord tones (C5, D5, E5, G5, A5, B5)
-    val PENTATONIC_MOVE_FREQS_HZ = floatArrayOf(
-        523.25f, // C5
-        587.33f, // D5
-        659.25f, // E5
-        783.99f, // G5
-        880.00f, // A5
-        987.77f  // B5
+    val DIRECTIONAL_MOVE_FREQS_HZ = floatArrayOf(
+        MoveDirectionTone.DOWN.frequencyHz,  // C4 (261.63 Hz)
+        MoveDirectionTone.LEFT.frequencyHz,  // F4 (349.23 Hz)
+        MoveDirectionTone.RIGHT.frequencyHz, // G4 (392.00 Hz)
+        MoveDirectionTone.UP.frequencyHz     // A4 (440.00 Hz)
     )
 
-    fun buildMoveMarimbaWav(noteIndex: Int): ByteArray {
-        val freq = PENTATONIC_MOVE_FREQS_HZ[noteIndex.coerceIn(0, PENTATONIC_MOVE_FREQS_HZ.lastIndex)]
-        val frames = (SAMPLE_RATE * 0.095f).toInt()
+    fun buildDirectionalMoveMarimbaWav(tone: MoveDirectionTone): ByteArray {
+        val freq = tone.frequencyHz
+        val frames = (SAMPLE_RATE * 0.105f).toInt()
         val pcm = ShortArray(frames)
         var lp = 0f
         for (i in 0 until frames) {
             val t = i.toFloat() / SAMPLE_RATE
-            val attack = raisedCosineAttack(i, 96)
-            val tail = tailFade(i, frames, 180)
+            val attack = raisedCosineAttack(i, 128) // Velvety ~2.9ms felt-mallet attack
+            val tail = tailFade(i, frames, 220)
             val w = (2.0 * PI * freq * t).toFloat()
-            // Soft wooden marimba bar + warm synth triangle-like 2nd harmonic
-            val woodBody = sin(w) * exp(-t * 34.0f)
-            val warmPluck = 0.22f * sin(w * 2.0f) * exp(-t * 54.0f)
-            val rosewoodArch = 0.16f * sin(w * 3.97f) * exp(-t * 105.0f)
-            val raw = (woodBody + warmPluck + rosewoodArch) * attack * tail * 0.56f
-            // Gentle 3.4 kHz warmth low-pass prevents piercing high frequencies
-            lp += (raw - lp) * 0.38f
+            val woodBody = sin(w) * exp(-t * 28.0f)
+            val warmOctave = 0.18f * sin(w * 2.0f) * exp(-t * 48.0f)
+            val subtleRosewood = 0.08f * sin(w * 3.96f) * exp(-t * 96.0f)
+            val raw = (woodBody + warmOctave + subtleRosewood) * attack * tail * 0.52f * REFERENCE_SFX_SCALE
+            // Warm ~2.4 kHz analog low-pass cushion keeps every directional tap mellow
+            lp += (raw - lp) * 0.28f
             pcm[i] = toPcm16(lp)
         }
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
     }
 
-    fun buildConfirmDyadWav(variant: Int = 0): ByteArray {
-        val f1 = if (variant % 2 == 0) 659.25f else 783.99f // E5 or G5
-        val f2 = if (variant % 2 == 0) 880.00f else 1046.50f // A5 or C6
-        val frames = (SAMPLE_RATE * 0.175f).toInt()
-        val note2Start = (SAMPLE_RATE * 0.042f).toInt()
+    fun buildConfirmDyadWav(): ByteArray {
+        // 100% consistent warm F-major confirmation dyad: F4 (349.23 Hz) -> A4 (440.00 Hz)
+        val f1 = 349.23f // F4
+        val f2 = 440.00f // A4
+        val frames = (SAMPLE_RATE * 0.185f).toInt()
+        val note2Start = (SAMPLE_RATE * 0.044f).toInt()
         val pcm = ShortArray(frames)
         var lp = 0f
         for (i in 0 until frames) {
             val t1 = i.toFloat() / SAMPLE_RATE
-            val a1 = raisedCosineAttack(i, 88)
+            val a1 = raisedCosineAttack(i, 120)
             val w1 = (2.0 * PI * f1 * t1).toFloat()
-            var sample = (sin(w1) * exp(-t1 * 24.0f) + 0.20f * sin(w1 * 3.98f) * exp(-t1 * 75.0f)) * a1 * 0.44f
+            var sample = (sin(w1) * exp(-t1 * 21.0f) + 0.16f * sin(w1 * 2.0f) * exp(-t1 * 42.0f)) * a1 * 0.42f
 
             if (i >= note2Start) {
                 val j = i - note2Start
                 val t2 = j.toFloat() / SAMPLE_RATE
-                val a2 = raisedCosineAttack(j, 88)
+                val a2 = raisedCosineAttack(j, 120)
                 val w2 = (2.0 * PI * f2 * t2).toFloat()
-                sample += (sin(w2) * exp(-t2 * 19.0f) + 0.22f * sin(w2 * 2.0f) * exp(-t2 * 38.0f)) * a2 * 0.50f
+                sample += (sin(w2) * exp(-t2 * 17.0f) + 0.18f * sin(w2 * 2.0f) * exp(-t2 * 36.0f)) * a2 * 0.46f
             }
-            sample *= tailFade(i, frames, 240)
-            lp += (sample - lp) * 0.44f
+            sample *= tailFade(i, frames, 260) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.30f
             pcm[i] = toPcm16(lp)
         }
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
     }
 
     fun buildBackPluckWav(): ByteArray {
-        val f1 = 659.25f // E5
-        val f2 = 523.25f // C5
-        val frames = (SAMPLE_RATE * 0.155f).toInt()
-        val note2Start = (SAMPLE_RATE * 0.038f).toInt()
+        // 100% consistent warm descending dyad: A4 (440.00 Hz) -> F4 (349.23 Hz)
+        val f1 = 440.00f // A4
+        val f2 = 349.23f // F4
+        val frames = (SAMPLE_RATE * 0.165f).toInt()
+        val note2Start = (SAMPLE_RATE * 0.040f).toInt()
         val pcm = ShortArray(frames)
         var lp = 0f
         for (i in 0 until frames) {
             val t1 = i.toFloat() / SAMPLE_RATE
-            val a1 = raisedCosineAttack(i, 92)
+            val a1 = raisedCosineAttack(i, 124)
             val w1 = (2.0 * PI * f1 * t1).toFloat()
-            var sample = (sin(w1) * exp(-t1 * 28.0f) + 0.16f * sin(w1 * 2.0f) * exp(-t1 * 48.0f)) * a1 * 0.40f
+            var sample = (sin(w1) * exp(-t1 * 24.0f) + 0.14f * sin(w1 * 2.0f) * exp(-t1 * 46.0f)) * a1 * 0.38f
 
             if (i >= note2Start) {
                 val j = i - note2Start
                 val t2 = j.toFloat() / SAMPLE_RATE
-                val a2 = raisedCosineAttack(j, 92)
+                val a2 = raisedCosineAttack(j, 124)
                 val w2 = (2.0 * PI * f2 * t2).toFloat()
-                sample += (sin(w2) * exp(-t2 * 22.0f) + 0.18f * sin(w2 * 2.0f) * exp(-t2 * 42.0f)) * a2 * 0.46f
+                sample += (sin(w2) * exp(-t2 * 19.0f) + 0.16f * sin(w2 * 2.0f) * exp(-t2 * 40.0f)) * a2 * 0.44f
             }
-            sample *= tailFade(i, frames, 220)
-            lp += (sample - lp) * 0.34f
+            sample *= tailFade(i, frames, 240) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.26f
             pcm[i] = toPcm16(lp)
         }
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
     }
 
     fun buildTabSwitchWav(brightForward: Boolean): ByteArray {
-        val root = if (brightForward) 659.25f else 587.33f   // E5 vs D5
-        val fifth = if (brightForward) 987.77f else 880.00f  // B5 vs A5
-        val frames = (SAMPLE_RATE * 0.135f).toInt()
-        val stagger = (SAMPLE_RATE * 0.018f).toInt()
+        // 100% consistent mellow F-major open fifths:
+        // Forward (TAB_NEXT): F4 (349.23 Hz) + C5 (523.25 Hz)
+        // Backward (TAB_PREV): D4 (293.66 Hz) + A4 (440.00 Hz)
+        val root = if (brightForward) 349.23f else 293.66f
+        val fifth = if (brightForward) 523.25f else 440.00f
+        val frames = (SAMPLE_RATE * 0.145f).toInt()
+        val stagger = (SAMPLE_RATE * 0.020f).toInt()
         val pcm = ShortArray(frames)
         var lp = 0f
         for (i in 0 until frames) {
             val t = i.toFloat() / SAMPLE_RATE
-            val a1 = raisedCosineAttack(i, 90)
+            val a1 = raisedCosineAttack(i, 118)
             val w1 = (2.0 * PI * root * t).toFloat()
-            var sample = (sin(w1) * exp(-t * 26.0f) + 0.15f * sin(w1 * 2.0f) * exp(-t * 44.0f)) * a1 * 0.36f
+            var sample = (sin(w1) * exp(-t * 23.0f) + 0.14f * sin(w1 * 2.0f) * exp(-t * 42.0f)) * a1 * 0.35f
             if (i >= stagger) {
                 val j = i - stagger
                 val t2 = j.toFloat() / SAMPLE_RATE
-                val a2 = raisedCosineAttack(j, 90)
+                val a2 = raisedCosineAttack(j, 118)
                 val w2 = (2.0 * PI * fifth * t2).toFloat()
-                sample += (sin(w2) * exp(-t2 * 24.0f) + 0.16f * sin(w2 * 2.0f) * exp(-t2 * 46.0f)) * a2 * 0.34f
+                sample += (sin(w2) * exp(-t2 * 21.0f) + 0.14f * sin(w2 * 2.0f) * exp(-t2 * 44.0f)) * a2 * 0.33f
             }
-            sample *= tailFade(i, frames, 200)
-            lp += (sample - lp) * 0.42f
+            sample *= tailFade(i, frames, 220) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.30f
             pcm[i] = toPcm16(lp)
         }
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
     }
 
     fun buildGameLaunchChimeWav(): ByteArray {
-        // Playful 4-note Wii-style celebratory Cmaj9 ascending marimba-bell bloom (C5 -> E5 -> G5 -> B5+D6)
-        val notes = floatArrayOf(523.25f, 659.25f, 783.99f, 1174.66f)
-        val startsSec = floatArrayOf(0f, 0.055f, 0.110f, 0.168f)
-        val frames = (SAMPLE_RATE * 0.52f).toInt()
+        // Warm 4-note Fmaj9 celebratory felt-marimba bloom: F4 -> A4 -> C5 -> G5 (+ E5 inner warmth)
+        val notes = floatArrayOf(349.23f, 440.00f, 523.25f, 783.99f)
+        val startsSec = floatArrayOf(0f, 0.062f, 0.124f, 0.188f)
+        val frames = (SAMPLE_RATE * 0.56f).toInt()
         val pcm = ShortArray(frames)
         var lp = 0f
         for (i in 0 until frames) {
@@ -241,19 +254,19 @@ object PlayfulUiSoundSynthesizer {
                 if (i >= startFrame) {
                     val j = i - startFrame
                     val t = j.toFloat() / SAMPLE_RATE
-                    val att = raisedCosineAttack(j, 96)
+                    val att = raisedCosineAttack(j, 132)
                     val w = (2.0 * PI * notes[n] * t).toFloat()
-                    val decay = if (n == notes.lastIndex) 8.5f else 15.0f
-                    sample += (sin(w) * exp(-t * decay) + 0.20f * sin(w * 2.0f) * exp(-t * (decay * 1.8f))) * att * 0.26f
+                    val decay = if (n == notes.lastIndex) 7.6f else 13.5f
+                    sample += (sin(w) * exp(-t * decay) + 0.16f * sin(w * 2.0f) * exp(-t * (decay * 1.8f))) * att * 0.25f
                     if (n == notes.lastIndex) {
-                        // Add warm B5 harmony under D6 peak
-                        val wHarm = (2.0 * PI * 987.77f * t).toFloat()
-                        sample += sin(wHarm) * exp(-t * 9.0f) * att * 0.18f
+                        // Warm E5 major-7th cushion under G5 ninth peak
+                        val wHarm = (2.0 * PI * 659.25f * t).toFloat()
+                        sample += sin(wHarm) * exp(-t * 8.2f) * att * 0.17f
                     }
                 }
             }
-            sample *= tailFade(i, frames, 480)
-            lp += (sample - lp) * 0.48f
+            sample *= tailFade(i, frames, 520) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.32f
             pcm[i] = toPcm16(lp)
         }
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
@@ -320,13 +333,14 @@ object PlayfulUiSoundSynthesizer {
 }
 
 /**
- * Maps any [GamepadAction] to its corresponding [UiSoundKind] signature family.
+ * Deterministically maps every [GamepadAction] to its exact spatial direction or fixed button
+ * signature in [UiSoundKind].
  */
 fun GamepadAction.toUiSoundKind(): UiSoundKind = when (this) {
-    GamepadAction.UP,
-    GamepadAction.DOWN,
-    GamepadAction.LEFT,
-    GamepadAction.RIGHT -> UiSoundKind.MOVE
+    GamepadAction.UP -> UiSoundKind.MOVE_UP
+    GamepadAction.RIGHT -> UiSoundKind.MOVE_RIGHT
+    GamepadAction.LEFT -> UiSoundKind.MOVE_LEFT
+    GamepadAction.DOWN -> UiSoundKind.MOVE_DOWN
 
     GamepadAction.CONFIRM -> UiSoundKind.CONFIRM
 
@@ -346,22 +360,21 @@ fun GamepadAction.toUiSoundKind(): UiSoundKind = when (this) {
 }
 
 /**
- * Low-latency Android [SoundPool] player backed by pre-synthesized wooden marimba & warm synth-pluck
- * pentatonic chord tones, fast-scroll volume ducking, and controller/touch cross-source deduplication.
+ * Low-latency Android [SoundPool] player backed by pre-synthesized mellow mid-range F-major
+ * felt-marimba directional tones (`UP`, `RIGHT`, `LEFT`, `DOWN`), 100% consistent fixed button
+ * sounds (`rate = 1.0x`), fast-scroll volume ducking, and controller/touch cross-source deduplication.
  */
 class PlayfulUiSoundPlayer(private val appContext: Context) {
 
     private val lock = Any()
-    private val moveSelector = PentatonicMoveSelector()
     private val fastScrollGovernor = FastScrollAudioGovernor()
-    private var confirmVariantToggle = 0
 
     @Volatile
-    private var uiVolume: Float = 0.75f
+    private var uiVolume: Float = 0.55f
 
     private var soundPool: SoundPool? = null
-    private val moveSoundIds = IntArray(PlayfulUiSoundSynthesizer.PENTATONIC_MOVE_FREQS_HZ.size)
-    private val confirmSoundIds = IntArray(2)
+    private val directionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
+    private var confirmSoundId: Int = 0
     private var backSoundId: Int = 0
     private var tabPrevSoundId: Int = 0
     private var tabNextSoundId: Int = 0
@@ -374,7 +387,8 @@ class PlayfulUiSoundPlayer(private val appContext: Context) {
 
     fun initializeBank() {
         runCatching {
-            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v1").apply {
+            // Versioned v2 cache ensures mellow F-major directional WAVs replace any older v1 files
+            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v2").apply {
                 if (!exists()) mkdirs()
             }
             val pool = SoundPool.Builder()
@@ -387,29 +401,28 @@ class PlayfulUiSoundPlayer(private val appContext: Context) {
                 )
                 .build()
 
-            for (idx in moveSoundIds.indices) {
-                val f = File(cacheDir, "move_pent_$idx.wav")
-                f.writeBytes(PlayfulUiSoundSynthesizer.buildMoveMarimbaWav(idx))
-                moveSoundIds[idx] = pool.load(f.absolutePath, 1)
+            for (tone in MoveDirectionTone.entries) {
+                val f = File(cacheDir, "move_${tone.name.lowercase()}.wav")
+                f.writeBytes(PlayfulUiSoundSynthesizer.buildDirectionalMoveMarimbaWav(tone))
+                directionalMoveSoundIds[tone.index] = pool.load(f.absolutePath, 1)
             }
-            for (v in 0..1) {
-                val f = File(cacheDir, "confirm_$v.wav")
-                f.writeBytes(PlayfulUiSoundSynthesizer.buildConfirmDyadWav(v))
-                confirmSoundIds[v] = pool.load(f.absolutePath, 1)
-            }
-            backSoundId = File(cacheDir, "back.wav").also {
+            confirmSoundId = File(cacheDir, "confirm_fixed.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildConfirmDyadWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            backSoundId = File(cacheDir, "back_fixed.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildBackPluckWav())
             }.let { pool.load(it.absolutePath, 1) }
 
-            tabPrevSoundId = File(cacheDir, "tab_prev.wav").also {
+            tabPrevSoundId = File(cacheDir, "tab_prev_fixed.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildTabSwitchWav(brightForward = false))
             }.let { pool.load(it.absolutePath, 1) }
 
-            tabNextSoundId = File(cacheDir, "tab_next.wav").also {
+            tabNextSoundId = File(cacheDir, "tab_next_fixed.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildTabSwitchWav(brightForward = true))
             }.let { pool.load(it.absolutePath, 1) }
 
-            gameLaunchSoundId = File(cacheDir, "game_launch.wav").also {
+            gameLaunchSoundId = File(cacheDir, "game_launch_fixed.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildGameLaunchChimeWav())
             }.let { pool.load(it.absolutePath, 1) }
 
@@ -427,8 +440,8 @@ class PlayfulUiSoundPlayer(private val appContext: Context) {
     fun getVolume(): Float = uiVolume
 
     /**
-     * Plays the requested [kind] UI sound (or a live preview at [previewVolumeOverride] when adjusting
-     * the UI Sound Volume slider in Settings).
+     * Plays the requested [kind] UI sound deterministically at fixed `1.0x` pitch (or a live preview
+     * at [previewVolumeOverride] when adjusting the Menu Sound Volume slider in Settings).
      */
     fun play(kind: UiSoundKind, previewVolumeOverride: Float? = null) {
         val baseVol = (previewVolumeOverride ?: uiVolume).coerceIn(0f, 1f)
@@ -437,54 +450,35 @@ class PlayfulUiSoundPlayer(private val appContext: Context) {
         val nowMs = System.nanoTime() / 1_000_000L
         var soundId = 0
         var finalGain = baseVol
-        var rate = 1.0f
 
         synchronized(lock) {
             val pool = soundPool ?: return
-            // Cross-source deduplication (e.g. touch tap that simultaneously shifts focus or fires click)
             val sinceLastAny = nowMs - lastTriggerAtMs
             if (previewVolumeOverride == null && sinceLastAny in 0L until 34L) {
-                // Allow GAME_LAUNCH to override a simultaneous CONFIRM tap so the launch chime always blooms
                 if (kind != UiSoundKind.GAME_LAUNCH || lastTriggerKind == UiSoundKind.GAME_LAUNCH) {
                     return
                 }
             }
 
-            when (kind) {
-                UiSoundKind.MOVE -> {
-                    val decision = if (previewVolumeOverride != null) {
-                        MoveTriggerDecision(shouldPlay = true, gainMultiplier = 1f, rateMultiplier = 1f)
-                    } else {
-                        fastScrollGovernor.evaluateMove(nowMs)
-                    }
-                    if (!decision.shouldPlay) return
-                    val idx = moveSelector.nextNoteIndex()
-                    soundId = moveSoundIds[idx]
-                    finalGain = (baseVol * decision.gainMultiplier).coerceIn(0f, 1f)
-                    rate = moveSelector.nextMicroPitchRate() * decision.rateMultiplier
+            if (kind.isDirectionalMove) {
+                val decision = if (previewVolumeOverride != null) {
+                    MoveTriggerDecision(shouldPlay = true, gainMultiplier = 1f, rateMultiplier = 1f)
+                } else {
+                    fastScrollGovernor.evaluateMove(nowMs)
                 }
-                UiSoundKind.CONFIRM -> {
-                    fastScrollGovernor.reset()
-                    val v = confirmVariantToggle
-                    confirmVariantToggle = (confirmVariantToggle + 1) and 1
-                    soundId = confirmSoundIds[v]
-                    rate = 0.994f + (v * 0.012f)
-                }
-                UiSoundKind.BACK -> {
-                    fastScrollGovernor.reset()
-                    soundId = backSoundId
-                }
-                UiSoundKind.TAB_PREV -> {
-                    fastScrollGovernor.reset()
-                    soundId = tabPrevSoundId
-                }
-                UiSoundKind.TAB_NEXT -> {
-                    fastScrollGovernor.reset()
-                    soundId = tabNextSoundId
-                }
-                UiSoundKind.GAME_LAUNCH -> {
-                    fastScrollGovernor.reset()
-                    soundId = gameLaunchSoundId
+                if (!decision.shouldPlay) return
+                val tone = MoveDirectionTone.forSoundKind(kind)
+                soundId = directionalMoveSoundIds[tone.index]
+                finalGain = (baseVol * decision.gainMultiplier).coerceIn(0f, 1f)
+            } else {
+                fastScrollGovernor.reset()
+                soundId = when (kind) {
+                    UiSoundKind.CONFIRM -> confirmSoundId
+                    UiSoundKind.BACK -> backSoundId
+                    UiSoundKind.TAB_PREV -> tabPrevSoundId
+                    UiSoundKind.TAB_NEXT -> tabNextSoundId
+                    UiSoundKind.GAME_LAUNCH -> gameLaunchSoundId
+                    else -> confirmSoundId
                 }
             }
 
@@ -492,7 +486,7 @@ class PlayfulUiSoundPlayer(private val appContext: Context) {
             lastTriggerKind = kind
             if (soundId != 0) {
                 runCatching {
-                    pool.play(soundId, finalGain, finalGain, 1, 0, rate.coerceIn(0.5f, 2.0f))
+                    pool.play(soundId, finalGain, finalGain, 1, 0, 1.0f)
                 }
             }
         }

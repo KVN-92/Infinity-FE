@@ -3,16 +3,33 @@ package com.infinityfe.app.audio
 import android.content.Context
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.display.DualScreenUiState
+import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.ui.input.GamepadAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
+ * Determines whether the Home Menu lounge song should gently duck its marimba melody into warm
+ * ambient Rhodes pads (inside Settings, Game Detail / Option Modals, Pickers, or the App Drawer).
+ */
+fun DualScreenUiState.shouldSoftenHomeMusicToWarmPads(): Boolean {
+    return activeSection == FrontendSection.SETTINGS ||
+        detailModalGameId != null ||
+        activeOverlayModalKey != null ||
+        activePageOptionsMenu != null ||
+        emulatorPickerTarget != null ||
+        launchFallback != null ||
+        gameSwitchPrompt != null ||
+        isSettingsSearchOpen ||
+        isAppDrawerOpen
+}
+
+/**
  * Global lightweight audio feedback bridge registered by [AppContainer] at startup so both
  * hardware/virtual controller dispatchers ([com.infinityfe.app.ui.input.ControllerFeedback]) and
- * touchscreen UI interactions across Display 0 & Display 1 play the same cohesive pentatonic
- * marimba & warm synth-pluck sound palette.
+ * touchscreen UI interactions across Display 0 & Display 1 play the same deterministic mellow
+ * F-major felt-marimba directional and button sound palette.
  */
 object InfinityAudioBridge {
     @Volatile
@@ -36,8 +53,8 @@ object InfinityAudioBridge {
 }
 
 /**
- * Coordinates the 114 BPM Wii-inspired procedural ambient synthesizer ([WiiAmbientMusicPlayer])
- * and the low-latency pentatonic marimba UI sound bank ([PlayfulUiSoundPlayer]).
+ * Coordinates the dual 87 BPM F-major procedural ambient synthesizer ([WiiAmbientMusicPlayer])
+ * and the deterministic mellow mid-range felt-marimba UI sound bank ([PlayfulUiSoundPlayer]).
  */
 class InfinityAudioEngine(
     appContext: Context,
@@ -98,6 +115,7 @@ class InfinityAudioEngine(
             currentWizardStep = coord.setupWizard.currentStep,
             musicVolume = settings.musicVolume,
             homeMusicEnabled = settings.homeMusicEnabled,
+            softenHomeForOverlayOrSettings = coord.shouldSoftenHomeMusicToWarmPads(),
             externalGameRunning = coord.activeSession != null && !anyActivityForeground
         )
     }

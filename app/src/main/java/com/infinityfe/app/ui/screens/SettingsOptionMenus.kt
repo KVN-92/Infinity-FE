@@ -1825,7 +1825,7 @@ private fun ControllerMappingMenu(
 
     ConsoleSettingsSectionHeader(
         title = "Sound & Music",
-        subtitle = "Wooden marimba menu sounds & relaxing ambient music"
+        subtitle = "Mellow directional marimba tones & 87 BPM lounge music"
     )
 
     val uiVol = uiState.settings.uiSoundVolume.coerceIn(0f, 1f)
@@ -1849,7 +1849,7 @@ private fun ControllerMappingMenu(
         meta = FocusedSettingsItemMeta(
             key = "ctrl_ui_sound_volume",
             title = "Menu Sound Volume",
-            description = "Adjusts playful wooden marimba and warm synth plucks when moving around or tapping items.",
+            description = "Adjusts mellow directional felt-marimba tones for Up, Right, Left, Down and consistent button plucks.",
             currentValue = uiVolLabel,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = if (uiVol <= 0.005f) "Unmute" else "Mute"
@@ -1859,7 +1859,7 @@ private fun ControllerMappingMenu(
     ConsoleSliderRow(
         title = "Menu Sound Volume",
         value = uiVol,
-        subtitle = "Playful pentatonic marimba & warm synth plucks",
+        subtitle = "Distinct directional felt-marimba tones & consistent button plucks",
         leadingIcon = if (uiVol <= 0.005f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
         isFocused = fUiVol,
         confirmGlyph = glyphs.confirm,
@@ -1895,7 +1895,7 @@ private fun ControllerMappingMenu(
         meta = FocusedSettingsItemMeta(
             key = "ctrl_music_volume",
             title = "Background Music Volume",
-            description = "Adjusts the relaxing marimba ambient music played in the Setup Guide and optional Home menus.",
+            description = "Adjusts the warm 87 BPM felt-marimba & Rhodes lounge songs for Setup and Home browsing.",
             currentValue = musicVolLabel,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = if (musicVol <= 0.005f) "Unmute" else "Mute"
@@ -1905,7 +1905,7 @@ private fun ControllerMappingMenu(
     ConsoleSliderRow(
         title = "Background Music Volume",
         value = musicVol,
-        subtitle = "Relaxing marimba & warm lounge pad soundtrack",
+        subtitle = "Warm 87 BPM felt-marimba & Rhodes lounge soundtracks",
         leadingIcon = Icons.Rounded.MusicNote,
         isFocused = fMusicVol,
         confirmGlyph = glyphs.confirm,
@@ -1925,7 +1925,7 @@ private fun ControllerMappingMenu(
         meta = FocusedSettingsItemMeta(
             key = "ctrl_home_music",
             title = "Play Music on Home Menus",
-            description = "Keeps the ambient marimba track playing while browsing your main menus and pauses automatically when a game starts.",
+            description = "Plays the dreamy 16-bar Home Menu lounge song while browsing, softens into warm pads inside Settings and popups, and pauses in games.",
             currentValue = if (uiState.settings.homeMusicEnabled) "On" else "Setup Only",
             kind = SettingsControlKind.TOGGLE,
             confirmLabel = "Toggle"
@@ -1933,7 +1933,7 @@ private fun ControllerMappingMenu(
     ) { actions.onSetHomeMusicEnabled(!uiState.settings.homeMusicEnabled) }
     ConsoleToggleRow(
         title = "Play Music on Home Menus",
-        subtitle = "Keep ambient marimba music playing outside the Setup Guide (pauses in games)",
+        subtitle = "Dreamy 16-bar browsing song (softens in Settings, pauses in games)",
         checked = uiState.settings.homeMusicEnabled,
         onCheckedChange = {
             actions.onTouchInput()
