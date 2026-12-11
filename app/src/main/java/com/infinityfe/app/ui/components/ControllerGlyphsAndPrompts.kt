@@ -386,6 +386,14 @@ fun contextButtonPromptsFor(
         )
     }
 
+    if (coord.gameSwitchPrompt != null) {
+        return listOf(
+            ButtonPrompt("D-Pad", "Choose"),
+            ButtonPrompt(glyphs.back, "Cancel"),
+            ButtonPrompt(glyphs.confirm, "Select", highlighted = true)
+        )
+    }
+
     if (coord.launchFallback != null) {
         return listOf(
             ButtonPrompt("D-Pad", "Choose"),
@@ -471,6 +479,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(l1r1Key, "Tier"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
+                    ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.confirm, "Open", highlighted = true)
                 )
                 coord.pageSearchBarFocused -> listOf(
@@ -482,7 +491,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(l1r1Key, "Folder"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
-                    ButtonPrompt(glyphs.favorite, "Favorite"),
+                    ButtonPrompt(glyphs.favorite, "View / Hold Fav"),
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt(glyphs.confirm, "Play", highlighted = true)
                 )
@@ -519,13 +528,14 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(l1r1Key, "Tier"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
+                    ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true)
                 )
                 else -> listOf(
                     ButtonPrompt(l1r1Key, "Console"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
-                    ButtonPrompt(glyphs.favorite, "Download"),
+                    ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Back"),
                     ButtonPrompt(glyphs.confirm, "Select", highlighted = true)
                 )

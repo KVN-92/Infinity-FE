@@ -1,7 +1,6 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +31,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,12 +48,14 @@ import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.HeaderShortcutIconButton
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.CYBERPUNK_THEME_SWATCHES
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
@@ -98,6 +98,7 @@ data class SettingsActions(
     val onReopenSecondaryScreen: () -> Unit,
     val onSetCompanionEnabled: (Boolean) -> Unit,
     val onSetAutoYieldDualScreenEmulators: (Boolean) -> Unit,
+    val onSetConfirmGameSwitch: (Boolean) -> Unit = {},
     val onSetCompanionDimOled: (Boolean) -> Unit,
     val onSetAutoImportLocalMedia: (Boolean) -> Unit,
     val onSaveScraperCredentials: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit,
@@ -891,31 +892,14 @@ private fun SettingsDetailTopHeader(
                 if (isEditingText) {
                     InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
                 } else {
-                    Surface(
-                        color = InfinityColors.ObsidianCapsule,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier
-                            .focusProperties { canFocus = false }
-                            .clickable(onClick = onOpenSearch)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search Settings",
-                                tint = accent,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "$searchGlyph Search",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = InfinityColors.TextPrimary
-                            )
-                        }
-                    }
+                    HeaderShortcutIconButton(
+                        icon = Icons.Rounded.Search,
+                        contentDescription = "Search Settings",
+                        shortcutGlyph = searchGlyph,
+                        glyphGeneration = LocalButtonGlyphGeneration.current,
+                        accentColor = accent,
+                        onClick = onOpenSearch
+                    )
                 }
             }
             HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)

@@ -127,7 +127,7 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
 
     // 4. Players & Android
     SettingsSubcategory.EMULATOR_AUTO_SETUP ->
-        "Automatically match installed game players to your consoles, control two-screen game handoff, or reset manual player picks."
+        "Automatically match installed game players to your consoles, warn before closing paused games on a switch, control two-screen handoff, or reset manual picks."
     SettingsSubcategory.MANAGE_ALL_EMULATORS ->
         "Browse every console in a clean two-column list with filter tabs and search to pick which player opens each system."
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS ->
@@ -204,7 +204,7 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "disp_screen_mode" ->
         "Choose Dual-Screen to use both screens together, or Single-Screen to show everything on one display."
     key == "disp_swap_screens" ->
-        "Flips roles between the Top and Bottom screens. Hold [Y] for 2 seconds anytime to swap."
+        "Flips roles between the Top and Bottom screens. Hold [Select] for 2 seconds anytime to swap."
     key == "disp_reopen_secondary" || key == "disp_reopen_bottom" ->
         "Immediately brings back the Bottom companion screen if it was closed or fell asleep."
     key == "disp_companion_enabled" ->

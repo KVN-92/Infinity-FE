@@ -1,6 +1,5 @@
 package com.infinityfe.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +66,7 @@ import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.HeaderShortcutIconButton
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.SettingsCategoryIllustration
@@ -74,6 +74,7 @@ import com.infinityfe.app.ui.components.SettingsSubcategoryIllustration
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
@@ -184,41 +185,18 @@ internal fun SettingsCategoriesView(
                 )
             }
 
-            Surface(
-                color = InfinityColors.ObsidianCapsule,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        listOf(accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.35f))
-                    )
-                ),
-                modifier = Modifier
-                    .focusProperties { canFocus = false }
-                    .clickable {
-                        actions.onTouchInput()
-                        actions.onOpenSettingsSearch()
-                    }
-                    .testTag("settings_search_trigger_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search Settings",
-                        tint = accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "${glyphs.search} Search",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InfinityColors.TextPrimary
-                    )
+            HeaderShortcutIconButton(
+                icon = Icons.Rounded.Search,
+                contentDescription = "Search Settings",
+                shortcutGlyph = glyphs.search,
+                glyphGeneration = uiState.settings.resolvedGlyphGeneration,
+                accentColor = accent,
+                buttonTestTag = "settings_search_trigger_button",
+                onClick = {
+                    actions.onTouchInput()
+                    actions.onOpenSettingsSearch()
                 }
-            }
+            )
         }
 
         BoxWithConstraints(
@@ -706,40 +684,14 @@ private fun SettingsSubcategoriesTopHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Surface(
-                    color = InfinityColors.ObsidianCapsule,
-                    shape = RoundedCornerShape(999.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                categoryAccent.copy(alpha = 0.55f),
-                                InfinityColors.SettingsSecondary.copy(alpha = 0.35f)
-                            )
-                        )
-                    ),
-                    modifier = Modifier
-                        .focusProperties { canFocus = false }
-                        .clickable(onClick = onOpenSearch)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search Settings",
-                            tint = categoryAccent,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "$searchGlyph Search",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InfinityColors.TextPrimary
-                        )
-                    }
-                }
+                HeaderShortcutIconButton(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = "Search Settings",
+                    shortcutGlyph = searchGlyph,
+                    glyphGeneration = LocalButtonGlyphGeneration.current,
+                    accentColor = categoryAccent,
+                    onClick = onOpenSearch
+                )
                 if (!metrics.isCompactDisplay) {
                     InfinityPillBadge(
                         text = "${category.subcategories.size} MENUS",

@@ -28,6 +28,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
@@ -72,20 +79,27 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ConsoleBrandTier
 import com.infinityfe.app.display.ConsoleTierGroup
+import com.infinityfe.app.display.GameBrowseLayoutMode
+import com.infinityfe.app.display.classifyBrandTier
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.platformGlassPalette
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import kotlinx.coroutines.launch
@@ -132,11 +146,12 @@ fun TieredConsolesCarouselView(
     onHighlightTile: (String) -> Unit,
     onOpenTile: (String) -> Unit,
     testTagPrefix: String = "consoles",
-    @Suppress("UNUSED_PARAMETER") headerEndInset: Dp = 68.dp,
+    headerEndInset: Dp = 104.dp,
     accentOverride: Color? = null,
     secondaryAccentOverride: Color = LocalSecondaryAccentColor.current,
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
+    layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     modifier: Modifier = Modifier
 ) {
     if (tiers.isEmpty()) return
@@ -155,6 +170,7 @@ fun TieredConsolesCarouselView(
     val activeIndex = remember(tiles, highlightedTileId) {
         tiles.indexOfFirst { it.id == highlightedTileId }.coerceAtLeast(0)
     }
+    val hasBrandFilterRow = availableTiers.size > 1 && onSelectBrandFilter != null
 
     val hoverTransition = rememberInfiniteTransition(label = "${testTagPrefix}CoverflowHover")
     val floatBobDpState = hoverTransition.animateFloat(
@@ -174,12 +190,12 @@ fun TieredConsolesCarouselView(
             .testTag("${testTagPrefix}_tiered_carousel"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (availableTiers.size > 1 && onSelectBrandFilter != null) {
+        if (hasBrandFilterRow) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                    .padding(start = 24.dp, end = headerEndInset, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -188,7 +204,7 @@ fun TieredConsolesCarouselView(
                     selected = activeBrandFilterId == null,
                     accent = unifiedAccent,
                     secondaryAccent = secondaryAccent,
-                    onClick = { onSelectBrandFilter(null) },
+                    onClick = { onSelectBrandFilter?.invoke(null) },
                     modifier = Modifier.testTag("${testTagPrefix}_brand_filter_all")
                 )
                 availableTiers.forEach { group ->
@@ -197,23 +213,59 @@ fun TieredConsolesCarouselView(
                         selected = activeBrandFilterId == group.tier.id,
                         accent = unifiedAccent,
                         secondaryAccent = secondaryAccent,
-                        onClick = { onSelectBrandFilter(group.tier.id) },
+                        onClick = { onSelectBrandFilter?.invoke(group.tier.id) },
                         modifier = Modifier.testTag("${testTagPrefix}_brand_filter_${group.tier.id.lowercase()}")
                     )
                 }
             }
         }
 
-        val pagerKey = remember(activeBrandFilterId, tiles) {
-            "${activeBrandFilterId ?: "all"}_${tiles.joinToString(",") { it.id }}"
-        }
+        when (layoutMode) {
+            GameBrowseLayoutMode.POSTER_GRID -> {
+                HolographicConsolePosterGrid(
+                    tiles = tiles,
+                    activeIndex = activeIndex,
+                    highlightedTileId = highlightedTileId,
+                    isControllerMode = isControllerMode,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    accent = unifiedAccent,
+                    secondaryAccent = secondaryAccent,
+                    topInset = if (hasBrandFilterRow) 4.dp else 46.dp,
+                    testTagPrefix = testTagPrefix,
+                    onHighlightTile = onHighlightTile,
+                    onOpenTile = onOpenTile,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+            GameBrowseLayoutMode.COMPACT_LIST -> {
+                HolographicConsoleCompactList(
+                    tiles = tiles,
+                    activeIndex = activeIndex,
+                    highlightedTileId = highlightedTileId,
+                    accent = unifiedAccent,
+                    secondaryAccent = secondaryAccent,
+                    topInset = if (hasBrandFilterRow) 4.dp else 46.dp,
+                    testTagPrefix = testTagPrefix,
+                    onHighlightTile = onHighlightTile,
+                    onOpenTile = onOpenTile,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+            GameBrowseLayoutMode.COVERFLOW_3D -> {
+                val pagerKey = remember(activeBrandFilterId, tiles) {
+                    "${activeBrandFilterId ?: "all"}_${tiles.joinToString(",") { it.id }}"
+                }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clipToBounds()
-        ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clipToBounds()
+                ) {
             val metrics = LocalThorDisplayMetrics.current
             val stageMaxWidth = maxWidth
             val compactHeight = maxHeight < 250.dp
@@ -502,6 +554,200 @@ fun TieredConsolesCarouselView(
                         },
                         modifier = Modifier.padding(bottom = if (compactHeight) 2.dp else 6.dp)
                     )
+                }
+            }
+        }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HolographicConsolePosterGrid(
+    tiles: List<ConsoleTileInfo>,
+    activeIndex: Int,
+    highlightedTileId: String?,
+    isControllerMode: Boolean,
+    buttonGlyphStyle: ButtonGlyphStyle,
+    accent: Color,
+    secondaryAccent: Color,
+    topInset: Dp,
+    testTagPrefix: String,
+    onHighlightTile: (String) -> Unit,
+    onOpenTile: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(activeIndex, tiles.size) {
+        if (tiles.isNotEmpty() && activeIndex in tiles.indices) {
+            runCatching { gridState.animateScrollToItem(activeIndex) }
+        }
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 128.dp),
+        state = gridState,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("${testTagPrefix}_console_poster_grid")
+    ) {
+        items(items = tiles, key = { it.id }) { console ->
+            val isSelected = console.id == highlightedTileId ||
+                (highlightedTileId == null && tiles.firstOrNull()?.id == console.id)
+            ConsoleCard(
+                console = console,
+                isSelected = isSelected,
+                compact = true,
+                isControllerMode = isControllerMode,
+                buttonGlyphStyle = buttonGlyphStyle,
+                accentOverride = accent,
+                cornerSecondaryColor = secondaryAccent,
+                onClick = {
+                    if (isSelected) onOpenTile(console.id) else onHighlightTile(console.id)
+                },
+                onDoubleClickOrOpen = { onOpenTile(console.id) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("console_grid_card_${console.id}")
+            )
+        }
+    }
+}
+
+@Composable
+private fun HolographicConsoleCompactList(
+    tiles: List<ConsoleTileInfo>,
+    activeIndex: Int,
+    highlightedTileId: String?,
+    accent: Color,
+    secondaryAccent: Color,
+    topInset: Dp,
+    testTagPrefix: String,
+    onHighlightTile: (String) -> Unit,
+    onOpenTile: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeIndex, tiles.size) {
+        if (tiles.isNotEmpty() && activeIndex in tiles.indices) {
+            listState.smartCenterScrollToItem(activeIndex)
+        }
+    }
+
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("${testTagPrefix}_console_compact_list")
+    ) {
+        itemsIndexed(items = tiles, key = { _, item -> item.id }) { _, console ->
+            val isSelected = console.id == highlightedTileId ||
+                (highlightedTileId == null && tiles.firstOrNull()?.id == console.id)
+            val glass = remember(console.silhouetteId, console.accentHex) {
+                platformGlassPalette(console.silhouetteId, console.accentHex)
+            }
+            val rowShape = RoundedCornerShape(14.dp)
+            Surface(
+                shape = rowShape,
+                color = if (isSelected) glass.topColor.copy(alpha = 0.88f) else InfinityColors.ObsidianContainer.copy(alpha = 0.72f),
+                border = BorderStroke(
+                    width = if (isSelected) 1.75.dp else 1.dp,
+                    brush = if (isSelected) {
+                        Brush.horizontalGradient(listOf(accent, secondaryAccent))
+                    } else {
+                        Brush.horizontalGradient(
+                            listOf(glass.rimGlow.copy(alpha = 0.34f), InfinityColors.HairlineBorder)
+                        )
+                    }
+                ),
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .focusProperties { canFocus = false }
+                    .clickable {
+                        if (isSelected) onOpenTile(console.id) else onHighlightTile(console.id)
+                    }
+                    .testTag("console_list_row_${console.id}")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = glass.bottomColor.copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, glass.rimGlow.copy(alpha = 0.55f)),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(5.dp)
+                        ) {
+                            ConsoleEmblem3D(
+                                consoleId = console.silhouetteId,
+                                shortName = console.shortName,
+                                kind = console.kind,
+                                rimTint = glass.rimGlow,
+                                emblemTint = glass.emblemTint,
+                                isFocused = isSelected,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = formatShowcaseConsoleTitle(console),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = InfinityDisplayFont,
+                                letterSpacing = 0.4.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val tierSubtitle = console.subtitle?.takeIf { it.isNotBlank() }
+                            ?: shortBrandFilterLabel(classifyBrandTier(console))
+                        Text(
+                            text = tierSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isSelected) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianBase.copy(alpha = 0.65f),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isSelected) accent.copy(alpha = 0.72f) else InfinityColors.HairlineBorder
+                        )
+                    ) {
+                        Text(
+                            text = formatShowcaseGameCount(console),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelected) accent else InfinityColors.TextSecondary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }

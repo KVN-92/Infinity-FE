@@ -6,6 +6,7 @@ import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.AndroidAppFilterTab
 import com.infinityfe.app.display.DownloadsFilterTab
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
@@ -193,6 +194,30 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
     // 3b. Active Startup Setup Wizard (gates Home until onboardingComplete == true)
     if (state.isHydrated && !state.settings.onboardingComplete && state.coordinator.emulatorPickerTarget == null) {
         return handleWizardGamepadAction(state, action)
+    }
+
+    // 3c. Running-Game Switch Confirmation overlay
+    if (state.coordinator.gameSwitchPrompt != null) {
+        val safeCount = 3
+        return when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                coordinator.moveGameSwitchPromptFocus(-1, safeCount)
+                true
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                coordinator.moveGameSwitchPromptFocus(1, safeCount)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                executeGameSwitchPromptAction(state.coordinator.gameSwitchPromptFocusIndex)
+                true
+            }
+            GamepadAction.BACK -> {
+                dismissGameSwitchPrompt()
+                true
+            }
+            else -> true
+        }
     }
 
     // 4. Emulator Launch Fallback overlay
@@ -584,12 +609,31 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
     val onConsoleLevel1 = coord.openedConsoleId == null
 
     if (onConsoleLevel1) {
+        val consoleLayout = coord.consoleBrowseLayoutMode
         return when (action) {
             GamepadAction.LEFT -> { moveLocalLibraryCarouselHorizontal(-1); true }
             GamepadAction.RIGHT -> { moveLocalLibraryCarouselHorizontal(1); true }
-            GamepadAction.UP -> { moveLocalLibraryCarouselTier(-1); true }
-            GamepadAction.DOWN -> { moveLocalLibraryCarouselTier(1); true }
+            GamepadAction.UP -> {
+                when (consoleLayout) {
+                    GameBrowseLayoutMode.COVERFLOW_3D -> moveLocalLibraryCarouselTier(-1)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveLocalLibraryConsoleGridVertical(-1, columns = 4)
+                    GameBrowseLayoutMode.COMPACT_LIST -> moveLocalLibraryConsoleGridVertical(-1, columns = 1)
+                }
+                true
+            }
+            GamepadAction.DOWN -> {
+                when (consoleLayout) {
+                    GameBrowseLayoutMode.COVERFLOW_3D -> moveLocalLibraryCarouselTier(1)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveLocalLibraryConsoleGridVertical(1, columns = 4)
+                    GameBrowseLayoutMode.COMPACT_LIST -> moveLocalLibraryConsoleGridVertical(1, columns = 1)
+                }
+                true
+            }
             GamepadAction.CONFIRM -> state.highlightedConsole?.let { openConsole(it.id); true } ?: false
+            GamepadAction.FAVORITE -> {
+                cycleConsoleBrowseLayoutMode(1)
+                true
+            }
             GamepadAction.PREV_PLATFORM -> { jumpLocalLibraryCarouselGroup(-1); true }
             GamepadAction.NEXT_PLATFORM -> { jumpLocalLibraryCarouselGroup(1); true }
             GamepadAction.BACK -> when {
@@ -609,10 +653,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             val games = state.displayedGames
             val currentIdx = games.indexOfFirst { it.id == state.selectedGame?.id }.coerceAtLeast(0)
             when {
-                layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D -> {
+                layoutMode == GameBrowseLayoutMode.COVERFLOW_3D -> {
                     coordinator.setPageSearchBarFocused(true)
                 }
-                layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID -> {
+                layoutMode == GameBrowseLayoutMode.POSTER_GRID -> {
                     if (games.isEmpty() || currentIdx < 4) {
                         coordinator.setPageSearchBarFocused(true)
                     } else {
@@ -631,14 +675,17 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         }
         GamepadAction.DOWN -> {
             when (layoutMode) {
-                com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D -> cycleGameBrowseLayoutMode(1)
-                com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(0, 1, 4)
-                com.infinityfe.app.display.GameBrowseLayoutMode.COMPACT_LIST -> moveGameSelection(0, 1, 1)
+                GameBrowseLayoutMode.COVERFLOW_3D -> Unit
+                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(0, 1, 4)
+                GameBrowseLayoutMode.COMPACT_LIST -> moveGameSelection(0, 1, 1)
             }
             true
         }
         GamepadAction.CONFIRM -> state.selectedGame?.let { launchGame(it); true } ?: false
-        GamepadAction.FAVORITE -> state.selectedGame?.let { toggleFavorite(it.id); true } ?: false
+        GamepadAction.FAVORITE -> {
+            cycleGameBrowseLayoutMode(1)
+            true
+        }
         GamepadAction.PREV_PLATFORM -> {
             cycleOpenedLibraryFolder(-1)
             true
@@ -711,11 +758,30 @@ private fun InfinityViewModel.handleRommGamepad(
 
     val showRomsList = romm.openedPlatformId != null || romm.searchQuery.isNotBlank()
     if (!showRomsList) {
+        val consoleLayout = state.coordinator.consoleBrowseLayoutMode
         return when (action) {
             GamepadAction.LEFT -> { moveRommCarouselHorizontal(-1); true }
             GamepadAction.RIGHT -> { moveRommCarouselHorizontal(1); true }
-            GamepadAction.UP -> { moveRommCarouselTier(-1); true }
-            GamepadAction.DOWN -> { moveRommCarouselTier(1); true }
+            GamepadAction.UP -> {
+                when (consoleLayout) {
+                    GameBrowseLayoutMode.COVERFLOW_3D -> moveRommCarouselTier(-1)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveRommConsoleGridVertical(-1, columns = 4)
+                    GameBrowseLayoutMode.COMPACT_LIST -> moveRommConsoleGridVertical(-1, columns = 1)
+                }
+                true
+            }
+            GamepadAction.DOWN -> {
+                when (consoleLayout) {
+                    GameBrowseLayoutMode.COVERFLOW_3D -> moveRommCarouselTier(1)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveRommConsoleGridVertical(1, columns = 4)
+                    GameBrowseLayoutMode.COMPACT_LIST -> moveRommConsoleGridVertical(1, columns = 1)
+                }
+                true
+            }
+            GamepadAction.FAVORITE -> {
+                cycleConsoleBrowseLayoutMode(1)
+                true
+            }
             GamepadAction.PREV_PLATFORM -> { jumpRommCarouselTier(-1); true }
             GamepadAction.NEXT_PLATFORM -> { jumpRommCarouselTier(1); true }
             GamepadAction.CONFIRM -> romm.highlightedPlatform?.let { openRommPlatform(it.id); true } ?: false
@@ -731,14 +797,14 @@ private fun InfinityViewModel.handleRommGamepad(
     return when (action) {
         GamepadAction.UP -> {
             val topEdge = when (layoutMode) {
-                com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D -> true
-                com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID -> romIdx < 4
-                com.infinityfe.app.display.GameBrowseLayoutMode.COMPACT_LIST -> romIdx == 0
+                GameBrowseLayoutMode.COVERFLOW_3D -> true
+                GameBrowseLayoutMode.POSTER_GRID -> romIdx < 4
+                GameBrowseLayoutMode.COMPACT_LIST -> romIdx == 0
             }
             if (roms.isEmpty() || topEdge) {
                 coordinator.setPageSearchBarFocused(true)
             } else {
-                val step = if (layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID) 4 else 1
+                val step = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) 4 else 1
                 selectRommRom(roms[(romIdx - step).coerceAtLeast(0)].id)
             }
             true
@@ -763,11 +829,10 @@ private fun InfinityViewModel.handleRommGamepad(
         }
         GamepadAction.DOWN -> {
             if (roms.isEmpty()) false
-            else if (layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D) {
-                cycleGameBrowseLayoutMode(1)
+            else if (layoutMode == GameBrowseLayoutMode.COVERFLOW_3D) {
                 true
             } else {
-                val step = if (layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID) 4 else 1
+                val step = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) 4 else 1
                 val nextIdx = (romIdx + step).coerceAtMost(roms.lastIndex)
                 selectRommRom(roms[nextIdx].id)
                 if (nextIdx >= roms.lastIndex - 2 && romm.canLoadMore) {
@@ -795,7 +860,10 @@ private fun InfinityViewModel.handleRommGamepad(
                 true
             }
         }
-        GamepadAction.FAVORITE -> currentRom?.let { downloadRommRom(it); true } ?: false
+        GamepadAction.FAVORITE -> {
+            cycleGameBrowseLayoutMode(1)
+            true
+        }
         GamepadAction.BACK -> {
             if (romm.searchQuery.isNotBlank()) searchRommRoms("")
             else closeOpenedRommPlatform()

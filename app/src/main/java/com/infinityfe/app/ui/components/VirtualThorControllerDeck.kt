@@ -334,9 +334,10 @@ fun VirtualThorControllerDeck(
             )
             VirtualHoldActionButton(
                 label = glyphs.selectShort,
-                contentDesc = "${glyphs.select} Apps Drawer",
+                contentDesc = "${glyphs.select} Apps Drawer, hold 2 seconds to swap screens",
                 keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
                 accent = accent,
+                holdProgress = yHoldProgress,
                 onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
@@ -480,6 +481,7 @@ private fun VirtualHoldActionButton(
     contentDesc: String,
     keyCode: Int,
     accent: Color,
+    holdProgress: Float = 0f,
     onKeyDown: (Int, Long) -> Unit,
     onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
@@ -497,10 +499,10 @@ private fun VirtualHoldActionButton(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (pressed) accent.copy(alpha = 0.24f) else idleFill,
+        color = if (pressed || holdProgress > 0f) accent.copy(alpha = 0.24f) else idleFill,
         border = BorderStroke(
-            width = if (pressed) 1.75.dp else 1.25.dp,
-            color = if (pressed) accent else idleBorder
+            width = if (pressed || holdProgress > 0f) 1.75.dp else 1.25.dp,
+            color = if (pressed || holdProgress > 0f) accent else idleBorder
         ),
         shadowElevation = 0.dp,
         modifier = modifier
@@ -538,18 +540,29 @@ private fun VirtualHoldActionButton(
                 }
             }
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontFamily = InfinityMonoFont,
-                fontSize = if (label.length >= 4) 11.sp else 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (pressed) accent else InfinityColors.BrushedSilverLight,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontFamily = InfinityMonoFont,
+                    fontSize = if (label.length >= 4) 11.sp else 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (pressed || holdProgress > 0f) accent else InfinityColors.BrushedSilverLight,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (holdProgress > 0f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth(holdProgress.coerceIn(0f, 1f))
+                        .height(3.dp)
+                        .background(accent)
+                )
+            }
         }
     }
 }
@@ -778,7 +791,7 @@ private fun VirtualAbxyCluster(
             buttonGlyphStyle = buttonGlyphStyle,
             buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
-            yHoldProgress = yHoldProgress,
+            yHoldProgress = 0f,
             onKeyDown = onKeyDown,
             onKeyUp = onKeyUp,
             modifier = Modifier
@@ -1104,7 +1117,7 @@ private fun VirtualYHoldButton(
             .focusProperties { canFocus = false }
             .semantics {
                 role = Role.Button
-                contentDescription = "$label Button, hold 2 seconds to swap screens"
+                contentDescription = "$label Search Button"
             }
             .pointerInput(Unit) {
                 awaitEachGesture {

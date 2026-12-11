@@ -1162,6 +1162,30 @@ private fun EmulatorAutoSetupMenu(
         confirmGlyph = glyphs.confirm
     )
 
+    val fConfirmSwitch = focusScope.item(
+        "emu_confirm_game_switch", 25,
+        meta = FocusedSettingsItemMeta(
+            key = "emu_confirm_game_switch",
+            title = "Ask Before Switching Running Games",
+            description = "Shows a confirmation popup when launching another game while one is still paused in the background so you don't lose unsaved progress.",
+            currentValue = if (uiState.settings.confirmGameSwitch) "On" else "Off",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetConfirmGameSwitch(!uiState.settings.confirmGameSwitch) }
+    ConsoleToggleRow(
+        title = "Ask Before Switching Running Games",
+        subtitle = "Warn before closing a paused background game so you don't lose unsaved progress",
+        checked = uiState.settings.confirmGameSwitch,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetConfirmGameSwitch(it)
+        },
+        isFocused = fConfirmSwitch,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_confirm_game_switch_toggle")
+    )
+
     val confirmResetOverrides = {
         onRequestConfirm(
             SettingsConfirmRequest(

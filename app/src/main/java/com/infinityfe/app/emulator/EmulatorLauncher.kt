@@ -1,7 +1,11 @@
 package com.infinityfe.app.emulator
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -114,27 +118,34 @@ class EmulatorLauncher(
         contentUriResolver: (String) -> String? = { null },
         targetDisplayId: Int? = null,
         retroArchConfigResolver: (String) -> String? = ::defaultRetroArchConfigResolver,
-        imeResolver: () -> String? = { null }
+        imeResolver: () -> String? = { null },
+        resumeExistingSession: Boolean = false
     ): LaunchSpec {
         val extras = LinkedHashMap<String, String>()
         var dataUri: String? = null
         var grantUri = false
-        var clearTask = false
+        val clearTask = false
+        var singleTop = false
 
         when (profile.uriMode) {
             LaunchUriMode.RETROARCH_CORE -> {
-                clearTask = true
+                singleTop = resumeExistingSession
                 val romValue = romPath?.takeIf { it.isNotBlank() } ?: romUri.orEmpty()
                 if (romValue.isNotBlank()) {
                     extras["ROM"] = romValue
                 }
                 val rawCore = profile.corePath.orEmpty()
-                val adjustedCore = if (rawCore.contains("/com.retroarch.aarch64/") &&
+                val pkgAdjustedCore = if (rawCore.contains("/com.retroarch.aarch64/") &&
                     resolvedPackageName != "com.retroarch.aarch64"
                 ) {
                     rawCore.replace("/com.retroarch.aarch64/", "/$resolvedPackageName/")
                 } else {
                     rawCore
+                }
+                val adjustedCore = if (pkgAdjustedCore.startsWith("/data/data/")) {
+                    "/data/user/0/" + pkgAdjustedCore.removePrefix("/data/data/")
+                } else {
+                    pkgAdjustedCore
                 }
                 if (adjustedCore.isNotBlank()) {
                     extras["LIBRETRO"] = adjustedCore
@@ -197,7 +208,8 @@ class EmulatorLauncher(
             extras = extras,
             grantReadUriPermission = grantUri,
             targetDisplayId = targetDisplayId,
-            clearTask = clearTask
+            clearTask = clearTask,
+            singleTop = singleTop
         )
     }
 
@@ -209,7 +221,8 @@ class EmulatorLauncher(
         targetDisplayId: Int? = null,
         hostDisplayId: Int = Display.DEFAULT_DISPLAY,
         explicitProfileOverride: EmulatorProfile? = null,
-        detectedCoreProfileIds: Set<String> = emptySet()
+        detectedCoreProfileIds: Set<String> = emptySet(),
+        resumeExistingSession: Boolean = false
     ): LaunchResult {
         if (game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank()) {
             val msg = "No ROM file or URI found for ${game.title}. Rescan your ROM folder in Settings."
@@ -291,7 +304,8 @@ class EmulatorLauncher(
             resolvedPackageName = targetPkg,
             contentUriResolver = { path -> createFileProviderUri(context, path) },
             targetDisplayId = effectiveTargetDisplayId,
-            imeResolver = { defaultImeResolver(context) }
+            imeResolver = { defaultImeResolver(context) },
+            resumeExistingSession = resumeExistingSession
         )
 
         val intent = buildAndroidIntent(spec)
@@ -309,6 +323,8 @@ class EmulatorLauncher(
             ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
         }
         val fromActivity = context is Activity
+        val isRetroArch = resolved.profile.uriMode == LaunchUriMode.RETROARCH_CORE
+        val corePath = spec.extras["LIBRETRO"]
 
         return try {
             context.startActivity(intent, launchOptions)
@@ -316,26 +332,23 @@ class EmulatorLauncher(
                 category = LogCategory.LAUNCH,
                 tag = "EmulatorLaunch",
                 message = "Launched '${game.title}' via ${resolved.profile.name}",
-                details = "pkg=${spec.packageName}, activity=${spec.activityName}, clearTask=${spec.clearTask}, targetDisplay=$effectiveTargetDisplayId, hostDisplay=$hostDisplayId, fromActivity=$fromActivity, config=${spec.extras["CONFIGFILE"] ?: "none"}"
+                details = "pkg=${spec.packageName}, activity=${spec.activityName}, clearTask=${spec.clearTask}, singleTop=${spec.singleTop}, targetDisplay=$effectiveTargetDisplayId, hostDisplay=$hostDisplayId, fromActivity=$fromActivity, config=${spec.extras["CONFIGFILE"] ?: "none"}"
             )
             LaunchResult.Success(
                 emulatorName = resolved.profile.name,
                 emulatorUsesDualScreen = resolved.profile.usesDualScreen,
                 targetDisplayId = effectiveTargetDisplayId,
-                packageName = spec.packageName
+                packageName = spec.packageName,
+                profileId = resolved.profile.id,
+                isRetroArch = isRetroArch,
+                corePath = corePath
             )
         } catch (t: Throwable) {
             // Fallback to launcher intent if explicit activity class differs in a fork
             val fallbackIntent = context.packageManager.getLaunchIntentForPackage(targetPkg)?.apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (spec.clearTask) {
-                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                }
+                addFlags(resolveIntentFlags(spec))
                 spec.dataUri?.let { setDataAndType(Uri.parse(it), spec.mimeType) }
                 spec.extras.forEach { (k, v) -> putExtra(k, v) }
-                if (spec.grantReadUriPermission) {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
             }
             if (fallbackIntent != null) {
                 try {
@@ -350,7 +363,10 @@ class EmulatorLauncher(
                         emulatorName = resolved.profile.name,
                         emulatorUsesDualScreen = resolved.profile.usesDualScreen,
                         targetDisplayId = effectiveTargetDisplayId,
-                        packageName = spec.packageName
+                        packageName = spec.packageName,
+                        profileId = resolved.profile.id,
+                        isRetroArch = isRetroArch,
+                        corePath = corePath
                     )
                 } catch (_: Throwable) {
                     // Fall through to failure
@@ -465,12 +481,109 @@ class EmulatorLauncher(
         }
     }
 
+    @SuppressLint("MissingPermission")
+    fun killBackgroundEmulatorPackages(
+        context: Context,
+        packageNames: Collection<String>
+    ): Set<String> {
+        val targets = packageNames.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (targets.isEmpty()) return emptySet()
+        val am = context.getSystemService(ActivityManager::class.java) ?: return emptySet()
+        val killed = linkedSetOf<String>()
+        targets.forEach { pkg ->
+            val ok = runCatching {
+                am.killBackgroundProcesses(pkg)
+                true
+            }.getOrDefault(false)
+            if (ok) {
+                killed += pkg
+            }
+        }
+        if (killed.isNotEmpty()) {
+            diagnostics?.info(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorKillBg",
+                message = "Requested background process cleanup before switch",
+                details = "packages=${killed.joinToString(",")}"
+            )
+        }
+        return killed
+    }
+
+    fun bringRunningPackageToFront(
+        context: Context,
+        packageName: String,
+        targetDisplayId: Int? = null,
+        hostDisplayId: Int = Display.DEFAULT_DISPLAY
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        val effectiveTargetDisplayId = effectiveCrossDisplayTarget(
+            targetDisplayId = targetDisplayId,
+            hostDisplayId = hostDisplayId
+        )
+        return try {
+            val options = effectiveTargetDisplayId?.let { displayId ->
+                ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+            }
+            context.startActivity(intent, options)
+            diagnostics?.info(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorResume",
+                message = "Brought running session $packageName back to front",
+                details = "targetDisplay=${effectiveTargetDisplayId ?: "default"}"
+            )
+            true
+        } catch (t: Throwable) {
+            diagnostics?.warn(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorResume",
+                message = "Could not resume $packageName directly: ${t.message}"
+            )
+            false
+        }
+    }
+
+    fun hasPackageExitedSince(
+        context: Context,
+        packageName: String,
+        sinceWallMs: Long,
+        hasUsageStatsPermission: Boolean,
+        nowWallMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (!hasUsageStatsPermission || packageName.isBlank() || sinceWallMs <= 0L || nowWallMs <= sinceWallMs) {
+            return false
+        }
+        val usageStatsManager = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return false
+        val events = runCatching {
+            val queried = usageStatsManager.queryEvents(sinceWallMs, nowWallMs) ?: return@runCatching emptyList()
+            val list = ArrayList<Pair<Int, Long>>()
+            val event = UsageEvents.Event()
+            while (queried.hasNextEvent()) {
+                queried.getNextEvent(event)
+                if (event.packageName == packageName ||
+                    event.eventType == UsageEvents.Event.DEVICE_SHUTDOWN ||
+                    event.eventType == UsageEvents.Event.DEVICE_STARTUP
+                ) {
+                    list += event.eventType to event.timeStamp
+                }
+            }
+            list
+        }.getOrDefault(emptyList())
+        return didPackageExitFromUsageEvents(events)
+    }
+
     internal fun resolveIntentFlags(spec: LaunchSpec): Int {
         var flags = Intent.FLAG_ACTIVITY_NEW_TASK
         flags = flags or if (spec.clearTask) {
             Intent.FLAG_ACTIVITY_CLEAR_TASK
         } else {
             Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        if (spec.singleTop) {
+            flags = flags or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         if (spec.grantReadUriPermission) {
             flags = flags or Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -552,5 +665,31 @@ class EmulatorLauncher(
 
     companion object {
         const val DEFAULT_RETROARCH_IME = "com.android.inputmethod.latin/.LatinIME"
+        val RETROARCH_PACKAGES = listOf(
+            "com.retroarch.aarch64",
+            "com.retroarch",
+            "com.retroarch.ra32",
+            "com.retroarch.plus"
+        )
     }
+}
+
+internal const val USAGE_EVENT_ACTIVITY_DESTROYED = 24
+
+internal fun didPackageExitFromUsageEvents(events: List<Pair<Int, Long>>): Boolean {
+    var lastResumedAt = 0L
+    var lastDestroyedAt = 0L
+    for ((eventType, timestampMs) in events) {
+        when (eventType) {
+            UsageEvents.Event.ACTIVITY_RESUMED -> {
+                if (timestampMs >= lastResumedAt) lastResumedAt = timestampMs
+            }
+            USAGE_EVENT_ACTIVITY_DESTROYED,
+            UsageEvents.Event.DEVICE_SHUTDOWN,
+            UsageEvents.Event.DEVICE_STARTUP -> {
+                if (timestampMs >= lastDestroyedAt) lastDestroyedAt = timestampMs
+            }
+        }
+    }
+    return lastDestroyedAt > 0L && lastDestroyedAt >= lastResumedAt
 }

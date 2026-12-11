@@ -208,6 +208,7 @@ fun TopRoleContent(
                     onDownloadRommRom = viewModel::downloadRommRom,
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
+                    onCycleConsoleBrowseLayoutMode = viewModel::cycleConsoleBrowseLayoutMode,
                     onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
                     onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
@@ -425,6 +426,7 @@ fun SingleScreenRootHost(
                     onDownloadRommRom = viewModel::downloadRommRom,
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
+                    onCycleConsoleBrowseLayoutMode = viewModel::cycleConsoleBrowseLayoutMode,
                     onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
                     onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
@@ -753,8 +755,10 @@ fun VerticalTestHost(
 
             // Render active modals strictly inside the upper screen area so the gamepad stays reachable
             GameDetailHostModal(uiState, viewModel, callbacks)
+            GameSwitchConfirmHostModal(uiState, viewModel)
             LaunchFallbackHostModal(uiState, viewModel)
             PageOptionsHostOverlay(uiState, viewModel)
+            FavoriteHoldHeartHostOverlay(uiState)
         }
 
         Box(
@@ -1055,6 +1059,7 @@ fun rememberSettingsActions(
             onReopenSecondaryScreen = viewModel::requestReopenSecondaryScreen,
             onSetCompanionEnabled = viewModel::setCompanionEnabled,
             onSetAutoYieldDualScreenEmulators = viewModel::setAutoYieldDualScreenEmulators,
+            onSetConfirmGameSwitch = viewModel::setConfirmGameSwitch,
             onSetCompanionDimOled = viewModel::setCompanionDimOled,
             onSetAutoImportLocalMedia = viewModel::setAutoImportLocalMedia,
             onSaveScraperCredentials = viewModel::saveScraperCredentials,
@@ -1316,6 +1321,33 @@ private fun FullScreenEmulatorPickerHost(
 }
 
 @Composable
+fun GameSwitchConfirmHostModal(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val activePrompt = uiState.coordinator.gameSwitchPrompt
+    var lastPrompt by remember { mutableStateOf<com.infinityfe.app.display.GameSwitchPromptState?>(null) }
+    if (activePrompt != null) {
+        lastPrompt = activePrompt
+    }
+    AnimatedVisibility(
+        visible = activePrompt != null,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val prompt = lastPrompt ?: return@AnimatedVisibility
+        com.infinityfe.app.ui.components.GameSwitchConfirmDialog(
+            prompt = prompt,
+            focusIndex = uiState.coordinator.gameSwitchPromptFocusIndex,
+            isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
+            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+            onExecuteAction = viewModel::executeGameSwitchPromptAction,
+            onDismiss = viewModel::dismissGameSwitchPrompt
+        )
+    }
+}
+
+@Composable
 fun LaunchFallbackHostModal(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel
@@ -1379,4 +1411,13 @@ fun PageOptionsHostOverlay(
             onTouchInput = viewModel::onTouchInput
         )
     }
+}
+
+@Composable
+fun FavoriteHoldHeartHostOverlay(
+    uiState: InfinityUiState
+) {
+    com.infinityfe.app.ui.components.FavoriteHoldHeartOverlay(
+        overlay = uiState.coordinator.favoriteHoldOverlay
+    )
 }

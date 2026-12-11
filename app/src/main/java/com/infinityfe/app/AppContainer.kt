@@ -164,6 +164,16 @@ class AppContainer(val appContext: Context) {
         }
     }
 
+    fun isMainActivityResumed(): Boolean = synchronized(activityLock) {
+        val main = resumedMainActivityRef?.get()
+        main != null && !main.isFinishing && !main.isDestroyed
+    }
+
+    fun isSecondaryActivityResumed(): Boolean = synchronized(activityLock) {
+        val secondary = resumedSecondaryActivityRef?.get()
+        secondary != null && !secondary.isFinishing && !secondary.isDestroyed
+    }
+
     fun resolveLaunchContext(preferredDisplayId: Int? = null): Pair<Context, Int> {
         val (main, secondary) = synchronized(activityLock) {
             resumedMainActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed } to
@@ -245,6 +255,18 @@ class AppContainer(val appContext: Context) {
                     .distinctUntilChanged()
                     .collect { preferredId ->
                         displayTopologyManager.setPreferredSecondaryDisplayId(preferredId)
+                    }
+            }
+        }
+        appScope.launch {
+            runCatching {
+                settingsRepository.settingsFlow
+                    .map { it.screenMode }
+                    .distinctUntilChanged()
+                    .collect { mode ->
+                        homeLauncherManager.syncSecondaryHomeComponentEnabled(
+                            enableSecondaryHome = mode == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL
+                        )
                     }
             }
         }

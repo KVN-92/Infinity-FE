@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -54,8 +55,10 @@ import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.HomeLauncherManager
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
+import com.infinityfe.app.display.isHomeOrSecondaryHomeIntent
 import com.infinityfe.app.display.launchDisplayActivityOptionsCompat
 import com.infinityfe.app.display.shouldSecondaryActivityFinish
 import com.infinityfe.app.display.shouldSecondaryConsumeControllerKey
@@ -64,14 +67,17 @@ import com.infinityfe.app.display.shouldSecondaryOwnTextEdit
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.components.hideAndroidSoftKeyboard
+import com.infinityfe.app.ui.FavoriteHoldHeartHostOverlay
 import com.infinityfe.app.ui.GameDetailHostModal
 import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.PageOptionsHostOverlay
 import com.infinityfe.app.ui.TopRoleContent
 import com.infinityfe.app.ui.input.AnalogStickRepeater
-import com.infinityfe.app.ui.input.ButtonYReleaseOutcome
-import com.infinityfe.app.ui.input.ControllerButtonYHoldTracker
+import com.infinityfe.app.ui.input.ButtonSelectReleaseOutcome
+import com.infinityfe.app.ui.input.ControllerButtonSelectHoldTracker
+import com.infinityfe.app.ui.input.ControllerFavoriteHoldTracker
 import com.infinityfe.app.ui.input.ControllerFeedback
+import com.infinityfe.app.ui.input.FavoriteHoldReleaseOutcome
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.GamepadKeyMapper
 import com.infinityfe.app.ui.input.KeyHoldRepeatTracker
@@ -108,12 +114,20 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
     }
 
+    private fun markInstanceResumed(resumed: Boolean) {
+        if (activeInstanceToken == instanceToken) {
+            appContainer.dualScreenCoordinator.setSecondaryResumed(resumed)
+        }
+    }
+
     private val analogRepeater = AnalogStickRepeater()
     private val keyHoldTracker = KeyHoldRepeatTracker()
     private var keyHoldJob: Job? = null
     private var analogHoldJob: Job? = null
-    private val yHoldTracker = ControllerButtonYHoldTracker(holdDurationMs = 2000L)
-    private var yHoldJob: Job? = null
+    private val selectHoldTracker = ControllerButtonSelectHoldTracker(holdDurationMs = 2000L)
+    private var selectHoldJob: Job? = null
+    private val favoriteHoldTracker = ControllerFavoriteHoldTracker(graceDelayMs = 300L, countdownDurationMs = 3000L)
+    private var favoriteHoldJob: Job? = null
     private val consumedKeyCodes = mutableSetOf<Int>()
     private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
@@ -266,21 +280,27 @@ class SecondaryDisplayActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveLandscapeSystemBars(window)
 
+        appContainer.displayTopologyManager.refresh()
+        val topology = appContainer.displayTopologyManager.topology.value
+        val primaryDisplayId = topology.primaryDisplay?.id ?: Display.DEFAULT_DISPLAY
+        val requestedHostId = intent?.getIntExtra(EXTRA_HOST_DISPLAY_ID, Display.INVALID_DISPLAY) ?: Display.INVALID_DISPLAY
+        val effectiveHostId = if (requestedHostId != Display.INVALID_DISPLAY) requestedHostId else primaryDisplayId
         val actualDisplayId = currentDisplayId()
         val requestedTargetId = intent?.getIntExtra(EXTRA_TARGET_DISPLAY_ID, Display.INVALID_DISPLAY) ?: Display.INVALID_DISPLAY
-        val requestedHostId = intent?.getIntExtra(EXTRA_HOST_DISPLAY_ID, Display.INVALID_DISPLAY) ?: Display.INVALID_DISPLAY
         appContainer.diagnosticsLogStore.info(
             category = LogCategory.SYSTEM,
             tag = "DualScreen",
-            message = "SecondaryDisplayActivity.onCreate actual=$actualDisplayId target=$requestedTargetId host=$requestedHostId"
+            message = "SecondaryDisplayActivity.onCreate actual=$actualDisplayId target=$requestedTargetId host=$effectiveHostId"
         )
-        if (requestedHostId != Display.INVALID_DISPLAY && actualDisplayId != null && actualDisplayId == requestedHostId) {
+        if (topology.hasDualDisplays && actualDisplayId != null && actualDisplayId == effectiveHostId) {
             appContainer.diagnosticsLogStore.warn(
                 category = LogCategory.SYSTEM,
                 tag = "DualScreen",
                 message = "SecondaryDisplayActivity landed on host display $actualDisplayId instead of $requestedTargetId; closing to avoid covering primary UI"
             )
-            appContainer.dualScreenCoordinator.markUserDismissedSecondary(true)
+            if (!isHomeOrSecondaryHomeIntent(intent?.action, intent?.categories)) {
+                appContainer.dualScreenCoordinator.markUserDismissedSecondary(true)
+            }
             appContainer.dualScreenCoordinator.postStatus("Secondary display opened on primary screen; check Display Diagnostics")
             finish()
             return
@@ -288,6 +308,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         markInstanceAlive()
+        handleIncomingSecondaryHomeIntent(intent)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -383,8 +404,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
             // Close cleanly if secondary display disconnects or user disables dual-screen mode after hydration
             LaunchedEffect(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays) {
                 if (shouldSecondaryActivityFinish(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays)) {
+                    if (!uiState.isDualScreenActive) {
+                        appContainer.homeLauncherManager.syncSecondaryHomeComponentEnabled(false)
+                    }
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
+                    markInstanceResumed(false)
                     markInstanceNotAliveIfCurrent()
                     if (coord.activeSession == null) {
                         MainActivity.transferFocusToPrimaryDisplay(
@@ -405,10 +430,13 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 }
             }
 
-            // Hide secondary display when yielding to dual-screen emulators OR when user leaves MainActivity cleanly via Home
-            val shouldMoveToBack = shouldSecondaryMoveToBackground(coord)
-            LaunchedEffect(shouldMoveToBack) {
-                if (shouldMoveToBack) {
+            // Hide secondary display when yielding to dual-screen emulators OR when user leaves MainActivity (unless default Home)
+            val isDefaultHome = uiState.systemPermissions.defaultHomeLauncher
+            val shouldMoveToBack = shouldSecondaryMoveToBackground(coord, isDefaultHomeLauncher = isDefaultHome)
+            LaunchedEffect(shouldMoveToBack, coord.secondarySuppressedForSession) {
+                if (shouldMoveToBack &&
+                    (coord.secondarySuppressedForSession || !appContainer.homeLauncherManager.isDefaultHomeLauncher())
+                ) {
                     moveTaskToBack(true)
                 }
             }
@@ -469,8 +497,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
                                         Box(modifier = Modifier.fillMaxSize()) {
                                             TopRoleContent(uiState, viewModel, callbacks)
                                             GameDetailHostModal(uiState, viewModel, callbacks)
+                                            com.infinityfe.app.ui.GameSwitchConfirmHostModal(uiState, viewModel)
                                             LaunchFallbackHostModal(uiState, viewModel)
                                             PageOptionsHostOverlay(uiState, viewModel)
+                                            FavoriteHoldHeartHostOverlay(uiState)
                                         }
                                     } else {
                                         BottomRoleContent(uiState, viewModel, callbacks)
@@ -484,6 +514,27 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
     }
 
+    private fun handleIncomingSecondaryHomeIntent(intent: Intent?) {
+        if (intent == null || intent.getBooleanExtra(EXTRA_FROM_PRIMARY_RESTORE, false)) {
+            return
+        }
+        if (isHomeOrSecondaryHomeIntent(intent.action, intent.categories)) {
+            clearFocusAndKeyboard?.invoke()
+            appContainer.displayTopologyManager.refresh()
+            viewModel.onHomeButtonPressed()
+            viewModel.onControllerInput()
+            val primaryId = appContainer.displayTopologyManager.topology.value.primaryDisplay?.id
+                ?: Display.DEFAULT_DISPLAY
+            if (!appContainer.isMainActivityResumed()) {
+                MainActivity.bringHomeToPrimaryDisplay(
+                    context = this,
+                    primaryDisplayId = primaryId,
+                    fromSecondaryHome = true
+                )
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -491,6 +542,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         applyImmersiveLandscapeSystemBars(window)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         markInstanceAlive()
+        handleIncomingSecondaryHomeIntent(intent)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -511,6 +563,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onResume()
         window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         markInstanceAlive()
+        markInstanceResumed(true)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         viewModel.refreshSystemPermissions()
         applyImmersiveLandscapeSystemBars(window)
@@ -518,6 +571,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        markInstanceResumed(false)
         cancelAllInputHolds()
     }
 
@@ -525,6 +579,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onStop()
         cancelAllInputHolds()
         if (!isChangingConfigurations) {
+            markInstanceResumed(false)
             markInstanceNotAliveIfCurrent()
         }
     }
@@ -533,6 +588,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onDestroy()
         cancelAllInputHolds()
         if (!isChangingConfigurations) {
+            markInstanceResumed(false)
             markInstanceNotAliveIfCurrent()
             appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         }
@@ -545,18 +601,41 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && event.action == KeyEvent.ACTION_UP) {
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && event.action == KeyEvent.ACTION_UP) {
             consumedKeyCodes.remove(event.keyCode)
-            if (yHoldTracker.isHolding()) {
-                yHoldJob?.cancel()
-                yHoldJob = null
+            if (selectHoldTracker.isHolding()) {
+                selectHoldJob?.cancel()
+                selectHoldJob = null
                 viewModel.setYHoldProgress(0f)
-                if (yHoldTracker.onUp() == ButtonYReleaseOutcome.SHORT_PRESS_SEARCH) {
+                if (selectHoldTracker.onUp() == ButtonSelectReleaseOutcome.SHORT_PRESS_APP_DRAWER) {
                     clearFocusAndKeyboard?.invoke()
-                    val handled = viewModel.handleGamepadAction(GamepadAction.SEARCH, currentGridColumns())
+                    val handled = dispatchSecondaryAction(GamepadAction.TOGGLE_APP_DRAWER)
                     if (handled) {
-                        performControllerFeedback(GamepadAction.SEARCH)
+                        performControllerFeedback(GamepadAction.TOGGLE_APP_DRAWER)
                     }
+                }
+                return true
+            }
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X && event.action == KeyEvent.ACTION_UP) {
+            consumedKeyCodes.remove(event.keyCode)
+            if (favoriteHoldTracker.isHolding()) {
+                favoriteHoldJob?.cancel()
+                favoriteHoldJob = null
+                when (favoriteHoldTracker.onUp(SystemClock.uptimeMillis())) {
+                    FavoriteHoldReleaseOutcome.SHORT_PRESS_VIEW_SWITCH -> {
+                        viewModel.cancelFavoriteHoldOverlay()
+                        clearFocusAndKeyboard?.invoke()
+                        val handled = dispatchSecondaryAction(GamepadAction.FAVORITE)
+                        if (handled) {
+                            performControllerFeedback(GamepadAction.FAVORITE)
+                        }
+                    }
+                    FavoriteHoldReleaseOutcome.CANCELLED_DURING_COUNTDOWN -> {
+                        viewModel.cancelFavoriteHoldOverlay()
+                    }
+                    FavoriteHoldReleaseOutcome.COMPLETED_ALREADY,
+                    FavoriteHoldReleaseOutcome.NONE -> Unit
                 }
                 return true
             }
@@ -607,7 +686,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
             }
             if (action == GamepadAction.BACK ||
                 event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
-                event.keyCode == KeyEvent.KEYCODE_BACK
+                 event.keyCode == KeyEvent.KEYCODE_BACK
             ) {
                 clearFocusAndKeyboard?.invoke()
                 viewModel.endTextEdit()
@@ -641,14 +720,17 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
         }
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_Y && state.isDualSimulatedOrActive) {
-            if (event.repeatCount == 0 && yHoldTracker.onDown(SystemClock.uptimeMillis())) {
-                yHoldJob?.cancel()
-                yHoldJob = lifecycleScope.launch {
-                    while (yHoldTracker.isHolding()) {
+        if (favoriteHoldTracker.isHolding() && event.keyCode != KeyEvent.KEYCODE_BUTTON_X) {
+            cancelFavoriteHold()
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && state.isDualSimulatedOrActive) {
+            if (event.repeatCount == 0 && selectHoldTracker.onDown(SystemClock.uptimeMillis())) {
+                selectHoldJob?.cancel()
+                selectHoldJob = lifecycleScope.launch {
+                    while (selectHoldTracker.isHolding()) {
                         val now = SystemClock.uptimeMillis()
-                        viewModel.setYHoldProgress(yHoldTracker.progress(now))
-                        if (yHoldTracker.pollSwapReady(now)) {
+                        viewModel.setYHoldProgress(selectHoldTracker.progress(now))
+                        if (selectHoldTracker.pollSwapReady(now)) {
                             viewModel.setYHoldProgress(0f)
                             viewModel.toggleScreenSwap()
                             performControllerFeedback(GamepadAction.SWAP_SCREENS)
@@ -659,6 +741,48 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 }
             }
             return true
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X) {
+            val targetGame = viewModel.canHoldXToToggleFavorite(state)
+            if (targetGame != null) {
+                if (event.repeatCount == 0 && favoriteHoldTracker.onDown(
+                        nowMs = SystemClock.uptimeMillis(),
+                        gameId = targetGame.id,
+                        gameTitle = targetGame.title,
+                        isFavoriting = !targetGame.isFavorite
+                    )
+                ) {
+                    favoriteHoldJob?.cancel()
+                    favoriteHoldJob = lifecycleScope.launch {
+                        while (favoriteHoldTracker.isHolding()) {
+                            val now = SystemClock.uptimeMillis()
+                            val currentTarget = viewModel.canHoldXToToggleFavorite()
+                            if (currentTarget == null || currentTarget.id != targetGame.id) {
+                                cancelFavoriteHold()
+                                break
+                            }
+                            if (favoriteHoldTracker.pollCompleted(now)) {
+                                viewModel.completeFavoriteHold(
+                                    gameId = targetGame.id,
+                                    gameTitle = targetGame.title,
+                                    targetIsFavorite = favoriteHoldTracker.isFavoriting()
+                                )
+                                performControllerFeedback(GamepadAction.CONFIRM)
+                                break
+                            } else if (favoriteHoldTracker.isInCountdown(now)) {
+                                viewModel.updateFavoriteHoldProgress(
+                                    gameId = targetGame.id,
+                                    gameTitle = targetGame.title,
+                                    isFavoriting = favoriteHoldTracker.isFavoriting(),
+                                    progress = favoriteHoldTracker.countdownProgress(now)
+                                )
+                            }
+                            delay(24L)
+                        }
+                    }
+                }
+                return true
+            }
         }
         analogRepeater.setDeadzone(settings.analogDeadzone)
         val action = GamepadKeyMapper.mapKeyEvent(
@@ -788,15 +912,25 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private fun cancelAllInputHolds() {
         cancelKeyHold()
         cancelAnalogHold()
-        cancelYHold()
+        cancelSelectHold()
+        cancelFavoriteHold()
     }
 
-    private fun cancelYHold() {
-        yHoldJob?.cancel()
-        yHoldJob = null
-        if (yHoldTracker.isHolding()) {
-            yHoldTracker.cancel()
+    private fun cancelSelectHold() {
+        selectHoldJob?.cancel()
+        selectHoldJob = null
+        if (selectHoldTracker.isHolding()) {
+            selectHoldTracker.cancel()
             viewModel.setYHoldProgress(0f)
+        }
+    }
+
+    private fun cancelFavoriteHold() {
+        favoriteHoldJob?.cancel()
+        favoriteHoldJob = null
+        if (favoriteHoldTracker.isHolding()) {
+            favoriteHoldTracker.cancel()
+            viewModel.cancelFavoriteHoldOverlay()
         }
     }
 
@@ -815,6 +949,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
         val state = viewModel.uiState.value
         val inFocusModal = state.detailGame != null ||
+            state.coordinator.gameSwitchPrompt != null ||
             state.coordinator.launchFallback != null ||
             state.coordinator.activeOverlayModalKey != null ||
             state.coordinator.activePageOptionsMenu != null ||
@@ -929,25 +1064,43 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
         const val EXTRA_TARGET_DISPLAY_ID = "com.infinityfe.app.extra.TARGET_DISPLAY_ID"
         const val EXTRA_HOST_DISPLAY_ID = "com.infinityfe.app.extra.HOST_DISPLAY_ID"
+        const val EXTRA_FROM_PRIMARY_RESTORE = "com.infinityfe.app.extra.FROM_PRIMARY_RESTORE"
 
         fun launchOnDisplay(
             context: Context,
             displayId: Int,
             hostDisplayId: Int = Display.DEFAULT_DISPLAY,
+            preferSecondaryHomeAlias: Boolean = false,
             diagnostics: DiagnosticsLogStore? = null
         ): Boolean {
-            return try {
-                val intent = Intent(context, SecondaryDisplayActivity::class.java).apply {
+            fun buildLaunchIntent(useAlias: Boolean): Intent {
+                val base = if (useAlias) {
+                    Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_SECONDARY_HOME)
+                        component = ComponentName(
+                            context.packageName,
+                            HomeLauncherManager.SECONDARY_HOME_ALIAS_CLASS_NAME
+                        )
+                    }
+                } else {
+                    Intent(context, SecondaryDisplayActivity::class.java)
+                }
+                return base.apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                     addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                     addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
                     putExtra(EXTRA_TARGET_DISPLAY_ID, displayId)
                     putExtra(EXTRA_HOST_DISPLAY_ID, hostDisplayId)
+                    putExtra(EXTRA_FROM_PRIMARY_RESTORE, true)
                 }
+            }
+
+            return try {
+                val explicitIntent = buildLaunchIntent(useAlias = false)
                 val am = context.getSystemService(ActivityManager::class.java)
                 val allowed = runCatching {
-                    am?.isActivityStartAllowedOnDisplay(context, displayId, intent) ?: true
+                    am?.isActivityStartAllowedOnDisplay(context, displayId, explicitIntent) ?: true
                 }.getOrDefault(true)
                 if (!allowed) {
                     diagnostics?.warn(
@@ -959,11 +1112,20 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 val options = ActivityOptions.makeBasic()
                     .setLaunchDisplayId(displayId)
                     .toBundle()
-                context.startActivity(intent, options)
+                var launchedViaAlias = false
+                if (preferSecondaryHomeAlias) {
+                    launchedViaAlias = runCatching {
+                        context.startActivity(buildLaunchIntent(useAlias = true), options)
+                        true
+                    }.getOrDefault(false)
+                }
+                if (!launchedViaAlias) {
+                    context.startActivity(explicitIntent, options)
+                }
                 diagnostics?.info(
                     category = LogCategory.SYSTEM,
                     tag = "DualScreen",
-                    message = "Launched SecondaryDisplayActivity on display $displayId (host=$hostDisplayId)"
+                    message = "Launched SecondaryDisplayActivity on display $displayId (host=$hostDisplayId, alias=$launchedViaAlias)"
                 )
                 true
             } catch (t: Throwable) {

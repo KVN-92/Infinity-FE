@@ -377,6 +377,72 @@ class GamepadNavigationTest {
     }
 
     @Test
+    fun controllerButtonSelectHoldTrackerTracks2sSwapProgressAndShortPressDistinction() {
+        val tracker = ControllerButtonSelectHoldTracker(holdDurationMs = 2000L)
+        assertFalse(tracker.isHolding())
+        assertEquals(0f, tracker.progress(1000L), 0.0001f)
+        assertEquals(ButtonSelectReleaseOutcome.NONE, tracker.onUp())
+
+        // Short press (< 2000ms) yields SHORT_PRESS_APP_DRAWER on release
+        assertTrue(tracker.onDown(1000L))
+        assertFalse(tracker.onDown(1100L))
+        assertTrue(tracker.isHolding())
+        assertEquals(0.5f, tracker.progress(2000L), 0.0001f)
+        assertFalse(tracker.pollSwapReady(2999L))
+        assertEquals(ButtonSelectReleaseOutcome.SHORT_PRESS_APP_DRAWER, tracker.onUp())
+        assertFalse(tracker.isHolding())
+        assertEquals(0f, tracker.progress(3100L), 0.0001f)
+
+        // Full 2000ms hold triggers swap exactly once, then returns SWAPPED_ALREADY on release
+        assertTrue(tracker.onDown(5000L))
+        assertEquals(1f, tracker.progress(7200L), 0.0001f)
+        assertTrue(tracker.pollSwapReady(7000L))
+        assertFalse(tracker.pollSwapReady(7500L))
+        assertEquals(ButtonSelectReleaseOutcome.SWAPPED_ALREADY, tracker.onUp())
+
+        // cancel() clears pending hold cleanly without triggering short press
+        assertTrue(tracker.onDown(8000L))
+        tracker.cancel()
+        assertFalse(tracker.isHolding())
+        assertEquals(0f, tracker.progress(8500L), 0.0001f)
+        assertEquals(ButtonSelectReleaseOutcome.NONE, tracker.onUp())
+    }
+
+    @Test
+    fun controllerFavoriteHoldTrackerEnforces300msGraceAnd3sCountdown() {
+        val tracker = ControllerFavoriteHoldTracker(graceDelayMs = 300L, countdownDurationMs = 3000L)
+        assertFalse(tracker.isHolding())
+        assertEquals(FavoriteHoldReleaseOutcome.NONE, tracker.onUp(1000L))
+
+        // Short tap (< 300ms grace): countdown never starts and release returns SHORT_PRESS_VIEW_SWITCH
+        assertTrue(tracker.onDown(nowMs = 1000L, gameId = 42L, gameTitle = "Chrono Trigger", isFavoriting = true))
+        assertFalse(tracker.onDown(nowMs = 1050L, gameId = 42L, gameTitle = "Chrono Trigger", isFavoriting = true))
+        assertFalse(tracker.isInCountdown(1150L))
+        assertEquals(0f, tracker.countdownProgress(1150L), 0.0001f)
+        assertEquals(FavoriteHoldReleaseOutcome.SHORT_PRESS_VIEW_SWITCH, tracker.onUp(1150L))
+        assertFalse(tracker.isHolding())
+
+        // Hold past 300ms enters 3s countdown; releasing mid-countdown cancels both view switch and favorite
+        assertTrue(tracker.onDown(nowMs = 2000L, gameId = 42L, gameTitle = "Chrono Trigger", isFavoriting = true))
+        assertTrue(tracker.isInCountdown(2300L))
+        assertEquals(0f, tracker.countdownProgress(2300L), 0.0001f)
+        assertEquals(0.5f, tracker.countdownProgress(3800L), 0.0001f)
+        assertFalse(tracker.pollCompleted(3800L))
+        assertEquals(FavoriteHoldReleaseOutcome.CANCELLED_DURING_COUNTDOWN, tracker.onUp(3800L))
+        assertFalse(tracker.isHolding())
+
+        // Full 300ms grace + 3000ms countdown completes once and returns COMPLETED_ALREADY on release
+        assertTrue(tracker.onDown(nowMs = 5000L, gameId = 42L, gameTitle = "Chrono Trigger", isFavoriting = false))
+        assertFalse(tracker.pollCompleted(8299L))
+        assertTrue(tracker.pollCompleted(8300L))
+        assertFalse(tracker.pollCompleted(8500L))
+        assertFalse(tracker.isInCountdown(8400L))
+        assertEquals(1f, tracker.countdownProgress(8400L), 0.0001f)
+        assertEquals(FavoriteHoldReleaseOutcome.COMPLETED_ALREADY, tracker.onUp(8600L))
+        assertFalse(tracker.isHolding())
+    }
+
+    @Test
     fun dualScreenSwapProgressAndContextPromptsActivateInPortraitTestAndHardwareDual() {
         val coordinator = DualScreenCoordinator()
         coordinator.setYHoldProgress(0.65f)

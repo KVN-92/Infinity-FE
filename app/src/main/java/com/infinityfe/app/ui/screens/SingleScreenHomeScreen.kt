@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -129,6 +128,7 @@ fun SingleScreenHomeScreen(
     onDownloadRommRom: (RommRom) -> Unit = {},
     onLaunchLocalGameById: (Long) -> Unit = {},
     onSelectConsoleBrandFilter: (String?) -> Unit = {},
+    onCycleConsoleBrowseLayoutMode: () -> Unit = {},
     onCycleGameBrowseLayoutMode: () -> Unit = {},
     onDismissStatus: () -> Unit,
     androidAppsContent: @Composable () -> Unit,
@@ -298,6 +298,8 @@ fun SingleScreenHomeScreen(
                                         searchPlaceholder = "Search all RomM games...",
                                         accentColor = accent,
                                         overlayFloatingSearch = true,
+                                        browseLayoutMode = coord.consoleBrowseLayoutMode,
+                                        onCycleBrowseLayoutMode = onCycleConsoleBrowseLayoutMode,
                                         modifier = Modifier
                                             .align(Alignment.TopCenter)
                                             .zIndex(4f)
@@ -333,7 +335,9 @@ fun SingleScreenHomeScreen(
                                         searchPlaceholder = romm.openedPlatform?.let {
                                             "Search ${it.name}..."
                                         } ?: "Search all RomM games...",
-                                        accentColor = accent
+                                        accentColor = accent,
+                                        browseLayoutMode = coord.gameBrowseLayoutMode,
+                                        onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode
                                     )
 
                                     if (romm.openedPlatformId == ROMM_COLLECTIONS_ID && romm.collections.isNotEmpty()) {
@@ -627,6 +631,7 @@ fun SingleScreenHomeScreen(
                                         rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
                                         activeBrandFilterId = coord.consoleBrandFilterId,
                                         onSelectBrandFilter = onSelectConsoleBrandFilter,
+                                        layoutMode = coord.consoleBrowseLayoutMode,
                                         allGamesCount = uiState.allGamesCount,
                                         isControllerMode = isControllerMode,
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
@@ -667,6 +672,8 @@ fun SingleScreenHomeScreen(
                                         searchPlaceholder = "Search library...",
                                         accentColor = accent,
                                         overlayFloatingSearch = true,
+                                        browseLayoutMode = coord.consoleBrowseLayoutMode,
+                                        onCycleBrowseLayoutMode = onCycleConsoleBrowseLayoutMode,
                                         modifier = Modifier
                                             .align(Alignment.TopCenter)
                                             .zIndex(4f)
@@ -731,7 +738,9 @@ fun SingleScreenHomeScreen(
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                         onTouchInput = onTouchInput,
                                         searchFieldId = "library_search",
-                                        searchPlaceholder = "Search games..."
+                                        searchPlaceholder = "Search games...",
+                                        browseLayoutMode = coord.gameBrowseLayoutMode,
+                                        onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode
                                     )
                                 }
                                 if (tier.openedConsoleId == COLLECTIONS_FOLDER_ID ||
@@ -773,7 +782,6 @@ fun SingleScreenHomeScreen(
                                             accent = accent,
                                             showSortIcon = false,
                                             filterHorizontalPadding = 14.dp,
-                                            onCycleLayoutMode = onCycleGameBrowseLayoutMode,
                                             onCycleSortOrder = onCycleSortOrder,
                                             onToggleFilterFavorites = onToggleFilterFavorites,
                                             onSelectRegionFilter = onSelectRegionFilter,
@@ -808,7 +816,6 @@ fun SingleScreenHomeScreen(
                                                 accent = accent,
                                                 showSortIcon = false,
                                                 filterHorizontalPadding = 10.dp,
-                                                onCycleLayoutMode = onCycleGameBrowseLayoutMode,
                                                 onCycleSortOrder = onCycleSortOrder,
                                                 onToggleFilterFavorites = onToggleFilterFavorites,
                                                 onSelectRegionFilter = onSelectRegionFilter,
@@ -983,7 +990,6 @@ fun SingleScreenHomeScreen(
                                                 accent = accent,
                                                 showSortIcon = true,
                                                 filterHorizontalPadding = 14.dp,
-                                                onCycleLayoutMode = onCycleGameBrowseLayoutMode,
                                                 onCycleSortOrder = onCycleSortOrder,
                                                 onToggleFilterFavorites = onToggleFilterFavorites,
                                                 onSelectRegionFilter = onSelectRegionFilter,
@@ -1009,12 +1015,15 @@ fun SingleScreenHomeScreen(
         val isRommRootCoverflow = coord.activeSection == FrontendSection.ROMM_SERVER &&
             uiState.rommState.isConnected &&
             uiState.rommState.openedPlatformId == null &&
-            uiState.rommState.searchQuery.isBlank()
+            uiState.rommState.searchQuery.isBlank() &&
+            coord.consoleBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
         val isRommGameCoverflow = coord.activeSection == FrontendSection.ROMM_SERVER &&
             uiState.rommState.isConnected &&
             (uiState.rommState.openedPlatformId != null || uiState.rommState.searchQuery.isNotBlank()) &&
             coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
-        val isLocalConsoleRoot = coord.activeSection == FrontendSection.LOCAL_LIBRARY && coord.openedConsoleId == null
+        val isLocalConsoleRoot = coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            coord.openedConsoleId == null &&
+            coord.consoleBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
         val isLocalAndroidOrCustom = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
             parseCustomFolderId(coord.openedConsoleId) != null
         val isLocalGameCoverflow = coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
@@ -1219,7 +1228,6 @@ private fun LocalLibraryGameListPane(
     accent: Color,
     showSortIcon: Boolean,
     filterHorizontalPadding: Dp,
-    onCycleLayoutMode: () -> Unit = {},
     onCycleSortOrder: () -> Unit,
     onToggleFilterFavorites: () -> Unit,
     onSelectRegionFilter: (String?) -> Unit,
@@ -1239,14 +1247,6 @@ private fun LocalLibraryGameListPane(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ConsoleOsPill(
-                label = layoutMode.label,
-                selected = true,
-                onClick = onCycleLayoutMode,
-                accent = accent,
-                leadingIcon = Icons.Rounded.ViewCarousel,
-                modifier = Modifier.testTag("local_library_view_mode_pill")
-            )
             ConsoleOsPill(
                 label = sortOrderLabel,
                 selected = true,
