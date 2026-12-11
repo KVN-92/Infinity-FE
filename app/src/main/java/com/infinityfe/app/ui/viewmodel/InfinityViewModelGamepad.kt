@@ -664,9 +664,14 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
     }
 
     val layoutMode = coord.gameBrowseLayoutMode
+    val horizontalCols = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) {
+        com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+    } else {
+        1
+    }
     return when (action) {
-        GamepadAction.LEFT -> { moveGameSelection(-1, 0, 1); true }
-        GamepadAction.RIGHT -> { moveGameSelection(1, 0, 1); true }
+        GamepadAction.LEFT -> { moveGameSelection(-1, 0, horizontalCols); true }
+        GamepadAction.RIGHT -> { moveGameSelection(1, 0, horizontalCols); true }
         GamepadAction.UP -> {
             when (layoutMode) {
                 GameBrowseLayoutMode.COVERFLOW_3D -> Unit
@@ -847,34 +852,62 @@ private fun InfinityViewModel.handleRommGamepad(
         GamepadAction.LEFT -> {
             if (roms.isEmpty()) false
             else {
-                val wrapCircularly = layoutMode == GameBrowseLayoutMode.COVERFLOW_3D &&
-                    com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
-                        itemCount = roms.size,
-                        hasPendingPagination = romm.canLoadMore
-                    )
-                val prevIdx = if (wrapCircularly) {
-                    (romIdx - 1).mod(roms.size)
-                } else {
-                    (romIdx - 1).coerceAtLeast(0)
+                val prevIdx = when (layoutMode) {
+                    GameBrowseLayoutMode.POSTER_GRID ->
+                        com.infinityfe.app.ui.components.stepLockedGridIndex(
+                            currentIndex = romIdx,
+                            itemCount = roms.size,
+                            deltaCol = -1,
+                            deltaRow = 0,
+                            columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                        )
+                    GameBrowseLayoutMode.COVERFLOW_3D ->
+                        if (com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
+                                itemCount = roms.size,
+                                hasPendingPagination = romm.canLoadMore
+                            )
+                        ) {
+                            (romIdx - 1).mod(roms.size)
+                        } else {
+                            (romIdx - 1).coerceAtLeast(0)
+                        }
+                    GameBrowseLayoutMode.COMPACT_LIST ->
+                        (romIdx - 1).coerceAtLeast(0)
                 }
-                selectRommRom(roms[prevIdx].id)
+                if (prevIdx != romIdx) {
+                    selectRommRom(roms[prevIdx].id)
+                }
                 true
             }
         }
         GamepadAction.RIGHT -> {
             if (roms.isEmpty()) false
             else {
-                val wrapCircularly = layoutMode == GameBrowseLayoutMode.COVERFLOW_3D &&
-                    com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
-                        itemCount = roms.size,
-                        hasPendingPagination = romm.canLoadMore
-                    )
-                val nextIdx = if (wrapCircularly) {
-                    (romIdx + 1).mod(roms.size)
-                } else {
-                    (romIdx + 1).coerceAtMost(roms.lastIndex)
+                val nextIdx = when (layoutMode) {
+                    GameBrowseLayoutMode.POSTER_GRID ->
+                        com.infinityfe.app.ui.components.stepLockedGridIndex(
+                            currentIndex = romIdx,
+                            itemCount = roms.size,
+                            deltaCol = 1,
+                            deltaRow = 0,
+                            columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                        )
+                    GameBrowseLayoutMode.COVERFLOW_3D ->
+                        if (com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
+                                itemCount = roms.size,
+                                hasPendingPagination = romm.canLoadMore
+                            )
+                        ) {
+                            (romIdx + 1).mod(roms.size)
+                        } else {
+                            (romIdx + 1).coerceAtMost(roms.lastIndex)
+                        }
+                    GameBrowseLayoutMode.COMPACT_LIST ->
+                        (romIdx + 1).coerceAtMost(roms.lastIndex)
                 }
-                selectRommRom(roms[nextIdx].id)
+                if (nextIdx != romIdx) {
+                    selectRommRom(roms[nextIdx].id)
+                }
                 if (nextIdx >= roms.lastIndex - 2 && romm.canLoadMore) {
                     loadMoreRommRoms()
                 }

@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -115,16 +116,23 @@ fun HolographicGameCoverflowStage(
     ) {
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
-        val titleReserve = if (compactHeight) 30.dp else 40.dp
-        val shadowReserve = if (compactHeight) 14.dp else 20.dp
-        val shadowGap = if (compactHeight) 4.dp else 7.dp
-        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(136.dp)
-        val maxBoxHeight = ((stageHeight - shadowReserve - shadowGap) / 1.08f).coerceIn(104.dp, 272.dp)
+        val titleReserve = if (compactHeight) 28.dp else 36.dp
+        val shadowReserve = if (compactHeight) 12.dp else 18.dp
+        val shadowGap = if (compactHeight) 4.dp else 6.dp
+        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
+        val maxBoxHeight = ((stageHeight - shadowReserve - shadowGap) * 0.88f).coerceIn(124.dp, 390.dp)
         val heroSlotWidth = computeMaxHeroSlotWidthDp(
             stageMaxWidth = stageMaxWidth,
             maxHeroHeight = maxBoxHeight,
             dominantAspect = dominantAspect
         )
+        val selectedPlatform = platformsById[selectedGame.platformId]
+        val selectedGlass = remember(selectedGame.platformId, selectedPlatform?.accentHex) {
+            platformGlassPalette(selectedGame.platformId, selectedPlatform?.accentHex)
+        }
+        val spotlightPrimary = remember(selectedGlass.rimGlow, accent) {
+            lerp(selectedGlass.rimGlow, accent, 0.35f)
+        }
 
         val density = LocalDensity.current
         val latestSelectedId by rememberUpdatedState(selectedGameId)
@@ -144,6 +152,8 @@ fun HolographicGameCoverflowStage(
                     shadowHeight = shadowReserve,
                     shadowGap = shadowGap,
                     hasPendingPagination = false,
+                    spotlightPrimaryColor = spotlightPrimary,
+                    spotlightSecondaryColor = secondaryAccent,
                     pagerTestTag = "game_coverflow_pager",
                     onSelectIndex = { idx ->
                         val g = games.getOrNull(idx)
@@ -210,9 +220,9 @@ fun HolographicGameCoverflowStage(
                                     drawOutline(
                                         outline = outline,
                                         brush = Brush.linearGradient(
-                                            listOf(accent.copy(alpha = 0.34f), secondaryAccent.copy(alpha = 0.28f))
+                                            listOf(accent.copy(alpha = 0.38f), secondaryAccent.copy(alpha = 0.30f))
                                         ),
-                                        style = Stroke(width = 5.dp.toPx())
+                                        style = Stroke(width = 6.dp.toPx())
                                     )
                                 }
                             }
@@ -224,6 +234,9 @@ fun HolographicGameCoverflowStage(
                             )
                             .drawWithContent {
                                 drawContent()
+                                if (projection.dimAlpha > 0.005f) {
+                                    drawRect(InfinityColors.OledBlack.copy(alpha = projection.dimAlpha))
+                                }
                                 val outline = cardShape.createOutline(size, layoutDirection, this)
                                 drawOutline(
                                     outline = outline,
@@ -232,12 +245,12 @@ fun HolographicGameCoverflowStage(
                                     } else {
                                         Brush.verticalGradient(
                                             listOf(
-                                                glass.rimGlow.copy(alpha = 0.45f),
+                                                glass.rimGlow.copy(alpha = 0.42f),
                                                 glass.rimGlow.copy(alpha = 0.14f)
                                             )
                                         )
                                     },
-                                    style = Stroke(width = if (isCentered) 2.dp.toPx() else 1.1.dp.toPx())
+                                    style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 1.1.dp.toPx())
                                 )
                             }
                             .combinedClickable(
@@ -368,16 +381,22 @@ fun HolographicRommCoverflowStage(
     ) {
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
-        val titleReserve = if (compactHeight) 30.dp else 40.dp
-        val shadowReserve = if (compactHeight) 14.dp else 20.dp
-        val shadowGap = if (compactHeight) 4.dp else 7.dp
-        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(136.dp)
-        val maxBoxHeight = ((stageHeight - shadowReserve - shadowGap) / 1.08f).coerceIn(104.dp, 272.dp)
+        val titleReserve = if (compactHeight) 28.dp else 36.dp
+        val shadowReserve = if (compactHeight) 12.dp else 18.dp
+        val shadowGap = if (compactHeight) 4.dp else 6.dp
+        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
+        val maxBoxHeight = ((stageHeight - shadowReserve - shadowGap) * 0.88f).coerceIn(124.dp, 390.dp)
         val heroSlotWidth = computeMaxHeroSlotWidthDp(
             stageMaxWidth = stageMaxWidth,
             maxHeroHeight = maxBoxHeight,
             dominantAspect = dominantAspect
         )
+        val selectedGlass = remember(selectedRom.platformSlug) {
+            platformGlassPalette(selectedRom.platformSlug, null)
+        }
+        val spotlightPrimary = remember(selectedGlass.rimGlow, accent) {
+            lerp(selectedGlass.rimGlow, accent, 0.35f)
+        }
 
         val density = LocalDensity.current
         val latestSelectedId by rememberUpdatedState(selectedRomId)
@@ -397,6 +416,8 @@ fun HolographicRommCoverflowStage(
                     shadowHeight = shadowReserve,
                     shadowGap = shadowGap,
                     hasPendingPagination = canLoadMore,
+                    spotlightPrimaryColor = spotlightPrimary,
+                    spotlightSecondaryColor = secondaryAccent,
                     pagerTestTag = "romm_coverflow_pager",
                     onSelectIndex = { idx ->
                         val rom = roms.getOrNull(idx)
@@ -462,9 +483,9 @@ fun HolographicRommCoverflowStage(
                                     drawOutline(
                                         outline = outline,
                                         brush = Brush.linearGradient(
-                                            listOf(accent.copy(alpha = 0.34f), secondaryAccent.copy(alpha = 0.28f))
+                                            listOf(accent.copy(alpha = 0.38f), secondaryAccent.copy(alpha = 0.30f))
                                         ),
-                                        style = Stroke(width = 5.dp.toPx())
+                                        style = Stroke(width = 6.dp.toPx())
                                     )
                                 }
                             }
@@ -476,6 +497,9 @@ fun HolographicRommCoverflowStage(
                             )
                             .drawWithContent {
                                 drawContent()
+                                if (projection.dimAlpha > 0.005f) {
+                                    drawRect(InfinityColors.OledBlack.copy(alpha = projection.dimAlpha))
+                                }
                                 val outline = cardShape.createOutline(size, layoutDirection, this)
                                 drawOutline(
                                     outline = outline,
@@ -483,10 +507,10 @@ fun HolographicRommCoverflowStage(
                                         Brush.linearGradient(listOf(accent, secondaryAccent))
                                     } else {
                                         Brush.verticalGradient(
-                                            listOf(glass.rimGlow.copy(alpha = 0.45f), glass.rimGlow.copy(alpha = 0.14f))
+                                            listOf(glass.rimGlow.copy(alpha = 0.42f), glass.rimGlow.copy(alpha = 0.14f))
                                         )
                                     },
-                                    style = Stroke(width = if (isCentered) 2.dp.toPx() else 1.1.dp.toPx())
+                                    style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 1.1.dp.toPx())
                                 )
                             }
                             .clickable {
@@ -619,7 +643,7 @@ fun HolographicGamePosterGrid(
         columns = LOCKED_GRID_COLUMNS,
         rows = LOCKED_GRID_ROWS,
         contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
-        columnSpacing = 10.dp,
+        columnSpacing = 8.dp,
         rowSpacing = 8.dp,
         accent = accent,
         secondaryAccent = secondaryAccent,
@@ -677,7 +701,7 @@ fun HolographicRommPosterGrid(
             columns = LOCKED_GRID_COLUMNS,
             rows = LOCKED_GRID_ROWS,
             contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
-            columnSpacing = 10.dp,
+            columnSpacing = 8.dp,
             rowSpacing = 8.dp,
             accent = accent,
             secondaryAccent = secondaryAccent,

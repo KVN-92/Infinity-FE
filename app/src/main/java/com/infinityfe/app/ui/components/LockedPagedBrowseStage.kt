@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
  * Locked page-grid and page-list geometry constants shared across UI rendering and ViewModel
  * gamepad navigation so D-pad Up/Down and vertical page-snap slides stay aligned 1-to-1.
  */
-const val LOCKED_GRID_COLUMNS = 4
+const val LOCKED_GRID_COLUMNS = 5
 const val LOCKED_GRID_ROWS = 2
 const val LOCKED_GRID_PAGE_SIZE = LOCKED_GRID_COLUMNS * LOCKED_GRID_ROWS
 const val LOCKED_LIST_ROWS = 6
@@ -88,8 +88,11 @@ fun lockedPageSliceRange(pageIndex: Int, pageSize: Int, itemCount: Int): IntRang
 }
 
 /**
- * Steps a flat item index across a locked [columns]-wide grid with strict first/last-page stops
- * (no wraparound) and smart partial-last-row landing when pressing Down above a shorter final row.
+ * Steps a flat item index across a locked [columns]-wide 2D grid with:
+ * - Strict row-locked Left/Right edges: horizontal movement stops cleanly at Column 1 (`rowStart`)
+ *   and Column N / the final card on a partial row (`rowEnd`), never dropping down or climbing up a row.
+ * - Strict first/last-page stops on Up/Down (no wraparound) and smart partial-last-row landing when
+ *   pressing Down from a column above an empty slot on a shorter final row.
  */
 fun stepLockedGridIndex(
     currentIndex: Int,
@@ -118,7 +121,10 @@ fun stepLockedGridIndex(
     }
 
     if (deltaCol != 0) {
-        return (safeIdx + deltaCol).coerceIn(0, itemCount - 1)
+        val currentRow = safeIdx / safeCols
+        val rowStart = currentRow * safeCols
+        val rowEnd = minOf(rowStart + safeCols - 1, itemCount - 1)
+        return (safeIdx + deltaCol).coerceIn(rowStart, rowEnd)
     }
 
     return safeIdx

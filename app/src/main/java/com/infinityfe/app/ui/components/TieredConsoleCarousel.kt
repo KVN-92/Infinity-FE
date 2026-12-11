@@ -1,6 +1,7 @@
 package com.infinityfe.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -214,15 +216,23 @@ fun TieredConsolesCarouselView(
                 ) {
                     val stageMaxWidth = maxWidth
                     val compactHeight = maxHeight < 250.dp
-                    val shadowReserve = if (compactHeight) 16.dp else 24.dp
-                    val shadowGap = if (compactHeight) 6.dp else 10.dp
-                    val maxCardSize = ((maxHeight - shadowReserve - shadowGap - 12.dp) / 1.06f)
-                        .coerceIn(96.dp, 248.dp)
+                    val shadowReserve = if (compactHeight) 14.dp else 20.dp
+                    val shadowGap = if (compactHeight) 5.dp else 8.dp
+                    val targetHeroHeight = ((maxHeight - shadowReserve - shadowGap) * 0.87f)
+                        .coerceIn(112.dp, 360.dp)
                     val heroCardSize = computeMaxHeroSlotWidthDp(
                         stageMaxWidth = stageMaxWidth,
-                        maxHeroHeight = maxCardSize,
+                        maxHeroHeight = targetHeroHeight,
                         dominantAspect = 1.0f
-                    ).coerceIn(92.dp, 244.dp)
+                    ).coerceIn(104.dp, 356.dp)
+
+                    val activeConsole = tiles.getOrNull(activeIndex) ?: tiles.first()
+                    val activeConsoleGlass = remember(activeConsole.silhouetteId, activeConsole.accentHex) {
+                        platformGlassPalette(activeConsole.silhouetteId, activeConsole.accentHex)
+                    }
+                    val spotlightPrimary = remember(activeConsoleGlass.rimGlow, unifiedAccent) {
+                        lerp(activeConsoleGlass.rimGlow, unifiedAccent, 0.35f)
+                    }
 
                     val density = LocalDensity.current
                     val latestHighlightedId by rememberUpdatedState(highlightedTileId)
@@ -238,6 +248,8 @@ fun TieredConsolesCarouselView(
                             shadowHeight = shadowReserve,
                             shadowGap = shadowGap,
                             hasPendingPagination = false,
+                            spotlightPrimaryColor = spotlightPrimary,
+                            spotlightSecondaryColor = secondaryAccent,
                             pagerTestTag = "${testTagPrefix}_tier_pager_all",
                             onSelectIndex = { idx ->
                                 val target = tiles.getOrNull(idx)
@@ -260,6 +272,7 @@ fun TieredConsolesCarouselView(
                             val glass = remember(console.silhouetteId, console.accentHex) {
                                 platformGlassPalette(console.silhouetteId, console.accentHex)
                             }
+                            val cardClipShape = RoundedCornerShape(18.dp)
 
                             LaunchedEffect(isCentered, isControllerMode) {
                                 if (isControllerMode && isCentered) {
@@ -318,6 +331,14 @@ fun TieredConsolesCarouselView(
                                         .height(heroCardSize)
                                         .testTag("carousel_card_${console.id}")
                                 )
+                                if (projection.dimAlpha > 0.005f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .clip(cardClipShape)
+                                            .background(InfinityColors.OledBlack.copy(alpha = projection.dimAlpha))
+                                    )
+                                }
                             }
                         }
                     }
@@ -348,9 +369,9 @@ private fun HolographicConsolePosterGrid(
         stageTestTag = "${testTagPrefix}_console_poster_grid",
         columns = LOCKED_GRID_COLUMNS,
         rows = LOCKED_GRID_ROWS,
-        contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = topInset, bottom = 10.dp),
-        columnSpacing = 12.dp,
-        rowSpacing = 10.dp,
+        contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = topInset, bottom = 8.dp),
+        columnSpacing = 10.dp,
+        rowSpacing = 8.dp,
         accent = accent,
         secondaryAccent = secondaryAccent,
         onSelectIndex = { idx ->
