@@ -1881,7 +1881,7 @@ internal fun WizardSummaryStep(
             WizardCompactToggleCard(
                 focusKey = "wiz_sum_home_music",
                 title = "Home Menu Music",
-                subtitle = "Cozy 87 BPM lounge song while browsing",
+                subtitle = "Aquatic 87 BPM lounge song while browsing",
                 icon = Icons.Rounded.MusicNote,
                 checked = homeMusicOn,
                 isFocused = fMusic,

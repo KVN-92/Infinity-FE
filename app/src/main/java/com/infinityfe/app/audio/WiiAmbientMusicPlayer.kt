@@ -85,6 +85,12 @@ class WiiAmbientMusicPlayer {
         }
     }
 
+    fun notifyUiSoundTriggered() {
+        synchronized(lock) {
+            dsp.triggerUiMicroDuck()
+        }
+    }
+
     fun pauseImmediatelyForGameLaunch() {
         synchronized(lock) {
             appForeground = false

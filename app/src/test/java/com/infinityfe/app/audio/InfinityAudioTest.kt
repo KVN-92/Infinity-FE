@@ -177,11 +177,32 @@ class InfinityAudioTest {
         val rightTone = MoveDirectionTone.forSoundKind(UiSoundKind.MOVE_RIGHT)
         val upTone = MoveDirectionTone.forSoundKind(UiSoundKind.MOVE_UP)
 
-        // Spatial mellow mid-range pitch contour: DOWN (C4) < LEFT (F4) < RIGHT (G4) < UP (A4 <= 440 Hz)
+        // Crisp C / G upper-fifth pitch contour floating cleanly above F3–G4 Rhodes pads:
+        // DOWN (G4 = 392.00 Hz) < LEFT (C5 = 523.25 Hz) < RIGHT (D5 = 587.33 Hz) < UP (E5 = 659.25 Hz)
+        assertEquals(392.00f, downTone.frequencyHz, 0.05f)
+        assertEquals(523.25f, leftTone.frequencyHz, 0.05f)
+        assertEquals(587.33f, rightTone.frequencyHz, 0.05f)
+        assertEquals(659.25f, upTone.frequencyHz, 0.05f)
         assertTrue(downTone.frequencyHz < leftTone.frequencyHz)
         assertTrue(leftTone.frequencyHz < rightTone.frequencyHz)
         assertTrue(rightTone.frequencyHz < upTone.frequencyHz)
-        assertTrue("All directional tones must stay in mellow mid-range (<= 440 Hz)", upTone.frequencyHz <= 440.5f)
+
+        // Verify subtle 10% (0.90x) split-second music micro-dip on UI sound trigger + smooth recovery
+        val duckDsp = WiiAmbientTrackDsp()
+        duckDsp.setMasterVolume(0.70f)
+        duckDsp.setScene(AmbientMusicScene.HOME_BROWSING)
+        assertEquals(1.0f, duckDsp.currentUiDuckMultiplier, 0.001f)
+        duckDsp.triggerUiMicroDuck()
+        duckDsp.renderStereoFrames(ShortArray(1_500 * 2), 1_500)
+        assertTrue(
+            "UI micro-duck should dip music softly to ~90% (${duckDsp.currentUiDuckMultiplier})",
+            duckDsp.currentUiDuckMultiplier in 0.895f..0.915f
+        )
+        duckDsp.renderStereoFrames(ShortArray(12_000 * 2), 12_000)
+        assertTrue(
+            "UI micro-duck should recover smoothly back to 100% (${duckDsp.currentUiDuckMultiplier})",
+            duckDsp.currentUiDuckMultiplier > 0.995f
+        )
 
         // 100% deterministic waveform generation (building twice produces byte-for-byte identical WAVs)
         assertArrayEquals(
@@ -262,5 +283,90 @@ class InfinityAudioTest {
         assertEquals(0.55f, snap.uiSoundVolume, 0.0001f)
         assertEquals(0.45f, snap.musicVolume, 0.0001f)
         assertTrue(snap.homeMusicEnabled)
+    }
+
+    @Test
+    fun catchyEighthNoteHooksRepeatRhythmicMotifAvoidRippleCollisionAndHitRubberMalletSweetSpot() {
+        // 1. Setup Wizard 8-bar hook: strict even eighth-note grid, repeating double-tap + leap rhythm
+        //    across Bars 1, 3, 5, wide catchy range (F4..G5 = 14 semitones), and clean F4 Bar-8 home landing
+        val wizNotes = (0 until WiiAmbientTrackDsp.WIZARD_LOOP_SIXTEENTHS).map { WiiAmbientTrackDsp.wizardLeadMidiAt(it) }
+        for (step in wizNotes.indices) {
+            if (wizNotes[step] > 0) {
+                assertEquals("Wizard hook must stay locked to even eighth-note grid ($step)", 0, step % 2)
+            }
+        }
+        fun barRhythm(notes: List<Int>, bar: Int): List<Int> =
+            (0 until 16).filter { notes[bar * 16 + it] > 0 }
+
+        // Bars 1, 3, and 5 share the exact signature [0, 2, 4, 6, 10, 12] double-tap & leap rhythm!
+        val wizHookRhythm = listOf(0, 2, 4, 6, 10, 12)
+        assertEquals(wizHookRhythm, barRhythm(wizNotes, 0))
+        assertEquals(wizHookRhythm, barRhythm(wizNotes, 2))
+        assertEquals(wizHookRhythm, barRhythm(wizNotes, 4))
+        val wizActivePitches = wizNotes.filter { it > 0 }
+        assertTrue("Wizard hook should span at least an octave of catchy sparkle", (wizActivePitches.max() - wizActivePitches.min()) >= 12)
+        assertEquals("Bar 8 Beat 1 must resolve home to F4 (MIDI 65)", 65, wizNotes[7 * 16])
+
+        // Even breath bars (Bars 2, 4, 6, 8) place ripples on Beats 2-3 (steps 4, 8) and pickups on Beat 4 (12, 14) with zero collision
+        for (evenBar in listOf(1, 3, 5, 7)) {
+            for (s in 0 until 16) {
+                if (WiiAmbientTrackDsp.wizardEvenBarRippleIndexAt(s) >= 0) {
+                    assertEquals(0, s % 2)
+                    assertEquals("Wizard breath ripple must never collide with lead pickup at bar ${evenBar + 1} step $s", 0, wizNotes[evenBar * 16 + s])
+                }
+            }
+        }
+
+        // 2. Home Menu 16-bar aquatic wave hook: strict even eighth-note grid, distinct [0, 2, 6, 10, 12]
+        //    Maj7 wave syncopation across Bars 1, 3, 5, 13, contrasting Bar 9/11 bridge, and F4 resolutions
+        val homeNotes = (0 until WiiAmbientTrackDsp.HOME_LOOP_SIXTEENTHS).map { WiiAmbientTrackDsp.homeLeadMidiAt(it) }
+        for (step in homeNotes.indices) {
+            if (homeNotes[step] > 0) {
+                assertEquals("Home hook must stay locked to even eighth-note grid ($step)", 0, step % 2)
+            }
+        }
+        val homeWaveRhythm = listOf(0, 2, 6, 10, 12)
+        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 0))
+        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 2))
+        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 4))
+        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 12))
+        assertNotEquals("Home wave rhythm must be distinct from Wizard double-tap rhythm", wizHookRhythm, homeWaveRhythm)
+        assertNotEquals("Section-B bridge (Bar 9) should introduce a contrasting rhythmic contour", homeWaveRhythm, barRhythm(homeNotes, 8))
+        val homeActivePitches = homeNotes.filter { it > 0 }
+        assertTrue("Home aquatic hook should span >= 12 semitones up to G5 crest", (homeActivePitches.max() - homeActivePitches.min()) >= 12)
+        assertEquals(65, homeNotes[7 * 16])
+        assertEquals(65, homeNotes[15 * 16])
+
+        for (evenBar in listOf(1, 3, 5, 7, 9, 11, 13, 15)) {
+            for (s in 0 until 16) {
+                if (WiiAmbientTrackDsp.homeEvenBarRippleIndexAt(s) >= 0) {
+                    assertEquals(0, s % 2)
+                    assertEquals("Home water-drop wave must never collide with vibraphone note at bar ${evenBar + 1} step $s", 0, homeNotes[evenBar * 16 + s])
+                }
+            }
+        }
+
+        // 3. Expressive forward dynamics: syncopated &-of-2 leap/crest accented above pickups
+        assertTrue(WiiAmbientTrackDsp.wizardLeadVelocityAt(6) > WiiAmbientTrackDsp.wizardLeadVelocityAt(16 + 12) + 0.20f)
+        assertTrue(WiiAmbientTrackDsp.homeLeadVelocityAt(6) > WiiAmbientTrackDsp.homeLeadVelocityAt(16 + 12) + 0.20f)
+
+        // 4. Medium-soft rubber-mallet onset sweet spot:
+        //    - Smooth zero-click start in first 1.5ms (frames 0..66 < 25% of full body peak)
+        //    - Crisp, immediate articulation within 12ms (frames 0..529 reaches > 70% of full body peak!)
+        for (isHomeLead in listOf(false, true)) {
+            val env = WiiAmbientTrackDsp.previewIsolatedLeadEnvelope(isHomeAquaticLead = isHomeLead)
+            val fullPeak = env.maxOf { abs(it) }
+            val first1p5MsPeak = (0 until 66).maxOf { abs(env[it]) }
+            val within12MsPeak = (0 until 530).maxOf { abs(env[it]) }
+            assertTrue("Lead body should stand out clearly ($fullPeak)", fullPeak > 0.55f)
+            assertTrue(
+                "First 1.5ms ($first1p5MsPeak) must avoid harsh click (< 25% of $fullPeak)",
+                first1p5MsPeak < fullPeak * 0.25f
+            )
+            assertTrue(
+                "Rubber-mallet tap must articulate crisply (> 70% of $fullPeak) within 12ms (got $within12MsPeak)",
+                within12MsPeak > fullPeak * 0.70f
+            )
+        }
     }
 }

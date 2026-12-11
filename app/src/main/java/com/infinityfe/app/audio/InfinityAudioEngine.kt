@@ -60,8 +60,11 @@ class InfinityAudioEngine(
     appContext: Context,
     scope: CoroutineScope
 ) {
-    private val uiSoundPlayer = PlayfulUiSoundPlayer(appContext)
     private val ambientMusicPlayer = WiiAmbientMusicPlayer()
+    private val uiSoundPlayer = PlayfulUiSoundPlayer(
+        appContext = appContext,
+        onSoundTriggered = { ambientMusicPlayer.notifyUiSoundTriggered() }
+    )
 
     @Volatile
     private var isSettingsHydrated: Boolean = false
