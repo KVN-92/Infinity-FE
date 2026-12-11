@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -94,6 +95,27 @@ fun SetupWizardBottomPreview(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        InfinityBrandMark(
+                            width = 22.dp,
+                            height = 12.dp,
+                            accent = meta.accent
+                        )
+                        Text(
+                            text = "COMPANION HUD • SETUP PREVIEW",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                letterSpacing = 1.0.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = meta.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -135,18 +157,23 @@ fun SetupWizardBottomPreview(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         for (idx in 1..7) {
+                            val stepBrush = when {
+                                idx == step -> Brush.horizontalGradient(
+                                    listOf(meta.accent, InfinityColors.HolographicViolet)
+                                )
+                                idx < step -> Brush.horizontalGradient(
+                                    listOf(meta.accent.copy(alpha = 0.55f), meta.accent.copy(alpha = 0.40f))
+                                )
+                                else -> Brush.horizontalGradient(
+                                    listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder)
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(4.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            idx == step -> meta.accent
-                                            idx < step -> meta.accent.copy(alpha = 0.50f)
-                                            else -> InfinityColors.HairlineBorder
-                                        }
-                                    )
+                                    .background(stepBrush)
                             )
                         }
                     }

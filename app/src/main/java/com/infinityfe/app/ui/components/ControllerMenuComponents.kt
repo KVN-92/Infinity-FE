@@ -214,56 +214,74 @@ fun NeonGradientActionPill(
 ) {
     val secondaryAccent = LocalSecondaryAccentColor.current
     val pillShape = RoundedCornerShape(999.dp)
-    val textColor = if (enabled) highContrastOnAccent(accent) else InfinityColors.TextMuted
-    Surface(
-        shape = pillShape,
-        color = Color.Transparent,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (enabled) Color.White.copy(alpha = 0.28f) else InfinityColors.HairlineBorder
-        ),
+    val textColor = if (enabled) Color.White else InfinityColors.TextMuted
+    val gradStart = lerp(accent, Color(0xFF0284C7), 0.22f)
+    val gradEnd = secondaryAccent
+    Box(
         modifier = modifier
-            .clip(pillShape)
-            .background(
+            .drawBehind {
                 if (enabled) {
-                    Brush.linearGradient(listOf(accent, lerp(accent, secondaryAccent, 0.50f)))
-                } else {
-                    Brush.linearGradient(listOf(InfinityColors.ObsidianElevated, InfinityColors.ObsidianElevated))
+                    val cr = CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(accent.copy(alpha = 0.28f), secondaryAccent.copy(alpha = 0.24f))
+                        ),
+                        cornerRadius = cr,
+                        style = Stroke(width = 5.dp.toPx())
+                    )
                 }
-            )
-            .clickable(enabled = enabled, onClick = onClick)
+            }
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+        Surface(
+            shape = pillShape,
+            color = Color.Transparent,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (enabled) Color.White.copy(alpha = 0.34f) else InfinityColors.HairlineBorder
+            ),
+            modifier = Modifier
+                .clip(pillShape)
+                .background(
+                    if (enabled) {
+                        Brush.horizontalGradient(listOf(gradStart, gradEnd))
+                    } else {
+                        Brush.horizontalGradient(listOf(InfinityColors.ObsidianElevated, InfinityColors.ObsidianElevated))
+                    }
+                )
+                .clickable(enabled = enabled, onClick = onClick)
         ) {
-            if (!buttonGlyph.isNullOrBlank()) {
-                ButtonGlyphCap(
-                    key = buttonGlyph,
-                    accent = accent,
-                    highlighted = enabled,
-                    capSize = 18.dp,
-                    compact = true
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
+            ) {
+                if (!buttonGlyph.isNullOrBlank()) {
+                    ButtonGlyphCap(
+                        key = buttonGlyph,
+                        accent = accent,
+                        highlighted = enabled,
+                        capSize = 18.dp,
+                        compact = true
+                    )
+                }
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = textColor,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = textColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -633,9 +651,11 @@ fun ConsoleFocusRowShell(
                 if (p > 0.01f) {
                     val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
                     drawRoundRect(
-                        color = accent.copy(alpha = 0.18f * p),
+                        brush = Brush.linearGradient(
+                            colors = listOf(accent.copy(alpha = 0.24f * p), secondaryAccent.copy(alpha = 0.20f * p))
+                        ),
                         cornerRadius = cr,
-                        style = Stroke(width = 3.2.dp.toPx())
+                        style = Stroke(width = 4.dp.toPx())
                     )
                 }
             }
@@ -652,7 +672,7 @@ fun ConsoleFocusRowShell(
                             ),
                             lerp(
                                 InfinityColors.GlassSurfaceBottom,
-                                InfinityColors.tintedGlassBottom(accent, accent, focused = true),
+                                InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true),
                                 p
                             )
                         )
@@ -663,10 +683,15 @@ fun ConsoleFocusRowShell(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.dp.toPx(), 1.75.dp.toPx(), p)
+                val borderW = lerpFloat(1.dp.toPx(), 1.9.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
-                    color = lerp(InfinityColors.HairlineBorder, accent, p),
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            lerp(InfinityColors.HairlineBorder, accent, p),
+                            lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                        )
+                    ),
                     style = Stroke(width = borderW)
                 )
             }
@@ -800,6 +825,7 @@ fun AnimatedNeonToggle(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val checkedProgressState = animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
         animationSpec = ConsoleMotion.FocusSpring,
@@ -813,21 +839,25 @@ fun AnimatedNeonToggle(
             .drawBehind {
                 val p = checkedProgressState.value.coerceIn(0f, 1f)
                 val offTrack = InfinityColors.SurfaceElevated.copy(alpha = if (enabled) 0.95f else 0.45f)
-                val onTrack = if (enabled) accent.copy(alpha = 0.34f) else offTrack
-                val trackColor = lerp(offTrack, onTrack, p)
+                val onTrackStart = if (enabled) accent.copy(alpha = 0.42f) else offTrack
+                val onTrackEnd = if (enabled) secondaryAccent.copy(alpha = 0.34f) else offTrack
 
                 val offBorder = if (enabled) InfinityColors.BorderSubtle else InfinityColors.BorderSubtle.copy(alpha = 0.4f)
-                val onBorder = if (enabled) accent else offBorder
-                val borderColor = lerp(offBorder, onBorder, p)
-                val borderW = if (enabled) lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p) else 1.dp.toPx()
+                val onBorderStart = if (enabled) accent else offBorder
+                val onBorderEnd = if (enabled) secondaryAccent else offBorder
+                val borderW = if (enabled) lerpFloat(1.dp.toPx(), 1.6.dp.toPx(), p) else 1.dp.toPx()
 
                 val cornerR = size.height / 2f
                 drawRoundRect(
-                    color = trackColor,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(lerp(offTrack, onTrackStart, p), lerp(offTrack, onTrackEnd, p))
+                    ),
                     cornerRadius = CornerRadius(cornerR, cornerR)
                 )
                 drawRoundRect(
-                    color = borderColor,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(lerp(offBorder, onBorderStart, p), lerp(offBorder, onBorderEnd, p))
+                    ),
                     cornerRadius = CornerRadius(cornerR, cornerR),
                     style = Stroke(width = borderW)
                 )
@@ -836,7 +866,7 @@ fun AnimatedNeonToggle(
                 val thumbX = lerpFloat(3.dp.toPx(), 22.dp.toPx(), p) + thumbDiameter / 2f
                 val thumbY = size.height / 2f
                 val offThumb = if (enabled) InfinityColors.TextSecondary else InfinityColors.TextMuted
-                val onThumb = if (enabled) accent else InfinityColors.TextMuted
+                val onThumb = if (enabled) lerp(Color.White, accent, 0.25f) else InfinityColors.TextMuted
                 drawCircle(
                     color = lerp(offThumb, onThumb, p),
                     radius = thumbDiameter / 2f,
@@ -1578,69 +1608,86 @@ fun ControllerSearchBar(
     }
 
     val shape = RoundedCornerShape(999.dp)
-    Surface(
-        shape = shape,
-        color = when {
-            isEditing -> InfinityColors.SurfaceCard
-            isFocused -> accent.copy(alpha = 0.22f)
-            else -> InfinityColors.SurfaceObsidian.copy(alpha = 0.90f)
-        },
-        border = BorderStroke(
-            width = if (isEditing || isFocused) 2.dp else 1.25.dp,
-            color = when {
-                isEditing || isFocused -> accent
-                query.isNotEmpty() -> accent.copy(alpha = 0.78f)
-                else -> accent.copy(alpha = 0.36f)
-            }
-        ),
+    val secondaryAccent = LocalSecondaryAccentColor.current
+    Box(
         modifier = modifier
             .height(40.dp)
             .bringIntoViewRequester(requester)
-            .clip(shape)
-            .then(
-                if (!isEditing) {
-                    Modifier
-                        .clickable {
-                            onTouchInput()
-                            onBeginEdit(fieldId)
-                        }
-                        .controllerTextFieldActivation(
-                            focusRequester = focusRequester,
-                            keyboardController = keyboardController,
-                            view = view,
-                            onActivate = {
+            .drawBehind {
+                if (isEditing || isFocused || query.isNotEmpty()) {
+                    val cr = CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(accent.copy(alpha = 0.24f), secondaryAccent.copy(alpha = 0.20f))
+                        ),
+                        cornerRadius = cr,
+                        style = Stroke(width = 4.dp.toPx())
+                    )
+                }
+            }
+    ) {
+        Surface(
+            shape = shape,
+            color = when {
+                isEditing -> InfinityColors.ObsidianElevated.copy(alpha = 0.96f)
+                isFocused -> InfinityColors.GlassSurfaceFocusedTop
+                else -> InfinityColors.ObsidianCapsule
+            },
+            border = BorderStroke(
+                width = if (isEditing || isFocused) 1.85.dp else 1.25.dp,
+                brush = when {
+                    isEditing || isFocused -> Brush.horizontalGradient(listOf(accent, secondaryAccent))
+                    query.isNotEmpty() -> Brush.horizontalGradient(listOf(accent.copy(alpha = 0.78f), secondaryAccent.copy(alpha = 0.65f)))
+                    else -> Brush.horizontalGradient(listOf(accent.copy(alpha = 0.45f), secondaryAccent.copy(alpha = 0.35f)))
+                }
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+                .then(
+                    if (!isEditing) {
+                        Modifier
+                            .clickable {
                                 onTouchInput()
                                 onBeginEdit(fieldId)
-                            },
-                            enabled = isFocused
-                        )
-                } else {
-                    Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onTouchInput()
-                            runCatching { focusRequester.requestFocus() }
-                            keyboardController?.show()
-                            showAndroidSoftKeyboard(view = view, forceExplicit = true)
-                        }
-                        .controllerTextFieldActivation(
-                            focusRequester = focusRequester,
-                            keyboardController = keyboardController,
-                            view = view,
-                            onActivate = onTouchInput,
-                            onDismiss = {
-                                keyboardController?.hide()
-                                hideAndroidSoftKeyboard(view)
-                                onEndEdit(fieldId)
                             }
-                        )
-                }
-            )
-            .testTag("search_bar_$fieldId")
-    ) {
-        Row(
+                            .controllerTextFieldActivation(
+                                focusRequester = focusRequester,
+                                keyboardController = keyboardController,
+                                view = view,
+                                onActivate = {
+                                    onTouchInput()
+                                    onBeginEdit(fieldId)
+                                },
+                                enabled = isFocused
+                            )
+                    } else {
+                        Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                onTouchInput()
+                                runCatching { focusRequester.requestFocus() }
+                                keyboardController?.show()
+                                showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                            }
+                            .controllerTextFieldActivation(
+                                focusRequester = focusRequester,
+                                keyboardController = keyboardController,
+                                view = view,
+                                onActivate = onTouchInput,
+                                onDismiss = {
+                                    keyboardController?.hide()
+                                    hideAndroidSoftKeyboard(view)
+                                    onEndEdit(fieldId)
+                                }
+                            )
+                    }
+                )
+                .testTag("search_bar_$fieldId")
+        ) {
+            Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 14.dp),
@@ -1742,6 +1789,7 @@ fun ControllerSearchBar(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1783,6 +1831,19 @@ fun ConsoleModalBackdrop(
                     .widthIn(max = maxWidthDp.dp)
                     .heightIn(max = 600.dp)
                     .fillMaxHeight(maxHeightFraction)
+                    .drawBehind {
+                        val outline = modalShape.createOutline(size, layoutDirection, this)
+                        drawOutline(
+                            outline = outline,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.22f),
+                                    secondaryAccent.copy(alpha = 0.18f)
+                                )
+                            ),
+                            style = Stroke(width = 5.dp.toPx())
+                        )
+                    }
                     .clip(modalShape)
                     .background(
                         Brush.verticalGradient(
@@ -1793,11 +1854,11 @@ fun ConsoleModalBackdrop(
                         )
                     )
                     .border(
-                        width = 1.25.dp,
+                        width = 1.4.dp,
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                accent.copy(alpha = 0.70f),
-                                secondaryAccent.copy(alpha = 0.52f)
+                                accent.copy(alpha = 0.82f),
+                                secondaryAccent.copy(alpha = 0.62f)
                             )
                         ),
                         shape = modalShape
@@ -1867,6 +1928,19 @@ fun ConsoleOptionsOverlay(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
                     .fillMaxWidth()
+                    .drawBehind {
+                        val outline = modalShape.createOutline(size, layoutDirection, this)
+                        drawOutline(
+                            outline = outline,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.22f),
+                                    secondaryAccent.copy(alpha = 0.18f)
+                                )
+                            ),
+                            style = Stroke(width = 5.dp.toPx())
+                        )
+                    }
                     .clip(modalShape)
                     .background(
                         Brush.verticalGradient(
@@ -1877,11 +1951,11 @@ fun ConsoleOptionsOverlay(
                         )
                     )
                     .border(
-                        width = 1.25.dp,
+                        width = 1.4.dp,
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                accent.copy(alpha = 0.70f),
-                                secondaryAccent.copy(alpha = 0.52f)
+                                accent.copy(alpha = 0.82f),
+                                secondaryAccent.copy(alpha = 0.62f)
                             )
                         ),
                         shape = modalShape

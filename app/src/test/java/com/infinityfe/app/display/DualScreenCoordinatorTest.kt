@@ -1,5 +1,6 @@
 package com.infinityfe.app.display
 
+import android.view.Display
 import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.AppSettings
@@ -26,10 +27,13 @@ import com.infinityfe.app.ui.components.StorageHealthLevel
 import com.infinityfe.app.ui.components.StorageVolumeInfo
 import com.infinityfe.app.ui.components.classifyStorageHealth
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.components.orderFlatCoverflowTiles
 import com.infinityfe.app.ui.components.partitionAndOrderBottomPrompts
 import com.infinityfe.app.ui.components.summarizeDownloadSpeeds
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.screens.plainEnglishGuideFor
+import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
+import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.buildAppQuickActions
 import com.infinityfe.app.ui.viewmodel.buildPageOptions
@@ -1660,5 +1664,232 @@ class DualScreenCoordinatorTest {
                 handled = false
             )
         )
+    }
+
+    @Test
+    fun resolveActiveUiDisplayIdFollowsScreenSwap() {
+        assertEquals(
+            0,
+            resolveActiveUiDisplayId(
+                isDualScreenActive = false,
+                isScreenSwapped = true,
+                primaryDisplayId = 0,
+                secondaryDisplayId = 4
+            )
+        )
+        assertEquals(
+            0,
+            resolveActiveUiDisplayId(
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                primaryDisplayId = 0,
+                secondaryDisplayId = 4
+            )
+        )
+        assertEquals(
+            4,
+            resolveActiveUiDisplayId(
+                isDualScreenActive = true,
+                isScreenSwapped = true,
+                primaryDisplayId = 0,
+                secondaryDisplayId = 4
+            )
+        )
+        assertEquals(
+            2,
+            resolveActiveUiDisplayId(
+                isDualScreenActive = true,
+                isScreenSwapped = true,
+                primaryDisplayId = 2,
+                secondaryDisplayId = null
+            )
+        )
+        assertEquals(
+            2,
+            resolveActiveUiDisplayId(
+                isDualScreenActive = true,
+                isScreenSwapped = true,
+                primaryDisplayId = 2,
+                secondaryDisplayId = Display.INVALID_DISPLAY
+            )
+        )
+    }
+
+    @Test
+    fun shouldAddNewTaskFlagOnlyForNonActivityOrCrossDisplay() {
+        assertFalse(
+            shouldAddNewTaskFlag(
+                isActivityContext = true,
+                hostDisplayId = 0,
+                targetDisplayId = 0
+            )
+        )
+        assertFalse(
+            shouldAddNewTaskFlag(
+                isActivityContext = true,
+                hostDisplayId = 0,
+                targetDisplayId = null
+            )
+        )
+        assertTrue(
+            shouldAddNewTaskFlag(
+                isActivityContext = true,
+                hostDisplayId = 0,
+                targetDisplayId = 4
+            )
+        )
+        assertTrue(
+            shouldAddNewTaskFlag(
+                isActivityContext = false,
+                hostDisplayId = null,
+                targetDisplayId = 0
+            )
+        )
+    }
+
+    @Test
+    fun secondaryExternalOpenClearOnMainResumeProtectsSwappedSecondary() {
+        assertFalse(
+            shouldClearSecondaryExternalOpenOnMainResume(
+                wasMainLaunchingExternalIntent = false,
+                secondaryActivityAlive = false,
+                isScreenSwapped = true
+            )
+        )
+        assertTrue(
+            shouldClearSecondaryExternalOpenOnMainResume(
+                wasMainLaunchingExternalIntent = true,
+                secondaryActivityAlive = false,
+                isScreenSwapped = true
+            )
+        )
+        assertTrue(
+            shouldClearSecondaryExternalOpenOnMainResume(
+                wasMainLaunchingExternalIntent = false,
+                secondaryActivityAlive = true,
+                isScreenSwapped = true
+            )
+        )
+        assertTrue(
+            shouldClearSecondaryExternalOpenOnMainResume(
+                wasMainLaunchingExternalIntent = false,
+                secondaryActivityAlive = false,
+                isScreenSwapped = false
+            )
+        )
+    }
+
+    @Test
+    fun skipSecondaryRestoreOnMainResumeAvoidsBounceWhileKeepingDeadSecondaryRecovery() {
+        assertTrue(
+            shouldSkipSecondaryRestoreOnMainResume(
+                returningFromInternalExternalIntent = false,
+                secondaryExternalActivityOpen = false,
+                secondaryActivityAlive = false,
+                isScreenSwapped = false,
+                suppressRestore = true
+            )
+        )
+        assertTrue(
+            shouldSkipSecondaryRestoreOnMainResume(
+                returningFromInternalExternalIntent = true,
+                secondaryExternalActivityOpen = false,
+                secondaryActivityAlive = true,
+                isScreenSwapped = false,
+                suppressRestore = false
+            )
+        )
+        assertTrue(
+            shouldSkipSecondaryRestoreOnMainResume(
+                returningFromInternalExternalIntent = false,
+                secondaryExternalActivityOpen = true,
+                secondaryActivityAlive = true,
+                isScreenSwapped = false,
+                suppressRestore = false
+            )
+        )
+        assertFalse(
+            shouldSkipSecondaryRestoreOnMainResume(
+                returningFromInternalExternalIntent = true,
+                secondaryExternalActivityOpen = true,
+                secondaryActivityAlive = false,
+                isScreenSwapped = false,
+                suppressRestore = false
+            )
+        )
+        assertFalse(
+            shouldSkipSecondaryRestoreOnMainResume(
+                returningFromInternalExternalIntent = false,
+                secondaryExternalActivityOpen = false,
+                secondaryActivityAlive = true,
+                isScreenSwapped = false,
+                suppressRestore = false
+            )
+        )
+    }
+
+    @Test
+    fun brandFilterAndBrowseLayoutModeCycleThroughExpectedStates() {
+        val coordinator = DualScreenCoordinator()
+        val filters = listOf(ConsoleBrandTier.NINTENDO.id, ConsoleBrandTier.PLAYSTATION.id)
+
+        assertNull(coordinator.state.value.consoleBrandFilterId)
+        assertEquals(ConsoleBrandTier.NINTENDO.id, coordinator.cycleConsoleBrandFilter(filters, +1))
+        assertEquals(ConsoleBrandTier.PLAYSTATION.id, coordinator.cycleConsoleBrandFilter(filters, +1))
+        assertNull(coordinator.cycleConsoleBrandFilter(filters, +1))
+        assertEquals(ConsoleBrandTier.PLAYSTATION.id, coordinator.cycleConsoleBrandFilter(filters, -1))
+        coordinator.setConsoleBrandFilter(ConsoleBrandTier.NINTENDO.id)
+        assertEquals(ConsoleBrandTier.NINTENDO.id, coordinator.state.value.consoleBrandFilterId)
+
+        assertNull(coordinator.state.value.rommBrandFilterId)
+        assertEquals(ConsoleBrandTier.NINTENDO.id, coordinator.cycleRommBrandFilter(filters, +1))
+        coordinator.setRommBrandFilter(null)
+        assertNull(coordinator.state.value.rommBrandFilterId)
+
+        assertEquals(GameBrowseLayoutMode.COVERFLOW_3D, coordinator.state.value.gameBrowseLayoutMode)
+        coordinator.cycleGameBrowseLayoutMode(+1)
+        assertEquals(GameBrowseLayoutMode.POSTER_GRID, coordinator.state.value.gameBrowseLayoutMode)
+        coordinator.cycleGameBrowseLayoutMode(+1)
+        assertEquals(GameBrowseLayoutMode.COMPACT_LIST, coordinator.state.value.gameBrowseLayoutMode)
+        coordinator.cycleGameBrowseLayoutMode(+1)
+        assertEquals(GameBrowseLayoutMode.COVERFLOW_3D, coordinator.state.value.gameBrowseLayoutMode)
+        coordinator.setGameBrowseLayoutMode(GameBrowseLayoutMode.POSTER_GRID)
+        assertEquals(GameBrowseLayoutMode.POSTER_GRID, coordinator.state.value.gameBrowseLayoutMode)
+    }
+
+    @Test
+    fun orderFlatCoverflowTilesPutsPlatformsBeforeFoldersAndAppliesBrandFilter() {
+        fun tile(id: String, kind: ConsoleTileKind) = ConsoleTileInfo(
+            id = id,
+            displayName = id.uppercase(),
+            shortName = id.uppercase(),
+            manufacturer = "Test",
+            releaseYear = 2001,
+            accentHex = "#22D3EE",
+            gameCount = 5,
+            totalPlaytimeSeconds = 0L,
+            usesDualScreen = false,
+            previewCovers = emptyList(),
+            kind = kind
+        )
+
+        val allGamesFolder = tile(ALL_GAMES_FOLDER_ID, ConsoleTileKind.ALL_GAMES_FOLDER)
+        val nintendoGc = tile("gc", ConsoleTileKind.ROM_PLATFORM)
+        val playstationPs2 = tile("ps2", ConsoleTileKind.ROM_PLATFORM)
+
+        val tiers = listOf(
+            ConsoleTierGroup(ConsoleBrandTier.QUICK_VIEWS, listOf(allGamesFolder)),
+            ConsoleTierGroup(ConsoleBrandTier.NINTENDO, listOf(nintendoGc)),
+            ConsoleTierGroup(ConsoleBrandTier.PLAYSTATION, listOf(playstationPs2))
+        )
+
+        val unfiltered = orderFlatCoverflowTiles(tiers, activeBrandFilterId = null)
+        assertEquals(listOf("gc", "ps2", ALL_GAMES_FOLDER_ID), unfiltered.map { it.id })
+
+        val nintendoOnly = orderFlatCoverflowTiles(tiers, activeBrandFilterId = ConsoleBrandTier.NINTENDO.id)
+        assertEquals(listOf("gc"), nintendoOnly.map { it.id })
+
+        val missingBrandFallsBack = orderFlatCoverflowTiles(tiers, activeBrandFilterId = ConsoleBrandTier.SEGA.id)
+        assertEquals(listOf("gc", "ps2", ALL_GAMES_FOLDER_ID), missingBrandFallsBack.map { it.id })
     }
 }

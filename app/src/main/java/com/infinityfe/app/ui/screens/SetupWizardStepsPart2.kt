@@ -381,6 +381,7 @@ private fun StorageDirectoryChoiceCard(
                     isFocused = f0,
                     isControllerMode = scope.isControllerMode,
                     compact = compactWidth,
+                    fillWidth = true,
                     onFocused = { scope.onSelectIndex(i0) },
                     onClick = {
                         onTouchInput()
@@ -400,6 +401,7 @@ private fun StorageDirectoryChoiceCard(
                     isFocused = f1,
                     isControllerMode = scope.isControllerMode,
                     compact = compactWidth,
+                    fillWidth = true,
                     onFocused = { scope.onSelectIndex(i1) },
                     onClick = {
                         onTouchInput()
@@ -419,6 +421,7 @@ private fun StorageDirectoryChoiceCard(
                     isFocused = f2,
                     isControllerMode = scope.isControllerMode,
                     compact = compactWidth,
+                    fillWidth = true,
                     onFocused = { scope.onSelectIndex(i2) },
                     onClick = {
                         onTouchInput()
@@ -444,6 +447,7 @@ private fun WizardCompactActionChip(
     compact: Boolean,
     onFocused: () -> Unit,
     onClick: () -> Unit,
+    fillWidth: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     ConsoleFocusItem(
@@ -461,11 +465,11 @@ private fun WizardCompactActionChip(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
                 .wrapContentHeight()
                 .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = if (fillWidth) 8.dp else 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
@@ -542,33 +546,37 @@ internal fun WizardEmulatorsStep(
     WizardStepScaffold(
         compact = compact,
         footer = {
+            val compactFooterChips = compactWidth || pageCount > 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 6.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(if (compactFooterChips) 6.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     val (iScan, fScan) = scope.register("wiz_emu_rescan", row = bottomRowIndex, col = 0) {
                         viewModel.triggerLibraryScan()
                         viewModel.autoDetectAndAssignEmulators()
                     }
                     WizardCompactActionChip(
                         focusKey = "wiz_emu_rescan_btn",
-                        label = "Re-scan Games & Players",
+                        label = "Re-scan Players",
                         compactLabel = "Re-scan",
                         icon = Icons.Rounded.Refresh,
                         accent = accent,
                         isFocused = fScan,
                         isControllerMode = scope.isControllerMode,
-                        compact = compactWidth,
+                        compact = compactFooterChips,
                         onFocused = { scope.onSelectIndex(iScan) },
                         onClick = {
                             viewModel.onTouchInput()
                             scope.onSelectIndex(iScan)
                             viewModel.triggerLibraryScan()
                             viewModel.autoDetectAndAssignEmulators()
-                        },
-                        modifier = Modifier.padding(end = 2.dp)
+                        }
                     )
                     if (pageCount > 1) {
                         val (iPage, fPage) = scope.register("wiz_emu_next_page", row = bottomRowIndex, col = 1) {
@@ -576,20 +584,19 @@ internal fun WizardEmulatorsStep(
                         }
                         WizardCompactActionChip(
                             focusKey = "wiz_emu_page_btn",
-                            label = "More Consoles (${safePage + 1}/$pageCount)",
+                            label = "More (${safePage + 1}/$pageCount)",
                             compactLabel = "More (${safePage + 1}/$pageCount)",
                             icon = Icons.Rounded.Tune,
                             accent = accent,
                             isFocused = fPage,
                             isControllerMode = scope.isControllerMode,
-                            compact = compactWidth,
+                            compact = compactFooterChips,
                             onFocused = { scope.onSelectIndex(iPage) },
                             onClick = {
                                 viewModel.onTouchInput()
                                 scope.onSelectIndex(iPage)
                                 page = (safePage + 1) % pageCount
-                            },
-                            modifier = Modifier.padding(end = 2.dp)
+                            }
                         )
                     }
 
@@ -599,20 +606,19 @@ internal fun WizardEmulatorsStep(
                     }
                     WizardCompactActionChip(
                         focusKey = "wiz_emu_skip_btn",
-                        label = "Skip This Step",
+                        label = "Skip",
                         compactLabel = "Skip",
                         icon = Icons.Rounded.Close,
                         accent = InfinityColors.TextSecondary,
                         isFocused = fSkip,
                         isControllerMode = scope.isControllerMode,
-                        compact = compactWidth,
+                        compact = compactFooterChips,
                         onFocused = { scope.onSelectIndex(iSkip) },
                         onClick = {
                             viewModel.onTouchInput()
                             scope.onSelectIndex(iSkip)
                             viewModel.advanceWizardStep(skipOptional = true)
-                        },
-                        modifier = Modifier.padding(end = 2.dp)
+                        }
                     )
                 }
 
@@ -631,7 +637,7 @@ internal fun WizardEmulatorsStep(
                     onFocused = { scope.onSelectIndex(iNext) }
                 ) {
                     NeonGradientActionPill(
-                        label = "Continue to Accounts",
+                        label = if (compactWidth) "Continue" else "Continue to Accounts",
                         buttonGlyph = glyphs.confirm,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                         accent = accent,

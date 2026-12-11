@@ -214,7 +214,12 @@ internal fun CompanionConsoleOverview(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.Transparent,
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.35f))
+                        )
+                    ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(
@@ -238,7 +243,7 @@ internal fun CompanionConsoleOverview(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search Games",
-                            tint = InfinityColors.TextSecondary,
+                            tint = accent,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
@@ -255,7 +260,12 @@ internal fun CompanionConsoleOverview(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.Transparent,
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.35f))
+                        )
+                    ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(InfinityColors.BentoCardBottom)
@@ -726,7 +736,12 @@ private fun BentoDashboardCard(
     Surface(
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+        border = BorderStroke(
+            width = 1.1.dp,
+            brush = Brush.linearGradient(
+                listOf(accent.copy(alpha = 0.52f), secondary.copy(alpha = 0.34f))
+            )
+        ),
         modifier = modifier
             .clip(shape)
             .background(
@@ -751,11 +766,18 @@ private fun BentoSystemGamePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = LocalAccentColor.current
+    val secondary = LocalSecondaryAccentColor.current
     val pillShape = RoundedCornerShape(8.dp)
     Surface(
         shape = pillShape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                listOf(accent.copy(alpha = 0.42f), secondary.copy(alpha = 0.26f))
+            )
+        ),
         modifier = modifier
             .clip(pillShape)
             .background(
@@ -942,16 +964,22 @@ private fun BentoRecentCoverCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val cardShape = RoundedCornerShape(9.dp)
     Surface(
         shape = cardShape,
         color = Color.Transparent,
         border = BorderStroke(
             width = 1.dp,
-            color = if (game != null) {
-                InfinityColors.HairlineBorderFocus
+            brush = if (game != null) {
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = 0.48f),
+                        secondaryAccent.copy(alpha = 0.30f)
+                    )
+                )
             } else {
-                InfinityColors.HairlineBorder
+                Brush.linearGradient(listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder))
             }
         ),
         modifier = modifier

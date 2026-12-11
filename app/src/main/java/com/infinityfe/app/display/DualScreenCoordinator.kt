@@ -1,6 +1,7 @@
 package com.infinityfe.app.display
 
 import android.os.SystemClock
+import android.view.Display
 import com.infinityfe.app.emulator.LaunchFailureKind
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.emulator.RomVerificationReport
@@ -25,6 +26,12 @@ enum class GameSortOrder(val label: String) {
     RECENTLY_PLAYED("Recently Played"),
     MOST_PLAYED("Most Played"),
     RELEASE_DATE("Release Date")
+}
+
+enum class GameBrowseLayoutMode(val label: String) {
+    COVERFLOW_3D("3D Stage"),
+    POSTER_GRID("Grid"),
+    COMPACT_LIST("List")
 }
 
 data class LaunchFallbackState(
@@ -142,6 +149,9 @@ data class DualScreenUiState(
     val openedConsoleId: String? = null,
     val highlightedConsoleId: String? = null,
     val rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
+    val consoleBrandFilterId: String? = null,
+    val rommBrandFilterId: String? = null,
+    val gameBrowseLayoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     val selectedPlatformId: String? = null,
     val selectedGameId: Long? = null,
     val selectedCollectionId: Long? = null,
@@ -221,9 +231,9 @@ data class DualScreenUiState(
     val appDrawerActionMenuSlotIndex: Int? = null,
     val appDrawerActionMenuFocusIndex: Int = 0,
     val appDrawerAssigningDockSlot: Int? = null,
-    val unifiedAccentColorArgb: Long = 0xFF9366E8L,
-    val secondaryAccentColorArgb: Long = 0xFFC084FCL,
-    val dynamicAccentColorArgb: Long = 0xFF9366E8L,
+    val unifiedAccentColorArgb: Long = 0xFF22D3EEL,
+    val secondaryAccentColorArgb: Long = 0xFFA855F7L,
+    val dynamicAccentColorArgb: Long = 0xFF22D3EEL,
     val yHoldProgress: Float = 0f,
     val isPortraitTestMode: Boolean = false,
     val focusedEmulatorPickerTitle: String? = null,
@@ -299,6 +309,53 @@ class DualScreenCoordinator(
                 localLibraryViewMode = mode,
                 openedConsoleId = if (mode == LocalLibraryViewMode.CONSOLES) current.openedConsoleId else null
             )
+        }
+    }
+
+    fun setConsoleBrandFilter(filterId: String?) {
+        _state.update { it.copy(consoleBrandFilterId = filterId) }
+    }
+
+    fun cycleConsoleBrandFilter(availableFilterIds: List<String>, delta: Int): String? {
+        val options: List<String?> = listOf(null) + availableFilterIds.distinct()
+        if (options.size <= 1) return null
+        var chosen: String? = null
+        _state.update { current ->
+            val curIdx = options.indexOf(current.consoleBrandFilterId).coerceAtLeast(0)
+            val nextIdx = (curIdx + delta).mod(options.size)
+            chosen = options[nextIdx]
+            current.copy(consoleBrandFilterId = chosen)
+        }
+        return chosen
+    }
+
+    fun setRommBrandFilter(filterId: String?) {
+        _state.update { it.copy(rommBrandFilterId = filterId) }
+    }
+
+    fun cycleRommBrandFilter(availableFilterIds: List<String>, delta: Int): String? {
+        val options: List<String?> = listOf(null) + availableFilterIds.distinct()
+        if (options.size <= 1) return null
+        var chosen: String? = null
+        _state.update { current ->
+            val curIdx = options.indexOf(current.rommBrandFilterId).coerceAtLeast(0)
+            val nextIdx = (curIdx + delta).mod(options.size)
+            chosen = options[nextIdx]
+            current.copy(rommBrandFilterId = chosen)
+        }
+        return chosen
+    }
+
+    fun setGameBrowseLayoutMode(mode: GameBrowseLayoutMode) {
+        _state.update { it.copy(gameBrowseLayoutMode = mode) }
+    }
+
+    fun cycleGameBrowseLayoutMode(delta: Int = 1) {
+        val modes = GameBrowseLayoutMode.entries
+        _state.update { current ->
+            val idx = modes.indexOf(current.gameBrowseLayoutMode).coerceAtLeast(0)
+            val next = modes[(idx + delta).mod(modes.size)]
+            current.copy(gameBrowseLayoutMode = next)
         }
     }
 
@@ -1999,4 +2056,35 @@ fun shouldSecondaryConsumeControllerKey(
     if (handled) return true
     if (!isAlwaysConsumedControllerKey) return false
     return !isScreenSwapped || !isConfirmAction
+}
+
+fun resolveActiveUiDisplayId(
+    isDualScreenActive: Boolean,
+    isScreenSwapped: Boolean,
+    primaryDisplayId: Int?,
+    secondaryDisplayId: Int?
+): Int {
+    val primary = primaryDisplayId?.takeIf { it != Display.INVALID_DISPLAY } ?: Display.DEFAULT_DISPLAY
+    if (!isDualScreenActive || !isScreenSwapped) return primary
+    return secondaryDisplayId?.takeIf { it != Display.INVALID_DISPLAY } ?: primary
+}
+
+fun shouldClearSecondaryExternalOpenOnMainResume(
+    wasMainLaunchingExternalIntent: Boolean,
+    secondaryActivityAlive: Boolean,
+    isScreenSwapped: Boolean
+): Boolean {
+    return wasMainLaunchingExternalIntent || secondaryActivityAlive || !isScreenSwapped
+}
+
+fun shouldSkipSecondaryRestoreOnMainResume(
+    returningFromInternalExternalIntent: Boolean,
+    secondaryExternalActivityOpen: Boolean,
+    secondaryActivityAlive: Boolean,
+    isScreenSwapped: Boolean,
+    suppressRestore: Boolean
+): Boolean {
+    if (suppressRestore) return true
+    if (!secondaryActivityAlive) return false
+    return returningFromInternalExternalIntent || (!isScreenSwapped && secondaryExternalActivityOpen)
 }

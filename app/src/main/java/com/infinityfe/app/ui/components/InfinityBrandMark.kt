@@ -55,11 +55,11 @@ fun InfinityBrandMark(
         val cx = w * 0.5f
         val cy = h * 0.5f
 
-        val violet = InfinityColors.LocalLibraryAccent
-        val bridgeTint = lerp(InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent, 0.5f)
-        val cyan = InfinityColors.DownloadsAccent
+        val cyan = InfinityColors.HolographicCyan
+        val violet = InfinityColors.HolographicViolet
+        val bridgeTint = lerp(cyan, violet, 0.5f)
 
-        val strokeW = (h * 0.145f).coerceIn(1.7.dp.toPx(), 6.5.dp.toPx())
+        val strokeW = (h * 0.16f).coerceIn(1.8.dp.toPx(), 6.5.dp.toPx())
         val padX = strokeW * 0.85f
         val padY = strokeW * 0.85f
         val leftX = padX
@@ -74,7 +74,7 @@ fun InfinityBrandMark(
         if (showAmbientHalo) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(violet.copy(alpha = 0.26f), Color.Transparent),
+                    colors = listOf(cyan.copy(alpha = 0.26f), Color.Transparent),
                     center = Offset(cx - w * 0.22f, cy),
                     radius = w * 0.44f
                 ),
@@ -83,7 +83,7 @@ fun InfinityBrandMark(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(cyan.copy(alpha = 0.26f), Color.Transparent),
+                    colors = listOf(violet.copy(alpha = 0.26f), Color.Transparent),
                     center = Offset(cx + w * 0.22f, cy),
                     radius = w * 0.44f
                 ),
@@ -91,40 +91,6 @@ fun InfinityBrandMark(
                 center = Offset(cx + w * 0.22f, cy)
             )
         }
-
-        // Balanced symmetric twin display screens nested inside the left & right loops
-        val screenW = (w * 0.215f).coerceAtLeast(strokeW * 1.9f)
-        val screenH = (h * 0.48f).coerceAtLeast(strokeW * 2.3f)
-        val screenCorner = (screenW * 0.22f).coerceAtLeast(1.4.dp.toPx())
-        val screenOffset = w * 0.235f
-
-        val leftScreenRect = Rect(
-            left = cx - screenOffset - screenW * 0.5f,
-            top = cy - screenH * 0.5f,
-            right = cx - screenOffset + screenW * 0.5f,
-            bottom = cy + screenH * 0.5f
-        )
-        val rightScreenRect = Rect(
-            left = cx + screenOffset - screenW * 0.5f,
-            top = cy - screenH * 0.5f,
-            right = cx + screenOffset + screenW * 0.5f,
-            bottom = cy + screenH * 0.5f
-        )
-
-        drawTwinDisplayFrame(
-            rect = leftScreenRect,
-            corner = screenCorner,
-            rimColor = violet,
-            glowColor = bridgeTint,
-            strokeW = (strokeW * 0.48f).coerceAtLeast(1.dp.toPx())
-        )
-        drawTwinDisplayFrame(
-            rect = rightScreenRect,
-            corner = screenCorner,
-            rimColor = cyan,
-            glowColor = bridgeTint,
-            strokeW = (strokeW * 0.48f).coerceAtLeast(1.dp.toPx())
-        )
 
         // Continuous uniform monoline infinity path with clean 45-degree diagonal crossover
         val infinityPath = Path().apply {
@@ -166,24 +132,24 @@ fun InfinityBrandMark(
 
         val ribbonGradient = Brush.linearGradient(
             colorStops = arrayOf(
-                0.0f to violet,
+                0.0f to cyan,
                 0.48f to bridgeTint,
-                1.0f to cyan
+                1.0f to violet
             ),
             start = Offset(leftX, cy),
             end = Offset(rightX, cy)
         )
         val ribbonGlowGradient = Brush.linearGradient(
-            colors = listOf(violet.copy(alpha = 0.22f), cyan.copy(alpha = 0.22f)),
+            colors = listOf(cyan.copy(alpha = 0.28f), violet.copy(alpha = 0.28f)),
             start = Offset(leftX, cy),
             end = Offset(rightX, cy)
         )
 
-        // Outer restrained glow + uniform calibrated monoline stroke
+        // Outer luminous glow + smooth Cyan->Violet monoline stroke
         drawPath(
             path = infinityPath,
             brush = ribbonGlowGradient,
-            style = Stroke(width = strokeW * 1.75f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            style = Stroke(width = strokeW * 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
         drawPath(
             path = infinityPath,
@@ -201,8 +167,8 @@ fun InfinityBrandMark(
             path = hingeFoldPath,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    lerp(violet, bridgeTint, 0.35f),
-                    lerp(bridgeTint, cyan, 0.35f)
+                    lerp(cyan, bridgeTint, 0.35f),
+                    lerp(bridgeTint, violet, 0.35f)
                 ),
                 start = Offset(cx - hingeSpan, cy - hingeSpan),
                 end = Offset(cx + hingeSpan, cy + hingeSpan)
@@ -210,60 +176,6 @@ fun InfinityBrandMark(
             style = Stroke(width = strokeW, cap = StrokeCap.Round)
         )
     }
-}
-
-private fun DrawScope.drawTwinDisplayFrame(
-    rect: Rect,
-    corner: Float,
-    rimColor: Color,
-    glowColor: Color,
-    strokeW: Float
-) {
-    val tl = Offset(rect.left, rect.top)
-    val sz = Size(rect.width, rect.height)
-    val r = CornerRadius(corner, corner)
-
-    // Deep obsidian display backing + diagonal translucent glass depth sheen
-    drawRoundRect(
-        color = InfinityColors.ObsidianBase.copy(alpha = 0.88f),
-        topLeft = tl,
-        size = sz,
-        cornerRadius = r
-    )
-    drawRoundRect(
-        brush = Brush.linearGradient(
-            colors = listOf(
-                rimColor.copy(alpha = 0.26f),
-                glowColor.copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.06f)
-            ),
-            start = Offset(rect.left, rect.top),
-            end = Offset(rect.right, rect.bottom)
-        ),
-        topLeft = tl,
-        size = sz,
-        cornerRadius = r
-    )
-    // Sleek screen diagonal reflection slice
-    val glassSlice = Path().apply {
-        moveTo(rect.left + rect.width * 0.24f, rect.top + rect.height * 0.12f)
-        lineTo(rect.left + rect.width * 0.72f, rect.top + rect.height * 0.12f)
-        lineTo(rect.left + rect.width * 0.38f, rect.bottom - rect.height * 0.14f)
-        lineTo(rect.left + rect.width * 0.14f, rect.bottom - rect.height * 0.14f)
-        close()
-    }
-    drawPath(
-        path = glassSlice,
-        color = Color.White.copy(alpha = 0.13f)
-    )
-    // Crisp monoline screen bezel
-    drawRoundRect(
-        color = rimColor.copy(alpha = 0.86f),
-        topLeft = tl,
-        size = sz,
-        cornerRadius = r,
-        style = Stroke(width = strokeW)
-    )
 }
 
 /**
@@ -476,14 +388,23 @@ fun InfinityStylizedWordmark(
             color = color.copy(alpha = 0.20f),
             style = Stroke(width = (h * 0.08f).coerceAtLeast(0.9.dp.toPx()), join = StrokeJoin.Round)
         )
-        // Razor-sharp pure white geometric caps
-        drawPath(path = combined, color = color)
+        // Luminous Cyan -> White -> Violet geometric capitals
+        drawPath(
+            path = combined,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    lerp(Color.White, InfinityColors.HolographicCyan, 0.25f),
+                    Color.White,
+                    lerp(Color.White, InfinityColors.HolographicViolet, 0.32f)
+                )
+            )
+        )
 
-        // Calibrated violet-to-cyan dual-bar accent flourish
+        // Holographic Cyan-to-Violet dual-bar accent flourish
         drawPath(
             path = dualBars,
             brush = Brush.horizontalGradient(
-                colors = listOf(InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent)
+                colors = listOf(InfinityColors.HolographicCyan, InfinityColors.HolographicViolet)
             )
         )
     }

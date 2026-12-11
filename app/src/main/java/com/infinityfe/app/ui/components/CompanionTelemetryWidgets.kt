@@ -272,12 +272,12 @@ fun LiveDownloadSpeedGraphCard(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.horizontalGradient(
+            width = if (isActive) 1.4.dp else 1.dp,
+            brush = Brush.linearGradient(
                 colors = if (isActive) {
-                    listOf(accent.copy(alpha = 0.72f), secondaryAccent.copy(alpha = 0.72f))
+                    listOf(accent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.80f))
                 } else {
-                    listOf(accent.copy(alpha = 0.28f), InfinityColors.HairlineBorder)
+                    listOf(accent.copy(alpha = 0.44f), secondaryAccent.copy(alpha = 0.24f))
                 }
             )
         ),
@@ -486,7 +486,12 @@ fun MultiStorageVolumesCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.34f)),
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                listOf(accent.copy(alpha = 0.48f), secondaryAccent.copy(alpha = 0.26f))
+            )
+        ),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))

@@ -98,7 +98,12 @@ internal fun CompanionRommOverview(
         Surface(
             shape = bannerShape,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.36f)),
+            border = BorderStroke(
+                width = 1.1.dp,
+                brush = Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.54f), secondaryAccent.copy(alpha = 0.34f))
+                )
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(bannerShape)
@@ -395,7 +400,12 @@ internal fun CompanionRaOverview(
             Surface(
                 shape = raShape,
                 color = Color.Transparent,
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.40f)),
+                border = BorderStroke(
+                    width = 1.1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.54f), secondaryAccent.copy(alpha = 0.34f))
+                    )
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

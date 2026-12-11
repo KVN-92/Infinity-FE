@@ -1,5 +1,6 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -160,7 +161,7 @@ internal fun SettingsCategoriesView(
             Icon(
                 imageVector = Icons.Rounded.Settings,
                 contentDescription = null,
-                tint = InfinityColors.TextSecondary,
+                tint = accent,
                 modifier = Modifier.size(if (metrics.isCompactDisplay) 19.dp else 21.dp)
             )
             Column(
@@ -186,6 +187,12 @@ internal fun SettingsCategoriesView(
             Surface(
                 color = InfinityColors.ObsidianCapsule,
                 shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.35f))
+                    )
+                ),
                 modifier = Modifier
                     .focusProperties { canFocus = false }
                     .clickable {
@@ -370,7 +377,8 @@ private fun SettingsVisualGridCard(
                         Brush.horizontalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                cardColor.copy(alpha = if (activeFocus) 0.72f else 0.24f),
+                                cardColor.copy(alpha = if (activeFocus) 0.82f else 0.32f),
+                                secondaryCardColor.copy(alpha = if (activeFocus) 0.72f else 0.24f),
                                 Color.Transparent
                             )
                         )
@@ -701,6 +709,15 @@ private fun SettingsSubcategoriesTopHeader(
                 Surface(
                     color = InfinityColors.ObsidianCapsule,
                     shape = RoundedCornerShape(999.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                categoryAccent.copy(alpha = 0.55f),
+                                InfinityColors.SettingsSecondary.copy(alpha = 0.35f)
+                            )
+                        )
+                    ),
                     modifier = Modifier
                         .focusProperties { canFocus = false }
                         .clickable(onClick = onOpenSearch)
@@ -727,11 +744,25 @@ private fun SettingsSubcategoriesTopHeader(
                     InfinityPillBadge(
                         text = "${category.subcategories.size} MENUS",
                         accent = categoryAccent,
+                        secondaryAccent = InfinityColors.SettingsSecondary,
                         filled = false
                     )
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                categoryAccent.copy(alpha = 0.65f),
+                                InfinityColors.SettingsSecondary.copy(alpha = 0.35f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
         }
     }
 }

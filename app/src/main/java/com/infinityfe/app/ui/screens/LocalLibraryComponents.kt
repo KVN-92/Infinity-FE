@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.infinityfe.app.ui.components.InfinityBrandMark
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -249,50 +251,33 @@ fun LocalLibraryHeaderBar(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(end = horizontalPadding, top = if (compact) 2.dp else 4.dp)
+                .padding(end = horizontalPadding, top = if (compact) 4.dp else 6.dp)
                 .testTag("local_library_header_bar"),
             contentAlignment = Alignment.TopEnd
         ) {
             Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
-                border = BorderStroke(1.dp, if (isQueryActive) accentColor else InfinityColors.HairlineBorder),
+                shape = CircleShape,
+                color = if (isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.78f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isQueryActive) accentColor else InfinityColors.HairlineBorderFocus.copy(alpha = 0.75f)
+                ),
                 modifier = Modifier
+                    .size(34.dp)
                     .testTag("library_search_trigger")
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(CircleShape)
                     .clickable {
                         onTouchInput()
                         onOpenSearch()
                     }
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = "Search",
                         tint = if (isQueryActive) accentColor else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    ButtonGlyphCap(
-                        key = glyphs.search,
-                        style = buttonGlyphStyle,
-                        accent = accentColor,
-                        highlighted = isQueryActive,
-                        capSize = 16.dp,
-                        compact = true
-                    )
-                    if (isQueryActive) {
-                        Text(
-                            text = searchQuery,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }
@@ -304,7 +289,7 @@ fun LocalLibraryHeaderBar(
             .fillMaxWidth()
             .then(
                 if (overlayFloatingSearch && isSearchOpen) {
-                    Modifier.background(InfinityColors.ObsidianBase.copy(alpha = 0.96f))
+                    Modifier.background(InfinityColors.ObsidianBase.copy(alpha = 0.92f))
                 } else {
                     Modifier
                 }
@@ -321,7 +306,6 @@ fun LocalLibraryHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing)
         ) {
-            // Left / Middle slot occupies all remaining width so the search trigger stays flush to the far right edge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing),
@@ -343,21 +327,12 @@ fun LocalLibraryHeaderBar(
                 }
 
                 if (showInlineTitle && title.isNotBlank()) {
-                    Surface(
-                        shape = CircleShape,
-                        color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = Icons.Rounded.AllInclusive,
-                                contentDescription = "Infinity FE",
-                                tint = accentColor,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
+                    InfinityBrandMark(
+                        width = 24.dp,
+                        height = 14.dp,
+                        accent = accentColor,
+                        contentDescriptionText = null
+                    )
 
                     Text(
                         text = title,
@@ -392,95 +367,78 @@ fun LocalLibraryHeaderBar(
                 }
             }
 
-            // Far-Right: Search Trigger (magnifying glass + Y button glyph flush directly beneath top-right battery/clock pill)
+            // Far-Right: Clean circular magnifying glass button directly below HUD clock
             Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (isSearchOpen || isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, if (isSearchOpen || isQueryActive) accentColor else InfinityColors.HairlineBorder),
+                shape = CircleShape,
+                color = if (isSearchOpen || isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.78f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isSearchOpen || isQueryActive) accentColor else InfinityColors.HairlineBorderFocus.copy(alpha = 0.75f)
+                ),
                 modifier = Modifier
+                    .size(34.dp)
                     .testTag("library_search_trigger")
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(CircleShape)
                     .clickable {
                         onTouchInput()
                         if (isSearchOpen) onCloseSearch() else onOpenSearch()
                     }
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
+                        imageVector = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = if (isSearchOpen) "Close Search" else "Search",
                         tint = if (isSearchOpen || isQueryActive) accentColor else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = if (isSearchOpen || isQueryActive) accentColor else InfinityColors.SurfaceCard,
-                        border = BorderStroke(1.dp, (if (isSearchOpen || isQueryActive) accentColor else InfinityColors.TextSecondary).copy(alpha = 0.55f))
-                    ) {
-                        Text(
-                            text = glyphs.search,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSearchOpen || isQueryActive) highContrastOnAccent(accentColor) else InfinityColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                    if (isQueryActive && !isSearchOpen) {
-                        Text(
-                            text = searchQuery,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }
 
-        // Expandable Search Input / Overlay when search is opened
+        // Expandable centered mockup Search pill when clicked or [Y] pressed
         AnimatedVisibility(
             visible = isSearchOpen,
             enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(tween(110)),
             exit = shrinkVertically(animationSpec = tween(90)) + fadeOut(tween(90))
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = horizontalPadding, vertical = 6.dp),
+                contentAlignment = Alignment.Center
             ) {
-                ControllerSearchBar(
-                    fieldId = searchFieldId,
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholder = searchPlaceholder,
-                    activeTextEditId = activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = isControllerMode,
-                    buttonGlyphStyle = buttonGlyphStyle,
-                    onTouchInput = onTouchInput,
-                    modifier = Modifier.weight(1f)
-                )
-                ConsoleOsActionButton(
-                    label = if (searchQuery.isNotBlank()) "Clear" else "Close",
-                    onClick = {
-                        onTouchInput()
-                        if (searchQuery.isNotBlank()) onSearchQueryChange("")
-                        onCloseSearch()
-                    },
-                    accent = accentColor,
-                    primary = false,
-                    compact = true,
-                    leadingIcon = Icons.Rounded.Close,
-                    modifier = Modifier.testTag("library_search_close_button")
-                )
+                Row(
+                    modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ControllerSearchBar(
+                        fieldId = searchFieldId,
+                        query = searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        placeholder = searchPlaceholder,
+                        activeTextEditId = activeTextEditId,
+                        onBeginEdit = onBeginTextEdit,
+                        onEndEdit = onEndTextEdit,
+                        isFocused = isControllerMode,
+                        buttonGlyphStyle = buttonGlyphStyle,
+                        onTouchInput = onTouchInput,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ConsoleOsActionButton(
+                        label = if (searchQuery.isNotBlank()) "Clear" else "Close",
+                        onClick = {
+                            onTouchInput()
+                            if (searchQuery.isNotBlank()) onSearchQueryChange("")
+                            onCloseSearch()
+                        },
+                        accent = accentColor,
+                        primary = false,
+                        compact = true,
+                        leadingIcon = Icons.Rounded.Close,
+                        modifier = Modifier.testTag("library_search_close_button")
+                    )
+                }
             }
         }
     }
@@ -544,6 +502,8 @@ fun ConsolesCarouselView(
     consoleTiers: List<ConsoleTierGroup> = remember(consoles) { groupConsolesIntoBrandTiers(consoles) },
     highlightedConsoleId: String?,
     rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
+    activeBrandFilterId: String? = null,
+    onSelectBrandFilter: ((String?) -> Unit)? = null,
     allGamesCount: Int,
     isControllerMode: Boolean,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
@@ -625,6 +585,8 @@ fun ConsolesCarouselView(
             buttonGlyphStyle = buttonGlyphStyle,
             onHighlightTile = onHighlightConsole,
             onOpenTile = onOpenConsole,
+            activeBrandFilterId = activeBrandFilterId,
+            onSelectBrandFilter = onSelectBrandFilter,
             testTagPrefix = "local",
             modifier = Modifier
                 .weight(1f)

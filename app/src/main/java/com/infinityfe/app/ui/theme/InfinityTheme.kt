@@ -39,84 +39,87 @@ data class PageThemePalette(
 }
 
 object InfinityColors {
-    // Deeper neutral OLED foundations for calm, high-contrast legibility
+    // Deep futuristic midnight-navy OLED foundations matching the Infinity Holographic OS HUD
     val OledBlack = Color(0xFF000000)
-    val ObsidianBase = Color(0xFF05070C)
-    val ObsidianContainer = Color(0xFF0B0E18)
-    val ObsidianElevated = Color(0xFF111624)
-    val ObsidianCapsule = Color(0xEE090C16)
-    val HairlineBorder = Color(0xFF1D2234)
-    val HairlineBorderFocus = Color(0xFF333D5E)
+    val ObsidianBase = Color(0xFF040711)
+    val ObsidianContainer = Color(0xFF080E1E)
+    val ObsidianElevated = Color(0xFF0F172A)
+    val ObsidianCapsule = Color(0xEC060B17)
+    val HairlineBorder = Color(0xFF1A2942)
+    val HairlineBorderFocus = Color(0xFF22D3EE)
 
-    // Neutral dark OLED glass surfaces (restrained depth, zero heavy color wash)
-    val GlassSurfaceTop = Color(0xE20B0E18)
-    val GlassSurfaceBottom = Color(0xF2070911)
-    val GlassSurfaceFocusedTop = Color(0xED121728)
-    val GlassSurfaceFocusedBottom = Color(0xF50B0E1A)
-    val GlassInnerChamberTop = Color(0xDC0A0D18)
-    val GlassInnerChamberBottom = Color(0xEA060811)
-    val BentoCardTop = Color(0xE60B0E18)
-    val BentoCardBottom = Color(0xF2070911)
-    val ModalSurfaceTop = Color(0xF6111624)
-    val ModalSurfaceBottom = Color(0xFA090C16)
-    val ModalScrim = Color(0xC8020308)
-    val TrackGraphite = Color(0xFF191E30)
-    val GlassRimHighlight = Color(0x1EFFFFFF)
-    val GlassRimShadow = Color(0x0EFFFFFF)
+    // Holographic Cyan -> Violet OS Accent Pair
+    const val HolographicCyanArgb: Long = 0xFF22D3EEL
+    const val HolographicVioletArgb: Long = 0xFFA855F7L
+    val HolographicCyan = Color(HolographicCyanArgb)
+    val HolographicViolet = Color(HolographicVioletArgb)
+    val BlueprintGridLine = Color(0xFF1E3A5F)
 
-    // Theme mode sentinel for Per-Page 5-Color Auto
+    // Neutral dark OLED glass surfaces
+    val GlassSurfaceTop = Color(0xDF0A1124)
+    val GlassSurfaceBottom = Color(0xF2060B18)
+    val GlassSurfaceFocusedTop = Color(0xED101B36)
+    val GlassSurfaceFocusedBottom = Color(0xF5080E20)
+    val GlassInnerChamberTop = Color(0xDC080F20)
+    val GlassInnerChamberBottom = Color(0xEB050914)
+    val BentoCardTop = Color(0xE8091022)
+    val BentoCardBottom = Color(0xF4060A16)
+    val ModalSurfaceTop = Color(0xF60C152B)
+    val ModalSurfaceBottom = Color(0xFA060A16)
+    val ModalScrim = Color(0xCC02040A)
+    val TrackGraphite = Color(0xFF14213B)
+    val GlassRimHighlight = Color(0x28FFFFFF)
+    val GlassRimShadow = Color(0x10FFFFFF)
+
+    // Theme mode sentinel for Holographic Auto
     const val AUTO_PER_PAGE_ACCENT_HEX: String = "AUTO"
 
-    // 5-Page Calibrated Mid-Saturation Signature Pairs
-    // 1. Local Library — Calibrated Violet
-    const val LocalLibraryAccentArgb: Long = 0xFF9366E8L
-    const val LocalLibrarySecondaryArgb: Long = 0xFFC084FCL
-    val LocalLibraryAccent = Color(LocalLibraryAccentArgb)
-    val LocalLibrarySecondary = Color(LocalLibrarySecondaryArgb)
+    // Unified Cyan -> Violet OS Chrome Tokens (mapped cleanly across legacy aliases)
+    const val LocalLibraryAccentArgb: Long = HolographicCyanArgb
+    const val LocalLibrarySecondaryArgb: Long = HolographicVioletArgb
+    val LocalLibraryAccent = HolographicCyan
+    val LocalLibrarySecondary = HolographicViolet
 
-    // 2. RomM Server — Calibrated Coral
-    const val RommAccentArgb: Long = 0xFFEC7442L
-    const val RommSecondaryArgb: Long = 0xFFF59E0BL
-    val RommAccent = Color(RommAccentArgb)
-    val RommAccentSecondary = Color(RommSecondaryArgb)
-    val RommSecondary = RommAccentSecondary
-    val RommAccentLight = Color(0xFFF6A87E)
+    const val RommAccentArgb: Long = HolographicCyanArgb
+    const val RommSecondaryArgb: Long = HolographicVioletArgb
+    val RommAccent = HolographicCyan
+    val RommAccentSecondary = HolographicViolet
+    val RommSecondary = HolographicViolet
+    val RommAccentLight = Color(0xFF67E8F9)
 
-    // 3. RetroAchievements — Calibrated Trophy Gold
-    const val RaAccentArgb: Long = 0xFFEAB308L
-    const val RaSecondaryArgb: Long = 0xFFFBBF24L
-    val RaAccent = Color(RaAccentArgb)
-    val RaSecondary = Color(RaSecondaryArgb)
+    const val RaAccentArgb: Long = HolographicCyanArgb
+    const val RaSecondaryArgb: Long = HolographicVioletArgb
+    val RaAccent = HolographicCyan
+    val RaSecondary = HolographicViolet
+    val TrophyGold = Color(0xFFFBBF24)
 
-    // 4. Downloads — Calibrated Cyan
-    const val DownloadsAccentArgb: Long = 0xFF22C3E6L
-    const val DownloadsSecondaryArgb: Long = 0xFF38BDF8L
-    val DownloadsAccent = Color(DownloadsAccentArgb)
-    val DownloadsSecondary = Color(DownloadsSecondaryArgb)
+    const val DownloadsAccentArgb: Long = HolographicCyanArgb
+    const val DownloadsSecondaryArgb: Long = HolographicVioletArgb
+    val DownloadsAccent = HolographicCyan
+    val DownloadsSecondary = HolographicViolet
 
-    // 5. Settings — Calibrated Emerald
-    const val SettingsAccentArgb: Long = 0xFF10B981L
-    const val SettingsSecondaryArgb: Long = 0xFF34D399L
-    val SettingsAccent = Color(SettingsAccentArgb)
-    val SettingsSecondary = Color(SettingsSecondaryArgb)
+    const val SettingsAccentArgb: Long = HolographicCyanArgb
+    const val SettingsSecondaryArgb: Long = HolographicVioletArgb
+    val SettingsAccent = HolographicCyan
+    val SettingsSecondary = HolographicViolet
 
-    // Dual-screen infinity spectrum + subtle accents
+    // Holographic spectrum gradient ribbon
     val PrismaticRibbonColors: List<Color> = listOf(
-        LocalLibraryAccent,
-        RommAccent,
-        RaAccent,
-        DownloadsAccent,
-        SettingsAccent
+        HolographicCyan,
+        Color(0xFF38BDF8),
+        Color(0xFF818CF8),
+        HolographicViolet,
+        HolographicCyan
     )
 
-    // Primary fallback accent (Local Library Calibrated Violet)
-    const val DefaultAccentHex: String = "#9366E8"
-    const val DefaultAccentArgb: Long = LocalLibraryAccentArgb
-    const val DefaultSecondaryAccentArgb: Long = LocalLibrarySecondaryArgb
-    val DefaultAccent = LocalLibraryAccent
-    val DefaultSecondaryAccent = LocalLibrarySecondary
+    // Primary fallback accent (Holographic Cyan -> Neon Violet)
+    const val DefaultAccentHex: String = "#22D3EE"
+    const val DefaultAccentArgb: Long = HolographicCyanArgb
+    const val DefaultSecondaryAccentArgb: Long = HolographicVioletArgb
+    val DefaultAccent = HolographicCyan
+    val DefaultSecondaryAccent = HolographicViolet
 
-    // Metallic silver highlights for subtle chrome edges
+    // Metallic silver highlights for crisp chrome edges
     val BrushedSilverLight = Color(0xFFE2E8F4)
     val BrushedSilverMid = Color(0xFF9AA6C4)
     val BrushedSilverDark = Color(0xFF4F5975)
@@ -130,57 +133,36 @@ object InfinityColors {
 
     // High-contrast OLED text hierarchy
     val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFFACB6CE)
-    val TextMuted = Color(0xFF697592)
+    val TextSecondary = Color(0xFFB4C0DC)
+    val TextMuted = Color(0xFF6E7D9E)
 
-    // Legacy aliases mapped cleanly to calibrated tokens
+    // Legacy aliases mapped cleanly to Holographic HUD tokens
     val SpaceBase = ObsidianBase
     val MidnightViolet = Color(0xFF101324)
     val DeepVioletGlow = Color(0xFF181C36)
     val SurfaceObsidian = ObsidianContainer
     val SurfaceElevated = ObsidianElevated
-    val SurfaceCard = Color(0xFF0E121E)
+    val SurfaceCard = Color(0xFF0A1124)
     val BorderSubtle = HairlineBorder
-    val BorderCyan = Color(0x6622C3E6)
-    val NeonCyan = DownloadsAccent
-    val NeonViolet = LocalLibraryAccent
-    val NeonMagenta = LocalLibrarySecondary
-    val NeonLime = SettingsAccent
-    val AuroraCyan = DownloadsAccent
-    val AuroraEmerald = SettingsAccent
-    val AuroraViolet = LocalLibraryAccent
-    val AuroraMagenta = LocalLibrarySecondary
-    val AuroraGold = RaAccent
+    val BorderCyan = Color(0x8822D3EE)
+    val NeonCyan = HolographicCyan
+    val NeonViolet = HolographicViolet
+    val NeonMagenta = Color(0xFFD946EF)
+    val NeonLime = Success
+    val AuroraCyan = HolographicCyan
+    val AuroraEmerald = Success
+    val AuroraViolet = HolographicViolet
+    val AuroraMagenta = Color(0xFFD946EF)
+    val AuroraGold = TrophyGold
     val AuroraLime = Color(0xFF65D670)
-    val AuroraCoral = RommAccent
+    val AuroraCoral = Color(0xFFFB7185)
 
-    fun sectionPalette(section: FrontendSection): PageThemePalette = when (section) {
-        FrontendSection.LOCAL_LIBRARY -> PageThemePalette(
-            primaryArgb = LocalLibraryAccentArgb,
-            secondaryArgb = LocalLibrarySecondaryArgb,
-            label = "Calibrated Violet"
+    fun sectionPalette(@Suppress("UNUSED_PARAMETER") section: FrontendSection): PageThemePalette =
+        PageThemePalette(
+            primaryArgb = HolographicCyanArgb,
+            secondaryArgb = HolographicVioletArgb,
+            label = "Cyan-Violet Hologram"
         )
-        FrontendSection.ROMM_SERVER -> PageThemePalette(
-            primaryArgb = RommAccentArgb,
-            secondaryArgb = RommSecondaryArgb,
-            label = "Calibrated Coral"
-        )
-        FrontendSection.RETRO_ACHIEVEMENTS -> PageThemePalette(
-            primaryArgb = RaAccentArgb,
-            secondaryArgb = RaSecondaryArgb,
-            label = "Trophy Gold"
-        )
-        FrontendSection.DOWNLOADS -> PageThemePalette(
-            primaryArgb = DownloadsAccentArgb,
-            secondaryArgb = DownloadsSecondaryArgb,
-            label = "Calibrated Cyan"
-        )
-        FrontendSection.SETTINGS -> PageThemePalette(
-            primaryArgb = SettingsAccentArgb,
-            secondaryArgb = SettingsSecondaryArgb,
-            label = "Calibrated Emerald"
-        )
-    }
 
     fun sectionSignatureColor(section: FrontendSection): Color = sectionPalette(section).primary
 
@@ -197,25 +179,32 @@ object InfinityColors {
 
     fun complementarySecondaryArgb(primaryHex: String?): Long {
         return when (primaryHex?.trim()?.uppercase()) {
-            "#9366E8", "#A855F7" -> LocalLibrarySecondaryArgb
-            "#EC7442", "#FF6B2B" -> RommSecondaryArgb
-            "#EAB308", "#FACC15" -> RaSecondaryArgb
-            "#22C3E6", "#00E5FF" -> DownloadsSecondaryArgb
-            "#10B981", "#10F29A" -> SettingsSecondaryArgb
-            "#C084FC", "#E879F9" -> DownloadsAccentArgb
-            "#F43F5E", "#FB7185" -> RommSecondaryArgb
-            "#60A5FA", "#38BDF8" -> LocalLibraryAccentArgb
-            else -> DownloadsAccentArgb
+            "#22D3EE", "#22C3E6", "#00E5FF", "#38BDF8" -> HolographicVioletArgb
+            "#A855F7", "#9366E8", "#C084FC", "#E879F9" -> HolographicCyanArgb
+            "#EC4899", "#FB7185", "#F43F5E" -> HolographicCyanArgb
+            "#10B981", "#10F29A" -> HolographicCyanArgb
+            "#F59E0B", "#EAB308", "#FACC15" -> Color(0xFFF97316).value.toLong()
+            else -> HolographicVioletArgb
         }
     }
 
     /**
-     * Neutral dark OLED glass fill: zero hue wash when unfocused and only a minimal neutral lift
-     * when focused, preserving rich contrast for text, cover art, and single-color focus borders.
+     * Parses `#RRGGBB` or `#AARRGGBB` safely without requiring Android framework classes.
+     */
+    fun parseHexColorOrNull(hex: String?): Color? {
+        val raw = hex?.trim()?.removePrefix("#").orEmpty()
+        if (raw.length != 6 && raw.length != 8) return null
+        val parsed = raw.toLongOrNull(16) ?: return null
+        val argb = if (raw.length == 6) (0xFF000000L or parsed) else parsed
+        return Color(argb)
+    }
+
+    /**
+     * Neutral dark OLED glass fill with crisp cyan-violet atmospheric tint when focused.
      */
     fun tintedGlassTop(accent: Color, focused: Boolean = false): Color {
         if (!focused) return GlassSurfaceTop
-        return lerp(GlassSurfaceFocusedTop, accent, 0.04f).copy(alpha = 0.94f)
+        return lerp(GlassSurfaceFocusedTop, accent, 0.08f).copy(alpha = 0.94f)
     }
 
     fun tintedGlassBottom(
@@ -224,7 +213,134 @@ object InfinityColors {
         focused: Boolean = false
     ): Color {
         if (!focused) return GlassSurfaceBottom
-        return lerp(GlassSurfaceFocusedBottom, secondary, 0.025f).copy(alpha = 0.96f)
+        return lerp(GlassSurfaceFocusedBottom, secondary, 0.05f).copy(alpha = 0.96f)
+    }
+}
+
+data class PlatformGlassPalette(
+    val topColor: Color,
+    val bottomColor: Color,
+    val rimGlow: Color,
+    val emblemTint: Color
+)
+
+fun platformGlassPalette(
+    silhouetteId: String?,
+    accentHex: String? = null
+): PlatformGlassPalette {
+    val key = silhouetteId?.trim()?.lowercase().orEmpty()
+    return when {
+        key.contains("ps2") -> PlatformGlassPalette(
+            topColor = Color(0xFF1E40AF),
+            bottomColor = Color(0xFF081238),
+            rimGlow = Color(0xFF60A5FA),
+            emblemTint = Color(0xFFDBEAFE)
+        )
+        key == "gc" || key.contains("gamecube") || key.contains("ngc") -> PlatformGlassPalette(
+            topColor = Color(0xFF4C1D95),
+            bottomColor = Color(0xFF150833),
+            rimGlow = Color(0xFFA855F7),
+            emblemTint = Color(0xFFF3E8FF)
+        )
+        key.contains("3ds") || key.contains("n3ds") -> PlatformGlassPalette(
+            topColor = Color(0xFF9F1239),
+            bottomColor = Color(0xFF280512),
+            rimGlow = Color(0xFFFB7185),
+            emblemTint = Color(0xFFFFE4E6)
+        )
+        key == "nds" || key == "ds" || key.contains("dsi") -> PlatformGlassPalette(
+            topColor = Color(0xFF334155),
+            bottomColor = Color(0xFF0D1422),
+            rimGlow = Color(0xFF38BDF8),
+            emblemTint = Color(0xFFE0F2FE)
+        )
+        key.contains("psp") || key.contains("vita") -> PlatformGlassPalette(
+            topColor = Color(0xFF0E7490),
+            bottomColor = Color(0xFF041D2E),
+            rimGlow = Color(0xFF22D3EE),
+            emblemTint = Color(0xFFCFFAFE)
+        )
+        key.contains("dreamcast") || key == "dc" -> PlatformGlassPalette(
+            topColor = Color(0xFF1E3A5F),
+            bottomColor = Color(0xFF081224),
+            rimGlow = Color(0xFF38BDF8),
+            emblemTint = Color(0xFFFB923C)
+        )
+        key.contains("wiiu") -> PlatformGlassPalette(
+            topColor = Color(0xFF0284C7),
+            bottomColor = Color(0xFF061E38),
+            rimGlow = Color(0xFF38BDF8),
+            emblemTint = Color(0xFFE0F2FE)
+        )
+        key.contains("wii") -> PlatformGlassPalette(
+            topColor = Color(0xFF155E75),
+            bottomColor = Color(0xFF061C2C),
+            rimGlow = Color(0xFF22D3EE),
+            emblemTint = Color(0xFFECFEFF)
+        )
+        key.contains("switch") || key == "nsw" -> PlatformGlassPalette(
+            topColor = Color(0xFF881337),
+            bottomColor = Color(0xFF220512),
+            rimGlow = Color(0xFFF43F5E),
+            emblemTint = Color(0xFFFFE4E6)
+        )
+        key.contains("n64") -> PlatformGlassPalette(
+            topColor = Color(0xFF065F46),
+            bottomColor = Color(0xFF041F1A),
+            rimGlow = Color(0xFF34D399),
+            emblemTint = Color(0xFFD1FAE5)
+        )
+        key.contains("snes") || key.contains("sfc") -> PlatformGlassPalette(
+            topColor = Color(0xFF5B21B6),
+            bottomColor = Color(0xFF170936),
+            rimGlow = Color(0xFFC084FC),
+            emblemTint = Color(0xFFF3E8FF)
+        )
+        key == "nes" || key == "fc" || key.contains("famicom") -> PlatformGlassPalette(
+            topColor = Color(0xFF7F1D1D),
+            bottomColor = Color(0xFF1C080D),
+            rimGlow = Color(0xFFF87171),
+            emblemTint = Color(0xFFFEE2E2)
+        )
+        key.contains("gba") -> PlatformGlassPalette(
+            topColor = Color(0xFF3730A3),
+            bottomColor = Color(0xFF0E0B33),
+            rimGlow = Color(0xFF818CF8),
+            emblemTint = Color(0xFFE0E7FF)
+        )
+        key.contains("gbc") || key == "gb" -> PlatformGlassPalette(
+            topColor = Color(0xFF7C2D12),
+            bottomColor = Color(0xFF220C06),
+            rimGlow = Color(0xFFFBBF24),
+            emblemTint = Color(0xFFFEF3C7)
+        )
+        key.contains("ps3") || key.contains("psx") || key == "ps1" -> PlatformGlassPalette(
+            topColor = Color(0xFF1D4ED8),
+            bottomColor = Color(0xFF071130),
+            rimGlow = Color(0xFF60A5FA),
+            emblemTint = Color(0xFFDBEAFE)
+        )
+        key.contains("genesis") || key.contains("megadrive") || key.contains("saturn") || key.contains("sega") -> PlatformGlassPalette(
+            topColor = Color(0xFF1E3A8A),
+            bottomColor = Color(0xFF070F2B),
+            rimGlow = Color(0xFF3B82F6),
+            emblemTint = Color(0xFFDBEAFE)
+        )
+        key.contains("arcade") || key.contains("mame") || key.contains("fba") || key.contains("neogeo") -> PlatformGlassPalette(
+            topColor = Color(0xFF78350F),
+            bottomColor = Color(0xFF1E0D04),
+            rimGlow = Color(0xFFF59E0B),
+            emblemTint = Color(0xFFFEF3C7)
+        )
+        else -> {
+            val baseAccent = InfinityColors.parseHexColorOrNull(accentHex) ?: InfinityColors.HolographicCyan
+            PlatformGlassPalette(
+                topColor = lerp(Color(0xFF0F1B38), baseAccent, 0.34f),
+                bottomColor = lerp(Color(0xFF060B18), baseAccent, 0.12f),
+                rimGlow = baseAccent,
+                emblemTint = lerp(baseAccent, Color.White, 0.55f)
+            )
+        }
     }
 }
 
@@ -232,13 +348,13 @@ const val AUTO_PER_PAGE_ACCENT_HEX: String = InfinityColors.AUTO_PER_PAGE_ACCENT
 val PrismaticRibbonColors: List<Color> = InfinityColors.PrismaticRibbonColors
 
 val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = listOf(
-    InfinityColors.AUTO_PER_PAGE_ACCENT_HEX to "Per-Page 5-Color",
-    "#9366E8" to "Calibrated Violet",
-    "#EC7442" to "Calibrated Coral",
-    "#EAB308" to "Trophy Gold",
-    "#22C3E6" to "Calibrated Cyan",
-    "#10B981" to "Calibrated Emerald",
-    "#C084FC" to "Orchid Lavender"
+    InfinityColors.AUTO_PER_PAGE_ACCENT_HEX to "Cyan-Violet Hologram",
+    "#22D3EE" to "Holographic Cyan",
+    "#A855F7" to "Neon Violet",
+    "#38BDF8" to "Cyber Sky",
+    "#EC4899" to "Plasma Magenta",
+    "#10B981" to "Phosphor Emerald",
+    "#F59E0B" to "Solar Gold"
 )
 
 val RESTRAINED_THEME_SWATCHES: List<Pair<String, String>> = CYBERPUNK_THEME_SWATCHES
@@ -364,12 +480,12 @@ fun Modifier.neonAmbientBackdrop(
         val animatedPrimary by animateColorAsState(
             targetValue = resolvedPrimary,
             animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            label = "calibratedPrimaryGlow"
+            label = "hologramPrimaryGlow"
         )
         val animatedSecondary by animateColorAsState(
             targetValue = resolvedSecondary,
             animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            label = "calibratedSecondaryGlow"
+            label = "hologramSecondaryGlow"
         )
 
         Modifier
@@ -379,42 +495,74 @@ fun Modifier.neonAmbientBackdrop(
                 val h = size.height
                 val maxDim = maxOf(w, h).coerceAtLeast(1f)
 
-                // Restrained primary bloom (top-left)
+                // Deep holographic radial atmosphere
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            animatedPrimary.copy(alpha = 0.13f),
+                            animatedPrimary.copy(alpha = 0.14f),
                             animatedPrimary.copy(alpha = 0.04f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.22f, h * 0.16f),
-                        radius = maxDim * 0.78f
+                        center = Offset(w * 0.28f, h * 0.18f),
+                        radius = maxDim * 0.72f
                     )
                 )
-                // Soft complementary bloom (bottom-right)
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            animatedSecondary.copy(alpha = 0.07f),
-                            animatedSecondary.copy(alpha = 0.02f),
+                            animatedSecondary.copy(alpha = 0.11f),
+                            animatedSecondary.copy(alpha = 0.03f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.84f, h * 0.86f),
-                        radius = maxDim * 0.68f
+                        center = Offset(w * 0.80f, h * 0.82f),
+                        radius = maxDim * 0.70f
                     )
                 )
-                // Subtle diagonal ambient horizon tint
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            animatedPrimary.copy(alpha = 0.02f),
+                            animatedPrimary.copy(alpha = 0.025f),
                             Color.Transparent,
-                            animatedSecondary.copy(alpha = 0.02f)
+                            animatedSecondary.copy(alpha = 0.025f)
                         ),
                         start = Offset.Zero,
                         end = Offset(w, h)
                     )
                 )
+
+                // Orthogonal blueprint cyber-grid overlay matching the holographic mockup
+                val minorStep = 24f * density
+                val minorColor = lerp(InfinityColors.BlueprintGridLine, animatedPrimary, 0.30f).copy(alpha = 0.09f)
+                val majorColor = lerp(InfinityColors.BlueprintGridLine, animatedPrimary, 0.45f).copy(alpha = 0.16f)
+
+                if (minorStep >= 8f) {
+                    var x = 0f
+                    var colIdx = 0
+                    while (x <= w) {
+                        val isMajor = colIdx % 3 == 0
+                        drawLine(
+                            color = if (isMajor) majorColor else minorColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, h),
+                            strokeWidth = if (isMajor) 1.1f else 0.7f
+                        )
+                        x += minorStep
+                        colIdx++
+                    }
+                    var y = 0f
+                    var rowIdx = 0
+                    while (y <= h) {
+                        val isMajor = rowIdx % 3 == 0
+                        drawLine(
+                            color = if (isMajor) majorColor else minorColor,
+                            start = Offset(0f, y),
+                            end = Offset(w, y),
+                            strokeWidth = if (isMajor) 1.1f else 0.7f
+                        )
+                        y += minorStep
+                        rowIdx++
+                    }
+                }
             }
     }
 }

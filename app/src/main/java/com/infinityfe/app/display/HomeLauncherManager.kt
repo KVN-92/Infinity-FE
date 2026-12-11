@@ -27,15 +27,15 @@ class HomeLauncherManager(private val context: Context) {
         resolveInfo?.activityInfo?.packageName == context.packageName
     }.getOrDefault(false)
 
-    fun openSystemHomeSettings() {
-        val primary = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun openSystemHomeSettings(
+        launchContext: Context = context,
+        targetDisplayId: Int? = null
+    ): Boolean {
+        val primary = Intent(Settings.ACTION_HOME_SETTINGS)
+        if (startExternalActivityOnDisplay(launchContext, primary, targetDisplayId = targetDisplayId)) {
+            return true
         }
-        runCatching { context.startActivity(primary) }.onFailure {
-            val fallback = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { context.startActivity(fallback) }
-        }
+        val fallback = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+        return startExternalActivityOnDisplay(launchContext, fallback, targetDisplayId = targetDisplayId)
     }
 }

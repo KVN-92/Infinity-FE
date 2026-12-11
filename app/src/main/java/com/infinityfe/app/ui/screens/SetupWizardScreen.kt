@@ -400,157 +400,194 @@ private fun SetupWizardTopBar(
     onSkip: () -> Unit
 ) {
     val telemetry = uiState.telemetry
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = UiTokens.wizardContentHorizontalPadding(compactWidth) + 4.dp,
-                vertical = UiTokens.wizardTopBarVerticalPadding(compact)
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
+    val secondaryAccent = InfinityColors.HolographicViolet
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = UiTokens.wizardContentHorizontalPadding(compactWidth) + 4.dp,
+                    vertical = UiTokens.wizardTopBarVerticalPadding(compact)
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
-            modifier = Modifier.weight(1f)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            if (step == 1) {
-                InfinityBrandMark(
-                    width = if (compact) 30.dp else 36.dp,
-                    height = if (compact) 17.dp else 20.dp,
-                    accent = meta.accent
-                )
-            } else {
-                InfinityIconBadge(
-                    icon = meta.icon,
-                    accent = meta.accent,
-                    isFocused = true,
-                    size = if (compact) 28.dp else 34.dp,
-                    iconSize = if (compact) 15.dp else 18.dp,
-                    cornerRadius = 9.dp
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (step == 1) {
-                        InfinityStylizedWordmark(
-                            letterHeight = if (compact) 13.dp else 15.dp,
-                            glowColor = meta.accent
-                        )
-                    } else {
-                        Text(
-                            text = meta.title,
-                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                if (step == 1) {
+                    InfinityBrandMark(
+                        width = if (compact) 30.dp else 36.dp,
+                        height = if (compact) 17.dp else 20.dp,
+                        accent = meta.accent
+                    )
+                } else {
+                    InfinityIconBadge(
+                        icon = meta.icon,
+                        accent = meta.accent,
+                        isFocused = true,
+                        size = if (compact) 28.dp else 34.dp,
+                        iconSize = if (compact) 15.dp else 18.dp,
+                        cornerRadius = 9.dp
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (step == 1) {
+                            InfinityStylizedWordmark(
+                                letterHeight = if (compact) 13.dp else 15.dp,
+                                glowColor = meta.accent
+                            )
+                        } else {
+                            Text(
+                                text = meta.title,
+                                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (step > 1) {
+                            InfinityPillBadge(
+                                text = "STEP $step / 7",
+                                accent = meta.accent,
+                                compact = true,
+                                monospace = true
+                            )
+                        }
                     }
                     if (step > 1) {
-                        InfinityPillBadge(
-                            text = "STEP $step / 7",
-                            accent = meta.accent,
-                            compact = true,
-                            monospace = true
-                        )
-                    }
-                }
-                if (step > 1) {
-                    Text(
-                        text = meta.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 2
-                    )
-                }
-            }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Segmented 7-step progress indicator
-            if (step > 1) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    for (idx in 1..7) {
-                        val reached = idx <= step
-                        val current = idx == step
-                        val w = if (current) (if (compact) 16.dp else 22.dp) else (if (compact) 7.dp else 9.dp)
-                        Box(
-                            modifier = Modifier
-                                .height(4.dp)
-                                .width(w)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        current -> meta.accent
-                                        reached -> meta.accent.copy(alpha = 0.45f)
-                                        else -> InfinityColors.HairlineBorder
-                                    }
-                                )
+                        Text(
+                            text = meta.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextSecondary,
+                            maxLines = 2
                         )
                     }
                 }
             }
 
-            if (canSkip) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.GlassSurfaceTop,
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .focusProperties { canFocus = false }
-                        .clickable(onClick = onSkip)
-                        .testTag("wizard_skip_chip")
-                ) {
-                    Text(
-                        text = "Skip",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextSecondary,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.GlassSurfaceTop,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
+                // Segmented 7-step holographic progress indicator
+                if (step > 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (idx in 1..7) {
+                            val reached = idx <= step
+                            val current = idx == step
+                            val w = if (current) (if (compact) 18.dp else 24.dp) else (if (compact) 7.dp else 9.dp)
+                            val segmentBrush = when {
+                                current -> Brush.horizontalGradient(listOf(meta.accent, secondaryAccent))
+                                reached -> Brush.horizontalGradient(
+                                    listOf(meta.accent.copy(alpha = 0.55f), meta.accent.copy(alpha = 0.42f))
+                                )
+                                else -> Brush.horizontalGradient(
+                                    listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .height(4.dp)
+                                    .width(w)
+                                    .clip(CircleShape)
+                                    .background(segmentBrush)
+                            )
+                        }
+                    }
+                }
+
+                if (canSkip) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = InfinityColors.GlassSurfaceTop,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                listOf(meta.accent.copy(alpha = 0.55f), secondaryAccent.copy(alpha = 0.35f))
+                            )
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .focusProperties { canFocus = false }
+                            .clickable(onClick = onSkip)
+                            .testTag("wizard_skip_chip")
+                    ) {
+                        Text(
+                            text = "Skip",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InfinityColors.TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                // Borderless top-HUD telemetry matching ConsoleCornerHud
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Wifi,
                         contentDescription = null,
-                        tint = if (telemetry.isWifiConnected) InfinityColors.TextPrimary.copy(alpha = 0.86f) else InfinityColors.TextMuted,
-                        modifier = Modifier.size(12.dp)
+                        tint = if (telemetry.isWifiConnected) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                        modifier = Modifier.size(14.dp)
                     )
-                    Text(
-                        text = "${telemetry.batteryPercent}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = InfinityMonoFont,
-                        color = InfinityColors.TextSecondary
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, InfinityColors.BrushedSilverMid.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = "${telemetry.batteryPercent}%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontFeatureSettings = "tnum",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            ),
+                            color = InfinityColors.TextPrimary,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                     Text(
                         text = telemetry.clockText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = InfinityMonoFont,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.Bold
+                        ),
                         color = InfinityColors.TextPrimary
                     )
                 }
             }
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            meta.accent.copy(alpha = 0.75f),
+                            secondaryAccent.copy(alpha = 0.45f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
     }
 }
 

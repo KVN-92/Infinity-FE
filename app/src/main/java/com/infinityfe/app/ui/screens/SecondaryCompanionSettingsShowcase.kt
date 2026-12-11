@@ -274,8 +274,14 @@ fun SettingsTopShowcasePane(
                 shape = guideShape,
                 color = Color.Transparent,
                 border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isEditingText) InfinityColors.Success.copy(alpha = 0.65f) else InfinityColors.HairlineBorder
+                    width = 1.1.dp,
+                    brush = Brush.linearGradient(
+                        if (isEditingText) {
+                            listOf(InfinityColors.Success.copy(alpha = 0.72f), accent.copy(alpha = 0.45f))
+                        } else {
+                            listOf(guideAccent.copy(alpha = 0.68f), InfinityColors.HolographicViolet.copy(alpha = 0.42f))
+                        }
+                    )
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -442,7 +448,7 @@ fun SettingsTopShowcasePane(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 val activePresetLabel = if (InfinityColors.isPerPageAuto(activeHex)) {
-                                    "5-Color Auto"
+                                    "Cyan-Violet Hologram"
                                 } else {
                                     CYBERPUNK_THEME_SWATCHES.firstOrNull { (hex, _) ->
                                         activeHex.equals(hex, ignoreCase = true)
@@ -456,9 +462,9 @@ fun SettingsTopShowcasePane(
                                     ) {
                                         Text(
                                             text = if (uiState.settings.dynamicAccentEnabled) {
-                                                "Page Colors • Cover Glow"
+                                                "Holographic OS • Cover Glow"
                                             } else {
-                                                "5-Page Colors"
+                                                "Holographic OS Theme"
                                             },
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,

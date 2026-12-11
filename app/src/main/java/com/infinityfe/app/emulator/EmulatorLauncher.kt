@@ -17,6 +17,7 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
+import com.infinityfe.app.display.startExternalActivityOnDisplay
 import java.io.File
 
 data class ResolvedEmulator(
@@ -396,35 +397,39 @@ class EmulatorLauncher(
         )
     }
 
-    fun openStoreOrWebForPackage(context: Context, packageName: String): Boolean {
+    fun openStoreOrWebForPackage(
+        context: Context,
+        packageName: String,
+        targetDisplayId: Int? = null
+    ): Boolean {
         if (packageName.isBlank()) return false
-        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val launchedMarket = runCatching {
-            context.startActivity(marketIntent)
-            true
-        }.getOrDefault(false)
+        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+        val launchedMarket = startExternalActivityOnDisplay(
+            launchContext = context,
+            intent = marketIntent,
+            targetDisplayId = targetDisplayId,
+            forceNewTask = true
+        )
         if (launchedMarket) return true
 
         val webIntent = Intent(
             Intent.ACTION_VIEW,
             Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return runCatching {
-            context.startActivity(webIntent)
-            true
-        }.getOrElse { err ->
+        )
+        val launchedWeb = startExternalActivityOnDisplay(
+            launchContext = context,
+            intent = webIntent,
+            targetDisplayId = targetDisplayId,
+            forceNewTask = true
+        )
+        if (!launchedWeb) {
             diagnostics?.warn(
                 category = LogCategory.LAUNCH,
                 tag = "StoreFallback",
-                message = "Could not open Play Store or web link for $packageName",
-                details = err.message.orEmpty()
+                message = "Could not open Play Store or web link for $packageName"
             )
-            false
         }
+        return launchedWeb
     }
 
     fun launchAndroidApp(
