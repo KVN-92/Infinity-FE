@@ -48,7 +48,35 @@ class RetroAchievementsRepository(
     }
 
     suspend fun login(username: String, webApiKey: String): Boolean {
-        return authenticateAndLoad(username.trim(), webApiKey.trim(), persist = true)
+        val cleanUser = username.trim()
+        val cleanKey = webApiKey.trim()
+        runCatching {
+            settingsRepository.setRetroAchievementsCredentials(cleanUser, cleanKey)
+        }
+        return authenticateAndLoad(cleanUser, cleanKey, persist = true)
+    }
+
+    private fun formatRaErrorMessage(throwable: Throwable): String {
+        val cause = throwable.cause ?: throwable
+        val msg = cause.message.orEmpty()
+        return when {
+            cause is java.net.UnknownHostException || cause is java.net.ConnectException ->
+                "Could not reach RetroAchievements.org — check your Wi-Fi connection."
+            cause is java.net.SocketTimeoutException ->
+                "RetroAchievements took too long to respond — try again in a moment."
+            msg.contains("401", ignoreCase = true) ||
+                msg.contains("403", ignoreCase = true) ||
+                msg.contains("Invalid", ignoreCase = true) ||
+                msg.contains("credentials", ignoreCase = true) ||
+                msg.contains("Unauthenticated", ignoreCase = true) ->
+                "Wrong RetroAchievements username or personal sign-in key."
+            msg.contains("404", ignoreCase = true) || msg.contains("not found", ignoreCase = true) ->
+                "Account not found — check the spelling of your RetroAchievements username."
+            msg.contains("429", ignoreCase = true) ->
+                "Too many sign-in attempts — wait a moment and try again."
+            msg.isNotBlank() -> msg
+            else -> "Could not sign in to RetroAchievements — check your username and key."
+        }
     }
 
     private suspend fun authenticateAndLoad(
@@ -57,7 +85,13 @@ class RetroAchievementsRepository(
         persist: Boolean
     ): Boolean {
         if (username.isBlank() || webApiKey.isBlank()) {
-            networkState.update { it.copy(errorMessage = "Username and Web API key are required") }
+            networkState.update {
+                it.copy(
+                    isLoggedIn = false,
+                    isLoadingAuth = false,
+                    errorMessage = "Saved — enter both your username and personal sign-in key to connect."
+                )
+            }
             return false
         }
 
@@ -75,7 +109,9 @@ class RetroAchievementsRepository(
                 activeUsername = profile.username.ifBlank { username }
                 activeApiKey = webApiKey
                 if (persist) {
-                    settingsRepository.setRetroAchievementsCredentials(activeUsername, activeApiKey)
+                    runCatching {
+                        settingsRepository.setRetroAchievementsCredentials(activeUsername, activeApiKey)
+                    }
                 }
                 networkState.update {
                     it.copy(
@@ -95,7 +131,7 @@ class RetroAchievementsRepository(
                 true
             },
             onFailure = { err ->
-                val msg = err.localizedMessage ?: "RetroAchievements login failed"
+                val msg = formatRaErrorMessage(err)
                 diagnostics?.error(
                     category = LogCategory.RETROACHIEVEMENTS,
                     tag = "RaAuth",

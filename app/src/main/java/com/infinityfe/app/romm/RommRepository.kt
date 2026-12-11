@@ -19,27 +19,27 @@ fun formatNetworkErrorMessage(throwable: Throwable): String {
     val msg = cause.message.orEmpty()
     return when {
         cause is java.net.UnknownHostException ->
-            "Cannot resolve host. Check the server address or network connection."
+            "Could not find that server address — check the web address or your Wi-Fi."
         cause is java.net.ConnectException ->
-            "Cannot connect to server. Check that RomM is running and the port is correct."
+            "Could not reach server — make sure RomM is running and the port number is right."
         cause is java.net.SocketTimeoutException ->
-            "Connection timed out. Server took too long to respond."
+            "Server took too long to answer — check that RomM is online on your network."
         cause is javax.net.ssl.SSLException || cause is javax.net.ssl.SSLHandshakeException ->
-            "SSL/TLS error. Check HTTPS certificate or use http:// for local IP."
+            "Secure HTTPS connection failed — try http:// if connecting to a home network IP."
         msg.contains("CLEARTEXT", ignoreCase = true) ->
-            "Cleartext HTTP not permitted for this domain. Use HTTPS or local IP."
+            "Unencrypted http:// is blocked for public websites — use https:// or a local IP."
         msg.contains("401", ignoreCase = true) || msg.contains("Unauthorized", ignoreCase = true) ->
-            "Authentication failed: invalid username, password, or token."
+            "Wrong username, password, or access code."
         msg.contains("403", ignoreCase = true) || msg.contains("Forbidden", ignoreCase = true) ->
-            "Access denied: user or token does not have required permissions."
+            "Sign-in blocked — this account or access code does not have permission."
         msg.contains("404", ignoreCase = true) || msg.contains("Not Found", ignoreCase = true) ->
-            "Server endpoint not found. Verify this is a RomM instance."
+            "RomM was not found at this address — check the URL and port."
         cause is IllegalArgumentException ->
-            cause.localizedMessage?.takeIf { it.isNotBlank() } ?: "Invalid server URL or parameters."
+            cause.localizedMessage?.takeIf { it.isNotBlank() } ?: "Invalid server address — enter an address like http://192.168.1.50:8080."
         cause.localizedMessage.isNullOrBlank() ->
-            "Failed to connect to RomM server (${cause::class.java.simpleName})."
+            "Could not connect to RomM server — check your address and Wi-Fi."
         else ->
-            cause.localizedMessage ?: "Failed to connect to RomM server."
+            cause.localizedMessage ?: "Could not connect to RomM server."
     }
 }
 
@@ -98,10 +98,50 @@ class RommRepository(
     ): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val normalized = client.normalizeBaseUrl(serverUrl)
+            val savedUrl = normalized.ifBlank { serverUrl.trim() }
+            runCatching {
+                settingsRepository.setRommConfig(
+                    serverUrl = savedUrl,
+                    authMode = authMode,
+                    username = username.trim(),
+                    password = password,
+                    apiToken = apiToken.trim(),
+                    accessToken = "",
+                    refreshToken = ""
+                )
+            }
             if (normalized.isBlank()) {
-                val err = "Please enter a valid server IP or URL (e.g., 192.168.1.100:8080)"
+                val err = "Saved, but enter a valid server address (like http://192.168.1.50:8080)."
                 _state.update {
                     it.copy(
+                        isConnected = false,
+                        isConnecting = false,
+                        authHeader = null,
+                        errorMessage = err
+                    )
+                }
+                return@withContext false
+            }
+            if (authMode == RommAuthMode.CREDENTIALS && (username.isBlank() || password.isBlank())) {
+                val err = "Saved — enter both your username and password to connect."
+                _state.update {
+                    it.copy(
+                        serverUrl = normalized,
+                        authMode = authMode,
+                        isConnected = false,
+                        isConnecting = false,
+                        authHeader = null,
+                        errorMessage = err
+                    )
+                }
+                return@withContext false
+            }
+            if (authMode == RommAuthMode.API_TOKEN && apiToken.isBlank()) {
+                val err = "Saved — paste your RomM access code to connect."
+                _state.update {
+                    it.copy(
+                        serverUrl = normalized,
+                        authMode = authMode,
                         isConnected = false,
                         isConnecting = false,
                         authHeader = null,

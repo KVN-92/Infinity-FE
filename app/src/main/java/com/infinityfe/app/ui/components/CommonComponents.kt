@@ -150,6 +150,7 @@ import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
+import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.SettingsControlKind
@@ -1348,5 +1349,278 @@ fun HeaderShortcutIconButton(
         }
     }
 }
+
+@Composable
+fun HeaderSortShortcutButton(
+    sortOrder: GameSortOrder,
+    glyphGeneration: ButtonGlyphGeneration,
+    onClick: () -> Unit,
+    accentColor: Color = LocalAccentColor.current,
+    isActive: Boolean = sortOrder == GameSortOrder.TITLE_DESC,
+    contentDescription: String = "Sort (${sortOrder.label})",
+    buttonTestTag: String? = "header_sort_order_trigger",
+    modifier: Modifier = Modifier
+) {
+    val shortcutLabel = "L3"
+    val visualSpec = remember(glyphGeneration, accentColor) {
+        buttonGlyphVisualSpec(
+            key = shortcutLabel,
+            generation = glyphGeneration,
+            fallbackAccent = accentColor,
+            highlighted = false
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = 41.dp, height = 38.dp)
+            .focusProperties { canFocus = false }
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (isActive) {
+                accentColor.copy(alpha = 0.22f)
+            } else {
+                InfinityColors.ObsidianContainer.copy(alpha = 0.80f)
+            },
+            border = BorderStroke(
+                width = if (isActive) 1.25.dp else 1.dp,
+                color = if (isActive) {
+                    accentColor
+                } else {
+                    InfinityColors.HairlineBorderFocus.copy(alpha = 0.78f)
+                }
+            ),
+            modifier = Modifier
+                .size(34.dp)
+                .align(Alignment.BottomStart)
+                .drawBehind {
+                    if (isActive) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.26f),
+                                    Color.Transparent
+                                ),
+                                radius = size.minDimension * 0.68f
+                            ),
+                            radius = size.minDimension * 0.68f
+                        )
+                    }
+                }
+                .let { if (buttonTestTag != null) it.testTag(buttonTestTag) else it }
+                .semantics { this.contentDescription = contentDescription }
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                SortModeMicroIcon(
+                    sortOrder = sortOrder,
+                    tint = if (isActive) accentColor else InfinityColors.TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        val badgeBg = if (glyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL) {
+            InfinityColors.ObsidianBase.copy(alpha = 0.94f)
+        } else {
+            visualSpec.capContainerColor
+        }
+        val badgeBorder = if (glyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL) {
+            visualSpec.accentColor.copy(alpha = 0.85f)
+        } else {
+            visualSpec.capBorderColor
+        }
+        val badgeTint = if (glyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL) {
+            InfinityColors.TextPrimary
+        } else {
+            visualSpec.contentColor
+        }
+        val badgeShape = RoundedCornerShape(999.dp)
+        Surface(
+            shape = badgeShape,
+            color = badgeBg,
+            border = BorderStroke(1.dp, badgeBorder),
+            shadowElevation = 0.dp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .background(InfinityColors.ObsidianBase, badgeShape)
+                .padding(0.8.dp)
+                .height(15.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            ) {
+                Text(
+                    text = shortcutLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 7.sp,
+                        lineHeight = 9.sp
+                    ),
+                    fontFamily = InfinityMonoFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = badgeTint,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortModeMicroIcon(
+    sortOrder: GameSortOrder,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val strokePx = (w * 0.105f).coerceAtLeast(1.35.dp.toPx())
+        val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        fun drawMiniA(topY: Float, bottomY: Float) {
+            val aPath = Path().apply {
+                moveTo(w * 0.10f, bottomY)
+                lineTo(w * 0.26f, topY)
+                lineTo(w * 0.42f, bottomY)
+            }
+            drawPath(path = aPath, color = tint, style = stroke)
+            val barY = topY + (bottomY - topY) * 0.68f
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.15f, barY),
+                end = Offset(w * 0.37f, barY),
+                strokeWidth = strokePx * 0.92f,
+                cap = StrokeCap.Round
+            )
+        }
+
+        fun drawMiniZ(topY: Float, bottomY: Float) {
+            val zPath = Path().apply {
+                moveTo(w * 0.11f, topY)
+                lineTo(w * 0.41f, topY)
+                lineTo(w * 0.11f, bottomY)
+                lineTo(w * 0.41f, bottomY)
+            }
+            drawPath(path = zPath, color = tint, style = stroke)
+        }
+
+        when (sortOrder) {
+            GameSortOrder.TITLE_ASC -> {
+                drawMiniA(topY = h * 0.11f, bottomY = h * 0.44f)
+                drawMiniZ(topY = h * 0.56f, bottomY = h * 0.89f)
+                // Down arrow on right
+                val ax = w * 0.74f
+                drawLine(
+                    color = tint,
+                    start = Offset(ax, h * 0.13f),
+                    end = Offset(ax, h * 0.85f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                val head = Path().apply {
+                    moveTo(w * 0.58f, h * 0.69f)
+                    lineTo(ax, h * 0.87f)
+                    lineTo(w * 0.90f, h * 0.69f)
+                }
+                drawPath(path = head, color = tint, style = stroke)
+            }
+
+            GameSortOrder.TITLE_DESC -> {
+                drawMiniZ(topY = h * 0.11f, bottomY = h * 0.44f)
+                drawMiniA(topY = h * 0.56f, bottomY = h * 0.89f)
+                // Up arrow on right
+                val ax = w * 0.74f
+                drawLine(
+                    color = tint,
+                    start = Offset(ax, h * 0.87f),
+                    end = Offset(ax, h * 0.15f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                val head = Path().apply {
+                    moveTo(w * 0.58f, h * 0.31f)
+                    lineTo(ax, h * 0.13f)
+                    lineTo(w * 0.90f, h * 0.31f)
+                }
+                drawPath(path = head, color = tint, style = stroke)
+            }
+
+            GameSortOrder.RECENTLY_PLAYED,
+            GameSortOrder.MOST_PLAYED -> {
+                drawArc(
+                    color = tint,
+                    startAngle = -55f,
+                    sweepAngle = 295f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.13f, h * 0.13f),
+                    size = Size(w * 0.74f, h * 0.74f),
+                    style = stroke
+                )
+                val arrow = Path().apply {
+                    moveTo(w * 0.13f, h * 0.15f)
+                    lineTo(w * 0.14f, h * 0.36f)
+                    lineTo(w * 0.35f, h * 0.34f)
+                }
+                drawPath(path = arrow, color = tint, style = stroke)
+                drawLine(
+                    color = tint,
+                    start = Offset(w * 0.50f, h * 0.50f),
+                    end = Offset(w * 0.50f, h * 0.30f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(w * 0.50f, h * 0.50f),
+                    end = Offset(w * 0.66f, h * 0.60f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            GameSortOrder.RELEASE_DATE -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.13f, h * 0.21f),
+                    size = Size(w * 0.74f, h * 0.67f),
+                    cornerRadius = CornerRadius(w * 0.13f, w * 0.13f),
+                    style = stroke
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(w * 0.33f, h * 0.11f),
+                    end = Offset(w * 0.33f, h * 0.27f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(w * 0.67f, h * 0.11f),
+                    end = Offset(w * 0.67f, h * 0.27f),
+                    strokeWidth = strokePx,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = tint,
+                    start = Offset(w * 0.15f, h * 0.42f),
+                    end = Offset(w * 0.85f, h * 0.42f),
+                    strokeWidth = strokePx * 0.9f,
+                    cap = StrokeCap.Round
+                )
+                val dotR = strokePx * 0.58f
+                drawCircle(color = tint, radius = dotR, center = Offset(w * 0.36f, h * 0.58f))
+                drawCircle(color = tint, radius = dotR, center = Offset(w * 0.64f, h * 0.58f))
+                drawCircle(color = tint, radius = dotR, center = Offset(w * 0.36f, h * 0.73f))
+                drawCircle(color = tint, radius = dotR, center = Offset(w * 0.64f, h * 0.73f))
+            }
+        }
+    }
+}
+
 
 

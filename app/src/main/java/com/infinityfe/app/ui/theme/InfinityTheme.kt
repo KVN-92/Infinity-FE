@@ -215,6 +215,34 @@ object InfinityColors {
         if (!focused) return GlassSurfaceBottom
         return lerp(GlassSurfaceFocusedBottom, secondary, 0.05f).copy(alpha = 0.96f)
     }
+    // Setup Wizard, Input Wells & Online Services semantic box colors
+    val BorderStrong = Color(0xFF2B3F66)
+    val CyberPurple = Color(0xFFA855F7)
+    val CyberIndigo = Color(0xFF7C3AED)
+    val TrophyAmber = Color(0xFFF59E0B)
+    val WizardSky = Color(0xFF38BDF8)
+    val WizardTeal = Color(0xFF14B8A6)
+    val WizardRose = Color(0xFFEC4899)
+    val WizardCoral = Color(0xFFFB7185)
+
+    fun semanticGlassTop(
+        tint: Color,
+        strength: Float = 0.24f,
+        strong: Boolean = false
+    ): Color {
+        val effective = if (strong) maxOf(strength, 0.30f) else strength
+        return lerp(GlassSurfaceTop, tint, effective.coerceIn(0f, 0.55f)).copy(alpha = 0.92f)
+    }
+
+    fun semanticGlassBottom(
+        tint: Color,
+        secondary: Color = tint,
+        strength: Float = 0.15f,
+        strong: Boolean = false
+    ): Color {
+        val effective = if (strong) maxOf(strength, 0.20f) else strength
+        return lerp(GlassSurfaceBottom, lerp(tint, secondary, 0.5f), effective.coerceIn(0f, 0.45f)).copy(alpha = 0.95f)
+    }
 }
 
 data class PlatformGlassPalette(
@@ -360,17 +388,17 @@ val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = listOf(
 val RESTRAINED_THEME_SWATCHES: List<Pair<String, String>> = CYBERPUNK_THEME_SWATCHES
 
 val InfinityDisplayFont = FontFamily(
-    Font(R.font.space_grotesk, FontWeight.Normal),
-    Font(R.font.space_grotesk, FontWeight.Medium),
-    Font(R.font.space_grotesk, FontWeight.SemiBold),
-    Font(R.font.space_grotesk, FontWeight.Bold)
+    Font(R.font.outfit, FontWeight.Normal),
+    Font(R.font.outfit, FontWeight.Medium),
+    Font(R.font.outfit, FontWeight.SemiBold),
+    Font(R.font.outfit, FontWeight.Bold)
 )
 
 val InfinityBodyFont = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+    Font(R.font.dm_sans, FontWeight.Normal),
+    Font(R.font.dm_sans, FontWeight.Medium),
+    Font(R.font.dm_sans, FontWeight.SemiBold),
+    Font(R.font.dm_sans, FontWeight.Bold)
 )
 
 val InfinityMonoFont = FontFamily(
@@ -388,75 +416,74 @@ val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.XBOX
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.4).sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = InfinityDisplayFont,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 29.sp,
+        lineHeight = 35.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.3).sp
     ),
+    headlineMedium = TextStyle(
+        fontFamily = InfinityDisplayFont,
+        fontSize = 23.sp,
+        lineHeight = 29.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp
+    ),
     headlineSmall = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.15).sp
+        letterSpacing = (-0.1).sp
     ),
     titleLarge = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
+        fontSize = 17.5.sp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.SemiBold
     ),
     titleMedium = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
         fontWeight = FontWeight.SemiBold
     ),
     bodyLarge = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
         fontWeight = FontWeight.Normal
     ),
     bodyMedium = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
         fontWeight = FontWeight.Normal
     ),
     bodySmall = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Normal
     ),
     labelLarge = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.SemiBold
     ),
     labelMedium = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
+        fontSize = 12.sp,
+        lineHeight = 15.5.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.85.sp
+        letterSpacing = 0.3.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = InfinityMonoFont,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
+        fontFamily = InfinityBodyFont,
+        fontSize = 11.sp,
+        lineHeight = 14.5.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.4.sp,
-        fontFeatureSettings = "tnum"
+        letterSpacing = 0.15.sp
     )
 )
 

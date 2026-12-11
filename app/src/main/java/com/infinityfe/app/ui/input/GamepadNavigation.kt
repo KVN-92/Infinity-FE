@@ -28,7 +28,8 @@ enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     PREV_SECTION,
     NEXT_SECTION,
     SETTINGS,
-    TOGGLE_APP_DRAWER
+    TOGGLE_APP_DRAWER,
+    CYCLE_SORT
 }
 
 enum class PlayStationSymbol {
@@ -1084,6 +1085,7 @@ object GamepadKeyMapper {
             KeyEvent.KEYCODE_BUTTON_START,
             KeyEvent.KEYCODE_MENU -> GamepadAction.SETTINGS
             KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadAction.TOGGLE_APP_DRAWER
+            KeyEvent.KEYCODE_BUTTON_THUMBL -> GamepadAction.CYCLE_SORT
             else -> null
         }
     }
@@ -1629,6 +1631,7 @@ object ControllerFeedback {
                 GamepadAction.BACK,
                 GamepadAction.FAVORITE,
                 GamepadAction.SEARCH,
+                GamepadAction.CYCLE_SORT,
                 GamepadAction.SWAP_SCREENS -> HapticFeedbackConstants.CONTEXT_CLICK
                 else -> HapticFeedbackConstants.CLOCK_TICK
             }

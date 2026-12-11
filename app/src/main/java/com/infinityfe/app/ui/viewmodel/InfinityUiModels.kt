@@ -32,7 +32,9 @@ import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.romm.RommUiState
 import com.infinityfe.app.scanner.ScanProgress
 import com.infinityfe.app.scraper.ScrapeProgress
+import com.infinityfe.app.ui.components.ConnectionTestPhase
 import com.infinityfe.app.ui.components.ConsoleOptionItem
+import com.infinityfe.app.ui.components.ServiceConnectionStatus
 
 enum class ConsoleTileKind {
     ALL_GAMES_FOLDER,
@@ -208,6 +210,8 @@ data class InfinityUiState(
     val downloadSpeedHistory: List<Long> = emptyList(),
     val emulatorScanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
     val isScanningEmulators: Boolean = false,
+    val steamGridDbTestStatus: ServiceConnectionStatus = ServiceConnectionStatus(),
+    val screenScraperTestStatus: ServiceConnectionStatus = ServiceConnectionStatus(),
     val isHydrated: Boolean = false
 ) {
     val isDualScreenActive: Boolean
@@ -220,6 +224,55 @@ data class InfinityUiState(
 
     val isDualSimulatedOrActive: Boolean
         get() = isDualScreenActive || isVerticalTestActive
+}
+
+fun RommUiState.toConnectionStatus(idleHint: String = "Saves right away and tests your RomM server login"): ServiceConnectionStatus {
+    return when {
+        isConnecting -> ServiceConnectionStatus(
+            phase = ConnectionTestPhase.CONNECTING,
+            message = "Connecting to ${serverUrl.ifBlank { "RomM server" }}..."
+        )
+        !errorMessage.isNullOrBlank() -> ServiceConnectionStatus(
+            phase = ConnectionTestPhase.ERROR,
+            message = errorMessage
+        )
+        isConnected -> {
+            val countLabel = if (platforms.size == 1) "1 console ready" else "${platforms.size} consoles ready"
+            ServiceConnectionStatus(
+                phase = ConnectionTestPhase.SUCCESS,
+                message = "Connected to ${serverUrl.ifBlank { "RomM" }} • $countLabel"
+            )
+        }
+        else -> ServiceConnectionStatus(
+            phase = ConnectionTestPhase.IDLE,
+            message = idleHint
+        )
+    }
+}
+
+fun RaUiState.toConnectionStatus(idleHint: String = "Saves right away and verifies your RetroAchievements key"): ServiceConnectionStatus {
+    return when {
+        isLoadingAuth -> ServiceConnectionStatus(
+            phase = ConnectionTestPhase.CONNECTING,
+            message = "Signing in as ${username.ifBlank { "player" }}..."
+        )
+        !errorMessage.isNullOrBlank() -> ServiceConnectionStatus(
+            phase = ConnectionTestPhase.ERROR,
+            message = errorMessage
+        )
+        isLoggedIn -> {
+            val pts = profile?.totalPoints
+            val ptsSuffix = if (pts != null) " • $pts pts" else ""
+            ServiceConnectionStatus(
+                phase = ConnectionTestPhase.SUCCESS,
+                message = "Connected as ${profile?.username?.ifBlank { username } ?: username}$ptsSuffix"
+            )
+        }
+        else -> ServiceConnectionStatus(
+            phase = ConnectionTestPhase.IDLE,
+            message = idleHint
+        )
+    }
 }
 
 fun buildPageOptions(

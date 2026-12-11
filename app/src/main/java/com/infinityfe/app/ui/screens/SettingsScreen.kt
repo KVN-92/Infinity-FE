@@ -102,6 +102,8 @@ data class SettingsActions(
     val onSetCompanionDimOled: (Boolean) -> Unit,
     val onSetAutoImportLocalMedia: (Boolean) -> Unit,
     val onSaveScraperCredentials: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit,
+    val onTestAndSaveSteamGridDb: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
+    val onTestAndSaveScreenScraper: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
     val onTriggerBatchScrape: (onlyMissing: Boolean) -> Unit,
     val onCancelBatchScrape: () -> Unit,
     val onSetPlatformDefaultEmulator: (platformId: String, emulatorId: String?) -> Unit,
@@ -626,8 +628,7 @@ private fun SettingsSubcategoryContent(
 
         SettingsSubcategory.PLATFORM_FOLDERS,
         SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
-        SettingsSubcategory.CUSTOM_APP_FOLDERS,
-        SettingsSubcategory.DIAGNOSTICS_LOGS -> {
+        SettingsSubcategory.ABOUT_OVERVIEW -> {
             SettingsLazyDetailSubcategory(
                 subcategory = subcategory,
                 uiState = uiState,
@@ -644,11 +645,9 @@ private fun SettingsSubcategoryContent(
         }
 
         SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
-        SettingsSubcategory.DISPLAY_DIAGNOSTICS,
         SettingsSubcategory.ROMM_ACCOUNT,
         SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT,
-        SettingsSubcategory.ARTWORK_SCRAPERS,
-        SettingsSubcategory.STEAMGRIDDB_SCRAPER -> {
+        SettingsSubcategory.ARTWORK_SCRAPERS -> {
             SettingsStandardDetailSubcategory(
                 subcategory = subcategory,
                 uiState = uiState,
@@ -661,30 +660,17 @@ private fun SettingsSubcategoryContent(
         }
 
         SettingsSubcategory.STORAGE_AND_FOLDERS,
-        SettingsSubcategory.MEDIA_STORAGE,
         SettingsSubcategory.LIBRARY_SCANNING,
-        SettingsSubcategory.LIBRARY_VISIBILITY,
         SettingsSubcategory.BACKUP_AND_RESTORE,
         SettingsSubcategory.DISPLAY_MODE,
-        SettingsSubcategory.SCREEN_SWAP,
         SettingsSubcategory.IN_GAME_COMPANION,
-        SettingsSubcategory.OLED_PROTECTION,
-        SettingsSubcategory.ROMM_SYNC_OPTIONS,
         SettingsSubcategory.ARTWORK_AND_SCRAPING,
         SettingsSubcategory.EMULATOR_AUTO_SETUP,
         SettingsSubcategory.SYSTEM_PERMISSIONS,
-        SettingsSubcategory.SYSTEM_LAUNCHER,
         SettingsSubcategory.CONTROLLER_MAPPING,
-        SettingsSubcategory.INPUT_AND_HAPTICS,
         SettingsSubcategory.ANALOG_SENSITIVITY,
         SettingsSubcategory.APPEARANCE_AND_THEME,
-        SettingsSubcategory.DYNAMIC_BACKDROP_GLOW,
-        SettingsSubcategory.SETUP_WIZARD_RESET,
-        SettingsSubcategory.ABOUT_APP_VERSION,
-        SettingsSubcategory.ABOUT_LIBRARY_STATS,
-        SettingsSubcategory.ABOUT_DEVICE_TELEMETRY,
-        SettingsSubcategory.ABOUT_CRASH_LOGS,
-        SettingsSubcategory.ABOUT_STORAGE_HEALTH -> {
+        SettingsSubcategory.SETUP_WIZARD_RESET -> {
             SettingsOptionMenuPane(
                 subcategory = subcategory,
                 uiState = uiState,
@@ -852,7 +838,7 @@ private fun SettingsDetailTopHeader(
             ) {
                 if (!isControllerMode) {
                     ConsoleOsActionButton(
-                        label = parentCategory.label,
+                        label = if (parentCategory.subcategories.size <= 1) "Settings" else parentCategory.label,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
                         accent = accent,
                         primary = false,

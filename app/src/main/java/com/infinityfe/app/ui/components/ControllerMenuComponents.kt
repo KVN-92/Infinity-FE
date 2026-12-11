@@ -60,13 +60,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,10 +81,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -311,11 +318,52 @@ internal fun hideAndroidSoftKeyboard(view: View) {
     view.windowToken?.let { imm.hideSoftInputFromWindow(it, 0) }
 }
 
+object PasswordVisibilityRegistry {
+    private val visibilityByField = mutableStateMapOf<String, Boolean>()
+    var focusedPasswordFieldId by mutableStateOf<String?>(null)
+        private set
+
+    fun isVisible(fieldId: String): Boolean = visibilityByField[fieldId] == true
+
+    fun toggle(fieldId: String): Boolean {
+        val next = !(visibilityByField[fieldId] == true)
+        visibilityByField[fieldId] = next
+        return next
+    }
+
+    fun onFocusStateChanged(fieldId: String, active: Boolean) {
+        if (active) {
+            focusedPasswordFieldId = fieldId
+        } else if (focusedPasswordFieldId == fieldId) {
+            focusedPasswordFieldId = null
+        }
+    }
+
+    fun toggleFocusedIfPresent(): Boolean {
+        val target = focusedPasswordFieldId ?: return false
+        toggle(target)
+        return true
+    }
+}
+
+enum class ConnectionTestPhase {
+    IDLE,
+    CONNECTING,
+    SUCCESS,
+    ERROR
+}
+
+data class ServiceConnectionStatus(
+    val phase: ConnectionTestPhase = ConnectionTestPhase.IDLE,
+    val message: String = ""
+)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ControllerTextFieldEditEffect(
     fieldId: String,
     isEditing: Boolean,
+    activeTextEditId: String? = null,
     isTextFieldPositioned: Boolean,
     isTextFieldFocused: Boolean,
     bringIntoViewOnFocus: Boolean,
@@ -324,9 +372,11 @@ internal fun ControllerTextFieldEditEffect(
     onEndEdit: (String?) -> Unit
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val view = LocalView.current
     val currentBringIntoView by rememberUpdatedState(bringIntoViewOnFocus)
     val currentIsEditing by rememberUpdatedState(isEditing)
+    val currentActiveEditId by rememberUpdatedState(activeTextEditId)
     val currentIsFieldFocused by rememberUpdatedState(isTextFieldFocused)
     val currentImeVisible by rememberUpdatedState(WindowInsets.isImeVisible)
 
@@ -339,13 +389,14 @@ internal fun ControllerTextFieldEditEffect(
         if (!isEditing) {
             imeWasVisible = false
         } else if (imeVisible) {
-            delay(180L)
-            if (currentIsEditing && System.currentTimeMillis() - editArmedAtMs >= 180L) {
+            delay(140L)
+            if (currentIsEditing && System.currentTimeMillis() - editArmedAtMs >= 120L) {
                 imeWasVisible = true
             }
-        } else if (imeWasVisible && System.currentTimeMillis() - editArmedAtMs >= 450L) {
+        } else if (imeWasVisible && System.currentTimeMillis() - editArmedAtMs >= 320L) {
             imeWasVisible = false
-            // Keep field focused without clearing focus so controller navigation order is preserved.
+            focusManager.clearFocus(force = true)
+            onEndEdit(fieldId)
         }
     }
 
@@ -357,8 +408,11 @@ internal fun ControllerTextFieldEditEffect(
         } else if (wasEditing) {
             wasEditing = false
             imeWasVisible = false
-            keyboardController?.hide()
-            hideAndroidSoftKeyboard(view)
+            if (currentActiveEditId == null) {
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                hideAndroidSoftKeyboard(view)
+            }
         }
     }
 
@@ -368,7 +422,7 @@ internal fun ControllerTextFieldEditEffect(
         if (currentBringIntoView) {
             runCatching { bringIntoViewRequester.bringIntoView() }
         }
-        for (attempt in 0 until 6) {
+        for (attempt in 0 until 7) {
             if (!currentIsEditing) break
             if (!view.hasFocus()) {
                 runCatching { view.requestFocus() }
@@ -378,7 +432,7 @@ internal fun ControllerTextFieldEditEffect(
                 true
             }.getOrDefault(false)
             keyboardController?.show()
-            showAndroidSoftKeyboard(view = view, forceExplicit = attempt >= 2)
+            showAndroidSoftKeyboard(view = view, forceExplicit = attempt >= 1)
             if (focusedOk && currentIsFieldFocused && currentImeVisible) {
                 break
             }
@@ -610,6 +664,11 @@ fun ConsoleFocusRowShell(
     bringIntoViewOnFocus: Boolean = true,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    restingContainerColor: Color = InfinityColors.GlassSurfaceTop,
+    restingContainerBottomColor: Color = InfinityColors.GlassSurfaceBottom,
+    restingBorderColor: Color = InfinityColors.HairlineBorder,
+    restingHaloAlpha: Float = 0f,
+    fillWidth: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -639,7 +698,7 @@ fun ConsoleFocusRowShell(
     val shape = RoundedCornerShape(cornerRadiusDp)
     Box(
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .graphicsLayer {
                 val s = rowScaleState.value
                 scaleX = s
@@ -648,11 +707,14 @@ fun ConsoleFocusRowShell(
             .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                if (p > 0.01f) {
+                val halo = maxOf(0.24f * p, restingHaloAlpha.coerceIn(0f, 0.5f))
+                if (halo > 0.01f) {
                     val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
+                    val haloPrimary = if (p > 0.05f) accent else restingBorderColor
+                    val haloSecondary = if (p > 0.05f) secondaryAccent else restingBorderColor
                     drawRoundRect(
                         brush = Brush.linearGradient(
-                            colors = listOf(accent.copy(alpha = 0.24f * p), secondaryAccent.copy(alpha = 0.20f * p))
+                            colors = listOf(haloPrimary.copy(alpha = halo), haloSecondary.copy(alpha = halo * 0.85f))
                         ),
                         cornerRadius = cr,
                         style = Stroke(width = 4.dp.toPx())
@@ -666,13 +728,13 @@ fun ConsoleFocusRowShell(
                     brush = Brush.verticalGradient(
                         colors = listOf(
                             lerp(
-                                InfinityColors.GlassSurfaceTop,
-                                InfinityColors.tintedGlassTop(accent, focused = true),
+                                restingContainerColor,
+                                lerp(restingContainerColor, InfinityColors.tintedGlassTop(accent, focused = true), 0.72f),
                                 p
                             ),
                             lerp(
-                                InfinityColors.GlassSurfaceBottom,
-                                InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true),
+                                restingContainerBottomColor,
+                                lerp(restingContainerBottomColor, InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true), 0.72f),
                                 p
                             )
                         )
@@ -683,13 +745,14 @@ fun ConsoleFocusRowShell(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.dp.toPx(), 1.9.dp.toPx(), p)
+                val baseBorderW = if (restingHaloAlpha > 0f) 1.35.dp.toPx() else 1.dp.toPx()
+                val borderW = lerpFloat(baseBorderW, 1.9.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            lerp(InfinityColors.HairlineBorder, accent, p),
-                            lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                            lerp(restingBorderColor, accent, p),
+                            lerp(restingBorderColor, secondaryAccent, p)
                         )
                     ),
                     style = Stroke(width = borderW)
@@ -704,7 +767,7 @@ fun ConsoleFocusRowShell(
                 }
             )
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier) {
             content()
         }
     }
@@ -1207,14 +1270,19 @@ fun ControllerTextFieldRow(
     maxLines: Int = if (singleLine) 1 else 4,
     imeAction: ImeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
     keyboardType: KeyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Text,
+    nextFieldId: String? = null,
     onDone: (() -> Unit)? = null,
     leadingIcon: ImageVector? = Icons.Rounded.Edit,
     showClearButton: Boolean = true,
+    accent: Color? = null,
+    accentOverride: Color? = null,
     onTouchInput: () -> Unit = {},
     bringIntoViewOnFocus: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAccentColor.current
+    val resolvedAccent = accent ?: accentOverride ?: LocalAccentColor.current
+    val accent = resolvedAccent
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
         LocalButtonGlyphGeneration.current
     } else {
@@ -1227,13 +1295,22 @@ fun ControllerTextFieldRow(
     val focusManager = LocalFocusManager.current
     val view = LocalView.current
     val requester = remember(fieldId) { BringIntoViewRequester() }
-    var showSecret by remember(fieldId) { mutableStateOf(false) }
+    val showSecret = isPassword && PasswordVisibilityRegistry.isVisible(fieldId)
     var isTextFieldPositioned by remember(fieldId) { mutableStateOf(false) }
     var isTextFieldFocused by remember(fieldId) { mutableStateOf(false) }
 
+    DisposableEffect(fieldId, isPassword, isFocused, isEditing) {
+        PasswordVisibilityRegistry.onFocusStateChanged(
+            fieldId = fieldId,
+            active = isPassword && (isFocused || isEditing)
+        )
+        onDispose {
+            PasswordVisibilityRegistry.onFocusStateChanged(fieldId = fieldId, active = false)
+        }
+    }
+
     LaunchedEffect(isEditing) {
         if (!isEditing) {
-            isTextFieldPositioned = false
             isTextFieldFocused = false
         }
     }
@@ -1241,6 +1318,7 @@ fun ControllerTextFieldRow(
     ControllerTextFieldEditEffect(
         fieldId = fieldId,
         isEditing = isEditing,
+        activeTextEditId = activeTextEditId,
         isTextFieldPositioned = isTextFieldPositioned,
         isTextFieldFocused = isTextFieldFocused,
         bringIntoViewOnFocus = bringIntoViewOnFocus,
@@ -1252,115 +1330,163 @@ fun ControllerTextFieldRow(
     if (bringIntoViewOnFocus) {
         LaunchedEffect(isFocused) {
             if (isFocused) {
-                requester.bringIntoView()
+                runCatching { requester.bringIntoView() }
             }
         }
     }
 
-    if (!isEditing) {
-        val maskedPreview = when {
-            value.isEmpty() -> placeholder.ifBlank { "Not set" }
-            isPassword -> "•".repeat(value.length.coerceIn(4, 14))
-            else -> value
-        }
-        ConsoleFocusRowShell(
-            isFocused = isFocused,
-            accent = accent,
-            bringIntoViewOnFocus = false,
-            onClick = {
-                onTouchInput()
-                onBeginEdit(fieldId)
-            },
-            modifier = modifier
-                .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
-                .controllerTextFieldActivation(
-                    focusRequester = focusRequester,
-                    keyboardController = keyboardController,
-                    view = view,
-                    onActivate = {
-                        onTouchInput()
-                        onBeginEdit(fieldId)
-                    },
-                    enabled = isFocused
+    BackHandler(enabled = isEditing) {
+        keyboardController?.hide()
+        hideAndroidSoftKeyboard(view)
+        focusManager.clearFocus(force = true)
+        onEndEdit(fieldId)
+    }
+
+    val resolvedImeAction = when {
+        !singleLine -> imeAction
+        nextFieldId != null && imeAction == ImeAction.Done -> ImeAction.Next
+        else -> imeAction
+    }
+
+    val rowScaleState = animateFloatAsState(
+        targetValue = if (isFocused || isEditing) 1.015f else 1f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "textFieldScale"
+    )
+    val focusProgressState = animateFloatAsState(
+        targetValue = if (isFocused || isEditing) 1f else 0f,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "textFieldFocus"
+    )
+
+    val outerShape = RoundedCornerShape(12.dp)
+    val wellShape = RoundedCornerShape(9.dp)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val s = rowScaleState.value
+                scaleX = s
+                scaleY = s
+            }
+            .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                if (p > 0.01f) {
+                    val cr = CornerRadius(12.dp.toPx(), 12.dp.toPx())
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = (if (isEditing) 0.34f else 0.24f) * p),
+                                secondaryAccent.copy(alpha = (if (isEditing) 0.26f else 0.18f) * p)
+                            )
+                        ),
+                        cornerRadius = cr,
+                        style = Stroke(width = 4.5.dp.toPx())
+                    )
+                }
+            }
+            .clip(outerShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = if (isEditing || isFocused) {
+                        listOf(
+                            InfinityColors.tintedGlassTop(accent, focused = true),
+                            InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true)
+                        )
+                    } else {
+                        listOf(
+                            InfinityColors.GlassSurfaceTop,
+                            InfinityColors.GlassSurfaceBottom
+                        )
+                    }
                 )
-                .testTag("text_row_$fieldId")
+            )
+            .border(
+                width = when {
+                    isEditing -> 2.dp
+                    isFocused -> 1.85.dp
+                    else -> 1.dp
+                },
+                brush = Brush.linearGradient(
+                    colors = when {
+                        isEditing || isFocused -> listOf(accent, secondaryAccent)
+                        else -> listOf(InfinityColors.BorderStrong, InfinityColors.HairlineBorder)
+                    }
+                ),
+                shape = outerShape
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                onTouchInput()
+                if (!isEditing) {
+                    onBeginEdit(fieldId)
+                } else {
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.show()
+                    showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                }
+            }
+            .controllerTextFieldActivation(
+                focusRequester = focusRequester,
+                keyboardController = keyboardController,
+                view = view,
+                onActivate = {
+                    onTouchInput()
+                    if (!isEditing) {
+                        onBeginEdit(fieldId)
+                    }
+                },
+                onDismiss = {
+                    keyboardController?.hide()
+                    hideAndroidSoftKeyboard(view)
+                    focusManager.clearFocus(force = true)
+                    onEndEdit(fieldId)
+                },
+                enabled = isFocused || isEditing
+            )
+            .testTag(if (isEditing) "text_edit_$fieldId" else "text_row_$fieldId")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = UiTokens.SettingsItemMinHeight)
-                    .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (leadingIcon != null) {
-                    Surface(
-                        shape = RoundedCornerShape(9.dp),
-                        color = if (isFocused) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianElevated.copy(alpha = 0.85f),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isFocused) accent.copy(alpha = 0.75f) else InfinityColors.BorderSubtle
-                        ),
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = leadingIcon,
-                                contentDescription = null,
-                                tint = if (isFocused) accent else InfinityColors.TextSecondary,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = if (isEditing || isFocused) accent else InfinityColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
                     )
-                    Text(
-                        text = maskedPreview,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (value.isNotEmpty()) InfinityColors.TextPrimary else InfinityColors.TextMuted,
-                        maxLines = if (singleLine) 1 else 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!supportingText.isNullOrBlank()) {
-                        Text(
-                            text = supportingText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InfinityColors.TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
-                if (showClearButton && value.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            onTouchInput()
-                            onValueChange("")
-                        },
-                        modifier = Modifier
-                            .size(30.dp)
-                            .focusProperties { canFocus = false }
-                            .testTag("clear_$fieldId")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear $label",
-                            tint = InfinityColors.TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                if (isFocused) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = if (isEditing || isFocused) accent else InfinityColors.TextSecondary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isEditing) {
                     ConsoleActionBadge(
-                        text = "${glyphs.confirm} Keyboard",
+                        text = "${glyphs.back} Done",
+                        accent = accent,
+                        solid = true
+                    )
+                } else if (isFocused) {
+                    ConsoleActionBadge(
+                        text = "${glyphs.confirm} Type",
                         accent = accent,
                         solid = true
                     )
@@ -1368,173 +1494,347 @@ fun ControllerTextFieldRow(
                     Icon(
                         imageVector = Icons.Rounded.Keyboard,
                         contentDescription = "Edit $label",
-                        tint = InfinityColors.TextMuted,
-                        modifier = Modifier.size(16.dp)
+                        tint = InfinityColors.TextMuted.copy(alpha = 0.72f),
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
-        }
-    } else {
-        BackHandler(enabled = isEditing) {
-            val insets = ViewCompat.getRootWindowInsets(view)
-            val isImeVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
-            keyboardController?.hide()
-            hideAndroidSoftKeyboard(view)
-            if (!isImeVisible) {
-                onEndEdit(fieldId)
-            }
-        }
 
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = InfinityColors.SurfaceCard,
-            border = BorderStroke(2.dp, accent),
-            modifier = modifier
-                .fillMaxWidth()
-                .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    onTouchInput()
-                    runCatching { focusRequester.requestFocus() }
-                    keyboardController?.show()
-                    showAndroidSoftKeyboard(view = view, forceExplicit = true)
-                }
-                .controllerTextFieldActivation(
-                    focusRequester = focusRequester,
-                    keyboardController = keyboardController,
-                    view = view,
-                    onActivate = onTouchInput,
-                    onDismiss = {
-                        keyboardController?.hide()
-                        hideAndroidSoftKeyboard(view)
-                        onEndEdit(fieldId)
+            Surface(
+                shape = wellShape,
+                color = Color(0xFF06080E).copy(alpha = 0.94f),
+                border = BorderStroke(
+                    width = if (isEditing) 1.5.dp else 1.15.dp,
+                    color = when {
+                        isEditing -> accent.copy(alpha = 0.92f)
+                        isFocused -> accent.copy(alpha = 0.56f)
+                        else -> InfinityColors.BorderStrong.copy(alpha = 0.85f)
                     }
-                )
-                .testTag("text_edit_$fieldId")
-        ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                ),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    ConsoleActionBadge(
-                        text = "EDITING • ${glyphs.back} Close",
-                        accent = accent,
-                        solid = true
-                    )
-                    IconButton(
-                        onClick = {
-                            onTouchInput()
-                            keyboardController?.hide()
-                            hideAndroidSoftKeyboard(view)
-                            onEndEdit(fieldId)
-                            onDone?.invoke()
-                        },
-                        modifier = Modifier
-                            .size(28.dp)
-                            .focusProperties { canFocus = false }
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = "Done Editing", tint = InfinityColors.Success, modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    placeholder = if (placeholder.isNotBlank()) {
-                        { Text(placeholder) }
-                    } else null,
-                    supportingText = if (!supportingText.isNullOrBlank()) {
-                        { Text(supportingText) }
-                    } else null,
-                    visualTransformation = if (isPassword && !showSecret) {
-                        PasswordVisualTransformation()
-                    } else {
-                        VisualTransformation.None
-                    },
-                    singleLine = singleLine,
-                    minLines = minLines,
-                    maxLines = maxLines,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = InfinityColors.BorderSubtle,
-                        focusedContainerColor = InfinityColors.SurfaceObsidian.copy(alpha = 0.85f),
-                        unfocusedContainerColor = InfinityColors.SurfaceObsidian.copy(alpha = 0.85f),
-                        cursorColor = accent,
-                        focusedTextColor = InfinityColors.TextPrimary,
-                        unfocusedTextColor = InfinityColors.TextPrimary
-                    ),
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = imeAction,
-                        keyboardType = keyboardType
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            keyboardController?.hide()
-                            hideAndroidSoftKeyboard(view)
-                            onEndEdit(fieldId)
-                            onDone?.invoke()
-                        }
-                    ),
-                    trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (isPassword) {
-                                IconButton(
-                                    onClick = { showSecret = !showSecret },
-                                    modifier = Modifier.focusProperties { canFocus = false }
-                                ) {
-                                    Icon(
-                                        imageVector = if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (showSecret) "Hide" else "Show"
-                                    )
-                                }
-                            }
-                            if (showClearButton && value.isNotEmpty()) {
-                                IconButton(
-                                    onClick = {
-                                        onTouchInput()
-                                        onValueChange("")
-                                    },
-                                    modifier = Modifier
-                                        .focusProperties { canFocus = false }
-                                        .testTag("clear_$fieldId")
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Clear $label", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onGloballyPositioned { isTextFieldPositioned = true }
-                        .onFocusChanged { isTextFieldFocused = it.isFocused }
-                        .focusRequester(focusRequester)
-                        .controllerTextFieldActivation(
-                            focusRequester = focusRequester,
-                            keyboardController = keyboardController,
-                            view = view,
-                            onActivate = onTouchInput,
-                            onDismiss = {
+                        .heightIn(min = if (singleLine) 42.dp else (42 * minLines).dp)
+                        .padding(start = 11.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
+                    ) {
+                        if (value.isEmpty()) {
+                            Text(
+                                text = placeholder.ifBlank { "Tap or press ${glyphs.confirm} to type..." },
+                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                                color = InfinityColors.TextMuted,
+                                maxLines = if (singleLine) 1 else maxLines,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            readOnly = !isEditing,
+                            singleLine = singleLine,
+                            minLines = minLines,
+                            maxLines = maxLines,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = InfinityColors.TextPrimary
+                            ),
+                            cursorBrush = SolidColor(if (isEditing) accent else Color.Transparent),
+                            visualTransformation = if (isPassword && !showSecret) {
+                                PasswordVisualTransformation('•')
+                            } else {
+                                VisualTransformation.None
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                imeAction = resolvedImeAction,
+                                keyboardType = keyboardType
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = {
+                                    if (nextFieldId != null) {
+                                        onBeginEdit(nextFieldId)
+                                    } else {
+                                        keyboardController?.hide()
+                                        hideAndroidSoftKeyboard(view)
+                                        focusManager.clearFocus(force = true)
+                                        onEndEdit(fieldId)
+                                    }
+                                },
+                                onDone = {
+                                    keyboardController?.hide()
+                                    hideAndroidSoftKeyboard(view)
+                                    focusManager.clearFocus(force = true)
+                                    onEndEdit(fieldId)
+                                    onDone?.invoke()
+                                }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onGloballyPositioned { isTextFieldPositioned = true }
+                                .onFocusChanged { isTextFieldFocused = it.isFocused }
+                                .focusProperties { canFocus = isEditing }
+                                .focusRequester(focusRequester)
+                        )
+                    }
+
+                    if (isPassword) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            if (isFocused || isEditing) {
+                                ButtonGlyphCap(
+                                    key = glyphs.favorite,
+                                    generation = glyphGeneration,
+                                    accent = accent,
+                                    highlighted = showSecret,
+                                    capSize = 15.dp,
+                                    compact = true
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    onTouchInput()
+                                    PasswordVisibilityRegistry.toggle(fieldId)
+                                },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .focusProperties { canFocus = false }
+                                    .testTag("toggle_password_$fieldId")
+                            ) {
+                                Icon(
+                                    imageVector = if (showSecret) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showSecret) "Hide $label" else "Show $label",
+                                    tint = if (showSecret) accent else InfinityColors.TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (showClearButton && value.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                onTouchInput()
+                                onValueChange("")
+                            },
+                            modifier = Modifier
+                                .size(28.dp)
+                                .focusProperties { canFocus = false }
+                                .testTag("clear_$fieldId")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear $label",
+                                tint = InfinityColors.TextSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    if (isEditing) {
+                        IconButton(
+                            onClick = {
+                                onTouchInput()
                                 keyboardController?.hide()
                                 hideAndroidSoftKeyboard(view)
+                                focusManager.clearFocus(force = true)
                                 onEndEdit(fieldId)
-                            }
-                        )
+                                onDone?.invoke()
+                            },
+                            modifier = Modifier
+                                .size(28.dp)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Done Editing",
+                                tint = InfinityColors.Success,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!supportingText.isNullOrBlank()) {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun InlineServiceConnectBar(
+    buttonLabel: String,
+    status: ServiceConnectionStatus,
+    isFocused: Boolean,
+    onConnect: () -> Unit,
+    accent: Color = LocalAccentColor.current,
+    confirmGlyph: String? = null,
+    idleHint: String = "Saves right away and checks your login",
+    enabled: Boolean = true,
+    onTouchInput: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val glyphGeneration = LocalButtonGlyphGeneration.current
+    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
+    val resolvedConfirmGlyph = confirmGlyph ?: glyphs.confirm
+    val isConnecting = status.phase == ConnectionTestPhase.CONNECTING
+    val effectiveEnabled = enabled && !isConnecting
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ConsoleFocusRowShell(
+            isFocused = isFocused,
+            accent = accent,
+            restingBorderColor = accent.copy(alpha = 0.62f),
+            restingContainerColor = InfinityColors.semanticGlassTop(accent, 0.28f),
+            restingContainerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.18f),
+            restingHaloAlpha = 0.14f,
+            fillWidth = false,
+            onClick = {
+                if (effectiveEnabled) {
+                    onTouchInput()
+                    onConnect()
+                }
+            }
+        ) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 15.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isConnecting) {
+                    CircularProgressIndicator(
+                        color = accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else if (isFocused) {
+                    ButtonGlyphCap(
+                        key = resolvedConfirmGlyph,
+                        generation = glyphGeneration,
+                        accent = accent,
+                        highlighted = true,
+                        capSize = 17.dp,
+                        compact = true
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Text(
+                    text = if (isConnecting) "Connecting..." else buttonLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (effectiveEnabled || isConnecting) Color.White else InfinityColors.TextMuted,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        val (bannerAccent, bannerIcon, bannerText) = when (status.phase) {
+            ConnectionTestPhase.CONNECTING -> Triple(
+                accent,
+                null,
+                status.message.ifBlank { "Saving and testing your connection..." }
+            )
+            ConnectionTestPhase.SUCCESS -> Triple(
+                InfinityColors.Success,
+                Icons.Rounded.CheckCircle,
+                status.message.ifBlank { "Connected! Your login works." }
+            )
+            ConnectionTestPhase.ERROR -> Triple(
+                InfinityColors.Danger,
+                Icons.Rounded.ErrorOutline,
+                status.message.ifBlank { "Could not connect — check your login details." }
+            )
+            ConnectionTestPhase.IDLE -> Triple(
+                InfinityColors.TextSecondary,
+                Icons.Rounded.Info,
+                status.message.ifBlank { idleHint }
+            )
+        }
+
+        val isIdle = status.phase == ConnectionTestPhase.IDLE
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (isIdle) {
+                InfinityColors.GlassSurfaceTop.copy(alpha = 0.72f)
+            } else {
+                InfinityColors.semanticGlassTop(bannerAccent, 0.24f)
+            },
+            border = BorderStroke(
+                width = if (isIdle) 1.dp else 1.35.dp,
+                color = if (isIdle) {
+                    InfinityColors.HairlineBorder
+                } else {
+                    bannerAccent.copy(alpha = 0.72f)
+                }
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .focusProperties { canFocus = false }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (status.phase == ConnectionTestPhase.CONNECTING) {
+                    CircularProgressIndicator(
+                        color = bannerAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                } else if (bannerIcon != null) {
+                    Icon(
+                        imageVector = bannerIcon,
+                        contentDescription = null,
+                        tint = if (isIdle) InfinityColors.TextMuted else bannerAccent,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Text(
+                    text = bannerText,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
+                    fontWeight = if (isIdle) FontWeight.Normal else FontWeight.SemiBold,
+                    color = when (status.phase) {
+                        ConnectionTestPhase.SUCCESS -> Color(0xFFD1FAE5)
+                        ConnectionTestPhase.ERROR -> Color(0xFFFECACA)
+                        ConnectionTestPhase.CONNECTING -> InfinityColors.TextPrimary
+                        ConnectionTestPhase.IDLE -> InfinityColors.TextSecondary
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1583,6 +1883,7 @@ fun ControllerSearchBar(
     ControllerTextFieldEditEffect(
         fieldId = fieldId,
         isEditing = isEditing,
+        activeTextEditId = activeTextEditId,
         isTextFieldPositioned = isTextFieldPositioned,
         isTextFieldFocused = isTextFieldFocused,
         bringIntoViewOnFocus = true,
@@ -1598,13 +1899,10 @@ fun ControllerSearchBar(
     }
 
     BackHandler(enabled = isEditing) {
-        val insets = ViewCompat.getRootWindowInsets(view)
-        val isImeVisible = insets?.isVisible(WindowInsetsCompat.Type.ime()) == true
         keyboardController?.hide()
         hideAndroidSoftKeyboard(view)
-        if (!isImeVisible) {
-            onEndEdit(fieldId)
-        }
+        focusManager.clearFocus(force = true)
+        onEndEdit(fieldId)
     }
 
     val shape = RoundedCornerShape(999.dp)

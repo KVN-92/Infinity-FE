@@ -5,6 +5,8 @@ import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
+import com.infinityfe.app.ui.screens.settingsCategoryAccentColor
+import com.infinityfe.app.ui.screens.settingsCategorySecondaryColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -60,31 +62,41 @@ class ObsidianThemeRedesignTest {
     }
 
     @Test
-    fun settingsMatrixFillsSixCategoriesAndThirtySixSubcategoriesInSingle3x2Grids() {
+    fun settingsMatrixExposesSixCategoriesAndTwentyWorkingSubcategoriesIn3x2Grids() {
         assertEquals(6, SettingsCategory.entries.size)
         assertEquals(SettingsCategory.LIBRARY, SettingsCategory.entries.first())
         assertEquals(SettingsCategory.ABOUT, SettingsCategory.entries.last())
-        assertEquals(36, SettingsSubcategory.entries.size)
+        assertEquals(20, SettingsSubcategory.entries.size)
+
+        val expectedCounts = mapOf(
+            SettingsCategory.LIBRARY to 4,
+            SettingsCategory.DISPLAY to 3,
+            SettingsCategory.ACCOUNTS to 4,
+            SettingsCategory.EMULATORS to 4,
+            SettingsCategory.CONTROLS to 4,
+            SettingsCategory.ABOUT to 1
+        )
         SettingsCategory.entries.forEach { category ->
+            val expected = expectedCounts.getValue(category)
             assertEquals(
-                "Expected 6 subcategories in ${category.name}",
-                6,
+                "Expected $expected subcategories in ${category.name}",
+                expected,
                 category.subcategories.size
             )
             assertEquals(
-                "Expected 6 unique subcategories in ${category.name}",
-                6,
+                "Expected $expected unique subcategories in ${category.name}",
+                expected,
                 category.subcategories.toSet().size
             )
         }
         val assigned = SettingsCategory.entries.flatMap { it.subcategories }.toSet()
-        assertEquals(36, assigned.size)
+        assertEquals(20, assigned.size)
         assertEquals(SettingsSubcategory.entries.toSet(), assigned)
 
         val dockResults = SettingsSubcategory.search("dock")
         assertTrue(dockResults.contains(SettingsSubcategory.SECONDARY_BOTTOM_DOCK))
         val errorResults = SettingsSubcategory.search("error")
-        assertTrue(errorResults.contains(SettingsSubcategory.ABOUT_CRASH_LOGS))
+        assertTrue(errorResults.contains(SettingsSubcategory.ABOUT_OVERVIEW))
     }
 
     @Test
@@ -103,5 +115,30 @@ class ObsidianThemeRedesignTest {
         assertEquals(emeraldAccentArgb, coordinator.state.value.unifiedAccentColorArgb)
         assertEquals(artworkWashArgb, coordinator.state.value.dynamicAccentColorArgb)
         assertNotEquals(coordinator.state.value.unifiedAccentColorArgb, coordinator.state.value.dynamicAccentColorArgb)
+    }
+
+    @Test
+    fun passwordVisibilityRegistryTogglesByFieldAndActiveControllerShortcut() {
+        val fieldId = "test_romm_password_field"
+        com.infinityfe.app.ui.components.PasswordVisibilityRegistry.onFocusStateChanged(fieldId, active = true)
+        org.junit.Assert.assertFalse(com.infinityfe.app.ui.components.PasswordVisibilityRegistry.isVisible(fieldId))
+        assertTrue(com.infinityfe.app.ui.components.PasswordVisibilityRegistry.toggleFocusedIfPresent())
+        assertTrue(com.infinityfe.app.ui.components.PasswordVisibilityRegistry.isVisible(fieldId))
+        com.infinityfe.app.ui.components.PasswordVisibilityRegistry.toggle(fieldId)
+        org.junit.Assert.assertFalse(com.infinityfe.app.ui.components.PasswordVisibilityRegistry.isVisible(fieldId))
+        com.infinityfe.app.ui.components.PasswordVisibilityRegistry.onFocusStateChanged(fieldId, active = false)
+    }
+
+    @Test
+    fun sixSettingsCategoriesExposeDistinctSignatureColorTriads() {
+        val primaries = SettingsCategory.entries.map { category ->
+            com.infinityfe.app.ui.components.categoryColorTriad(category).first
+        }
+        assertEquals(6, primaries.toSet().size)
+        SettingsCategory.entries.forEach { category ->
+            val (triadPrimary, triadSecondary, _) = com.infinityfe.app.ui.components.categoryColorTriad(category)
+            assertEquals("Category ${category.name} accent should match triad primary", triadPrimary, settingsCategoryAccentColor(category))
+            assertEquals("Category ${category.name} secondary should match triad secondary", triadSecondary, settingsCategorySecondaryColor(category))
+        }
     }
 }

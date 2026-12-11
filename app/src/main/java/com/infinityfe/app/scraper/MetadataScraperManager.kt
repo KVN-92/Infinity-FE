@@ -85,6 +85,15 @@ class MetadataScraperManager(
         _progress.value = ScrapeProgress()
     }
 
+    suspend fun verifySteamGridDbKey(apiKey: String): Result<String> = withContext(Dispatchers.IO) {
+        steamGridDbScraper.verifyApiKey(apiKey)
+    }
+
+    suspend fun verifyScreenScraperCredentials(username: String, password: String): Result<String> =
+        withContext(Dispatchers.IO) {
+            screenScraperClient.verifyCredentials(username, password)
+        }
+
     suspend fun scrapeSingleGame(
         game: GameEntity,
         platform: PlatformEntity,

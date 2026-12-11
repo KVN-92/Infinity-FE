@@ -1175,7 +1175,7 @@ class DualScreenCoordinatorTest {
 
         val itemGuide = plainEnglishGuideFor(
             category = SettingsCategory.EMULATORS,
-            subcategory = SettingsSubcategory.SYSTEM_LAUNCHER,
+            subcategory = SettingsSubcategory.SYSTEM_PERMISSIONS,
             focusedMeta = FocusedSettingsItemMeta(
                 key = "sys_home_settings",
                 title = "Default Home Launcher",
@@ -2214,6 +2214,78 @@ class DualScreenCoordinatorTest {
         coordinator.handleHomeIntentReset()
         assertEquals(0f, coordinator.state.value.yHoldProgress, 0.0001f)
         assertNull(coordinator.state.value.favoriteHoldOverlay)
+    }
+
+    @Test
+    fun l3GameSortCyclingRecentOverrideAndroidToggleAndSetupWizardSmartEditTracking() {
+        val coordinator = DualScreenCoordinator()
+
+        // Standard Local Library game view cycles 4 modes: A-Z -> Z-A -> Recently Played -> Release Date -> A-Z
+        coordinator.openConsole("snes")
+        assertEquals(GameSortOrder.TITLE_ASC, coordinator.state.value.sortOrder)
+        coordinator.cycleSortOrder()
+        assertEquals(GameSortOrder.TITLE_DESC, coordinator.state.value.sortOrder)
+        coordinator.cycleSortOrder()
+        assertEquals(GameSortOrder.RECENTLY_PLAYED, coordinator.state.value.sortOrder)
+        coordinator.cycleSortOrder()
+        assertEquals(GameSortOrder.RELEASE_DATE, coordinator.state.value.sortOrder)
+        coordinator.cycleSortOrder()
+        assertEquals(GameSortOrder.TITLE_ASC, coordinator.state.value.sortOrder)
+
+        // Recent Smart Folder defaults untouched (recentFolderSortOverridden = false); first L3 switches to A-Z, next to Z-A
+        coordinator.openConsole(RECENT_FOLDER_ID)
+        assertFalse(coordinator.state.value.recentFolderSortOverridden)
+        coordinator.cycleSortOrder()
+        assertTrue(coordinator.state.value.recentFolderSortOverridden)
+        assertEquals(GameSortOrder.TITLE_ASC, coordinator.state.value.sortOrder)
+        coordinator.cycleSortOrder()
+        assertEquals(GameSortOrder.TITLE_DESC, coordinator.state.value.sortOrder)
+
+        // Closing and re-opening Recent resets recentFolderSortOverridden back to untouched default
+        coordinator.closeOpenedConsole()
+        assertFalse(coordinator.state.value.recentFolderSortOverridden)
+        coordinator.openConsole(RECENT_FOLDER_ID)
+        assertFalse(coordinator.state.value.recentFolderSortOverridden)
+
+        // RomM cycles the same 4 modes: A-Z -> Z-A -> Recently Played -> Release Date -> A-Z
+        assertEquals(GameSortOrder.TITLE_ASC, coordinator.state.value.rommSortOrder)
+        coordinator.cycleRommSortOrder()
+        assertEquals(GameSortOrder.TITLE_DESC, coordinator.state.value.rommSortOrder)
+        coordinator.cycleRommSortOrder()
+        assertEquals(GameSortOrder.RECENTLY_PLAYED, coordinator.state.value.rommSortOrder)
+        coordinator.cycleRommSortOrder()
+        assertEquals(GameSortOrder.RELEASE_DATE, coordinator.state.value.rommSortOrder)
+        coordinator.cycleRommSortOrder()
+        assertEquals(GameSortOrder.TITLE_ASC, coordinator.state.value.rommSortOrder)
+
+        // Android / Custom Folder A-Z <-> Z-A toggle
+        assertFalse(coordinator.state.value.androidAppSortDescending)
+        coordinator.toggleAndroidAppSortOrder()
+        assertTrue(coordinator.state.value.androidAppSortDescending)
+        coordinator.toggleAndroidAppSortOrder()
+        assertFalse(coordinator.state.value.androidAppSortDescending)
+
+        // Setup Wizard smart edit tracking & Step 3 baseline permission mask diffing
+        assertTrue(coordinator.state.value.setupWizard.editedSteps.isEmpty())
+        assertNull(coordinator.state.value.setupWizard.step3BaselinePermMask)
+        // Ignored while on Step 1
+        coordinator.syncWizardStep3PermSnapshot(0b0001)
+        assertNull(coordinator.state.value.setupWizard.step3BaselinePermMask)
+        // Entering Step 3 snapshots baseline mask
+        coordinator.setWizardStep(3)
+        coordinator.syncWizardStep3PermSnapshot(0b0001)
+        assertEquals(0b0001, coordinator.state.value.setupWizard.step3BaselinePermMask)
+        assertFalse(3 in coordinator.state.value.setupWizard.editedSteps)
+        // Same mask -> still untouched ("Skip to Continue")
+        coordinator.syncWizardStep3PermSnapshot(0b0001)
+        assertFalse(3 in coordinator.state.value.setupWizard.editedSteps)
+        // Newly granted optional permission -> marks Step 3 edited ("Continue to Next Step")
+        coordinator.syncWizardStep3PermSnapshot(0b0011)
+        assertTrue(3 in coordinator.state.value.setupWizard.editedSteps)
+
+        coordinator.markWizardStepEdited(2)
+        coordinator.markWizardStepEdited(6)
+        assertTrue(setOf(2, 3, 6).all { it in coordinator.state.value.setupWizard.editedSteps })
     }
 }
 

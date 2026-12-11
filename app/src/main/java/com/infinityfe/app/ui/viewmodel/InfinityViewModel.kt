@@ -96,6 +96,7 @@ import com.infinityfe.app.emulator.EmulatorProfile
 import com.infinityfe.app.emulator.RomVerificationReport
 import com.infinityfe.app.emulator.RomVerifier
 import com.infinityfe.app.session.PlaytimePolicy
+import com.infinityfe.app.ui.components.ConnectionTestPhase
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.DismissFallbackAction
 import com.infinityfe.app.ui.components.FallbackDialogAction
@@ -103,6 +104,7 @@ import com.infinityfe.app.ui.components.LaunchWithProfileAction
 import com.infinityfe.app.ui.components.OpenGameDetailsAction
 import com.infinityfe.app.ui.components.OpenStorageSettingsAction
 import com.infinityfe.app.ui.components.OpenStoreForPackageAction
+import com.infinityfe.app.ui.components.ServiceConnectionStatus
 import com.infinityfe.app.ui.components.buildFallbackActionItems
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.handleSettingsGamepadAction
@@ -166,7 +168,9 @@ private data class AuxUiBundle(
     val systemPermissions: SystemPermissionsStatus,
     val downloadSpeedHistory: List<Long>,
     val emulatorScanResult: com.infinityfe.app.emulator.SystemEmulatorScanResult,
-    val isScanningEmulators: Boolean
+    val isScanningEmulators: Boolean,
+    val steamGridDbTestStatus: ServiceConnectionStatus,
+    val screenScraperTestStatus: ServiceConnectionStatus
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -487,27 +491,46 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     private val _isVerifyingDetailRom = MutableStateFlow(false)
     private val _systemPermissions = MutableStateFlow(SystemPermissionsStatus())
     private val _downloadSpeedHistory = MutableStateFlow<List<Long>>(List(36) { 0L })
+    private val _steamGridDbTestStatus = MutableStateFlow(
+        ServiceConnectionStatus(
+            phase = ConnectionTestPhase.IDLE,
+            message = "Saves right away and checks your SteamGridDB key"
+        )
+    )
+    private val _screenScraperTestStatus = MutableStateFlow(
+        ServiceConnectionStatus(
+            phase = ConnectionTestPhase.IDLE,
+            message = "Saves right away and tests your ScreenScraper login"
+        )
+    )
     private var verifyRomJob: Job? = null
 
-    private val emulatorScanPairFlow = combine(
+    private val emulatorScanAndScraperPairFlow = combine(
         container.emulatorScanResult,
-        container.isScanningEmulators
-    ) { scanResult, scanning -> scanResult to scanning }
+        container.isScanningEmulators,
+        _steamGridDbTestStatus,
+        _screenScraperTestStatus
+    ) { scanResult, scanning, steamStatus, ssStatus ->
+        Pair(scanResult to scanning, steamStatus to ssStatus)
+    }
 
     private val auxStateFlow = combine(
         _detailRomVerification,
         _isVerifyingDetailRom,
         _systemPermissions,
         _downloadSpeedHistory,
-        emulatorScanPairFlow
-    ) { report, verifying, permissions, speedHistory, scanPair ->
+        emulatorScanAndScraperPairFlow
+    ) { report, verifying, permissions, speedHistory, pairs ->
+        val (scanPair, scraperPair) = pairs
         AuxUiBundle(
             detailRomVerification = report,
             isVerifyingDetailRom = verifying,
             systemPermissions = permissions,
             downloadSpeedHistory = speedHistory,
             emulatorScanResult = scanPair.first,
-            isScanningEmulators = scanPair.second
+            isScanningEmulators = scanPair.second,
+            steamGridDbTestStatus = scraperPair.first,
+            screenScraperTestStatus = scraperPair.second
         )
     }
 
@@ -522,7 +545,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val searchQuery: String = "",
         val filterOnlyFavorites: Boolean = false,
         val filterRegion: String? = null,
-        val sortOrder: GameSortOrder = GameSortOrder.TITLE_ASC
+        val sortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
+        val recentFolderSortOverridden: Boolean = false,
+        val androidAppSortDescending: Boolean = false
     )
 
     private data class DerivedDisplayedLibrary(
@@ -557,7 +582,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 searchQuery = coord.searchQuery,
                 filterOnlyFavorites = coord.filterOnlyFavorites,
                 filterRegion = coord.filterRegion,
-                sortOrder = coord.sortOrder
+                sortOrder = coord.sortOrder,
+                recentFolderSortOverridden = coord.recentFolderSortOverridden,
+                androidAppSortDescending = coord.androidAppSortDescending
             )
         }
         .distinctUntilChanged()
@@ -596,7 +623,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 }
         }
 
-        val currentAndroidFolderApps = when {
+        val baseAndroidFolderApps = when {
             slice.openedConsoleId == ANDROID_APPS_PLATFORM_ID -> index.androidGamesApps
             parseCustomFolderId(slice.openedConsoleId) != null -> {
                 val fid = parseCustomFolderId(slice.openedConsoleId)
@@ -606,6 +633,13 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                     .orEmpty()
             }
             else -> emptyList()
+        }
+        val currentAndroidFolderApps = if (baseAndroidFolderApps.size <= 1) {
+            baseAndroidFolderApps
+        } else if (slice.androidAppSortDescending) {
+            baseAndroidFolderApps.sortedByDescending { it.label.lowercase() }
+        } else {
+            baseAndroidFolderApps.sortedBy { it.label.lowercase() }
         }
 
         val openedRomId = slice.openedConsoleId?.takeIf { it in index.populatedPlatformIds }
@@ -668,7 +702,15 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             }
         }
 
-        val sorted = when (slice.sortOrder) {
+        val isInRecentSmartView = slice.openedConsoleId == RECENT_FOLDER_ID ||
+            (slice.openedConsoleId == null && slice.localLibraryViewMode == LocalLibraryViewMode.RECENT)
+        val effectiveSortOrder = if (isInRecentSmartView && !slice.recentFolderSortOverridden) {
+            GameSortOrder.RECENTLY_PLAYED
+        } else {
+            slice.sortOrder
+        }
+
+        val sorted = when (effectiveSortOrder) {
             GameSortOrder.TITLE_ASC -> filtered.sortedBy { it.sortTitle.lowercase() }
             GameSortOrder.TITLE_DESC -> filtered.sortedByDescending { it.sortTitle.lowercase() }
             GameSortOrder.RECENTLY_PLAYED -> filtered.sortedWith(
@@ -785,6 +827,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
         val sortedRommRoms = when (sortOrder) {
             GameSortOrder.TITLE_DESC -> filteredRommRoms.sortedByDescending { it.name.lowercase() }
+            GameSortOrder.RECENTLY_PLAYED -> filteredRommRoms.sortedWith(
+                compareByDescending<RommRom> { matchedLocalByRomId[it.id]?.lastPlayedAt ?: 0L }
+                    .thenBy { it.name.lowercase() }
+            )
             GameSortOrder.RELEASE_DATE -> filteredRommRoms.sortedWith(
                 compareBy<RommRom> { it.releaseYear ?: 9999 }.thenBy { it.name.lowercase() }
             )
@@ -873,6 +919,22 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             remote.rommState.copy(selectedRomId = rommView.effectiveSelectedRomId)
         }
 
+        val screenMode = base.settings.screenMode
+        fun ConsoleTileInfo.withScreenModeAndroidArt(): ConsoleTileInfo {
+            val isAndroidPlatform = kind == ConsoleTileKind.ANDROID_GAMES ||
+                id == ANDROID_APPS_PLATFORM_ID ||
+                silhouetteId.equals("android", ignoreCase = true) ||
+                silhouetteId.equals("android_odin3", ignoreCase = true) ||
+                silhouetteId.equals(ANDROID_APPS_PLATFORM_ID, ignoreCase = true)
+            if (!isAndroidPlatform) return this
+            val targetSilhouette = if (screenMode == ScreenMode.FORCE_SINGLE) "android_odin3" else ANDROID_APPS_PLATFORM_ID
+            return if (silhouetteId == targetSilhouette) this else copy(silhouetteId = targetSilhouette)
+        }
+        fun List<ConsoleTierGroup>.withScreenModeAndroidArt(): List<ConsoleTierGroup> = map { group ->
+            val mapped = group.tiles.map { it.withScreenModeAndroidArt() }
+            if (mapped == group.tiles) group else group.copy(tiles = mapped)
+        }
+
         InfinityUiState(
             settings = base.settings,
             topology = base.topology,
@@ -884,11 +946,11 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 selectedGameId = displayed.selectedGame?.id
             ),
             platforms = base.platforms,
-            consoleTiles = index.consoleTiles,
-            consoleTiers = index.consoleTiers,
-            rommConsoleTiers = derived.rommConsoleTiers,
-            highlightedConsole = displayed.highlightedConsole,
-            openedFolderTile = displayed.openedFolderTile,
+            consoleTiles = index.consoleTiles.map { it.withScreenModeAndroidArt() },
+            consoleTiers = index.consoleTiers.withScreenModeAndroidArt(),
+            rommConsoleTiers = derived.rommConsoleTiers.withScreenModeAndroidArt(),
+            highlightedConsole = displayed.highlightedConsole?.withScreenModeAndroidArt(),
+            openedFolderTile = displayed.openedFolderTile?.withScreenModeAndroidArt(),
             allGames = base.allGames,
             allGamesCount = base.allGames.size,
             displayedGames = displayed.displayedGames,
@@ -924,6 +986,8 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             downloadSpeedHistory = aux.downloadSpeedHistory,
             emulatorScanResult = aux.emulatorScanResult,
             isScanningEmulators = aux.isScanningEmulators,
+            steamGridDbTestStatus = aux.steamGridDbTestStatus,
+            screenScraperTestStatus = aux.screenScraperTestStatus,
             isHydrated = true
         )
     }
@@ -938,7 +1002,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 systemPermissions = _systemPermissions.value,
                 downloadSpeedHistory = _downloadSpeedHistory.value,
                 emulatorScanResult = container.emulatorScanResult.value,
-                isScanningEmulators = container.isScanningEmulators.value
+                isScanningEmulators = container.isScanningEmulators.value,
+                steamGridDbTestStatus = _steamGridDbTestStatus.value,
+                screenScraperTestStatus = _screenScraperTestStatus.value
             )
         )
 
@@ -1328,6 +1394,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
     fun setSortOrder(order: GameSortOrder) = coordinator.setSortOrder(order)
     fun cycleSortOrder() = coordinator.cycleSortOrder()
+    fun toggleAndroidAppSortOrder() = coordinator.toggleAndroidAppSortOrder()
     fun setFilterRegion(region: String?) = coordinator.setFilterRegion(region)
     fun toggleFilterFavorites() = coordinator.toggleFilterFavorites()
 
@@ -2035,6 +2102,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun setAutoHideBottomDock(enabled: Boolean) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(2)
+        }
         viewModelScope.launch { settingsRepo.setAutoHideBottomDock(enabled) }
     }
 
@@ -2235,6 +2305,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         password: String,
         apiToken: String
     ) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(6)
+        }
         viewModelScope.launch {
             runCatching {
                 val ok = rommRepo.login(serverUrl, authMode, username, password, apiToken)
@@ -2248,6 +2321,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun disconnectRomm() {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(6)
+        }
         viewModelScope.launch {
             runCatching {
                 rommRepo.disconnect()
@@ -2375,6 +2451,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     // --- RetroAchievements ---
     fun loginRetroAchievements(username: String, webApiKey: String) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(6)
+        }
         viewModelScope.launch {
             val ok = raRepo.login(username, webApiKey)
             if (ok) {
@@ -2384,6 +2463,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun logoutRetroAchievements() {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(6)
+        }
         viewModelScope.launch {
             raRepo.logout()
             coordinator.postStatus("Signed out of RetroAchievements")
@@ -2628,6 +2710,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun setRomRootAndScan(path: String?, treeUri: String?) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(4)
+        }
         viewModelScope.launch {
             val resolvedPosix = path?.takeIf { it.isNotBlank() }
                 ?: treeUri?.let { container.romScanner.resolveTreeUriToPosixPath(Uri.parse(it)) }
@@ -2648,6 +2733,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun setMediaRoot(path: String?, treeUri: String?) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(4)
+        }
         viewModelScope.launch {
             val resolvedPosix = path?.takeIf { it.isNotBlank() }
                 ?: treeUri?.let { container.romScanner.resolveTreeUriToPosixPath(Uri.parse(it)) }
@@ -2720,6 +2808,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun setScreenMode(mode: ScreenMode) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(2)
+        }
         container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
         if (mode == ScreenMode.FORCE_SINGLE) {
             coordinator.endTextEdit()
@@ -2880,8 +2971,66 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun saveScraperCredentials(steamGridKey: String, ssUser: String, ssPass: String) {
         viewModelScope.launch {
-            settingsRepo.setScraperCredentials(steamGridKey, ssUser, ssPass)
+            settingsRepo.setScraperCredentials(steamGridKey.trim(), ssUser.trim(), ssPass)
             coordinator.postStatus("Scraper credentials saved")
+        }
+    }
+
+    fun testAndSaveSteamGridDb(steamGridKey: String, ssUser: String, ssPass: String) {
+        viewModelScope.launch {
+            val cleanKey = steamGridKey.trim()
+            settingsRepo.setScraperCredentials(cleanKey, ssUser.trim(), ssPass)
+            _steamGridDbTestStatus.value = ServiceConnectionStatus(
+                phase = ConnectionTestPhase.CONNECTING,
+                message = "Saving key and checking SteamGridDB..."
+            )
+            val result = container.metadataScraperManager.verifySteamGridDbKey(cleanKey)
+            result.fold(
+                onSuccess = { msg ->
+                    _steamGridDbTestStatus.value = ServiceConnectionStatus(
+                        phase = ConnectionTestPhase.SUCCESS,
+                        message = msg
+                    )
+                    coordinator.postStatus(msg)
+                },
+                onFailure = { err ->
+                    val msg = err.message?.takeIf { it.isNotBlank() }
+                        ?: "Saved, but could not verify SteamGridDB key."
+                    _steamGridDbTestStatus.value = ServiceConnectionStatus(
+                        phase = ConnectionTestPhase.ERROR,
+                        message = msg
+                    )
+                }
+            )
+        }
+    }
+
+    fun testAndSaveScreenScraper(steamGridKey: String, ssUser: String, ssPass: String) {
+        viewModelScope.launch {
+            val cleanUser = ssUser.trim()
+            settingsRepo.setScraperCredentials(steamGridKey.trim(), cleanUser, ssPass)
+            _screenScraperTestStatus.value = ServiceConnectionStatus(
+                phase = ConnectionTestPhase.CONNECTING,
+                message = "Saving login and connecting to ScreenScraper..."
+            )
+            val result = container.metadataScraperManager.verifyScreenScraperCredentials(cleanUser, ssPass)
+            result.fold(
+                onSuccess = { msg ->
+                    _screenScraperTestStatus.value = ServiceConnectionStatus(
+                        phase = ConnectionTestPhase.SUCCESS,
+                        message = msg
+                    )
+                    coordinator.postStatus(msg)
+                },
+                onFailure = { err ->
+                    val msg = err.message?.takeIf { it.isNotBlank() }
+                        ?: "Saved, but could not verify ScreenScraper login."
+                    _screenScraperTestStatus.value = ServiceConnectionStatus(
+                        phase = ConnectionTestPhase.ERROR,
+                        message = msg
+                    )
+                }
+            )
         }
     }
 
@@ -2910,6 +3059,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(5)
+        }
         viewModelScope.launch { libraryRepo.setPlatformDefaultEmulator(platformId, emulatorId) }
     }
 
@@ -2928,6 +3080,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun autoDetectAndAssignEmulators() {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(5)
+        }
         viewModelScope.launch {
             coordinator.postStatus("Scanning RetroArch cores and standalone emulators...")
             val (scan, applied) = container.scanAndAutoAssignEmulators(overwriteExisting = true)
@@ -2948,6 +3103,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun assignManualAppToPlatform(platformId: String, app: AndroidAppInfo) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(5)
+        }
         viewModelScope.launch {
             val profileId = ensureProfileIdForManualApp(platformId, app)
             libraryRepo.setPlatformDefaultEmulator(platformId, profileId)
@@ -2964,6 +3122,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun assignManualCoreToPlatform(platformId: String, corePath: String, coreLabel: String? = null) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(5)
+        }
         viewModelScope.launch {
             val profileId = ensureProfileIdForManualCore(platformId, corePath, coreLabel)
             libraryRepo.setPlatformDefaultEmulator(platformId, profileId)
@@ -3062,6 +3223,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val snapshot = container.systemPermissionsManager.snapshot()
             _systemPermissions.value = snapshot
+            coordinator.syncWizardStep3PermSnapshot(snapshot.wizardPermMask())
             if (snapshot.allFilesAccess) {
                 ensureInfinityDirectoryTreeInternal()
             }
@@ -3195,6 +3357,12 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setWizardStep(step: Int) =
         coordinator.setWizardStep(step)
+
+    fun markWizardStepEdited(step: Int) =
+        coordinator.markWizardStepEdited(step)
+
+    fun syncWizardStep3PermSnapshot(mask: Int) =
+        coordinator.syncWizardStep3PermSnapshot(mask)
 
     fun resetWizardStoragePath(isRom: Boolean) =
         resetWizardStoragePathImpl(isRom)

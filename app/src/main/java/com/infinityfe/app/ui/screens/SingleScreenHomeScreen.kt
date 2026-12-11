@@ -63,8 +63,10 @@ import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
+import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
+import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.emulator.EmulatorCatalog
@@ -114,6 +116,8 @@ fun SingleScreenHomeScreen(
     onSearchQueryChange: (String) -> Unit,
     onAndroidAppSearchQueryChange: (String) -> Unit = {},
     onCycleSortOrder: () -> Unit,
+    onCycleRommSortOrder: () -> Unit = {},
+    onToggleAndroidAppSortOrder: () -> Unit = {},
     onToggleFilterFavorites: () -> Unit,
     onSelectRegionFilter: (String?) -> Unit,
     onSelectCollection: (Long) -> Unit,
@@ -337,7 +341,10 @@ fun SingleScreenHomeScreen(
                                         } ?: "Search all RomM games...",
                                         accentColor = accent,
                                         browseLayoutMode = coord.gameBrowseLayoutMode,
-                                        onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode
+                                        onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode,
+                                        sortOrder = coord.rommSortOrder,
+                                        isSortActive = coord.rommSortOrder != GameSortOrder.TITLE_ASC,
+                                        onCycleSortOrder = onCycleRommSortOrder
                                     )
 
                                     if (romm.openedPlatformId == ROMM_COLLECTIONS_ID && romm.collections.isNotEmpty()) {
@@ -705,7 +712,10 @@ fun SingleScreenHomeScreen(
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                         onTouchInput = onTouchInput,
                                         searchFieldId = "android_apps_search",
-                                        searchPlaceholder = "Search ${folderTile.displayName}..."
+                                        searchPlaceholder = "Search ${folderTile.displayName}...",
+                                        sortOrder = if (coord.androidAppSortDescending) GameSortOrder.TITLE_DESC else GameSortOrder.TITLE_ASC,
+                                        isSortActive = coord.androidAppSortDescending,
+                                        onCycleSortOrder = onToggleAndroidAppSortOrder
                                     )
                                 }
                                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -714,6 +724,13 @@ fun SingleScreenHomeScreen(
                             } else {
                                 val openedTile = uiState.openedFolderTile?.takeIf { it.id == tier.openedConsoleId }
                                     ?: uiState.consoleTiles.firstOrNull { it.id == tier.openedConsoleId }
+                                val isRecentFolderUntouched = tier.openedConsoleId == RECENT_FOLDER_ID && !coord.recentFolderSortOverridden
+                                val effectiveLocalSortOrder = if (isRecentFolderUntouched) {
+                                    GameSortOrder.RECENTLY_PLAYED
+                                } else {
+                                    coord.sortOrder
+                                }
+                                val isLocalSortHighlighted = !isRecentFolderUntouched && coord.sortOrder != GameSortOrder.TITLE_ASC
                                 if (openedTile != null) {
                                     ConsoleDetailHeaderBar(
                                         console = openedTile,
@@ -740,7 +757,10 @@ fun SingleScreenHomeScreen(
                                         searchFieldId = "library_search",
                                         searchPlaceholder = "Search games...",
                                         browseLayoutMode = coord.gameBrowseLayoutMode,
-                                        onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode
+                                        onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode,
+                                        sortOrder = effectiveLocalSortOrder,
+                                        isSortActive = isLocalSortHighlighted,
+                                        onCycleSortOrder = onCycleSortOrder
                                     )
                                 }
                                 if (tier.openedConsoleId == COLLECTIONS_FOLDER_ID ||
@@ -1219,18 +1239,18 @@ private fun LocalLibraryGameListPane(
     allGamesCount: Int,
     platformsById: Map<String, PlatformEntity>,
     selectedGameId: Long?,
-    sortOrderLabel: String,
-    filterOnlyFavorites: Boolean,
-    filterRegion: String?,
-    availableRegions: List<String>,
+    @Suppress("UNUSED_PARAMETER") sortOrderLabel: String,
+    @Suppress("UNUSED_PARAMETER") filterOnlyFavorites: Boolean,
+    @Suppress("UNUSED_PARAMETER") filterRegion: String?,
+    @Suppress("UNUSED_PARAMETER") availableRegions: List<String>,
     layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     isControllerMode: Boolean,
     accent: Color,
-    showSortIcon: Boolean,
-    filterHorizontalPadding: Dp,
-    onCycleSortOrder: () -> Unit,
-    onToggleFilterFavorites: () -> Unit,
-    onSelectRegionFilter: (String?) -> Unit,
+    @Suppress("UNUSED_PARAMETER") showSortIcon: Boolean,
+    @Suppress("UNUSED_PARAMETER") filterHorizontalPadding: Dp,
+    @Suppress("UNUSED_PARAMETER") onCycleSortOrder: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleFilterFavorites: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSelectRegionFilter: (String?) -> Unit,
     onSelectGame: (Long) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
     onToggleFavorite: (Long) -> Unit = {},
@@ -1239,40 +1259,6 @@ private fun LocalLibraryGameListPane(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = filterHorizontalPadding, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ConsoleOsPill(
-                label = sortOrderLabel,
-                selected = true,
-                onClick = onCycleSortOrder,
-                accent = accent,
-                leadingIcon = if (showSortIcon) Icons.AutoMirrored.Rounded.Sort else null,
-                modifier = Modifier.testTag("local_library_sort_pill")
-            )
-            ConsoleOsPill(
-                label = "Favorites",
-                selected = filterOnlyFavorites,
-                onClick = onToggleFilterFavorites,
-                accent = accent,
-                modifier = Modifier.testTag("local_library_favorites_filter_pill")
-            )
-            availableRegions.take(4).forEach { region ->
-                ConsoleOsPill(
-                    label = region,
-                    selected = filterRegion == region,
-                    onClick = { onSelectRegionFilter(if (filterRegion == region) null else region) },
-                    accent = accent,
-                    modifier = Modifier.testTag("local_library_region_pill_$region")
-                )
-            }
-        }
-
         Box(
             modifier = Modifier
                 .weight(1f)

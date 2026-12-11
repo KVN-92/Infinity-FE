@@ -16,6 +16,52 @@ class SteamGridDbScraper(
     private val client: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) {
+    fun verifyApiKey(apiKey: String): Result<String> {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("Saved — paste your SteamGridDB personal key to test."))
+        }
+        return runCatching {
+            val req = Request.Builder()
+                .url("https://www.steamgriddb.com/api/v2/search/autocomplete/mario")
+                .header("Authorization", "Bearer $cleanKey")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                when {
+                    resp.code == 401 || resp.code == 403 ->
+                        error("Invalid SteamGridDB key — copy your API key from SteamGridDB.com Preferences.")
+                    resp.code == 429 ->
+                        error("Too many requests — wait a moment and press Connect again.")
+                    !resp.isSuccessful ->
+                        error("SteamGridDB returned an error (HTTP ${resp.code}).")
+                    else -> {
+                        val ok = runCatching {
+                            json.parseToJsonElement(raw).jsonObject["success"]?.jsonPrimitive?.booleanOrNull == true
+                        }.getOrDefault(false)
+                        if (ok) {
+                            "Connected! SteamGridDB key verified and ready."
+                        } else {
+                            error("Invalid response from SteamGridDB — double-check your key.")
+                        }
+                    }
+                }
+            }
+        }.recoverCatching { err ->
+            val cause = err.cause ?: err
+            val plain = when (cause) {
+                is java.net.UnknownHostException, is java.net.ConnectException ->
+                    "Could not reach SteamGridDB.com — check your Wi-Fi connection."
+                is java.net.SocketTimeoutException ->
+                    "SteamGridDB.com took too long to answer — try again in a moment."
+                else -> cause.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not verify SteamGridDB key."
+            }
+            error(plain)
+        }
+    }
 
     fun scrape(queryTitle: String, apiKey: String): ScrapeResult? {
         if (apiKey.isBlank() || queryTitle.isBlank()) return null

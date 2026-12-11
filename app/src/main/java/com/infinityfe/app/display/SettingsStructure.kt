@@ -117,7 +117,8 @@ enum class AndroidAppFilterTab(val label: String) {
 }
 
 /**
- * Condensed 36-item Level 2/Level 3 Settings index across 6 categories (single 3x2 grid of 6 tiles per category).
+ * Streamlined 20-item Settings index across 6 categories (real working tiles only in the 3x2 grid,
+ * plus a single unified About & Activity Logs destination).
  */
 enum class SettingsSubcategory(
     val label: String,
@@ -126,16 +127,11 @@ enum class SettingsSubcategory(
     val isSubpage: Boolean = true,
     val supportsScopeJump: Boolean = false
 ) {
-    // ── 1. Games & Storage (6) ───────────────────────────────────────────────
+    // ── 1. Games & Storage (4) ───────────────────────────────────────────────
     STORAGE_AND_FOLDERS(
-        label = "Main Games Folder",
-        description = "Pick where your game files live and allow full folder access",
-        searchKeywords = "rom folder storage access sd card sorted console subfolders"
-    ),
-    MEDIA_STORAGE(
-        label = "Saved Cover Folder",
-        description = "Choose where downloaded box covers, banners, and screenshots are saved",
-        searchKeywords = "media artwork box art covers folder location"
+        label = "Games & Cover Folders",
+        description = "Pick where your games and downloaded covers live, and allow full folder access",
+        searchKeywords = "rom folder storage access sd card sorted console subfolders media artwork box art covers folder location"
     ),
     PLATFORM_FOLDERS(
         label = "Console Folders",
@@ -144,14 +140,9 @@ enum class SettingsSubcategory(
         supportsScopeJump = true
     ),
     LIBRARY_SCANNING(
-        label = "Scan for Games",
-        description = "Check for newly added games, rescan everything, or see games per console",
-        searchKeywords = "scan rescan refresh library find new games count"
-    ),
-    LIBRARY_VISIBILITY(
-        label = "Hidden Games",
-        description = "Show or hide tucked-away games and view your favorites and lists",
-        searchKeywords = "hidden visibility unhide favorites collections lists"
+        label = "Scan & Hidden Games",
+        description = "Check for newly added games, rescan everything, or show hidden games",
+        searchKeywords = "scan rescan refresh library find new games count hidden visibility unhide"
     ),
     BACKUP_AND_RESTORE(
         label = "Backups & Restore",
@@ -159,63 +150,38 @@ enum class SettingsSubcategory(
         searchKeywords = "backup export import restore config json password lockbox"
     ),
 
-    // ── 2. Screens & Dock (6) ────────────────────────────────────────────────
+    // ── 2. Screens & Dock (3) ────────────────────────────────────────────────
     DISPLAY_MODE(
-        label = "Screen Mode",
-        description = "Switch between using both screens together or fitting everything on one screen",
-        searchKeywords = "dual single screen layout display mode clamshell"
-    ),
-    SCREEN_SWAP(
-        label = "Swap Screens",
-        description = "Flip which screen shows the main game showcase and which shows details",
-        searchKeywords = "swap flip top bottom screens hold select"
+        label = "Screen Layout & Swap",
+        description = "Switch between Dual-Screen and Single-Screen mode, swap screens, or wake the bottom screen",
+        searchKeywords = "dual single screen layout display mode clamshell swap flip top bottom screens hold select wake reopen secondary"
     ),
     IN_GAME_COMPANION(
         label = "Play Companion",
-        description = "Show your game notes, play timer, and battery on the bottom screen while playing",
-        searchKeywords = "companion in-game notes timer second screen play"
-    ),
-    OLED_PROTECTION(
-        label = "Pure Black Saver",
-        description = "Turn unused areas of the bottom screen pure black to save battery and protect the panel",
-        searchKeywords = "oled black dimmer burn-in screen saver battery"
+        description = "Show game notes and play timer while playing, start pure black to save battery, or hand over to two-screen games",
+        searchKeywords = "companion in-game notes timer second screen play oled black dimmer burn-in screen saver battery dual handoff"
     ),
     SECONDARY_BOTTOM_DOCK(
         label = "Bottom App Bar",
         description = "Pick 2 to 6 quick-launch app shortcuts and set 4-second auto-hide on the bottom bar",
         searchKeywords = "bottom dock shortcuts quick launch bar auto-hide slots clear"
     ),
-    DISPLAY_DIAGNOSTICS(
-        label = "Screen Info",
-        description = "Check connected screens, sizes, smoothness, and layout fit",
-        searchKeywords = "screen size resolution refresh hz density companion diagnostics"
-    ),
 
-    // ── 3. Online & Artwork (6) ──────────────────────────────────────────────
+    // ── 3. Online & Artwork (4) ──────────────────────────────────────────────
     ROMM_ACCOUNT(
-        label = "Game Server",
-        description = "Connect to your home game server, pick your sign-in method, and check remote consoles",
-        searchKeywords = "romm server login address password access code token sign out"
-    ),
-    ROMM_SYNC_OPTIONS(
-        label = "Server Sync",
-        description = "Auto-get covers after downloads, check Wi-Fi status, and manage download history",
-        searchKeywords = "romm sync downloads wifi network queue finished clear auto cover"
+        label = "RomM Game Server",
+        description = "Connect to your home game server, auto-fetch covers after downloads, and clear download history",
+        searchKeywords = "romm server login address password access code token sign out sync downloads wifi queue finished clear auto cover"
     ),
     RETRO_ACHIEVEMENTS_ACCOUNT(
-        label = "Achievements",
+        label = "RetroAchievements",
         description = "Sign in to track game trophies, total points, and your Want-to-Play list",
         searchKeywords = "retroachievements trophies points rank want to play key sign out"
     ),
     ARTWORK_SCRAPERS(
-        label = "Extra Cover Logins",
-        description = "Add an optional ScreenScraper login for richer box art and game descriptions",
-        searchKeywords = "screenscraper artwork login account covers metadata"
-    ),
-    STEAMGRIDDB_SCRAPER(
-        label = "Wide Banner Key",
-        description = "Add an optional free SteamGridDB key for widescreen banners and clean game logos",
-        searchKeywords = "steamgriddb wide hero banner clear logo key"
+        label = "Cover & Banner Logins",
+        description = "Connect ScreenScraper or SteamGridDB for richer box art, wide banners, and game summaries",
+        searchKeywords = "screenscraper steamgriddb wide hero banner clear logo key artwork login account covers metadata"
     ),
     ARTWORK_AND_SCRAPING(
         label = "Download Covers",
@@ -223,7 +189,7 @@ enum class SettingsSubcategory(
         searchKeywords = "scrape download missing covers box art refresh local import"
     ),
 
-    // ── 4. Players & Android (6) ─────────────────────────────────────────────
+    // ── 4. Players & Android (4) ─────────────────────────────────────────────
     EMULATOR_AUTO_SETUP(
         label = "Auto-Pick Players",
         description = "Auto-match installed game player apps, warn before switching paused games, set two-screen handoff, or reset manual picks",
@@ -236,37 +202,22 @@ enum class SettingsSubcategory(
         supportsScopeJump = true
     ),
     ANDROID_GAMES_AND_FOLDERS(
-        label = "Android Apps",
-        description = "Browse installed Android apps, pin games to your shelf, or hide apps you skip",
-        searchKeywords = "android apps games pin shelf hidden refresh installed",
+        label = "Android Apps & Folders",
+        description = "Create color-coded app folders on your console shelf, pin Android games, or hide apps",
+        searchKeywords = "android apps games pin shelf hidden refresh installed custom app folders group color",
         supportsScopeJump = true
     ),
-    CUSTOM_APP_FOLDERS(
-        label = "Custom App Folders",
-        description = "Create named, color-coded folders of Android apps on your main console shelf",
-        searchKeywords = "custom app folders group color shelf"
-    ),
     SYSTEM_PERMISSIONS(
-        label = "Phone Permissions",
-        description = "Check all 6 device permissions in one place and allow anything missing",
-        searchKeywords = "permissions storage files overlay usage playtime notifications battery"
-    ),
-    SYSTEM_LAUNCHER(
-        label = "Main Home Screen",
-        description = "Make Infinity-FE your device Home screen and check setup readiness",
-        searchKeywords = "home screen launcher default android chooser readiness"
+        label = "Permissions & Home",
+        description = "Make Infinity your main Home screen and allow device permissions in one place",
+        searchKeywords = "permissions storage files overlay usage playtime notifications battery home screen launcher default android chooser"
     ),
 
-    // ── 5. Controls & Look (6) ───────────────────────────────────────────────
+    // ── 5. Controls & Look (4) ───────────────────────────────────────────────
     CONTROLLER_MAPPING(
-        label = "Button Style",
-        description = "Pick Xbox, PlayStation, Nintendo, or neutral button icons and classic button looks",
-        searchKeywords = "controller buttons icons xbox playstation nintendo era shortcuts"
-    ),
-    INPUT_AND_HAPTICS(
-        label = "Confirm & Vibration",
-        description = "Swap Confirm and Back buttons or turn gentle button vibration on and off",
-        searchKeywords = "swap confirm back a b vibration haptics click"
+        label = "Buttons & Vibration",
+        description = "Pick Xbox, PlayStation, Nintendo, or plain button icons, swap Confirm/Back, and toggle vibration",
+        searchKeywords = "controller buttons icons xbox playstation nintendo era shortcuts swap confirm back a b vibration haptics click"
     ),
     ANALOG_SENSITIVITY(
         label = "Thumbstick Feel",
@@ -274,14 +225,9 @@ enum class SettingsSubcategory(
         searchKeywords = "analog thumbstick sensitivity deadzone drift stick"
     ),
     APPEARANCE_AND_THEME(
-        label = "Page Colors",
-        description = "Give each main page its own accent color or lock one steady color everywhere",
-        searchKeywords = "theme colors neon violet coral gold cyan emerald look"
-    ),
-    DYNAMIC_BACKDROP_GLOW(
-        label = "Cover Art Glow",
-        description = "Softly tint the background behind your library using colors from the focused game cover",
-        searchKeywords = "cover art glow dynamic backdrop ambient tint"
+        label = "Colors & Cover Glow",
+        description = "Give each main page its own accent color, lock one color everywhere, or toggle cover art glow",
+        searchKeywords = "theme colors neon violet coral gold cyan emerald look cover art glow dynamic backdrop ambient tint"
     ),
     SETUP_WIZARD_RESET(
         label = "Setup Guide",
@@ -289,37 +235,12 @@ enum class SettingsSubcategory(
         searchKeywords = "setup wizard guide onboarding welcome steps rerun"
     ),
 
-    // ── 6. About & Health (6) ────────────────────────────────────────────────
-    ABOUT_APP_VERSION(
-        label = "Version & Device",
-        description = "See your Infinity-FE version, device model, dual-screen design, and help report tools",
-        searchKeywords = "about version build device dual screen help report"
-    ),
-    ABOUT_LIBRARY_STATS(
-        label = "Library & Play Stats",
-        description = "See total games, active consoles, hours played, favorites, and cover counts",
-        searchKeywords = "stats library playtime hours games consoles favorites covers"
-    ),
-    ABOUT_DEVICE_TELEMETRY(
-        label = "Device Health",
-        description = "Live battery level, charging state, memory, Wi-Fi connection, and screen details",
-        searchKeywords = "device health battery charging temperature wifi memory screens"
-    ),
-    ABOUT_CRASH_LOGS(
-        label = "Problem Reports",
-        description = "View any unexpected errors and save a safe troubleshooting report with passwords removed",
-        searchKeywords = "crash errors problem bug report safe export"
-    ),
-    DIAGNOSTICS_LOGS(
-        label = "Activity Logs",
-        description = "Browse, filter, save, or clear recent activity notes across games, scans, and servers",
-        searchKeywords = "activity logs launch scan covers server clear save",
+    // ── 6. About & Activity Logs (1 Unified Page) ────────────────────────────
+    ABOUT_OVERVIEW(
+        label = "About & Activity Logs",
+        description = "View app version, library stats, device health, and browse or save safe activity logs",
+        searchKeywords = "about version build device dual screen stats library playtime hours games consoles favorites covers device health battery charging wifi crash errors problem bug report safe export activity logs launch scan server clear save storage safety lockbox",
         supportsScopeJump = true
-    ),
-    ABOUT_STORAGE_HEALTH(
-        label = "Storage Safety Check",
-        description = "Verify your game folders, permissions, saved catalog, and locked password storage",
-        searchKeywords = "storage safety health check permissions database lockbox passwords"
     );
 
     companion object {
@@ -337,7 +258,7 @@ enum class SettingsSubcategory(
 }
 
 /**
- * Single-page 3x2 Settings taxonomy: 6 Categories × 6 Subcategories = 36 Filled Tiles.
+ * Single-page 3x2 Settings taxonomy: 6 Categories showing only real working tiles (plus unified About page).
  */
 enum class SettingsCategory(
     val label: String,
@@ -349,71 +270,55 @@ enum class SettingsCategory(
         description = "Pick your game and cover folders, scan for games, manage hidden titles, and save backups",
         subcategories = listOf(
             SettingsSubcategory.STORAGE_AND_FOLDERS,
-            SettingsSubcategory.MEDIA_STORAGE,
             SettingsSubcategory.PLATFORM_FOLDERS,
             SettingsSubcategory.LIBRARY_SCANNING,
-            SettingsSubcategory.LIBRARY_VISIBILITY,
             SettingsSubcategory.BACKUP_AND_RESTORE
         )
     ),
     DISPLAY(
         label = "Screens & Dock",
-        description = "Screen mode, screen swap, play companion, pure black saver, bottom app bar, and screen info",
+        description = "Screen layout and swap, while-playing companion and pure black saver, and bottom app bar",
         subcategories = listOf(
             SettingsSubcategory.DISPLAY_MODE,
-            SettingsSubcategory.SCREEN_SWAP,
             SettingsSubcategory.IN_GAME_COMPANION,
-            SettingsSubcategory.OLED_PROTECTION,
-            SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
-            SettingsSubcategory.DISPLAY_DIAGNOSTICS
+            SettingsSubcategory.SECONDARY_BOTTOM_DOCK
         )
     ),
     ACCOUNTS(
         label = "Online & Artwork",
-        description = "Connect your game server, track achievements, add optional cover keys, and download covers",
+        description = "Connect your RomM game server, RetroAchievements, ScreenScraper, SteamGridDB, and download covers",
         subcategories = listOf(
             SettingsSubcategory.ROMM_ACCOUNT,
-            SettingsSubcategory.ROMM_SYNC_OPTIONS,
             SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT,
             SettingsSubcategory.ARTWORK_SCRAPERS,
-            SettingsSubcategory.STEAMGRIDDB_SCRAPER,
             SettingsSubcategory.ARTWORK_AND_SCRAPING
         )
     ),
     EMULATORS(
         label = "Players & Android",
-        description = "Auto-pick game players, choose per-console players, pin Android apps, and allow permissions",
+        description = "Auto-pick game players, choose per-console players, manage Android app folders, and allow permissions",
         subcategories = listOf(
             SettingsSubcategory.EMULATOR_AUTO_SETUP,
             SettingsSubcategory.MANAGE_ALL_EMULATORS,
             SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
-            SettingsSubcategory.CUSTOM_APP_FOLDERS,
-            SettingsSubcategory.SYSTEM_PERMISSIONS,
-            SettingsSubcategory.SYSTEM_LAUNCHER
+            SettingsSubcategory.SYSTEM_PERMISSIONS
         )
     ),
     CONTROLS(
         label = "Controls & Look",
-        description = "Button icon style, Confirm/Back swap, vibration, stick feel, page colors, glow, and setup guide",
+        description = "Button icon style and vibration, thumbstick feel, page colors and cover glow, and setup guide",
         subcategories = listOf(
             SettingsSubcategory.CONTROLLER_MAPPING,
-            SettingsSubcategory.INPUT_AND_HAPTICS,
             SettingsSubcategory.ANALOG_SENSITIVITY,
             SettingsSubcategory.APPEARANCE_AND_THEME,
-            SettingsSubcategory.DYNAMIC_BACKDROP_GLOW,
             SettingsSubcategory.SETUP_WIZARD_RESET
         )
     ),
     ABOUT(
-        label = "About & Health",
-        description = "App version, library and play stats, live device health, problem reports, logs, and safety check",
+        label = "About & Logs",
+        description = "App version, library and play stats, device health, and safe activity log tools in one page",
         subcategories = listOf(
-            SettingsSubcategory.ABOUT_APP_VERSION,
-            SettingsSubcategory.ABOUT_LIBRARY_STATS,
-            SettingsSubcategory.ABOUT_DEVICE_TELEMETRY,
-            SettingsSubcategory.ABOUT_CRASH_LOGS,
-            SettingsSubcategory.DIAGNOSTICS_LOGS,
-            SettingsSubcategory.ABOUT_STORAGE_HEALTH
+            SettingsSubcategory.ABOUT_OVERVIEW
         )
     );
 

@@ -983,12 +983,6 @@ private fun RaLoginCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
-        com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
-    } else {
-        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
-    }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
     var username by remember(initialUsername) { mutableStateOf(initialUsername) }
     var apiKey by remember(initialApiKey) { mutableStateOf(initialApiKey) }
     val safeFocus = focusIndex.coerceIn(0, 2)
@@ -1007,7 +1001,7 @@ private fun RaLoginCard(
             when (currentSafeFocus) {
                 0 -> currentOnBeginTextEdit("ra_login_user")
                 1 -> currentOnBeginTextEdit("ra_login_key")
-                else -> if (!currentIsLoading && currentUsername.isNotBlank() && currentApiKey.isNotBlank()) {
+                else -> if (!currentIsLoading) {
                     currentOnLogin(currentUsername, currentApiKey)
                 }
             }
@@ -1062,55 +1056,65 @@ private fun RaLoginCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = InfinityColors.TextSecondary
                 )
-                ControllerTextFieldRow(
-                    fieldId = "ra_login_user",
-                    label = "RetroAchievements Username",
-                    value = username,
-                    onValueChange = { username = it },
-                    activeTextEditId = activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = isControllerMode && safeFocus == 0,
-                    buttonGlyphStyle = buttonGlyphStyle,
-                    leadingIcon = Icons.Rounded.Person,
-                    placeholder = "Enter RetroAchievements username",
-                    onTouchInput = onTouchInput
-                )
-                ControllerTextFieldRow(
-                    fieldId = "ra_login_key",
-                    label = "Personal Web Key",
-                    value = apiKey,
-                    onValueChange = { apiKey = it },
-                    activeTextEditId = activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = isControllerMode && safeFocus == 1,
-                    buttonGlyphStyle = buttonGlyphStyle,
-                    leadingIcon = Icons.Rounded.VpnKey,
-                    isPassword = true,
-                    placeholder = "Paste personal web key",
-                    onDone = {
-                        if (username.isNotBlank() && apiKey.isNotBlank()) {
-                            onLogin(username, apiKey)
-                        }
-                    },
-                    onTouchInput = onTouchInput
-                )
-                if (!errorMessage.isNullOrBlank()) {
-                    Text(errorMessage, style = MaterialTheme.typography.bodyMedium, color = InfinityColors.Danger)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ControllerTextFieldRow(
+                        fieldId = "ra_login_user",
+                        label = "Username",
+                        value = username,
+                        onValueChange = { username = it },
+                        activeTextEditId = activeTextEditId,
+                        onBeginEdit = onBeginTextEdit,
+                        onEndEdit = onEndTextEdit,
+                        isFocused = isControllerMode && safeFocus == 0,
+                        buttonGlyphStyle = buttonGlyphStyle,
+                        leadingIcon = Icons.Rounded.Person,
+                        placeholder = "RA username",
+                        nextFieldId = "ra_login_key",
+                        onTouchInput = onTouchInput,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ControllerTextFieldRow(
+                        fieldId = "ra_login_key",
+                        label = "Personal Web Key",
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        activeTextEditId = activeTextEditId,
+                        onBeginEdit = onBeginTextEdit,
+                        onEndEdit = onEndTextEdit,
+                        isFocused = isControllerMode && safeFocus == 1,
+                        buttonGlyphStyle = buttonGlyphStyle,
+                        leadingIcon = Icons.Rounded.VpnKey,
+                        isPassword = true,
+                        placeholder = "Paste web key",
+                        onDone = { onLogin(username, apiKey) },
+                        onTouchInput = onTouchInput,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                ConsoleActionRow(
-                    title = if (isLoading) "Signing In..." else "Sign In & Sync Achievements",
-                    subtitle = username.ifBlank { "Enter username and personal web key above" },
-                    icon = Icons.Rounded.EmojiEvents,
-                    accent = accent,
+                val liveStatus = when {
+                    isLoading -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
+                        phase = com.infinityfe.app.ui.components.ConnectionTestPhase.CONNECTING,
+                        message = "Saving and signing in as ${username.ifBlank { "player" }}..."
+                    )
+                    !errorMessage.isNullOrBlank() -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
+                        phase = com.infinityfe.app.ui.components.ConnectionTestPhase.ERROR,
+                        message = errorMessage
+                    )
+                    else -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
+                        phase = com.infinityfe.app.ui.components.ConnectionTestPhase.IDLE,
+                        message = "Saves right away and checks your RetroAchievements key"
+                    )
+                }
+                com.infinityfe.app.ui.components.InlineServiceConnectBar(
+                    buttonLabel = "Connect",
+                    status = liveStatus,
                     isFocused = isControllerMode && safeFocus == 2,
-                    enabled = !isLoading && username.isNotBlank() && apiKey.isNotBlank(),
-                    actionBadgeLabel = "${glyphs.confirm} Sign In",
-                    onClick = {
-                        onTouchInput()
-                        onLogin(username, apiKey)
-                    }
+                    accent = accent,
+                    onTouchInput = onTouchInput,
+                    onConnect = { onLogin(username, apiKey) }
                 )
             }
         }

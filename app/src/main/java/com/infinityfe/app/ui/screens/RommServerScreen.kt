@@ -402,73 +402,6 @@ fun RommNavigatorPane(
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = filterHorizontalPadding, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ConsoleOsPill(
-                                    label = coord.rommSortOrder.label,
-                                    selected = true,
-                                    onClick = {
-                                        onTouchInput()
-                                        onCycleSortOrder()
-                                    },
-                                    accent = accent,
-                                    leadingIcon = if (showSortIcon) Icons.AutoMirrored.Rounded.Sort else null,
-                                    modifier = Modifier.testTag("romm_sort_pill")
-                                )
-                                ConsoleOsPill(
-                                    label = "On Device",
-                                    selected = coord.rommFilterOnlyLocal,
-                                    onClick = {
-                                        onTouchInput()
-                                        onToggleFilterLocal()
-                                    },
-                                    accent = accent,
-                                    modifier = Modifier.testTag("romm_local_filter_pill")
-                                )
-                                uiState.availableRommRegions.take(4).forEach { region ->
-                                    ConsoleOsPill(
-                                        label = region,
-                                        selected = coord.rommFilterRegion == region,
-                                        onClick = {
-                                            onTouchInput()
-                                            onSelectRegionFilter(if (coord.rommFilterRegion == region) null else region)
-                                        },
-                                        accent = accent,
-                                        modifier = Modifier.testTag("romm_region_pill_$region")
-                                    )
-                                }
-                                if (!isControllerMode) {
-                                    ConsoleOsPill(
-                                        label = "Sync",
-                                        selected = romm.isLoadingRoms || romm.isLoadingPlatforms,
-                                        onClick = {
-                                            onTouchInput()
-                                            onRefreshPlatforms()
-                                        },
-                                        accent = accent,
-                                        leadingIcon = Icons.Rounded.Refresh,
-                                        modifier = Modifier.testTag("romm_refresh_pill")
-                                    )
-                                    ConsoleOsPill(
-                                        label = "Logout",
-                                        selected = false,
-                                        onClick = {
-                                            onTouchInput()
-                                            onDisconnect()
-                                        },
-                                        accent = InfinityColors.TextSecondary,
-                                        leadingIcon = Icons.AutoMirrored.Rounded.Logout,
-                                        modifier = Modifier.testTag("romm_disconnect_pill")
-                                    )
-                                }
-                            }
-
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -996,9 +929,9 @@ fun RommTopShowcasePane(
                             isFocused = true,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 12.dp, bottom = 52.dp)
-                                .size(92.dp)
-                                .alpha(0.16f)
+                                .padding(end = 10.dp, bottom = 48.dp)
+                                .size(112.dp)
+                                .alpha(0.24f)
                         )
                         Column(
                             modifier = Modifier
@@ -1007,9 +940,32 @@ fun RommTopShowcasePane(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFF07090F),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                                    modifier = Modifier
+                                        .width(62.dp)
+                                        .height(44.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 3.dp, vertical = 2.dp)
+                                    ) {
+                                        ConsoleSilhouette(
+                                            consoleId = highlightedTile.silhouetteId,
+                                            kind = highlightedTile.kind,
+                                            accentColor = accent,
+                                            isFocused = true,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                }
                                 InfinityPillBadge(
                                     text = highlightedTile.shortName.uppercase(),
                                     accent = accent,
@@ -1159,12 +1115,6 @@ private fun RommLoginCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
-        com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
-    } else {
-        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
-    }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
     var serverUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var authMode by remember(initialAuthMode) { mutableStateOf(initialAuthMode) }
     var username by remember(initialUsername) { mutableStateOf(initialUsername) }
@@ -1199,7 +1149,7 @@ private fun RommLoginCard(
                 mode == RommAuthMode.CREDENTIALS && focus == 2 -> currentOnBeginTextEdit("romm_login_user")
                 mode == RommAuthMode.CREDENTIALS && focus == 3 -> currentOnBeginTextEdit("romm_login_pass")
                 mode == RommAuthMode.API_TOKEN && focus == 2 -> currentOnBeginTextEdit("romm_login_token")
-                else -> if (!currentIsConnecting && currentServerUrl.isNotBlank()) {
+                else -> if (!currentIsConnecting) {
                     currentOnConnect(currentServerUrl, mode, currentUsername, currentPassword, currentApiToken)
                 }
             }
@@ -1266,6 +1216,7 @@ private fun RommLoginCard(
                     color = InfinityColors.TextSecondary
                 )
 
+                val nextAfterUrl = if (authMode == RommAuthMode.CREDENTIALS) "romm_login_user" else "romm_login_token"
                 ControllerTextFieldRow(
                     fieldId = "romm_login_url",
                     label = "Server Web Address",
@@ -1278,6 +1229,8 @@ private fun RommLoginCard(
                     buttonGlyphStyle = buttonGlyphStyle,
                     leadingIcon = Icons.Rounded.Edit,
                     placeholder = UiTokens.RommUrlPlaceholder,
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
+                    nextFieldId = nextAfterUrl,
                     onTouchInput = onTouchInput
                 )
 
@@ -1296,36 +1249,44 @@ private fun RommLoginCard(
                 )
 
                 if (authMode == RommAuthMode.CREDENTIALS) {
-                    ControllerTextFieldRow(
-                        fieldId = "romm_login_user",
-                        label = "Username",
-                        value = username,
-                        onValueChange = { username = it },
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode && safeFocus == 2,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        leadingIcon = Icons.Rounded.Person,
-                        placeholder = "RomM username",
-                        onTouchInput = onTouchInput
-                    )
-                    ControllerTextFieldRow(
-                        fieldId = "romm_login_pass",
-                        label = "Password",
-                        value = password,
-                        onValueChange = { password = it },
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode && safeFocus == 3,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        leadingIcon = Icons.Rounded.Lock,
-                        isPassword = true,
-                        placeholder = "Enter password",
-                        onDone = { onConnect(serverUrl, authMode, username, password, apiToken) },
-                        onTouchInput = onTouchInput
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ControllerTextFieldRow(
+                            fieldId = "romm_login_user",
+                            label = "Username",
+                            value = username,
+                            onValueChange = { username = it },
+                            activeTextEditId = activeTextEditId,
+                            onBeginEdit = onBeginTextEdit,
+                            onEndEdit = onEndTextEdit,
+                            isFocused = isControllerMode && safeFocus == 2,
+                            buttonGlyphStyle = buttonGlyphStyle,
+                            leadingIcon = Icons.Rounded.Person,
+                            placeholder = "RomM username",
+                            nextFieldId = "romm_login_pass",
+                            onTouchInput = onTouchInput,
+                            modifier = Modifier.weight(1f)
+                        )
+                        ControllerTextFieldRow(
+                            fieldId = "romm_login_pass",
+                            label = "Password",
+                            value = password,
+                            onValueChange = { password = it },
+                            activeTextEditId = activeTextEditId,
+                            onBeginEdit = onBeginTextEdit,
+                            onEndEdit = onEndTextEdit,
+                            isFocused = isControllerMode && safeFocus == 3,
+                            buttonGlyphStyle = buttonGlyphStyle,
+                            leadingIcon = Icons.Rounded.Lock,
+                            isPassword = true,
+                            placeholder = "Enter password",
+                            onDone = { onConnect(serverUrl, authMode, username, password, apiToken) },
+                            onTouchInput = onTouchInput,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 } else {
                     ControllerTextFieldRow(
                         fieldId = "romm_login_token",
@@ -1345,25 +1306,28 @@ private fun RommLoginCard(
                     )
                 }
 
-                if (!errorMessage.isNullOrBlank()) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.Danger
+                val connectIdx = itemCount - 1
+                val liveStatus = when {
+                    isConnecting -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
+                        phase = com.infinityfe.app.ui.components.ConnectionTestPhase.CONNECTING,
+                        message = "Saving and connecting to ${serverUrl.ifBlank { "RomM server" }}..."
+                    )
+                    !errorMessage.isNullOrBlank() -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
+                        phase = com.infinityfe.app.ui.components.ConnectionTestPhase.ERROR,
+                        message = errorMessage
+                    )
+                    else -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
+                        phase = com.infinityfe.app.ui.components.ConnectionTestPhase.IDLE,
+                        message = "Saves right away and checks your RomM server login"
                     )
                 }
-
-                val connectIdx = itemCount - 1
-                ConsoleActionRow(
-                    title = if (isConnecting) "Connecting to RomM..." else "Connect to RomM",
-                    subtitle = serverUrl.ifBlank { "Enter your RomM server web address above" },
-                    icon = Icons.Rounded.CloudDownload,
-                    accent = accent,
+                com.infinityfe.app.ui.components.InlineServiceConnectBar(
+                    buttonLabel = "Connect",
+                    status = liveStatus,
                     isFocused = isControllerMode && safeFocus == connectIdx,
-                    enabled = !isConnecting && serverUrl.isNotBlank(),
-                    actionBadgeLabel = "${glyphs.confirm} Connect",
-                    onClick = {
-                        onTouchInput()
+                    accent = accent,
+                    onTouchInput = onTouchInput,
+                    onConnect = {
                         onConnect(serverUrl, authMode, username, password, apiToken)
                     }
                 )

@@ -39,6 +39,16 @@ data class SystemPermissionsStatus(
 
     val requiredMissingCount: Int
         get() = if (allFilesAccess) 0 else 1
+
+    fun wizardPermMask(): Int {
+        var mask = 0
+        if (allFilesAccess) mask = mask or 1
+        if (displayOverOtherApps) mask = mask or 2
+        if (usageStatsAccess) mask = mask or 4
+        if (notifications) mask = mask or 8
+        if (unrestrictedBattery) mask = mask or 16
+        return mask
+    }
 }
 
 class SystemPermissionsManager(

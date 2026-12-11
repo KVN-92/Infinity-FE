@@ -495,18 +495,19 @@ fun TieredConsolesCarouselView(
 
                                     Spacer(modifier = Modifier.height(if (compactHeight) 3.dp else 5.dp))
 
-                                    // Downward glass floor mirror reflection beneath each Coverflow card
+                                    // Downward smoked-glass floor mirror reflection beneath each Coverflow card
                                     Canvas(
                                         modifier = Modifier
                                             .width(cardWidth * 0.94f)
                                             .height(reflectionReserve)
                                     ) {
-                                        val topAlpha = if (isCentered) 0.28f else 0.16f
+                                        val topAlpha = if (isCentered) 0.34f else 0.18f
+                                        val smokedFloor = Color(0xFF121723)
                                         drawRoundRect(
                                             brush = Brush.verticalGradient(
                                                 colors = listOf(
-                                                    lerpColor(glass.bottomColor, glass.rimGlow, 0.28f).copy(alpha = topAlpha),
-                                                    glass.bottomColor.copy(alpha = topAlpha * 0.35f),
+                                                    lerpColor(smokedFloor, glass.rimGlow, 0.16f).copy(alpha = topAlpha),
+                                                    smokedFloor.copy(alpha = topAlpha * 0.38f),
                                                     Color.Transparent
                                                 )
                                             ),
@@ -516,7 +517,8 @@ fun TieredConsolesCarouselView(
                                             brush = Brush.horizontalGradient(
                                                 listOf(
                                                     Color.Transparent,
-                                                    glass.rimGlow.copy(alpha = if (isCentered) 0.42f else 0.20f),
+                                                    lerpColor(Color(0xFF333D54), glass.rimGlow, if (isCentered) 0.55f else 0.25f)
+                                                        .copy(alpha = if (isCentered) 0.46f else 0.22f),
                                                     Color.Transparent
                                                 )
                                             ),
@@ -654,14 +656,14 @@ private fun HolographicConsoleCompactList(
             val rowShape = RoundedCornerShape(14.dp)
             Surface(
                 shape = rowShape,
-                color = if (isSelected) glass.topColor.copy(alpha = 0.88f) else InfinityColors.ObsidianContainer.copy(alpha = 0.72f),
+                color = if (isSelected) Color(0xFF0E131E).copy(alpha = 0.95f) else Color(0xFF090C13).copy(alpha = 0.84f),
                 border = BorderStroke(
-                    width = if (isSelected) 1.75.dp else 1.dp,
+                    width = if (isSelected) 1.85.dp else 1.dp,
                     brush = if (isSelected) {
                         Brush.horizontalGradient(listOf(accent, secondaryAccent))
                     } else {
                         Brush.horizontalGradient(
-                            listOf(glass.rimGlow.copy(alpha = 0.34f), InfinityColors.HairlineBorder)
+                            listOf(Color(0xFF283042), InfinityColors.HairlineBorder)
                         )
                     }
                 ),
@@ -678,27 +680,30 @@ private fun HolographicConsoleCompactList(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = glass.bottomColor.copy(alpha = 0.90f),
-                        border = BorderStroke(1.dp, glass.rimGlow.copy(alpha = 0.55f)),
-                        modifier = Modifier.size(42.dp)
+                        color = Color(0xFF07090F),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) glass.rimGlow.copy(alpha = 0.55f) else Color(0xFF242B3B)
+                        ),
+                        modifier = Modifier
+                            .width(60.dp)
+                            .height(44.dp)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(5.dp)
+                                .padding(horizontal = 3.dp, vertical = 2.dp)
                         ) {
-                            ConsoleEmblem3D(
+                            ConsoleSilhouette(
                                 consoleId = console.silhouetteId,
-                                shortName = console.shortName,
-                                kind = console.kind,
-                                rimTint = glass.rimGlow,
-                                emblemTint = glass.emblemTint,
+                                accentColor = glass.rimGlow,
                                 isFocused = isSelected,
+                                kind = console.kind,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }

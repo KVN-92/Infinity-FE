@@ -395,13 +395,13 @@ fun ConsoleCard(
                 .drawBehind {
                     val p = glowAlphaState.value.coerceIn(0f, 1f)
                     val topColor = lerp(
-                        glass.topColor.copy(alpha = 0.72f),
-                        glass.topColor.copy(alpha = 0.94f),
+                        Color(0xFF080A10).copy(alpha = 0.90f),
+                        Color(0xFF0D111B).copy(alpha = 0.96f),
                         p
                     )
                     val bottomColor = lerp(
-                        glass.bottomColor.copy(alpha = 0.86f),
-                        glass.bottomColor.copy(alpha = 0.97f),
+                        Color(0xFF0F131D).copy(alpha = 0.95f),
+                        Color(0xFF151B28).copy(alpha = 0.98f),
                         p
                     )
                     drawRect(
@@ -409,48 +409,51 @@ fun ConsoleCard(
                             colors = listOf(topColor, bottomColor)
                         )
                     )
-                    // Subtle glass specular reflection highlight across upper corner
+                    // Crisp smoked-glass specular highlight across upper-left corner
                     drawRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = lerpFloat(0.10f, 0.18f, p)),
-                                glass.rimGlow.copy(alpha = lerpFloat(0.06f, 0.12f, p)),
+                                Color.White.copy(alpha = lerpFloat(0.07f, 0.13f, p)),
+                                Color.White.copy(alpha = lerpFloat(0.02f, 0.04f, p)),
                                 Color.Transparent
                             ),
                             start = Offset.Zero,
-                            end = Offset(size.width * 0.85f, size.height * 0.55f)
+                            end = Offset(size.width * 0.82f, size.height * 0.50f)
                         )
                     )
-                    // Ambient radial bloom behind emblem
+                    // Restrained studio spotlight behind authentic hardware colors
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                glass.rimGlow.copy(alpha = lerpFloat(0.12f, 0.26f, p)),
+                                Color.White.copy(alpha = lerpFloat(0.04f, 0.08f, p)),
+                                glass.rimGlow.copy(alpha = lerpFloat(0.05f, 0.14f, p)),
                                 Color.Transparent
                             ),
-                            center = Offset(size.width * 0.5f, size.height * 0.42f),
-                            radius = size.minDimension * 0.65f
+                            center = Offset(size.width * 0.5f, size.height * 0.40f),
+                            radius = size.minDimension * 0.68f
                         ),
-                        radius = size.minDimension * 0.65f,
-                        center = Offset(size.width * 0.5f, size.height * 0.42f)
+                        radius = size.minDimension * 0.68f,
+                        center = Offset(size.width * 0.5f, size.height * 0.40f)
                     )
                 }
                 .drawWithContent {
                     drawContent()
                     val p = glowAlphaState.value.coerceIn(0f, 1f)
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
+                    val smokedRimTop = lerp(Color(0xFF2A3244), glass.rimGlow, 0.26f)
+                    val smokedRimBottom = Color(0xFF181D29)
                     val borderBrush = if (p > 0.3f) {
                         Brush.linearGradient(
                             colors = listOf(
-                                lerp(glass.rimGlow, unifiedAccent, p),
-                                lerp(glass.rimGlow.copy(alpha = 0.45f), secondaryAccent, p)
+                                lerp(smokedRimTop, unifiedAccent, p),
+                                lerp(smokedRimBottom, secondaryAccent, p)
                             )
                         )
                     } else {
                         Brush.verticalGradient(
                             colors = listOf(
-                                glass.rimGlow.copy(alpha = 0.52f),
-                                glass.rimGlow.copy(alpha = 0.16f)
+                                smokedRimTop.copy(alpha = 0.78f),
+                                smokedRimBottom.copy(alpha = 0.62f)
                             )
                         )
                     }
@@ -465,11 +468,11 @@ fun ConsoleCard(
                     onDoubleClick = onDoubleClickOrOpen
                 )
         ) {
-            val pad = if (compact) 10.dp else 14.dp
+            val pad = if (compact) 8.dp else 11.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = pad, vertical = if (compact) 10.dp else 16.dp),
+                    .padding(horizontal = pad, vertical = if (compact) 8.dp else 13.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -477,16 +480,14 @@ fun ConsoleCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = if (compact) 4.dp else 8.dp),
+                        .padding(horizontal = if (compact) 1.dp else 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    ConsoleEmblem3D(
+                    ConsoleSilhouette(
                         consoleId = console.silhouetteId,
-                        shortName = console.shortName,
-                        kind = console.kind,
-                        rimTint = glass.rimGlow,
-                        emblemTint = glass.emblemTint,
+                        accentColor = glass.rimGlow,
                         isFocused = isSelected,
+                        kind = console.kind,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

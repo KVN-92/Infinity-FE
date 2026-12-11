@@ -87,6 +87,7 @@ import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.GameBrowseLayoutMode
+import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.ui.components.ButtonGlyphCap
@@ -95,6 +96,7 @@ import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.HeaderShortcutIconButton
+import com.infinityfe.app.ui.components.HeaderSortShortcutButton
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
@@ -228,6 +230,9 @@ fun LocalLibraryHeaderBar(
     overlayFloatingSearch: Boolean = false,
     browseLayoutMode: GameBrowseLayoutMode? = null,
     onCycleBrowseLayoutMode: (() -> Unit)? = null,
+    sortOrder: GameSortOrder? = null,
+    isSortActive: Boolean = false,
+    onCycleSortOrder: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
@@ -275,6 +280,18 @@ fun LocalLibraryHeaderBar(
                         onClick = {
                             onTouchInput()
                             onCycleBrowseLayoutMode()
+                        }
+                    )
+                }
+                if (sortOrder != null && onCycleSortOrder != null) {
+                    HeaderSortShortcutButton(
+                        sortOrder = sortOrder,
+                        glyphGeneration = glyphGeneration,
+                        accentColor = accentColor,
+                        isActive = isSortActive,
+                        onClick = {
+                            onTouchInput()
+                            onCycleSortOrder()
                         }
                     )
                 }
@@ -379,7 +396,7 @@ fun LocalLibraryHeaderBar(
                 }
             }
 
-            // Far-Right: View-Switch [X] (when available) directly left of Search [Y]
+            // Far-Right: View-Switch [X] -> Sort [L3] -> Search [Y]
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -395,6 +412,18 @@ fun LocalLibraryHeaderBar(
                         onClick = {
                             onTouchInput()
                             onCycleBrowseLayoutMode()
+                        }
+                    )
+                }
+                if (sortOrder != null && onCycleSortOrder != null) {
+                    HeaderSortShortcutButton(
+                        sortOrder = sortOrder,
+                        glyphGeneration = glyphGeneration,
+                        accentColor = accentColor,
+                        isActive = isSortActive,
+                        onClick = {
+                            onTouchInput()
+                            onCycleSortOrder()
                         }
                     )
                 }
@@ -484,6 +513,9 @@ fun ConsoleDetailHeaderBar(
     showInlineTitle: Boolean = false,
     browseLayoutMode: GameBrowseLayoutMode? = null,
     onCycleBrowseLayoutMode: (() -> Unit)? = null,
+    sortOrder: GameSortOrder? = null,
+    isSortActive: Boolean = false,
+    onCycleSortOrder: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
@@ -514,6 +546,9 @@ fun ConsoleDetailHeaderBar(
         accentColor = platColor,
         browseLayoutMode = browseLayoutMode,
         onCycleBrowseLayoutMode = onCycleBrowseLayoutMode,
+        sortOrder = sortOrder,
+        isSortActive = isSortActive,
+        onCycleSortOrder = onCycleSortOrder,
         filterContent = filterContent,
         modifier = modifier
     )

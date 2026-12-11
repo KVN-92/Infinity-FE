@@ -33,6 +33,7 @@ internal suspend fun InfinityViewModel.ensureInfinityDirectoryTreeInternal() {
 }
 
 internal fun InfinityViewModel.resetWizardStoragePathImpl(isRom: Boolean) {
+    coordinator.markWizardStepEdited(4)
     viewModelScope.launch {
         if (uiState.value.systemPermissions.allFilesAccess) {
             ensureInfinityDirectoryTreeInternal()
@@ -183,16 +184,6 @@ internal fun InfinityViewModel.handleWizardGamepadAction(
     return when (action) {
         GamepadAction.SWAP_SCREENS -> {
             toggleScreenSwap()
-            true
-        }
-        GamepadAction.SETTINGS -> {
-            val isOptionalStep = step == 2 || step == 4 || step == 5 || step == 6 ||
-                (step == 3 && state.systemPermissions.allFilesAccess)
-            if (wiz.editingPlatformId == null && wiz.editingOnlineService == null && isOptionalStep) {
-                advanceWizardStep(skipOptional = true)
-            } else if (step == 3 && !state.systemPermissions.allFilesAccess) {
-                coordinator.postStatus("Grant All Files Access to continue")
-            }
             true
         }
         GamepadAction.BACK -> {

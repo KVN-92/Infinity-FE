@@ -1,5 +1,6 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp as lerpFloat
+import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsCategory
@@ -72,6 +75,7 @@ import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.SettingsCategoryIllustration
 import com.infinityfe.app.ui.components.SettingsSubcategoryIllustration
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
@@ -106,13 +110,15 @@ internal fun SettingsCategoriesView(
     isActivePane: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val accent = InfinityColors.SettingsAccent
-    val secondaryAccent = InfinityColors.SettingsSecondary
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val categoryFocusActive = isActivePane && isControllerMode && !coord.settingsDetailFocused
+
+    val activeCategory = coord.focusedSettingsCategory
+    val activeAccent = settingsCategoryAccentColor(activeCategory)
+    val activeSecondary = settingsCategorySecondaryColor(activeCategory)
 
     val categories = SettingsCategory.entries
     val gridColumns = UiTokens.SettingsGridColumns
@@ -135,7 +141,6 @@ internal fun SettingsCategoriesView(
         }
     }
 
-    val activeCategory = coord.focusedSettingsCategory
     val headerSubtitle = remember(activeCategory, categoryFocusActive) {
         if (categoryFocusActive) {
             "${activeCategory.label} • ${activeCategory.description}"
@@ -147,7 +152,7 @@ internal fun SettingsCategoriesView(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = secondaryAccent)
+            .neonAmbientBackdrop(activeAccent, secondaryAccent = activeSecondary)
     ) {
         Row(
             modifier = Modifier
@@ -162,7 +167,7 @@ internal fun SettingsCategoriesView(
             Icon(
                 imageVector = Icons.Rounded.Settings,
                 contentDescription = null,
-                tint = accent,
+                tint = activeAccent,
                 modifier = Modifier.size(if (metrics.isCompactDisplay) 19.dp else 21.dp)
             )
             Column(
@@ -190,7 +195,7 @@ internal fun SettingsCategoriesView(
                 contentDescription = "Search Settings",
                 shortcutGlyph = glyphs.search,
                 glyphGeneration = uiState.settings.resolvedGlyphGeneration,
-                accentColor = accent,
+                accentColor = activeAccent,
                 buttonTestTag = "settings_search_trigger_button",
                 onClick = {
                     actions.onTouchInput()
@@ -230,12 +235,14 @@ internal fun SettingsCategoriesView(
                     contentType = { "settings_category_card" }
                 ) { category ->
                     val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
+                    val cardAccent = settingsCategoryAccentColor(category)
+                    val cardSecondary = settingsCategorySecondaryColor(category)
                     SettingsVisualGridCard(
                         focusKey = "settings_category_card_${category.name}",
                         label = category.label,
                         contentDescriptionText = "${category.label}. ${category.description}",
-                        cardColor = accent,
-                        secondaryCardColor = secondaryAccent,
+                        cardColor = cardAccent,
+                        secondaryCardColor = cardSecondary,
                         isFocused = isFocused,
                         isControllerMode = isControllerMode,
                         canAutoRequestFocus = categoryFocusActive,
@@ -248,11 +255,13 @@ internal fun SettingsCategoriesView(
                             .fillMaxWidth()
                             .height(cardHeight)
                             .testTag("settings_category_${category.name.lowercase()}")
-                    ) { activeFocus ->
+                    ) { activeFocus, fillProgress ->
                         SettingsCategoryIllustration(
                             category = category,
-                            accentColor = Color.Unspecified,
+                            accentColor = cardAccent,
+                            secondaryColor = cardSecondary,
                             isFocused = activeFocus,
+                            fillProgress = fillProgress,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(
@@ -280,12 +289,21 @@ private fun SettingsVisualGridCard(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    illustration: @Composable BoxScope.(isFocused: Boolean) -> Unit
+    illustration: @Composable BoxScope.(isFocused: Boolean, fillProgress: Float) -> Unit
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val cardShape = RoundedCornerShape(UiTokens.SettingsCategoryCardCornerRadius)
     val baseFontSize = UiTokens.settingsCategoryLabelFontSize(metrics)
     val minFontSize = UiTokens.settingsCategoryLabelMinFontSize(metrics)
+
+    // Dark smoked obsidian glass behind the artwork; dimmed charcoal + gunmetal hairline when unfocused in controller mode
+    val restingTop = Color(0xFF0A0C13).copy(alpha = if (isControllerMode) 0.78f else 0.90f)
+    val restingBottom = Color(0xFF07080E).copy(alpha = if (isControllerMode) 0.84f else 0.94f)
+    val focusedTop = lerp(Color(0xFF0C101A), cardColor, 0.08f).copy(alpha = 0.96f)
+    val focusedBottom = Color(0xFF070910).copy(alpha = 0.98f)
+    val restingRim = if (isControllerMode) Color(0xFF232836) else cardColor.copy(alpha = 0.34f)
+    val restingRimSecondary = if (isControllerMode) Color(0xFF1A1E29) else secondaryCardColor.copy(alpha = 0.28f)
+
     ConsoleFocusItem(
         focusKey = focusKey,
         isSelected = isFocused,
@@ -294,6 +312,12 @@ private fun SettingsVisualGridCard(
         secondaryAccent = secondaryCardColor,
         shape = cardShape,
         focusedScale = UiTokens.SettingsCategoryCardFocusedScale,
+        containerColor = restingTop,
+        containerBottomColor = restingBottom,
+        focusedContainerColor = focusedTop,
+        focusedContainerBottomColor = focusedBottom,
+        restingBorderColor = restingRim,
+        restingSecondaryBorderColor = restingRimSecondary,
         canAutoRequestFocus = canAutoRequestFocus,
         bringIntoViewOnFocus = false,
         onFocused = onFocused,
@@ -314,6 +338,11 @@ private fun SettingsVisualGridCard(
                 contentDescription = contentDescriptionText
             }
     ) { activeFocus ->
+        val fillProgress by animateFloatAsState(
+            targetValue = if (!isControllerMode || activeFocus) 1f else 0f,
+            animationSpec = ConsoleMotion.MicroFloatSpec,
+            label = "settingsTileColorFillProgress"
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -321,7 +350,7 @@ private fun SettingsVisualGridCard(
                 .clickable(onClick = onClick),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Minimal tile face: clean illustration chamber (zero clutter pills/dots) + title below
+            // Dark smoked obsidian glass chamber with subtle ambient radial glow on hover/color
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -333,19 +362,39 @@ private fun SettingsVisualGridCard(
                         bottom = 3.dp
                     )
                     .clip(RoundedCornerShape(11.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                lerp(InfinityColors.GlassInnerChamberTop, cardColor, if (activeFocus) 0.10f else 0.03f)
-                                    .copy(alpha = if (activeFocus) 0.86f else 0.66f),
-                                InfinityColors.GlassInnerChamberBottom.copy(alpha = if (activeFocus) 0.82f else 0.60f)
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF0A0D16).copy(alpha = lerpFloat(0.66f, 0.88f, fillProgress)),
+                                    Color(0xFF06080E).copy(alpha = lerpFloat(0.72f, 0.92f, fillProgress))
+                                )
                             )
                         )
-                    ),
+                        if (fillProgress > 0.02f) {
+                            val glowAlpha = (if (activeFocus) 0.16f else 0.08f) * fillProgress
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        cardColor.copy(alpha = glowAlpha),
+                                        secondaryCardColor.copy(alpha = glowAlpha * 0.45f),
+                                        Color.Transparent
+                                    ),
+                                    radius = size.minDimension * 0.72f
+                                ),
+                                radius = size.minDimension * 0.72f
+                            )
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
-                illustration(activeFocus)
+                illustration(activeFocus, fillProgress)
             }
+
+            val dividerLeftColor = lerp(Color(0xFF282E3E), cardColor, fillProgress)
+                .copy(alpha = lerpFloat(0.32f, if (activeFocus) 0.86f else 0.50f, fillProgress))
+            val dividerRightColor = lerp(Color(0xFF222736), secondaryCardColor, fillProgress)
+                .copy(alpha = lerpFloat(0.24f, if (activeFocus) 0.76f else 0.42f, fillProgress))
 
             Box(
                 modifier = Modifier
@@ -355,8 +404,8 @@ private fun SettingsVisualGridCard(
                         Brush.horizontalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                cardColor.copy(alpha = if (activeFocus) 0.82f else 0.32f),
-                                secondaryCardColor.copy(alpha = if (activeFocus) 0.72f else 0.24f),
+                                dividerLeftColor,
+                                dividerRightColor,
                                 Color.Transparent
                             )
                         )
@@ -369,9 +418,9 @@ private fun SettingsVisualGridCard(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                lerp(InfinityColors.ObsidianContainer, cardColor, if (activeFocus) 0.10f else 0.03f)
-                                    .copy(alpha = if (activeFocus) 0.88f else 0.68f),
-                                InfinityColors.ObsidianBase.copy(alpha = if (activeFocus) 0.94f else 0.82f)
+                                lerp(Color(0xFF0A0C13), cardColor, 0.06f * fillProgress)
+                                    .copy(alpha = lerpFloat(0.70f, 0.90f, fillProgress)),
+                                Color(0xFF07080D).copy(alpha = lerpFloat(0.82f, 0.95f, fillProgress))
                             )
                         )
                     )
@@ -386,6 +435,7 @@ private fun SettingsVisualGridCard(
                     baseFontSize = baseFontSize,
                     minFontSize = minFontSize,
                     isFocused = activeFocus,
+                    fillProgress = fillProgress,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -399,17 +449,19 @@ private fun AutoFitSettingsCardLabel(
     baseFontSize: TextUnit,
     minFontSize: TextUnit,
     isFocused: Boolean,
+    fillProgress: Float,
     modifier: Modifier = Modifier
 ) {
     var fontSize by remember(text, baseFontSize) { mutableStateOf(baseFontSize) }
     val lineHeight = (fontSize.value * 1.18f).sp
+    val labelAlpha = lerpFloat(0.68f, if (isFocused) 1.0f else 0.94f, fillProgress)
     Text(
         text = text,
         fontFamily = InfinityDisplayFont,
         fontSize = fontSize,
         lineHeight = lineHeight,
         fontWeight = if (isFocused) FontWeight.ExtraBold else FontWeight.Bold,
-        color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextPrimary.copy(alpha = 0.92f),
+        color = InfinityColors.TextPrimary.copy(alpha = labelAlpha),
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
@@ -431,11 +483,12 @@ internal fun SettingsSubcategoriesView(
     modalOverlayActive: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val categoryAccent = InfinityColors.SettingsAccent
-    val categorySecondary = InfinityColors.SettingsSecondary
+    val categoryAccent = settingsCategoryAccentColor(category)
+    val categorySecondary = settingsCategorySecondaryColor(category)
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
+    val isSingleScreenMode = uiState.settings.screenMode == ScreenMode.FORCE_SINGLE
     val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val subcategories = category.subcategories
     val gridColumns = UiTokens.SettingsGridColumns
@@ -512,6 +565,7 @@ internal fun SettingsSubcategoriesView(
             category = category,
             subtitle = focusedSubtitle,
             categoryAccent = categoryAccent,
+            categorySecondary = categorySecondary,
             searchGlyph = glyphs.search,
             isControllerMode = isControllerMode,
             onOpenSearch = {
@@ -556,12 +610,14 @@ internal fun SettingsSubcategoriesView(
                 ) { index, sub ->
                     val isFocused = subcategoryFocusActive && coord.focusedSettingsItemIndex == index
                     val statusBadge = subcategoryStatusBadge(sub, uiState)
+                    val subAccent = settingsSubcategoryAccentColor(sub)
+                    val subSecondary = settingsSubcategorySecondaryColor(sub)
                     SettingsVisualGridCard(
                         focusKey = "settings_subcategory_card_${sub.name}",
                         label = sub.label,
                         contentDescriptionText = "${sub.label}. $statusBadge. ${sub.description}",
-                        cardColor = categoryAccent,
-                        secondaryCardColor = categorySecondary,
+                        cardColor = subAccent,
+                        secondaryCardColor = subSecondary,
                         isFocused = isFocused,
                         isControllerMode = isControllerMode,
                         canAutoRequestFocus = subcategoryFocusActive,
@@ -574,11 +630,14 @@ internal fun SettingsSubcategoriesView(
                             .fillMaxWidth()
                             .height(cardHeight)
                             .testTag("settings_subcard_${sub.name.lowercase()}")
-                    ) { activeFocus ->
+                    ) { activeFocus, fillProgress ->
                         SettingsSubcategoryIllustration(
                             subcategory = sub,
-                            accentColor = Color.Unspecified,
+                            accentColor = subAccent,
+                            secondaryColor = subSecondary,
                             isFocused = activeFocus,
+                            fillProgress = fillProgress,
+                            isSingleScreenMode = isSingleScreenMode,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(
@@ -607,6 +666,7 @@ private fun SettingsSubcategoriesTopHeader(
     category: SettingsCategory,
     subtitle: String,
     categoryAccent: Color,
+    categorySecondary: Color,
     searchGlyph: String,
     isControllerMode: Boolean,
     onOpenSearch: () -> Unit,
@@ -696,7 +756,7 @@ private fun SettingsSubcategoriesTopHeader(
                     InfinityPillBadge(
                         text = "${category.subcategories.size} MENUS",
                         accent = categoryAccent,
-                        secondaryAccent = InfinityColors.SettingsSecondary,
+                        secondaryAccent = categorySecondary,
                         filled = false
                     )
                 }
@@ -709,7 +769,7 @@ private fun SettingsSubcategoriesTopHeader(
                         Brush.horizontalGradient(
                             listOf(
                                 categoryAccent.copy(alpha = 0.65f),
-                                InfinityColors.SettingsSecondary.copy(alpha = 0.35f),
+                                categorySecondary.copy(alpha = 0.35f),
                                 Color.Transparent
                             )
                         )

@@ -14,6 +14,72 @@ class ScreenScraperClient(
     private val client: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true }
 ) {
+    fun verifyCredentials(username: String, password: String): Result<String> {
+        val cleanUser = username.trim()
+        if (cleanUser.isBlank() || password.isBlank()) {
+            return Result.failure(IllegalArgumentException("Saved — enter both your ScreenScraper username and password to test."))
+        }
+        return runCatching {
+            val probeUrl = "https://api.screenscraper.fr/api2/jeuInfos.php".toHttpUrl().newBuilder()
+                .addQueryParameter("softname", "InfinityFE")
+                .addQueryParameter("output", "json")
+                .addQueryParameter("ssid", cleanUser)
+                .addQueryParameter("sspassword", password)
+                .addQueryParameter("systemeid", "1")
+                .addQueryParameter("romtype", "rom")
+                .addQueryParameter("romnom", "Sonic The Hedgehog.zip")
+                .build()
+            val req = Request.Builder()
+                .url(probeUrl)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val lower = raw.lowercase()
+                when {
+                    resp.code == 401 || resp.code == 403 ||
+                        lower.contains("erreur de login") ||
+                        lower.contains("identifiants utilisateur") ||
+                        lower.contains("wrong") ->
+                        error("Wrong ScreenScraper username or password.")
+                    resp.code == 429 ||
+                        lower.contains("maximum threads") ||
+                        lower.contains("quota") ||
+                        lower.contains("API closed".lowercase()) ->
+                        error("ScreenScraper is busy or your daily limit was reached — try again later.")
+                    !resp.isSuccessful && resp.code >= 500 ->
+                        error("ScreenScraper.fr is temporarily down (HTTP ${resp.code}).")
+                    lower.contains("identifiants développeur") || lower.contains("devid") ->
+                        // Note: user credentials were not rejected with 403 login error, or server requires registered dev quota
+                        "Saved login for $cleanUser • ScreenScraper reachable."
+                    resp.isSuccessful -> {
+                        val hasResponse = runCatching {
+                            json.parseToJsonElement(raw).jsonObject["response"] != null
+                        }.getOrDefault(false)
+                        if (hasResponse) {
+                            "Connected as $cleanUser! ScreenScraper login works."
+                        } else {
+                            "Connected! ScreenScraper accepted login for $cleanUser."
+                        }
+                    }
+                    else -> error("ScreenScraper rejected the test (HTTP ${resp.code}) — check your username and password.")
+                }
+            }
+        }.recoverCatching { err ->
+            val cause = err.cause ?: err
+            val plain = when (cause) {
+                is java.net.UnknownHostException, is java.net.ConnectException ->
+                    "Could not reach ScreenScraper.fr — check your Wi-Fi connection."
+                is java.net.SocketTimeoutException ->
+                    "ScreenScraper.fr took too long to answer — try again in a moment."
+                else -> cause.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not verify ScreenScraper login — check your username and password."
+            }
+            error(plain)
+        }
+    }
+
     fun scrape(
         systemId: Int,
         romFileName: String,

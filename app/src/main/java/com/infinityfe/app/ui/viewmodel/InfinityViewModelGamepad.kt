@@ -129,11 +129,15 @@ internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
                     true
                 }
                 SettingsSubcategory.PLATFORM_FOLDERS -> {
-                    coordinator.beginTextEdit("settings_platform_folder_search")
+                    coordinator.beginTextEdit("settings_plat_folder_search")
                     true
                 }
-                SettingsSubcategory.DIAGNOSTICS_LOGS -> {
-                    coordinator.beginTextEdit("settings_diagnostics_search")
+                SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> {
+                    coordinator.beginTextEdit("settings_android_app_search")
+                    true
+                }
+                SettingsSubcategory.ABOUT_OVERVIEW -> {
+                    coordinator.beginTextEdit("settings_about_logs_search")
                     true
                 }
                 else -> {
@@ -504,6 +508,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
                     coordinator.setPageSearchBarFocused(false)
                     true
                 }
+                GamepadAction.CYCLE_SORT -> {
+                    toggleAndroidAppSortOrder()
+                    true
+                }
                 GamepadAction.BACK -> {
                     if (coord.androidAppSearchQuery.isNotEmpty()) {
                         coordinator.setAndroidAppSearchQuery("")
@@ -571,6 +579,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             GamepadAction.FAVORITE -> {
                 selectedApp?.let { toggleAppFavorite(it.packageName); true } ?: false
             }
+            GamepadAction.CYCLE_SORT -> {
+                toggleAndroidAppSortOrder()
+                true
+            }
             GamepadAction.BACK -> {
                 if (coord.androidAppSearchQuery.isNotEmpty()) {
                     coordinator.setAndroidAppSearchQuery("")
@@ -592,6 +604,12 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             }
             GamepadAction.DOWN -> {
                 coordinator.setPageSearchBarFocused(false)
+                true
+            }
+            GamepadAction.CYCLE_SORT -> {
+                if (coord.openedConsoleId != null) {
+                    cycleSortOrder()
+                }
                 true
             }
             GamepadAction.BACK -> {
@@ -686,6 +704,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             cycleGameBrowseLayoutMode(1)
             true
         }
+        GamepadAction.CYCLE_SORT -> {
+            cycleSortOrder()
+            true
+        }
         GamepadAction.PREV_PLATFORM -> {
             cycleOpenedLibraryFolder(-1)
             true
@@ -742,6 +764,12 @@ private fun InfinityViewModel.handleRommGamepad(
             }
             GamepadAction.DOWN -> {
                 coordinator.setPageSearchBarFocused(false)
+                true
+            }
+            GamepadAction.CYCLE_SORT -> {
+                if (romm.openedPlatformId != null || romm.searchQuery.isNotBlank()) {
+                    cycleRommSortOrder()
+                }
                 true
             }
             GamepadAction.BACK -> {
@@ -862,6 +890,10 @@ private fun InfinityViewModel.handleRommGamepad(
         }
         GamepadAction.FAVORITE -> {
             cycleGameBrowseLayoutMode(1)
+            true
+        }
+        GamepadAction.CYCLE_SORT -> {
+            cycleRommSortOrder()
             true
         }
         GamepadAction.BACK -> {

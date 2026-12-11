@@ -31,7 +31,7 @@ fun plainEnglishGuideFor(
             ?: friendlyExplanationForCategory(category)
 
         val tip = focusedMeta.hint ?: when {
-            isEditingText -> "Type using the on-screen keyboard, then press Done to save or ${glyphs.back} to cancel."
+            isEditingText -> "Type using the on-screen keyboard, then press Next/Done or ${glyphs.back} to close."
             focusedMeta.opensSubpage -> "Press ${glyphs.confirm} to open this settings menu."
             focusedMeta.kind == SettingsControlKind.TEXT_FIELD -> "Press ${glyphs.confirm} to open the keyboard and edit."
             focusedMeta.kind == SettingsControlKind.STEPPER -> "Press Left or Right on the D-pad (or ${glyphs.confirm}) to switch options."
@@ -73,57 +73,43 @@ fun friendlyExplanationForCategory(category: SettingsCategory): String = when (c
     SettingsCategory.DISPLAY ->
         "Set up two-screen or single-screen layouts, swap Top and Bottom screens, tune pure black battery saving, and pin bottom bar shortcuts."
     SettingsCategory.ACCOUNTS ->
-        "Connect your personal home game server, track online game achievements, and download missing cover art and wide banners."
+        "Connect your personal home game server, track online game achievements, test cover & banner logins, and download missing artwork."
     SettingsCategory.EMULATORS ->
         "Match game players to your consoles, organize Android games and custom folders, turn on phone permissions, and set your main Home screen."
     SettingsCategory.CONTROLS ->
         "Pick your controller button icons, adjust vibration and thumbstick drift protection, customize page colors and cover glow, or re-run the setup guide."
     SettingsCategory.ABOUT ->
-        "Check your app version, game and play time totals, battery and screen health, problem reports, activity logs, and storage safety."
+        "View your app version, game and play time totals, battery and screen health, and filter or save safe activity logs in one place."
 }
 
 fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String? = when (subcategory) {
     // 1. Games & Storage
     SettingsSubcategory.STORAGE_AND_FOLDERS ->
-        "Pick your main games folder, turn on Full Folder Access for fast scanning, and automatically match standard console subfolders."
-    SettingsSubcategory.MEDIA_STORAGE ->
-        "Choose a custom folder to store downloaded game covers, banners, and screenshots, or auto-load artwork already in your folders."
+        "Pick your main games folder and downloaded covers folder, allow Full Folder Access for fast scanning, and match standard console subfolders."
     SettingsSubcategory.PLATFORM_FOLDERS ->
         "Pick a separate folder for any individual console that keeps its games outside your main games folder."
     SettingsSubcategory.LIBRARY_SCANNING ->
-        "Run a quick check for newly added games, or run a full check across every game folder."
-    SettingsSubcategory.LIBRARY_VISIBILITY ->
-        "Show games you previously hid from your lists and check your saved favorites and custom game lists."
+        "Run a quick check for newly added games, run a full check across every game folder, or reveal hidden games."
     SettingsSubcategory.BACKUP_AND_RESTORE ->
         "Save or restore a backup file of your settings, game lists, bottom bar shortcuts, and custom player picks while keeping passwords off the file."
 
     // 2. Screens & Dock
     SettingsSubcategory.DISPLAY_MODE ->
-        "Switch between using both screens at once or combining everything onto one screen."
-    SettingsSubcategory.SCREEN_SWAP ->
-        "Flip what appears on the Top and Bottom screens right away, or wake up the bottom companion screen."
+        "Switch between Dual-Screen and Single-Screen layouts, swap Top and Bottom screens, or wake up the bottom companion screen."
     SettingsSubcategory.IN_GAME_COMPANION ->
-        "Show your play timer, battery and memory info, and personal game notes on the Bottom screen while playing."
-    SettingsSubcategory.OLED_PROTECTION ->
-        "Turn the Bottom screen pure black while playing to save battery and hand the bottom screen over to two-screen games."
+        "Show your play timer and game notes on the Bottom screen while playing, start pure black to save battery, or hand over to two-screen games."
     SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
         "Turn on Auto-Hide for the bottom shortcut bar, pick 2 to 6 shortcut spots, and pin your favorite apps."
-    SettingsSubcategory.DISPLAY_DIAGNOSTICS ->
-        "Check connected screen sizes and refresh speeds, or choose which screen acts as the Bottom companion."
 
     // 3. Online & Artwork
     SettingsSubcategory.ROMM_ACCOUNT ->
-        "Connect to your personal home game server using your username and password or a personal access code."
-    SettingsSubcategory.ROMM_SYNC_OPTIONS ->
-        "Automatically download covers after server downloads finish, check Wi-Fi status, and clear finished download history."
+        "Connect and test your personal RomM game server, auto-download covers after downloads finish, or clear finished download history."
     SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT ->
-        "Sign in to track your online game trophies, total points, and Want-to-Play list."
+        "Sign in and test your RetroAchievements account to track online game trophies, total points, and your Want-to-Play list."
     SettingsSubcategory.ARTWORK_SCRAPERS ->
-        "Save optional extra cover and game summary logins safely inside your device's locked vault."
-    SettingsSubcategory.STEAMGRIDDB_SCRAPER ->
-        "Save an optional free wide-banner key to unlock crisp wide background banners and clear game logos."
+        "Connect and test ScreenScraper or SteamGridDB logins for richer game summaries, wide hero banners, and clear logos."
     SettingsSubcategory.ARTWORK_AND_SCRAPING ->
-        "Download missing box art in the background or refresh artwork across your entire game library."
+        "Download missing box art in the background, refresh all artwork, or auto-load covers already saved inside your game folders."
 
     // 4. Players & Android
     SettingsSubcategory.EMULATOR_AUTO_SETUP ->
@@ -131,41 +117,23 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
     SettingsSubcategory.MANAGE_ALL_EMULATORS ->
         "Browse every console in a clean two-column list with filter tabs and search to pick which player opens each system."
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS ->
-        "Browse installed Android apps, pin Android games into your main library, or hide apps you do not want to see."
-    SettingsSubcategory.CUSTOM_APP_FOLDERS ->
-        "Create color-coded folders for your Android apps so they appear right on your main console carousel."
+        "Create color-coded folders for your Android apps on your main console shelf, pin Android games, or hide apps you skip."
     SettingsSubcategory.SYSTEM_PERMISSIONS ->
-        "View and turn on phone permissions for fast folder reading, playtime tracking, download alerts, and smooth background play."
-    SettingsSubcategory.SYSTEM_LAUNCHER ->
-        "Make Infinity your main Home screen so pressing Home always brings you back, and check your overall setup readiness."
+        "Make Infinity your main Home screen and allow device permissions for fast folder reading, playtime tracking, alerts, and background reliability."
 
     // 5. Controls & Look
     SettingsSubcategory.CONTROLLER_MAPPING ->
-        "Choose Xbox, PlayStation, Nintendo, or plain button icons and pick your favorite console era button style."
-    SettingsSubcategory.INPUT_AND_HAPTICS ->
-        "Swap which physical button confirms and which goes back, and turn gentle controller vibration on or off."
+        "Choose Xbox, PlayStation, Nintendo, or plain button icons, swap physical Confirm and Back buttons, and toggle gentle controller vibration."
     SettingsSubcategory.ANALOG_SENSITIVITY ->
         "Adjust how far the left thumbstick must move before the highlight responds, preventing unwanted stick drift."
     SettingsSubcategory.APPEARANCE_AND_THEME ->
-        "Choose between separate colors for each of the 5 main pages or one unified color theme across the whole app."
-    SettingsSubcategory.DYNAMIC_BACKDROP_GLOW ->
-        "Softly blend colors from the highlighted game cover into the dark background while browsing your games."
+        "Choose between separate colors for each of the 5 main pages, one unified color theme everywhere, and soft cover-art background glow."
     SettingsSubcategory.SETUP_WIZARD_RESET ->
         "Restore default starting folder paths and run the 7-step startup setup guide again from Step 1."
 
-    // 6. About & Health
-    SettingsSubcategory.ABOUT_APP_VERSION ->
-        "See your app version, device model, Android version, and active screen layout."
-    SettingsSubcategory.ABOUT_LIBRARY_STATS ->
-        "See total games found, active consoles, total time played, favorites, and cover art coverage."
-    SettingsSubcategory.ABOUT_DEVICE_TELEMETRY ->
-        "Check live battery charge, Wi-Fi connection, Android version, and connected screen details."
-    SettingsSubcategory.ABOUT_CRASH_LOGS ->
-        "Read recorded problem notes and save a safe help report with all passwords removed."
-    SettingsSubcategory.DIAGNOSTICS_LOGS ->
-        "Filter and read activity notes across game launches, folder scans, and downloads, or export a safe help report."
-    SettingsSubcategory.ABOUT_STORAGE_HEALTH ->
-        "Check game and cover folder paths, Full Folder Access, library health, and locked password protection."
+    // 6. About & Activity Logs
+    SettingsSubcategory.ABOUT_OVERVIEW ->
+        "View your app version, library totals, and live device health, or filter and save password-free activity reports."
 
     null -> null
 }
@@ -193,7 +161,7 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Opens the per-console folder list if any console stores games outside your main games folder."
     key == "emu_auto_detect" ->
         "Checks your device for installed built-in game players first and standalone player apps second, picking clean defaults for each console."
-    key == "emu_auto_yield" || key == "disp_auto_yield" || key == "disp_auto_yield_oled" ->
+    key == "emu_auto_yield" || key == "disp_auto_yield" ->
         "Automatically hands the Bottom screen over when starting two-screen games like DS, 3DS, or Wii U."
     key == "emu_manage_all" ->
         "Opens a two-column console list with filter tabs and search to choose which game player runs each system."
@@ -221,12 +189,10 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Saves recorded problems, warnings, and activity notes to a file with passwords and personal keys automatically removed."
     key == "about_crash_clear" || key == "diag_clear" ->
         "Clears all stored problem, game launch, folder check, and sync notes after asking you to confirm."
-    key == "about_health_export_backup" || key == "sys_backup_export" ->
+    key == "about_health_export_backup" || key == "sys_backup_export" || key == "about_export_backup" ->
         "Saves your settings, game lists, bottom bar shortcuts, and custom picks to a backup file (passwords are left out)."
     key == "sys_backup_import" ->
         "Restores your settings, bottom bar shortcuts, game lists, and custom picks from a backup file after asking first."
-    key.startsWith("about_") ->
-        "Live status and version numbers read directly from your device and game library."
     key == "disp_sub_bottom_dock" || key == "dock_auto_hide" ->
         "When turned on, the bottom shortcut bar fades out when idle; swipe up or tap the bottom pill to bring it back."
     key == "dock_slot_count" ->
@@ -245,18 +211,26 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Adds light vibration clicks when moving through menus, turning pages, or starting games."
     key == "ctrl_deadzone" ->
         "Adjusts how far the left stick must tilt before the highlight moves, helping prevent unwanted drift."
+    key == "romm_connect" ->
+        "Saves your server details right away and tests the live connection to your RomM library."
     key == "romm_disconnect" ->
         "Signs out of your home game server and clears saved login info after asking first."
+    key == "ra_login" ->
+        "Saves your username and key right away and tests your live RetroAchievements connection."
     key == "ra_logout" ->
         "Signs out of your achievements account and deletes your saved personal key after asking first."
+    key == "scraper_ss_connect" ->
+        "Saves your ScreenScraper login right away and verifies your account live."
+    key == "scraper_sgdb_connect" ->
+        "Saves your SteamGridDB API key right away and verifies it live."
     key == "acc_romm_autoscrape" || key == "romm_auto_scrape" ->
         "Automatically downloads missing cover art and game info right after each game download finishes."
     key == "acc_clear_finished_downloads" ->
         "Clears completed, cancelled, and failed items from your Downloads list without deleting your game files."
+    key == "sys_home_settings" || key == "perm_home_launcher" ->
+        "Opens your device's Home App chooser so pressing the Home button returns straight to Infinity on both screens."
     key.startsWith("perm_") ->
         "Opens phone settings for this permission and updates the status badge as soon as you return."
-    key == "sys_home_settings" ->
-        "Opens your phone's Home App chooser so pressing Home always brings you back to Infinity."
     key.startsWith("pf_console_") || key.startsWith("plat_folder_") ->
         "Pick a custom folder for this console, or press the secondary button to reset to its standard folder."
     key.startsWith("pe_console_") ->

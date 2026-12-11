@@ -10,14 +10,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -36,22 +38,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ScreenMode
-import com.infinityfe.app.emulator.formatReadableStoragePath
-import com.infinityfe.app.ui.components.InfinityBrandMark
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.theme.InfinityBodyFont
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.InfinityMonoFont
-import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
-import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 
 /**
- * Secondary bottom display (3.92" 1240x1080) live preview card during Startup Setup Wizard.
- * Touch-only & controller-focus-neutral: tracks current step progress and configured values live.
+ * Secondary bottom display (3.92" 1240x1080) Large-Text Setup Checklist during Startup Setup Wizard.
+ * Strictly touch-only & controller-focus-neutral: shows bold, easy-to-read completed setup milestones.
  */
 @Composable
 fun SetupWizardBottomPreview(
@@ -61,208 +60,166 @@ fun SetupWizardBottomPreview(
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.isCompactHeight
     val wiz = uiState.coordinator.setupWizard
-    val accent = LocalAccentColor.current
     val step = wiz.currentStep.coerceIn(1, 7)
-    val meta = wizardStepMetaFor(step, accent)
+    val meta = wizardStepMetaFor(step)
     val settings = uiState.settings
     val perms = uiState.systemPermissions
     val detectedConsoles = remember(uiState.platforms) { uiState.platforms.count { it.gameCount > 0 } }
-    val romPath = remember(settings.romRootPath, settings.romRootTreeUri) {
-        formatReadableStoragePath(settings.romRootPath ?: InfinityViewModel.DEFAULT_ROM_ROOT_PATH, settings.romRootTreeUri)
+    val hasCustomStorage = !settings.romRootPath.isNullOrBlank() ||
+        !settings.romRootTreeUri.isNullOrBlank() ||
+        !settings.mediaRootPath.isNullOrBlank() ||
+        !settings.mediaRootTreeUri.isNullOrBlank()
+
+    val onlineSummary = when {
+        uiState.rommState.isConnected && uiState.raState.isLoggedIn -> "RomM & RetroAchievements Ready"
+        uiState.rommState.isConnected -> "RomM Server Connected"
+        uiState.raState.isLoggedIn -> "RetroAchievements (${uiState.raState.username})"
+        step > 6 -> "Optional — Skipped for Now"
+        else -> "Optional Home Server & Trophies"
     }
-    val mediaPath = remember(settings.mediaRootPath, settings.mediaRootTreeUri) {
-        formatReadableStoragePath(settings.mediaRootPath ?: InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH, settings.mediaRootTreeUri)
+    val onlineAccent = when {
+        uiState.raState.isLoggedIn && !uiState.rommState.isConnected -> InfinityColors.TrophyGold
+        else -> InfinityColors.CyberPurple
     }
 
     Box(
         modifier = modifier
             .testTag("setup_wizard_bottom_preview")
             .fillMaxSize()
-            .neonAmbientBackdrop(accent = accent)
-            .padding(if (compact) 12.dp else 16.dp)
+            .focusProperties { canFocus = false }
+            .neonAmbientBackdrop(accent = meta.accent)
+            .padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 12.dp else 16.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
         ) {
-            // Header Card with live step progress
-            InfinityCard(
-                isHighlighted = true,
-                accent = meta.accent,
-                cornerRadius = 16.dp,
-                contentPadding = PaddingValues(if (compact) 10.dp else 12.dp),
-                modifier = Modifier.fillMaxWidth()
+            // Bold Large-Text Progress Header (No COMPANION HUD bar)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        InfinityBrandMark(
-                            width = 22.dp,
-                            height = 12.dp,
-                            accent = meta.accent
-                        )
-                        Text(
-                            text = "COMPANION HUD • SETUP PREVIEW",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = InfinityMonoFont,
-                                letterSpacing = 1.0.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = meta.accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        InfinityIconBadge(
-                            icon = meta.icon,
-                            accent = meta.accent,
-                            isFocused = true,
-                            size = if (compact) 32.dp else 36.dp,
-                            iconSize = 18.dp
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Setup Preview",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "Step $step of 7 — ${meta.title}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = meta.accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        InfinityPillBadge(
-                            text = "${(step * 100) / 7}%",
-                            accent = meta.accent,
-                            filled = true,
-                            compact = true,
-                            monospace = true
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Step $step of 7 — ${meta.title}",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = InfinityDisplayFont,
+                            fontSize = if (compact) 19.sp else 21.sp,
+                            lineHeight = if (compact) 23.sp else 25.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    InfinityPillBadge(
+                        text = "SETUP CHECKLIST",
+                        accent = meta.accent,
+                        filled = true,
+                        compact = false
+                    )
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        for (idx in 1..7) {
-                            val stepBrush = when {
-                                idx == step -> Brush.horizontalGradient(
-                                    listOf(meta.accent, InfinityColors.HolographicViolet)
-                                )
-                                idx < step -> Brush.horizontalGradient(
-                                    listOf(meta.accent.copy(alpha = 0.55f), meta.accent.copy(alpha = 0.40f))
-                                )
-                                else -> Brush.horizontalGradient(
-                                    listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(stepBrush)
+                // Multi-color 7-segment progress bar matching each step's theme color
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    for (idx in 1..7) {
+                        val idxMeta = wizardStepMetaFor(idx)
+                        val stepBrush = when {
+                            idx == step -> Brush.horizontalGradient(
+                                listOf(meta.accent, meta.secondaryAccent)
+                            )
+                            idx < step -> Brush.horizontalGradient(
+                                listOf(idxMeta.accent.copy(alpha = 0.85f), idxMeta.secondaryAccent.copy(alpha = 0.72f))
+                            )
+                            else -> Brush.horizontalGradient(
+                                listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder)
                             )
                         }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(stepBrush)
+                        )
                     }
                 }
             }
 
-            // Live Configuration Snapshot Grid
-            InfinityCard(
-                isHighlighted = false,
-                accent = accent,
-                cornerRadius = 14.dp,
-                contentPadding = PaddingValues(if (compact) 10.dp else 12.dp),
+            // Large-Text Checklist of Setup Steps
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)
-                ) {
-                    PreviewStatusRow(
-                        icon = Icons.Rounded.DisplaySettings,
-                        label = "Screens & Home",
-                        value = "${if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single"} • Bottom Bar ${if (settings.autoHideBottomDock) "Auto-Hide" else "Always On"} • Home ${if (uiState.isDefaultHomeLauncher) "Active" else "Not Set"}",
-                        accent = InfinityColors.DownloadsAccent,
-                        highlighted = step == 2
-                    )
-                    PreviewStatusRow(
-                        icon = Icons.Rounded.Security,
-                        label = "Permissions",
-                        value = "Folder Access: ${if (perms.allFilesAccess) "Allowed" else "Needed"} (${perms.grantedCount}/${perms.totalCount} total)",
-                        accent = if (perms.allFilesAccess) InfinityColors.SettingsAccent else InfinityColors.Warning,
-                        highlighted = step == 3
-                    )
-                    PreviewStatusRow(
-                        icon = Icons.Rounded.FolderCopy,
-                        label = "Games & Artwork",
-                        value = "$romPath • $mediaPath",
-                        accent = InfinityColors.LocalLibraryAccent,
-                        highlighted = step == 4
-                    )
-                    PreviewStatusRow(
-                        icon = Icons.Rounded.SportsEsports,
-                        label = "Consoles & Players",
-                        value = "$detectedConsoles console(s) with games • Auto-pick ready",
-                        accent = InfinityColors.RaAccent,
-                        highlighted = step == 5
-                    )
-                    PreviewStatusRow(
-                        icon = Icons.Rounded.CloudDone,
-                        label = "Online Accounts",
-                        value = "RomM: ${if (uiState.rommState.isConnected) "Connected" else "Optional"} • RA: ${if (uiState.raState.isLoggedIn) uiState.raState.username else "Optional"}",
-                        accent = InfinityColors.RommAccent,
-                        highlighted = step == 6
-                    )
-                }
-            }
-
-            // Bottom Companion Hint Strip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    InfinityBrandMark(
-                        width = 24.dp,
-                        height = 14.dp,
-                        accent = accent
-                    )
-                    Text(
-                        text = "Controller controls top display",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1
-                    )
-                }
-                Text(
-                    text = "Hold [Select] 2s to Swap",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = InfinityMonoFont,
-                    color = InfinityColors.TextMuted,
-                    maxLines = 1
+                LargeWizardChecklistCard(
+                    icon = Icons.Rounded.DisplaySettings,
+                    title = "Screens & Home",
+                    statusText = "${if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single-Screen"}${if (uiState.isDefaultHomeLauncher) " • Home Active" else ""}",
+                    accent = InfinityColors.WizardSky,
+                    isCompleted = step > 2,
+                    isCurrent = step == 2
+                )
+                LargeWizardChecklistCard(
+                    icon = Icons.Rounded.Security,
+                    title = "Permissions",
+                    statusText = if (perms.allFilesAccess) {
+                        "Folder Access Allowed (${perms.grantedCount}/${perms.totalCount})"
+                    } else {
+                        "Folder Access Needed"
+                    },
+                    accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Warning,
+                    isCompleted = perms.allFilesAccess && step >= 3,
+                    isCurrent = step == 3,
+                    emeraldTintWhenDone = perms.allFilesAccess
+                )
+                LargeWizardChecklistCard(
+                    icon = Icons.Rounded.FolderCopy,
+                    title = "Game Folders",
+                    statusText = if (hasCustomStorage) "Custom Folders Selected" else "Default Infinity FE Folders",
+                    accent = InfinityColors.WizardTeal,
+                    isCompleted = step > 4,
+                    isCurrent = step == 4
+                )
+                LargeWizardChecklistCard(
+                    icon = Icons.Rounded.SportsEsports,
+                    title = "Game Players",
+                    statusText = if (detectedConsoles > 0) {
+                        "$detectedConsoles ${if (detectedConsoles == 1) "Console" else "Consoles"} Ready"
+                    } else {
+                        "Auto-Pick Ready for Games"
+                    },
+                    accent = InfinityColors.WizardCoral,
+                    isCompleted = step > 5,
+                    isCurrent = step == 5
+                )
+                LargeWizardChecklistCard(
+                    icon = Icons.Rounded.CloudDone,
+                    title = "Online Accounts",
+                    statusText = onlineSummary,
+                    accent = onlineAccent,
+                    isCompleted = step > 6 || uiState.rommState.isConnected || uiState.raState.isLoggedIn,
+                    isCurrent = step == 6
+                )
+                LargeWizardChecklistCard(
+                    icon = Icons.Rounded.RocketLaunch,
+                    title = "Ready to Play",
+                    statusText = if (step == 7) "Review & Launch Infinity FE" else "Finish Setup to Start Playing",
+                    accent = InfinityColors.NeonCyan,
+                    isCompleted = false,
+                    isCurrent = step == 7
                 )
             }
         }
@@ -270,44 +227,113 @@ fun SetupWizardBottomPreview(
 }
 
 @Composable
-private fun PreviewStatusRow(
+private fun LargeWizardChecklistCard(
     icon: ImageVector,
-    label: String,
-    value: String,
+    title: String,
+    statusText: String,
     accent: Color,
-    highlighted: Boolean
+    isCompleted: Boolean,
+    isCurrent: Boolean,
+    emeraldTintWhenDone: Boolean = false
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .wrapContentHeight(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val badgeColor = if (isCompleted) InfinityColors.Success else accent
+    val tintColor = when {
+        emeraldTintWhenDone -> InfinityColors.Success
+        isCurrent -> accent
+        isCompleted -> accent
+        else -> null
+    }
+    val tintStrength = when {
+        emeraldTintWhenDone -> 0.24f
+        isCurrent -> 0.24f
+        isCompleted -> 0.14f
+        else -> 0f
+    }
+
+    InfinityCard(
+        isHighlighted = isCurrent || emeraldTintWhenDone,
+        accent = if (emeraldTintWhenDone) InfinityColors.Success else accent,
+        cornerRadius = 14.dp,
+        containerColor = if (tintColor != null) {
+            InfinityColors.semanticGlassTop(tintColor, tintStrength)
+        } else {
+            InfinityColors.GlassSurfaceTop
+        },
+        containerBottomColor = if (tintColor != null) {
+            InfinityColors.semanticGlassBottom(tintColor, strength = tintStrength * 0.65f)
+        } else {
+            InfinityColors.GlassSurfaceBottom
+        },
+        restingBorderColor = when {
+            emeraldTintWhenDone -> InfinityColors.Success.copy(alpha = 0.68f)
+            isCurrent -> accent.copy(alpha = 0.72f)
+            isCompleted -> InfinityColors.Success.copy(alpha = 0.42f)
+            else -> null
+        },
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        InfinityIconBadge(
-            icon = icon,
-            accent = accent,
-            isFocused = highlighted,
-            size = 28.dp,
-            iconSize = 14.dp
-        )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 2.dp, end = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary
+            InfinityIconBadge(
+                icon = if (isCompleted) Icons.Rounded.CheckCircle else icon,
+                accent = badgeColor,
+                isFocused = isCurrent || isCompleted,
+                size = 38.dp,
+                iconSize = 20.dp,
+                cornerRadius = 11.dp
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
-                color = if (highlighted) accent else InfinityColors.TextMuted
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = InfinityDisplayFont,
+                        fontSize = 17.sp,
+                        lineHeight = 21.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (isCurrent || isCompleted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = InfinityBodyFont,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = when {
+                        emeraldTintWhenDone -> Color(0xFFD1FAE5)
+                        isCurrent -> InfinityColors.TextPrimary.copy(alpha = 0.92f)
+                        isCompleted -> InfinityColors.TextSecondary
+                        else -> InfinityColors.TextMuted
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (isCurrent) {
+                InfinityPillBadge(
+                    text = "NOW",
+                    accent = accent,
+                    filled = true,
+                    compact = true
+                )
+            } else if (isCompleted) {
+                InfinityPillBadge(
+                    text = "DONE",
+                    accent = InfinityColors.Success,
+                    filled = false,
+                    compact = true
+                )
+            }
         }
     }
 }

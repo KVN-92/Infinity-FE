@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +73,8 @@ private sealed class LazyDetailEntry(
     val onSecondary: (() -> Unit)? = null,
     val onOptions: (() -> Unit)? = null
 ) {
+    class AboutOverviewCard(id: String) : LazyDetailEntry(id, null)
+
     class Header(id: String, val title: String, val subtitle: String? = null) : LazyDetailEntry(id, null)
 
     class Search(
@@ -158,6 +161,7 @@ internal fun SettingsLazyDetailSubcategory(
             if (hasAnyPopulated) PlatformScopeFilter.Populated else PlatformScopeFilter.All
         )
     }
+    var logQuery by remember(subcategory) { mutableStateOf("") }
     var logFilter by remember(subcategory) { mutableStateOf<LogCategory?>(null) }
     var expandedLogId by remember(subcategory) { mutableStateOf<String?>(null) }
     var appQuery by remember(subcategory) { mutableStateOf("") }
@@ -175,6 +179,7 @@ internal fun SettingsLazyDetailSubcategory(
         uiState.appFolders,
         platformQuery,
         platformScope,
+        logQuery,
         logFilter,
         expandedLogId,
         appQuery,
@@ -282,25 +287,38 @@ internal fun SettingsLazyDetailSubcategory(
                 }
             }
 
-            SettingsSubcategory.DIAGNOSTICS_LOGS -> {
+            SettingsSubcategory.ABOUT_OVERVIEW -> {
                 val cats: List<LogCategory?> = listOf(null) + LogCategory.entries
-                val filteredLogs = if (logFilter == null) {
-                    uiState.diagnosticLogs
-                } else {
-                    uiState.diagnosticLogs.filter { it.category == logFilter }
-                }.take(60)
+                val q = logQuery.trim()
+                val filteredLogs = uiState.diagnosticLogs.filter { entry ->
+                    val matchesCat = logFilter == null || entry.category == logFilter
+                    val matchesQuery = q.isEmpty() ||
+                        entry.message.contains(q, ignoreCase = true) ||
+                        entry.tag.contains(q, ignoreCase = true) ||
+                        entry.details.contains(q, ignoreCase = true)
+                    matchesCat && matchesQuery
+                }.take(80)
+
                 buildList {
+                    add(LazyDetailEntry.AboutOverviewCard("about_overview_card"))
+                    add(
+                        LazyDetailEntry.Header(
+                            id = "about_actions_header",
+                            title = "Logs & Safe Backup",
+                            subtitle = "Save a password-free help report, export a settings backup, or inspect recent activity"
+                        )
+                    )
                     add(
                         LazyDetailEntry.Action(
                             id = "diag_export",
-                            title = "Save Activity Report (.txt)",
-                            subtitle = "${uiState.diagnosticLogs.size} / 250 recent notes (passwords removed)",
+                            title = "Save Safe Help Report (.txt)",
+                            subtitle = "${uiState.diagnosticLogs.size} / 250 recent notes (all passwords removed)",
                             iconKind = "export",
                             badgeText = "${glyphs.confirm} Save",
                             meta = FocusedSettingsItemMeta(
                                 key = "diag_export",
-                                title = "Save Activity Report (.txt)",
-                                description = "Saves a password-free help report to your device.",
+                                title = "Save Safe Help Report (.txt)",
+                                description = "Saves a password-free diagnostic report with launch, scan, and sync logs.",
                                 currentValue = "${uiState.diagnosticLogs.size} notes",
                                 kind = SettingsControlKind.ACTION,
                                 confirmLabel = "Save"
@@ -310,32 +328,70 @@ internal fun SettingsLazyDetailSubcategory(
                     )
                     add(
                         LazyDetailEntry.Action(
-                            id = "diag_clear",
-                            title = "Clear Activity Logs",
-                            subtitle = "Removes all saved crash, launch, and sync notes",
-                            enabled = uiState.diagnosticLogs.isNotEmpty(),
-                            isDestructive = true,
-                            iconKind = "delete",
-                            badgeText = "${glyphs.confirm} Clear",
+                            id = "about_export_backup",
+                            title = "Save Settings Backup",
+                            subtitle = "Export your settings, game lists, favorites, and dock shortcuts",
+                            iconKind = "backup",
+                            badgeText = "${glyphs.confirm} Backup",
                             meta = FocusedSettingsItemMeta(
-                                key = "diag_clear",
-                                title = "Clear Activity Logs",
-                                description = "Erases saved crash, launch, and sync notes.",
-                                currentValue = "${uiState.diagnosticLogs.size} notes",
+                                key = "about_export_backup",
+                                title = "Save Settings Backup",
+                                description = "Saves your settings, game lists, and custom picks into a portable backup file (passwords excluded).",
+                                currentValue = "Portable File",
                                 kind = SettingsControlKind.ACTION,
-                                confirmLabel = "Clear"
+                                confirmLabel = "Save"
                             ),
-                            onActivate = {
-                                onRequestConfirm(
-                                    SettingsConfirmRequest(
-                                        title = "Clear Activity Logs",
-                                        message = "Remove all ${uiState.diagnosticLogs.size} saved crash, launch, folder check, and sync notes?",
-                                        confirmLabel = "Clear Logs",
-                                        isDestructive = true,
-                                        onConfirm = actions.onClearDiagnosticLogs
+                            onActivate = actions.onExportBackup
+                        )
+                    )
+                    if (uiState.diagnosticLogs.isNotEmpty()) {
+                        add(
+                            LazyDetailEntry.Action(
+                                id = "diag_clear",
+                                title = "Clear Activity Logs",
+                                subtitle = "Remove all ${uiState.diagnosticLogs.size} saved crash, launch, and sync notes",
+                                isDestructive = true,
+                                iconKind = "delete",
+                                badgeText = "${glyphs.confirm} Clear",
+                                meta = FocusedSettingsItemMeta(
+                                    key = "diag_clear",
+                                    title = "Clear Activity Logs",
+                                    description = "Erases saved crash, launch, and sync notes.",
+                                    currentValue = "${uiState.diagnosticLogs.size} notes",
+                                    kind = SettingsControlKind.ACTION,
+                                    confirmLabel = "Clear"
+                                ),
+                                onActivate = {
+                                    onRequestConfirm(
+                                        SettingsConfirmRequest(
+                                            title = "Clear Activity Logs",
+                                            message = "Remove all ${uiState.diagnosticLogs.size} saved crash, launch, folder check, and sync notes?",
+                                            confirmLabel = "Clear Logs",
+                                            isDestructive = true,
+                                            onConfirm = actions.onClearDiagnosticLogs
+                                        )
                                     )
-                                )
-                            }
+                                }
+                            )
+                        )
+                    }
+                    add(
+                        LazyDetailEntry.Search(
+                            id = "about_logs_search",
+                            fieldId = "settings_about_logs_search",
+                            query = logQuery,
+                            placeholder = "Search activity logs...",
+                            onQueryChange = { logQuery = it },
+                            meta = FocusedSettingsItemMeta(
+                                key = "about_logs_search",
+                                title = "Search Activity Logs",
+                                description = "Press ${glyphs.confirm} to filter saved activity notes by message or area.",
+                                currentValue = logQuery.ifBlank { "All" },
+                                kind = SettingsControlKind.TEXT_FIELD,
+                                confirmLabel = "Keyboard",
+                                fieldId = "settings_about_logs_search"
+                            ),
+                            onActivate = { actions.onBeginTextEdit("settings_about_logs_search") }
                         )
                     )
                     add(
@@ -415,95 +471,93 @@ internal fun SettingsLazyDetailSubcategory(
                     matchesScope && matchesQuery
                 }
                 buildList {
-                    if (subcategory == SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS) {
-                        add(
-                            LazyDetailEntry.Header(
-                                id = "android_folders_header",
-                                title = "Custom Console Menu Folders",
-                                subtitle = "Folders appear on the Local Library console menu once 1+ app is added."
-                            )
+                    add(
+                        LazyDetailEntry.Header(
+                            id = "android_folders_header",
+                            title = "Custom Console Menu Folders",
+                            subtitle = "Folders appear on the Local Library console menu once 1+ app is added."
                         )
-                        add(
-                            LazyDetailEntry.Action(
-                                id = "android_create_folder",
-                                title = "Create Console Menu Folder",
-                                subtitle = "Group favorite Android apps cleanly into a custom carousel tile",
-                                iconKind = "add",
-                                badgeText = "${glyphs.confirm} Create",
-                                meta = FocusedSettingsItemMeta(
-                                    key = "android_create_folder",
-                                    title = "Create Custom Folder",
-                                    description = "Opens the folder creator to pick a folder name and highlight color.",
-                                    currentValue = "${uiState.appFolders.size} folders",
-                                    kind = SettingsControlKind.ACTION,
-                                    confirmLabel = "Create"
-                                ),
-                                onActivate = onShowCreateFolder
-                            )
+                    )
+                    add(
+                        LazyDetailEntry.Action(
+                            id = "android_create_folder",
+                            title = "Create Console Menu Folder",
+                            subtitle = "Group favorite Android apps cleanly into a custom carousel tile",
+                            iconKind = "add",
+                            badgeText = "${glyphs.confirm} Create",
+                            meta = FocusedSettingsItemMeta(
+                                key = "android_create_folder",
+                                title = "Create Custom Folder",
+                                description = "Opens the folder creator to pick a folder name and highlight color.",
+                                currentValue = "${uiState.appFolders.size} folders",
+                                kind = SettingsControlKind.ACTION,
+                                confirmLabel = "Create"
+                            ),
+                            onActivate = onShowCreateFolder
                         )
-                        if (uiState.appFolders.isEmpty()) {
-                            add(LazyDetailEntry.Info("android_folders_empty", "No custom folders created yet."))
-                        } else {
-                            uiState.appFolders.forEach { folderInfo ->
-                                val f = folderInfo.entity
-                                val openFolderOptions = {
-                                    onShowRowOptions(
-                                        RowOptionsState(
-                                            title = f.name,
-                                            subtitle = "${folderInfo.visibleAppCount} apps in folder",
-                                            options = listOf(
-                                                ConsoleOptionItem("apps", "Manage Folder Apps", "Add or remove apps in ${f.name}"),
-                                                ConsoleOptionItem("rename", "Rename & Color", "Change folder name or accent swatch"),
-                                                ConsoleOptionItem("delete", "Delete Folder", "Remove ${f.name}", isDestructive = true),
-                                                ConsoleOptionItem("cancel", "Close")
-                                            ),
-                                            onSelect = { opt ->
-                                                when (opt.id) {
-                                                    "apps" -> onPickFolderApps(f.id)
-                                                    "rename" -> onEditFolder(folderInfo)
-                                                    "delete" -> onRequestConfirm(
-                                                        SettingsConfirmRequest(
-                                                            title = "Delete Folder",
-                                                            message = "Delete custom console folder \"${f.name}\"? Installed apps stay on your device.",
-                                                            confirmLabel = "Delete",
-                                                            isDestructive = true,
-                                                            onConfirm = { actions.onDeleteAppFolder(f.id) }
-                                                        )
-                                                    )
-                                                }
-                                            }
-                                        )
-                                    )
-                                }
-                                add(
-                                    LazyDetailEntry.Action(
-                                        id = "android_folder_${f.id}",
+                    )
+                    if (uiState.appFolders.isEmpty()) {
+                        add(LazyDetailEntry.Info("android_folders_empty", "No custom folders created yet."))
+                    } else {
+                        uiState.appFolders.forEach { folderInfo ->
+                            val f = folderInfo.entity
+                            val openFolderOptions = {
+                                onShowRowOptions(
+                                    RowOptionsState(
                                         title = f.name,
-                                        subtitle = if (folderInfo.visibleAppCount == 0) {
-                                            "0 apps (add 1+ app to show on console menu)"
-                                        } else {
-                                            "${folderInfo.visibleAppCount} ${if (folderInfo.visibleAppCount == 1) "app" else "apps"}"
-                                        },
-                                        valueBadge = "Folder",
-                                        secondaryBadge = "${glyphs.favorite} Edit",
-                                        iconKind = "folder_color",
-                                        folderAccentHex = f.accentHex,
-                                        badgeText = "${glyphs.confirm} Apps",
-                                        meta = FocusedSettingsItemMeta(
-                                            key = "android_folder_${f.id}",
-                                            title = f.name,
-                                            description = "${glyphs.confirm}: Pick Apps • ${glyphs.favorite}: Rename/Color",
-                                            currentValue = "${folderInfo.visibleAppCount} apps",
-                                            kind = SettingsControlKind.ACTION,
-                                            confirmLabel = "Pick Apps",
-                                            secondaryLabel = "Rename"
+                                        subtitle = "${folderInfo.visibleAppCount} apps in folder",
+                                        options = listOf(
+                                            ConsoleOptionItem("apps", "Manage Folder Apps", "Add or remove apps in ${f.name}"),
+                                            ConsoleOptionItem("rename", "Rename & Color", "Change folder name or accent swatch"),
+                                            ConsoleOptionItem("delete", "Delete Folder", "Remove ${f.name}", isDestructive = true),
+                                            ConsoleOptionItem("cancel", "Close")
                                         ),
-                                        onActivate = { onPickFolderApps(f.id) },
-                                        onSecondary = { onEditFolder(folderInfo) },
-                                        onOptions = openFolderOptions
+                                        onSelect = { opt ->
+                                            when (opt.id) {
+                                                "apps" -> onPickFolderApps(f.id)
+                                                "rename" -> onEditFolder(folderInfo)
+                                                "delete" -> onRequestConfirm(
+                                                    SettingsConfirmRequest(
+                                                        title = "Delete Folder",
+                                                        message = "Delete custom console folder \"${f.name}\"? Installed apps stay on your device.",
+                                                        confirmLabel = "Delete",
+                                                        isDestructive = true,
+                                                        onConfirm = { actions.onDeleteAppFolder(f.id) }
+                                                    )
+                                                )
+                                            }
+                                        }
                                     )
                                 )
                             }
+                            add(
+                                LazyDetailEntry.Action(
+                                    id = "android_folder_${f.id}",
+                                    title = f.name,
+                                    subtitle = if (folderInfo.visibleAppCount == 0) {
+                                        "0 apps (add 1+ app to show on console menu)"
+                                    } else {
+                                        "${folderInfo.visibleAppCount} ${if (folderInfo.visibleAppCount == 1) "app" else "apps"}"
+                                    },
+                                    valueBadge = "Folder",
+                                    secondaryBadge = "${glyphs.favorite} Edit",
+                                    iconKind = "folder_color",
+                                    folderAccentHex = f.accentHex,
+                                    badgeText = "${glyphs.confirm} Apps",
+                                    meta = FocusedSettingsItemMeta(
+                                        key = "android_folder_${f.id}",
+                                        title = f.name,
+                                        description = "${glyphs.confirm}: Pick Apps • ${glyphs.favorite}: Rename/Color",
+                                        currentValue = "${folderInfo.visibleAppCount} apps",
+                                        kind = SettingsControlKind.ACTION,
+                                        confirmLabel = "Pick Apps",
+                                        secondaryLabel = "Rename"
+                                    ),
+                                    onActivate = { onPickFolderApps(f.id) },
+                                    onSecondary = { onEditFolder(folderInfo) },
+                                    onOptions = openFolderOptions
+                                )
+                            )
                         }
                     }
 
@@ -619,111 +673,16 @@ internal fun SettingsLazyDetailSubcategory(
                 }
             }
 
-            SettingsSubcategory.CUSTOM_APP_FOLDERS -> {
-                buildList {
-                    add(
-                        LazyDetailEntry.Header(
-                            id = "custom_folders_only_header",
-                            title = "Custom Console Menu Folders",
-                            subtitle = "Create, color-code, and populate folders displayed in the Local Library carousel"
-                        )
-                    )
-                    add(
-                        LazyDetailEntry.Action(
-                            id = "android_create_folder",
-                            title = "Create Console Menu Folder",
-                            subtitle = "Group favorite Android apps or utilities into a custom carousel tile",
-                            iconKind = "add",
-                            badgeText = "${glyphs.confirm} Create",
-                            meta = FocusedSettingsItemMeta(
-                                key = "android_create_folder",
-                                title = "Create Custom Folder",
-                                description = "Opens the folder creator to choose a name and highlight color.",
-                                currentValue = "${uiState.appFolders.size} folders",
-                                kind = SettingsControlKind.ACTION,
-                                confirmLabel = "Create"
-                            ),
-                            onActivate = onShowCreateFolder
-                        )
-                    )
-                    if (uiState.appFolders.isEmpty()) {
-                        add(
-                            LazyDetailEntry.Info(
-                                id = "custom_folders_empty",
-                                text = "No custom folders created yet. Press ${glyphs.confirm} on Create Console Menu Folder above to start."
-                            )
-                        )
-                    } else {
-                        uiState.appFolders.forEach { folderInfo ->
-                            val f = folderInfo.entity
-                            val openFolderOptions = {
-                                onShowRowOptions(
-                                    RowOptionsState(
-                                        title = f.name,
-                                        subtitle = "${folderInfo.visibleAppCount} apps in folder",
-                                        options = listOf(
-                                            ConsoleOptionItem("apps", "Manage Folder Apps", "Add or remove apps in ${f.name}"),
-                                            ConsoleOptionItem("rename", "Rename & Color", "Change folder name or accent swatch"),
-                                            ConsoleOptionItem("delete", "Delete Folder", "Remove ${f.name}", isDestructive = true),
-                                            ConsoleOptionItem("cancel", "Close")
-                                        ),
-                                        onSelect = { opt ->
-                                            when (opt.id) {
-                                                "apps" -> onPickFolderApps(f.id)
-                                                "rename" -> onEditFolder(folderInfo)
-                                                "delete" -> onRequestConfirm(
-                                                    SettingsConfirmRequest(
-                                                        title = "Delete Folder",
-                                                        message = "Delete custom console folder \"${f.name}\"? Installed apps stay on your device.",
-                                                        confirmLabel = "Delete",
-                                                        isDestructive = true,
-                                                        onConfirm = { actions.onDeleteAppFolder(f.id) }
-                                                    )
-                                                )
-                                            }
-                                        }
-                                    )
-                                )
-                            }
-                            add(
-                                LazyDetailEntry.Action(
-                                    id = "android_folder_${f.id}",
-                                    title = f.name,
-                                    subtitle = if (folderInfo.visibleAppCount == 0) {
-                                        "0 apps (add 1+ app to display on console menu)"
-                                    } else {
-                                        "${folderInfo.visibleAppCount} ${if (folderInfo.visibleAppCount == 1) "app" else "apps"}"
-                                    },
-                                    valueBadge = "Folder",
-                                    secondaryBadge = "${glyphs.favorite} Edit",
-                                    iconKind = "folder_color",
-                                    folderAccentHex = f.accentHex,
-                                    badgeText = "${glyphs.confirm} Apps",
-                                    meta = FocusedSettingsItemMeta(
-                                        key = "android_folder_${f.id}",
-                                        title = f.name,
-                                        description = "${glyphs.confirm}: Pick Apps • ${glyphs.favorite}: Rename/Color",
-                                        currentValue = "${folderInfo.visibleAppCount} apps",
-                                        kind = SettingsControlKind.ACTION,
-                                        confirmLabel = "Pick Apps",
-                                        secondaryLabel = "Rename"
-                                    ),
-                                    onActivate = { onPickFolderApps(f.id) },
-                                    onSecondary = { onEditFolder(folderInfo) },
-                                    onOptions = openFolderOptions
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
             else -> emptyList()
         }
     }
 
     val focusableEntries = remember(entries) {
-        entries.filter { it !is LazyDetailEntry.Header && it !is LazyDetailEntry.Info }
+        entries.filter {
+            it !is LazyDetailEntry.Header &&
+                it !is LazyDetailEntry.Info &&
+                it !is LazyDetailEntry.AboutOverviewCard
+        }
     }
     val focusedEntry = focusableEntries.getOrNull(
         coord.focusedSettingsItemIndex.coerceIn(0, (focusableEntries.size - 1).coerceAtLeast(0))
@@ -750,7 +709,11 @@ internal fun SettingsLazyDetailSubcategory(
         if (isActivePane && coord.settingsDetailFocused && focusedEntry != null) {
             val lazyIdx = entries.indexOfFirst { it.id == focusedEntry.id }
             if (lazyIdx >= 0) {
-                lazyListState.smartCenterScrollToItem(lazyIdx)
+                if (coord.focusedSettingsItemIndex == 0 && entries.firstOrNull() is LazyDetailEntry.AboutOverviewCard) {
+                    lazyListState.scrollToItem(0)
+                } else {
+                    lazyListState.smartCenterScrollToItem(lazyIdx)
+                }
             }
         }
     }
@@ -808,7 +771,7 @@ internal fun SettingsLazyDetailSubcategory(
                         val idx = scopes.indexOf(currentPlatformScope).coerceAtLeast(0)
                         platformScope = scopes[(idx + delta).mod(scopes.size)]
                     }
-                    SettingsSubcategory.DIAGNOSTICS_LOGS -> {
+                    SettingsSubcategory.ABOUT_OVERVIEW -> {
                         val cats: List<LogCategory?> = listOf(null) + LogCategory.entries
                         val idx = cats.indexOf(currentLogFilter).let { if (it >= 0) it else 0 }
                         logFilter = cats[(idx + delta).mod(cats.size)]
@@ -847,6 +810,12 @@ internal fun SettingsLazyDetailSubcategory(
             ) { _, entry ->
                 val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !modalOverlayActive && focusedEntry?.id == entry.id
                 when (entry) {
+                    is LazyDetailEntry.AboutOverviewCard -> {
+                        AboutOverviewSummaryCard(
+                            uiState = uiState,
+                            accent = accent
+                        )
+                    }
                     is LazyDetailEntry.Header -> {
                         ConsoleSettingsSectionHeader(title = entry.title, subtitle = entry.subtitle)
                     }
@@ -894,6 +863,7 @@ internal fun SettingsLazyDetailSubcategory(
                             "folder", "folder_color" -> Icons.Rounded.FolderSpecial
                             "refresh" -> Icons.Rounded.Refresh
                             "export" -> Icons.Rounded.Description
+                            "backup" -> Icons.Rounded.Upload
                             "delete" -> Icons.Rounded.Delete
                             "info" -> Icons.Rounded.Info
                             "game" -> Icons.Rounded.SportsEsports

@@ -20,7 +20,6 @@ import android.view.Display
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
-import android.view.inputmethod.InputMethodManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.activity.ComponentActivity
@@ -70,6 +69,7 @@ import com.infinityfe.app.display.shouldRestoreSecondaryOnPrimaryForeground
 import com.infinityfe.app.display.shouldSkipSecondaryRestoreOnMainResume
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
+import com.infinityfe.app.ui.components.PasswordVisibilityRegistry
 import com.infinityfe.app.ui.components.hideAndroidSoftKeyboard
 import com.infinityfe.app.ui.FavoriteHoldHeartHostOverlay
 import com.infinityfe.app.ui.GameDetailHostModal
@@ -967,19 +967,20 @@ class MainActivity : ComponentActivity() {
                 event = event,
                 swapConfirmBack = settings.swapConfirmBackButtons
             )
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-                (event.keyCode == KeyEvent.KEYCODE_BUTTON_A ||
-                 event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
-                 action == GamepadAction.CONFIRM ||
-                 event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
-                 event.keyCode == KeyEvent.KEYCODE_BACK ||
-                 action == GamepadAction.BACK)
+            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X &&
+                event.repeatCount == 0 &&
+                PasswordVisibilityRegistry.toggleFocusedIfPresent()
             ) {
-                return false
+                performControllerFeedback(GamepadAction.FAVORITE)
+                return true
             }
-            if (action == GamepadAction.BACK) {
+            if (action == GamepadAction.BACK ||
+                event.keyCode == KeyEvent.KEYCODE_BACK ||
+                event.keyCode == KeyEvent.KEYCODE_ESCAPE
+            ) {
                 clearFocusAndKeyboard?.invoke()
                 viewModel.endTextEdit()
+                performControllerFeedback(GamepadAction.BACK)
                 return true
             }
             if (action == GamepadAction.SEARCH && event.repeatCount == 0 &&
@@ -989,23 +990,21 @@ class MainActivity : ComponentActivity() {
                 viewModel.endTextEdit()
                 return true
             }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+                (action == GamepadAction.CONFIRM ||
+                 event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER)
+            ) {
+                return false
+            }
             if (KeyEvent.isGamepadButton(event.keyCode)) {
                 return true
             }
             return false
         }
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        val isAcceptingText = imm?.isAcceptingText == true
         val isImeVisible = ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        if (isAcceptingText || isImeVisible) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-                (event.keyCode == KeyEvent.KEYCODE_BUTTON_A ||
-                 event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
-                 event.keyCode == KeyEvent.KEYCODE_BUTTON_B ||
-                 event.keyCode == KeyEvent.KEYCODE_BACK)
-            ) {
-                return false
-            }
+        if (isImeVisible && (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) {
+            clearFocusAndKeyboard?.invoke()
+            return true
         }
         if (GamepadKeyMapper.isControllerSwitchKey(event)) {
             viewModel.onControllerInput()
@@ -1033,6 +1032,10 @@ class MainActivity : ComponentActivity() {
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X) {
+            if (event.repeatCount == 0 && PasswordVisibilityRegistry.toggleFocusedIfPresent()) {
+                performControllerFeedback(GamepadAction.FAVORITE)
+                return true
+            }
             val targetGame = viewModel.canHoldXToToggleFavorite(state)
             if (targetGame != null) {
                 if (event.repeatCount == 0 && favoriteHoldTracker.onDown(

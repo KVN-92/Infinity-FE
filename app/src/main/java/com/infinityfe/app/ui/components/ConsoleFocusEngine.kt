@@ -85,13 +85,26 @@ fun ConsoleFocusItem(
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
     shape: Shape = RoundedCornerShape(14.dp),
     focusedScale: Float = 1.06f,
-    containerColor: Color = InfinityColors.GlassSurfaceTop,
-    focusedContainerColor: Color = InfinityColors.tintedGlassTop(accent, focused = true),
+    containerColor: Color? = null,
+    containerBottomColor: Color? = null,
+    focusedContainerColor: Color? = null,
+    focusedContainerBottomColor: Color? = null,
+    restingBorderColor: Color? = null,
+    restingSecondaryBorderColor: Color? = null,
+    restingHaloAlpha: Float = 0f,
     canAutoRequestFocus: Boolean = true,
     bringIntoViewOnFocus: Boolean = false,
     onFocused: (() -> Unit)? = null,
     content: @Composable BoxScope.(isFocused: Boolean) -> Unit
 ) {
+    val resolvedContainerColor = containerColor ?: InfinityColors.GlassSurfaceTop
+    val resolvedContainerBottomColor = containerBottomColor ?: InfinityColors.GlassSurfaceBottom
+    val resolvedFocusedContainerColor = focusedContainerColor
+        ?: lerp(resolvedContainerColor, accent, 0.14f).copy(alpha = 0.95f)
+    val resolvedFocusedContainerBottomColor = focusedContainerBottomColor
+        ?: lerp(resolvedContainerBottomColor, secondaryAccent, 0.10f).copy(alpha = 0.97f)
+    val resolvedRestingBorderColor = restingBorderColor ?: InfinityColors.HairlineBorder
+    val resolvedRestingSecondaryBorderColor = restingSecondaryBorderColor ?: resolvedRestingBorderColor
     val focusRequester = remember(focusKey) { FocusRequester() }
     val bringIntoViewRequester = remember(focusKey) { BringIntoViewRequester() }
     var composeFocused by remember(focusKey) { mutableStateOf(false) }
@@ -128,10 +141,14 @@ fun ConsoleFocusItem(
             }
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                if (p > 0.01f) {
+                val haloStrength = lerpFloat(restingHaloAlpha, 0.26f, p)
+                if (haloStrength > 0.01f) {
                     val outline = shape.createOutline(size, layoutDirection, this)
                     val haloBrush = Brush.linearGradient(
-                        colors = listOf(accent.copy(alpha = 0.24f * p), secondaryAccent.copy(alpha = 0.20f * p))
+                        colors = listOf(
+                            accent.copy(alpha = haloStrength),
+                            secondaryAccent.copy(alpha = haloStrength * 0.82f)
+                        )
                     )
                     drawOutline(
                         outline = outline,
@@ -147,12 +164,8 @@ fun ConsoleFocusItem(
             .clip(shape)
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                val topBg = lerp(containerColor, focusedContainerColor, p)
-                val botBg = lerp(
-                    InfinityColors.GlassSurfaceBottom,
-                    InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true),
-                    p
-                )
+                val topBg = lerp(resolvedContainerColor, resolvedFocusedContainerColor, p)
+                val botBg = lerp(resolvedContainerBottomColor, resolvedFocusedContainerBottomColor, p)
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(topBg, botBg)
@@ -163,13 +176,14 @@ fun ConsoleFocusItem(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.dp.toPx(), 2.dp.toPx(), p)
+                val restingWidth = if (restingHaloAlpha > 0f) 1.35.dp.toPx() else 1.dp.toPx()
+                val borderW = lerpFloat(restingWidth, 2.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            lerp(InfinityColors.HairlineBorder, accent, p),
-                            lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                            lerp(resolvedRestingBorderColor, accent, p),
+                            lerp(resolvedRestingSecondaryBorderColor, secondaryAccent, p)
                         )
                     ),
                     style = Stroke(width = borderW)
@@ -189,9 +203,9 @@ fun ConsoleFocusItem(
 }
 
 /**
- * Shared neutral dark OLED card on deep foundations:
- * precision medium curves (12–14dp), blueprint hairline border unfocused, and
- * diagonal Cyan->Violet 1.85dp luminous focus ring + outer halo on focus.
+ * Shared neutral or semantic-tinted dark OLED card on deep foundations:
+ * precision medium curves (12–14dp), blueprint hairline or custom tinted border unfocused, and
+ * diagonal 1.85dp luminous focus ring + outer halo on focus.
  */
 @Composable
 fun InfinityCard(
@@ -201,6 +215,10 @@ fun InfinityCard(
     isSelected: Boolean = false,
     accent: Color = LocalAccentColor.current,
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
+    containerColor: Color? = null,
+    containerBottomColor: Color? = null,
+    restingBorderColor: Color? = null,
+    restingSecondaryBorderColor: Color? = null,
     cornerRadius: Dp = 14.dp,
     shape: Shape = RoundedCornerShape(cornerRadius),
     focusedScale: Float = 1.015f,
@@ -209,6 +227,10 @@ fun InfinityCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val resolvedTopColor = containerColor ?: InfinityColors.GlassSurfaceTop
+    val resolvedBottomColor = containerBottomColor ?: InfinityColors.GlassSurfaceBottom
+    val resolvedBorderColor = restingBorderColor ?: InfinityColors.HairlineBorder
+    val resolvedSecondaryBorderColor = restingSecondaryBorderColor ?: resolvedBorderColor
     val highlighted = isHighlighted || isSelected
     val scaleState = animateFloatAsState(
         targetValue = if (isFocused) focusedScale else 1f,
@@ -250,13 +272,13 @@ fun InfinityCard(
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val topBg = lerp(
-                    InfinityColors.GlassSurfaceTop,
-                    InfinityColors.tintedGlassTop(accent, focused = true),
+                    resolvedTopColor,
+                    lerp(resolvedTopColor, accent, 0.12f).copy(alpha = 0.95f),
                     p
                 ).let { c -> c.copy(alpha = (c.alpha * surfaceAlpha).coerceIn(0f, 1f)) }
                 val botBg = lerp(
-                    InfinityColors.GlassSurfaceBottom,
-                    InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true),
+                    resolvedBottomColor,
+                    lerp(resolvedBottomColor, secondaryAccent, 0.08f).copy(alpha = 0.97f),
                     p
                 ).let { c -> c.copy(alpha = (c.alpha * surfaceAlpha).coerceIn(0f, 1f)) }
                 drawRect(
@@ -274,8 +296,8 @@ fun InfinityCard(
                     outline = outline,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            lerp(InfinityColors.HairlineBorder.copy(alpha = 0.92f), accent, p),
-                            lerp(InfinityColors.HairlineBorder.copy(alpha = 0.72f), secondaryAccent, p)
+                            lerp(resolvedBorderColor.copy(alpha = 0.92f), accent, p),
+                            lerp(resolvedSecondaryBorderColor.copy(alpha = 0.78f), secondaryAccent, p)
                         )
                     ),
                     style = Stroke(width = borderW)

@@ -25,7 +25,21 @@ enum class GameSortOrder(val label: String) {
     TITLE_DESC("Title Z–A"),
     RECENTLY_PLAYED("Recently Played"),
     MOST_PLAYED("Most Played"),
-    RELEASE_DATE("Release Date")
+    RELEASE_DATE("Release Date");
+
+    companion object {
+        val L3_CYCLE: List<GameSortOrder> = listOf(
+            TITLE_ASC,
+            TITLE_DESC,
+            RECENTLY_PLAYED,
+            RELEASE_DATE
+        )
+
+        fun nextInL3Cycle(current: GameSortOrder): GameSortOrder {
+            val idx = L3_CYCLE.indexOf(current)
+            return if (idx < 0) TITLE_ASC else L3_CYCLE[(idx + 1) % L3_CYCLE.size]
+        }
+    }
 }
 
 enum class GameBrowseLayoutMode(val label: String) {
@@ -197,6 +211,7 @@ data class DualScreenUiState(
     val selectedCollectionId: Long? = null,
     val searchQuery: String = "",
     val sortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
+    val recentFolderSortOverridden: Boolean = false,
     val filterRegion: String? = null,
     val filterOnlyFavorites: Boolean = false,
     val rommSortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
@@ -206,6 +221,7 @@ data class DualScreenUiState(
     val detailModalFocusIndex: Int = 0,
     val androidAppTab: AndroidAppFilterTab = AndroidAppFilterTab.ALL,
     val androidAppSearchQuery: String = "",
+    val androidAppSortDescending: Boolean = false,
     val selectedAndroidAppPackage: String? = null,
     val highlightedRaGameId: Int? = null,
     val selectedRaAchievementId: Int? = null,
@@ -298,7 +314,9 @@ data class SetupWizardUiState(
     val saveConfigBackupOnLaunch: Boolean = true,
     val editingPlatformId: String? = null,
     val editingOnlineService: String? = null,
-    val lastBackupSavedMessage: String? = null
+    val lastBackupSavedMessage: String? = null,
+    val editedSteps: Set<Int> = emptySet(),
+    val step3BaselinePermMask: Int? = null
 )
 
 class DualScreenCoordinator(
@@ -352,7 +370,8 @@ class DualScreenCoordinator(
             current.copy(
                 activeSection = FrontendSection.LOCAL_LIBRARY,
                 localLibraryViewMode = mode,
-                openedConsoleId = if (mode == LocalLibraryViewMode.CONSOLES) current.openedConsoleId else null
+                openedConsoleId = if (mode == LocalLibraryViewMode.CONSOLES) current.openedConsoleId else null,
+                recentFolderSortOverridden = if (mode == LocalLibraryViewMode.RECENT) false else current.recentFolderSortOverridden
             )
         }
     }
@@ -462,7 +481,8 @@ class DualScreenCoordinator(
                 openedConsoleId = consoleId,
                 highlightedConsoleId = consoleId,
                 rememberedConsoleIdByTier = updatedTierMemory,
-                selectedPlatformId = if (!isFolderTile) consoleId else current.selectedPlatformId
+                selectedPlatformId = if (!isFolderTile) consoleId else current.selectedPlatformId,
+                recentFolderSortOverridden = if (consoleId == RECENT_FOLDER_ID) false else current.recentFolderSortOverridden
             )
         }
     }
@@ -473,7 +493,8 @@ class DualScreenCoordinator(
                 current.openedConsoleId != null -> current.copy(
                     highlightedConsoleId = current.openedConsoleId,
                     openedConsoleId = null,
-                    localLibraryViewMode = LocalLibraryViewMode.CONSOLES
+                    localLibraryViewMode = LocalLibraryViewMode.CONSOLES,
+                    recentFolderSortOverridden = false
                 )
                 current.openedConsoleCategory != null -> current.copy(
                     highlightedConsoleId = current.openedConsoleCategory.id,
@@ -496,7 +517,8 @@ class DualScreenCoordinator(
                 openedConsoleCategory = null,
                 openedConsoleId = null,
                 highlightedConsoleId = null,
-                localLibraryViewMode = LocalLibraryViewMode.CONSOLES
+                localLibraryViewMode = LocalLibraryViewMode.CONSOLES,
+                recentFolderSortOverridden = false
             )
         }
     }
@@ -526,15 +548,36 @@ class DualScreenCoordinator(
     }
 
     fun setSortOrder(order: GameSortOrder) {
-        _state.update { it.copy(sortOrder = order) }
+        _state.update { current ->
+            val inRecent = current.openedConsoleId == RECENT_FOLDER_ID ||
+                (current.openedConsoleId == null && current.localLibraryViewMode == LocalLibraryViewMode.RECENT)
+            current.copy(
+                sortOrder = order,
+                recentFolderSortOverridden = if (inRecent) true else current.recentFolderSortOverridden
+            )
+        }
     }
 
     fun cycleSortOrder() {
-        val values = GameSortOrder.entries
         _state.update { current ->
-            val next = values[(values.indexOf(current.sortOrder) + 1) % values.size]
-            current.copy(sortOrder = next)
+            val inRecent = current.openedConsoleId == RECENT_FOLDER_ID ||
+                (current.openedConsoleId == null && current.localLibraryViewMode == LocalLibraryViewMode.RECENT)
+            if (inRecent && !current.recentFolderSortOverridden) {
+                current.copy(
+                    sortOrder = GameSortOrder.TITLE_ASC,
+                    recentFolderSortOverridden = true
+                )
+            } else {
+                current.copy(
+                    sortOrder = GameSortOrder.nextInL3Cycle(current.sortOrder),
+                    recentFolderSortOverridden = if (inRecent) true else current.recentFolderSortOverridden
+                )
+            }
         }
+    }
+
+    fun toggleAndroidAppSortOrder() {
+        _state.update { it.copy(androidAppSortDescending = !it.androidAppSortDescending) }
     }
 
     fun setFilterRegion(region: String?) {
@@ -550,15 +593,8 @@ class DualScreenCoordinator(
     }
 
     fun cycleRommSortOrder() {
-        val allowed = listOf(
-            GameSortOrder.TITLE_ASC,
-            GameSortOrder.TITLE_DESC,
-            GameSortOrder.RELEASE_DATE
-        )
         _state.update { current ->
-            val idx = allowed.indexOf(current.rommSortOrder)
-            val next = if (idx < 0) allowed.first() else allowed[(idx + 1) % allowed.size]
-            current.copy(rommSortOrder = next)
+            current.copy(rommSortOrder = GameSortOrder.nextInL3Cycle(current.rommSortOrder))
         }
     }
 
@@ -875,20 +911,36 @@ class DualScreenCoordinator(
                     current.rememberedDetailIndexByCategory
                 }
                 val targetCount = category.subcategories.size
-                val rawIdx = updatedCatMem[category] ?: 0
-                val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
-                current.copy(
-                    selectedSettingsCategory = category,
-                    selectedSettingsSubcategory = null,
-                    focusedSettingsCategory = category,
-                    rememberedDetailIndexByCategory = updatedCatMem,
-                    settingsDetailFocused = true,
-                    settingsDetailItemCount = targetCount,
-                    focusedSettingsItemIndex = restoredIdx,
-                    focusedSettingsItemMeta = null,
-                    settingsGridPositions = null,
-                    activeTextEditId = null
-                )
+                if (targetCount == 1) {
+                    val soleSub = category.subcategories.first()
+                    val restoredSubIdx = current.rememberedDetailIndexBySubcategory[soleSub] ?: 0
+                    current.copy(
+                        selectedSettingsCategory = category,
+                        selectedSettingsSubcategory = soleSub,
+                        focusedSettingsCategory = category,
+                        rememberedDetailIndexByCategory = updatedCatMem,
+                        settingsDetailFocused = true,
+                        focusedSettingsItemIndex = restoredSubIdx,
+                        focusedSettingsItemMeta = null,
+                        settingsGridPositions = null,
+                        activeTextEditId = null
+                    )
+                } else {
+                    val rawIdx = updatedCatMem[category] ?: 0
+                    val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
+                    current.copy(
+                        selectedSettingsCategory = category,
+                        selectedSettingsSubcategory = null,
+                        focusedSettingsCategory = category,
+                        rememberedDetailIndexByCategory = updatedCatMem,
+                        settingsDetailFocused = true,
+                        settingsDetailItemCount = targetCount,
+                        focusedSettingsItemIndex = restoredIdx,
+                        focusedSettingsItemMeta = null,
+                        settingsGridPositions = null,
+                        activeTextEditId = null
+                    )
+                }
             }
         }
     }
@@ -900,22 +952,37 @@ class DualScreenCoordinator(
                 if (activeSub != null) {
                     val parent = SettingsCategory.parentOf(activeSub)
                     val targetCount = parent.subcategories.size
-                    val fallbackSubIdx = parent.subcategories.indexOf(activeSub).coerceAtLeast(0)
                     val updatedSubMem = current.rememberedDetailIndexBySubcategory + (activeSub to current.focusedSettingsItemIndex)
-                    val rawIdx = current.rememberedDetailIndexByCategory[parent] ?: fallbackSubIdx
-                    val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
-                    current.copy(
-                        selectedSettingsCategory = parent,
-                        selectedSettingsSubcategory = null,
-                        focusedSettingsCategory = parent,
-                        rememberedDetailIndexBySubcategory = updatedSubMem,
-                        settingsDetailFocused = true,
-                        settingsDetailItemCount = targetCount,
-                        focusedSettingsItemIndex = restoredIdx,
-                        focusedSettingsItemMeta = null,
-                        settingsGridPositions = null,
-                        activeTextEditId = null
-                    )
+                    if (targetCount <= 1) {
+                        current.copy(
+                            selectedSettingsCategory = null,
+                            selectedSettingsSubcategory = null,
+                            focusedSettingsCategory = parent,
+                            rememberedDetailIndexBySubcategory = updatedSubMem,
+                            settingsDetailFocused = false,
+                            settingsDetailItemCount = 0,
+                            focusedSettingsItemIndex = 0,
+                            focusedSettingsItemMeta = null,
+                            settingsGridPositions = null,
+                            activeTextEditId = null
+                        )
+                    } else {
+                        val fallbackSubIdx = parent.subcategories.indexOf(activeSub).coerceAtLeast(0)
+                        val rawIdx = current.rememberedDetailIndexByCategory[parent] ?: fallbackSubIdx
+                        val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
+                        current.copy(
+                            selectedSettingsCategory = parent,
+                            selectedSettingsSubcategory = null,
+                            focusedSettingsCategory = parent,
+                            rememberedDetailIndexBySubcategory = updatedSubMem,
+                            settingsDetailFocused = true,
+                            settingsDetailItemCount = targetCount,
+                            focusedSettingsItemIndex = restoredIdx,
+                            focusedSettingsItemMeta = null,
+                            settingsGridPositions = null,
+                            activeTextEditId = null
+                        )
+                    }
                 } else {
                     current.copy(
                         selectedSettingsSubcategory = null,
@@ -1152,20 +1219,36 @@ class DualScreenCoordinator(
             val idx = categories.indexOf(currentCat).coerceAtLeast(0)
             val next = categories[(idx + delta).mod(categories.size)]
             val targetCount = next.subcategories.size
-            val rawIdx = updatedCatMem[next] ?: 0
-            val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
-            current.copy(
-                selectedSettingsCategory = next,
-                focusedSettingsCategory = next,
-                selectedSettingsSubcategory = null,
-                rememberedDetailIndexByCategory = updatedCatMem,
-                settingsDetailFocused = true,
-                settingsDetailItemCount = targetCount,
-                focusedSettingsItemIndex = restoredIdx,
-                focusedSettingsItemMeta = null,
-                settingsGridPositions = null,
-                activeTextEditId = null
-            )
+            if (targetCount == 1) {
+                val soleSub = next.subcategories.first()
+                val restoredSubIdx = current.rememberedDetailIndexBySubcategory[soleSub] ?: 0
+                current.copy(
+                    selectedSettingsCategory = next,
+                    focusedSettingsCategory = next,
+                    selectedSettingsSubcategory = soleSub,
+                    rememberedDetailIndexByCategory = updatedCatMem,
+                    settingsDetailFocused = true,
+                    focusedSettingsItemIndex = restoredSubIdx,
+                    focusedSettingsItemMeta = null,
+                    settingsGridPositions = null,
+                    activeTextEditId = null
+                )
+            } else {
+                val rawIdx = updatedCatMem[next] ?: 0
+                val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
+                current.copy(
+                    selectedSettingsCategory = next,
+                    focusedSettingsCategory = next,
+                    selectedSettingsSubcategory = null,
+                    rememberedDetailIndexByCategory = updatedCatMem,
+                    settingsDetailFocused = true,
+                    settingsDetailItemCount = targetCount,
+                    focusedSettingsItemIndex = restoredIdx,
+                    focusedSettingsItemMeta = null,
+                    settingsGridPositions = null,
+                    activeTextEditId = null
+                )
+            }
         }
     }
 
@@ -1185,24 +1268,39 @@ class DualScreenCoordinator(
                 )
             } else {
                 val category = current.selectedSettingsCategory ?: current.focusedSettingsCategory
-                val rawIdx = current.rememberedDetailIndexByCategory[category] ?: 0
                 val targetCount = category.subcategories.size
-                val restoredIdx = if (targetCount > 0) {
-                    rawIdx.coerceIn(0, targetCount - 1)
+                if (targetCount == 1) {
+                    val soleSub = category.subcategories.first()
+                    val restoredSubIdx = current.rememberedDetailIndexBySubcategory[soleSub] ?: 0
+                    current.copy(
+                        selectedSettingsCategory = category,
+                        selectedSettingsSubcategory = soleSub,
+                        focusedSettingsCategory = category,
+                        settingsDetailFocused = true,
+                        focusedSettingsItemIndex = restoredSubIdx,
+                        focusedSettingsItemMeta = null,
+                        settingsGridPositions = null,
+                        activeTextEditId = null
+                    )
                 } else {
-                    rawIdx.coerceAtLeast(0)
+                    val rawIdx = current.rememberedDetailIndexByCategory[category] ?: 0
+                    val restoredIdx = if (targetCount > 0) {
+                        rawIdx.coerceIn(0, targetCount - 1)
+                    } else {
+                        rawIdx.coerceAtLeast(0)
+                    }
+                    current.copy(
+                        selectedSettingsCategory = category,
+                        selectedSettingsSubcategory = null,
+                        focusedSettingsCategory = category,
+                        settingsDetailFocused = true,
+                        settingsDetailItemCount = targetCount,
+                        focusedSettingsItemIndex = restoredIdx,
+                        focusedSettingsItemMeta = null,
+                        settingsGridPositions = null,
+                        activeTextEditId = null
+                    )
                 }
-                current.copy(
-                    selectedSettingsCategory = category,
-                    selectedSettingsSubcategory = null,
-                    focusedSettingsCategory = category,
-                    settingsDetailFocused = true,
-                    settingsDetailItemCount = targetCount,
-                    focusedSettingsItemIndex = restoredIdx,
-                    focusedSettingsItemMeta = null,
-                    settingsGridPositions = null,
-                    activeTextEditId = null
-                )
             }
         }
     }
@@ -1471,23 +1569,38 @@ class DualScreenCoordinator(
                     val savedSub = it.selectedSettingsSubcategory!!
                     val parent = SettingsCategory.parentOf(savedSub)
                     val targetCount = parent.subcategories.size
-                    val fallbackSubIdx = parent.subcategories.indexOf(savedSub).coerceAtLeast(0)
                     val savedSubIdx = it.focusedSettingsItemIndex
                     val updatedSubMem = it.rememberedDetailIndexBySubcategory + (savedSub to savedSubIdx)
-                    val rawCatIdx = it.rememberedDetailIndexByCategory[parent] ?: fallbackSubIdx
-                    val restoredCatIdx = if (targetCount > 0) rawCatIdx.coerceIn(0, targetCount - 1) else 0
-                    it.copy(
-                        selectedSettingsCategory = parent,
-                        focusedSettingsCategory = parent,
-                        selectedSettingsSubcategory = null,
-                        rememberedDetailIndexBySubcategory = updatedSubMem,
-                        settingsDetailFocused = true,
-                        settingsDetailItemCount = targetCount,
-                        focusedSettingsItemIndex = restoredCatIdx,
-                        focusedSettingsItemMeta = null,
-                        settingsGridPositions = null,
-                        activeTextEditId = null
-                    )
+                    if (targetCount <= 1) {
+                        it.copy(
+                            selectedSettingsCategory = null,
+                            focusedSettingsCategory = parent,
+                            selectedSettingsSubcategory = null,
+                            rememberedDetailIndexBySubcategory = updatedSubMem,
+                            settingsDetailFocused = false,
+                            settingsDetailItemCount = 0,
+                            focusedSettingsItemIndex = 0,
+                            focusedSettingsItemMeta = null,
+                            settingsGridPositions = null,
+                            activeTextEditId = null
+                        )
+                    } else {
+                        val fallbackSubIdx = parent.subcategories.indexOf(savedSub).coerceAtLeast(0)
+                        val rawCatIdx = it.rememberedDetailIndexByCategory[parent] ?: fallbackSubIdx
+                        val restoredCatIdx = if (targetCount > 0) rawCatIdx.coerceIn(0, targetCount - 1) else 0
+                        it.copy(
+                            selectedSettingsCategory = parent,
+                            focusedSettingsCategory = parent,
+                            selectedSettingsSubcategory = null,
+                            rememberedDetailIndexBySubcategory = updatedSubMem,
+                            settingsDetailFocused = true,
+                            settingsDetailItemCount = targetCount,
+                            focusedSettingsItemIndex = restoredCatIdx,
+                            focusedSettingsItemMeta = null,
+                            settingsGridPositions = null,
+                            activeTextEditId = null
+                        )
+                    }
                 }
                 true
             }
@@ -2033,7 +2146,45 @@ class DualScreenCoordinator(
     }
 
     fun setWizardCreateConsoleSubfolders(enabled: Boolean) {
-        _state.update { it.copy(setupWizard = it.setupWizard.copy(createConsoleSubfolders = enabled)) }
+        _state.update {
+            val wiz = it.setupWizard
+            it.copy(
+                setupWizard = wiz.copy(
+                    createConsoleSubfolders = enabled,
+                    editedSteps = wiz.editedSteps + 4
+                )
+            )
+        }
+    }
+
+    fun markWizardStepEdited(step: Int) {
+        val clamped = step.coerceIn(1, 7)
+        _state.update { current ->
+            if (clamped in current.setupWizard.editedSteps) {
+                current
+            } else {
+                current.copy(
+                    setupWizard = current.setupWizard.copy(
+                        editedSteps = current.setupWizard.editedSteps + clamped
+                    )
+                )
+            }
+        }
+    }
+
+    fun syncWizardStep3PermSnapshot(mask: Int) {
+        _state.update { current ->
+            val wiz = current.setupWizard
+            if (wiz.currentStep != 3) {
+                current
+            } else if (wiz.step3BaselinePermMask == null) {
+                current.copy(setupWizard = wiz.copy(step3BaselinePermMask = mask))
+            } else if ((mask and wiz.step3BaselinePermMask.inv()) != 0 && 3 !in wiz.editedSteps) {
+                current.copy(setupWizard = wiz.copy(editedSteps = wiz.editedSteps + 3))
+            } else {
+                current
+            }
+        }
     }
 
     fun setWizardScanAndScrapeOnLaunch(enabled: Boolean) {
