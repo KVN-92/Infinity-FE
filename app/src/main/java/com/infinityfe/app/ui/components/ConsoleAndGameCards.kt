@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -249,6 +250,7 @@ fun GameCoverCard(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     centerInUniformCell: Boolean = false,
+    fillCellBounds: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -267,29 +269,41 @@ fun GameCoverCard(
     }
     val cardShape = RoundedCornerShape(12.dp)
 
-    val artBoxModifier = if (centerInUniformCell) {
-        if (boxAspect >= 1f) {
-            Modifier.fillMaxWidth().aspectRatio(boxAspect)
-        } else {
-            Modifier.fillMaxHeight().aspectRatio(boxAspect)
-        }
-    } else {
-        Modifier.fillMaxWidth().aspectRatio(boxAspect)
-    }
-
     Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = if (fillCellBounds) modifier.fillMaxSize() else modifier,
+        verticalArrangement = Arrangement.spacedBy(if (fillCellBounds) 4.dp else 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = if (centerInUniformCell) {
-                Modifier.fillMaxWidth().aspectRatio(1f)
-            } else {
-                Modifier.fillMaxWidth()
+        BoxWithConstraints(
+            modifier = when {
+                fillCellBounds -> Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                centerInUniformCell -> Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                else -> Modifier.fillMaxWidth()
             },
             contentAlignment = Alignment.Center
         ) {
+        val artBoxModifier = when {
+            fillCellBounds -> {
+                val safeAspect = boxAspect.coerceIn(0.58f, 1.48f)
+                val targetW = minOf(maxWidth, maxHeight * safeAspect)
+                val targetH = (targetW / safeAspect).coerceAtMost(maxHeight)
+                Modifier
+                    .width(targetW)
+                    .height(targetH)
+            }
+            centerInUniformCell -> {
+                if (boxAspect >= 1f) {
+                    Modifier.fillMaxWidth().aspectRatio(boxAspect)
+                } else {
+                    Modifier.fillMaxHeight().aspectRatio(boxAspect)
+                }
+            }
+            else -> Modifier.fillMaxWidth().aspectRatio(boxAspect)
+        }
         Box(
             modifier = artBoxModifier
                 .drawBehind {
@@ -435,7 +449,7 @@ fun GameCoverCard(
             style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.1.sp),
             color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            textAlign = if (centerInUniformCell) TextAlign.Center else TextAlign.Start,
+            textAlign = if (centerInUniformCell || fillCellBounds) TextAlign.Center else TextAlign.Start,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)

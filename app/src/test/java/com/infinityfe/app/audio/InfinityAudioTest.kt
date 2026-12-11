@@ -105,28 +105,38 @@ class InfinityAudioTest {
         dspSilent.setMasterVolume(0.70f)
         dspSilent.setScene(AmbientMusicScene.WIZARD_STEP_7)
 
-        val preFrames = 9_000
+        val preFrames = 3_000
         dspSilent.renderStereoFrames(ShortArray(preFrames * 2), preFrames)
         dspSilent.armBeatQuantizedOutro(nextSceneAfterBreath = AmbientMusicScene.SILENT)
         assertTrue(dspSilent.isOutroArmed)
         assertFalse(dspSilent.isOutroPlaying)
 
-        val framesBeforeBoundary = WiiAmbientTrackDsp.FRAMES_PER_BEAT - preFrames - 1
+        val framesBeforeBoundary = WiiAmbientTrackDsp.OUTRO_QUANTIZE_FRAMES - preFrames - 1
         dspSilent.renderStereoFrames(ShortArray(framesBeforeBoundary * 2), framesBeforeBoundary)
-        assertTrue("Outro should wait until exact 87 BPM beat boundary", dspSilent.isOutroArmed)
+        assertTrue("Outro should wait until the very next 16th-note pulse", dspSilent.isOutroArmed)
 
         dspSilent.renderStereoFrames(ShortArray(4), 2)
         assertFalse(dspSilent.isOutroArmed)
-        assertTrue("Outro should start on exact beat boundary", dspSilent.isOutroPlaying)
+        assertTrue("Outro should start almost immediately on the exact 16th-note pulse", dspSilent.isOutroPlaying)
 
+        val observedOutroTimbres = mutableSetOf<WiiAmbientTrackDsp.VoiceTimbre>()
         val outroFrames = WiiAmbientTrackDsp.OUTRO_SIXTEENTHS * WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH + 2_048
         val chunk = ShortArray(2048 * 2)
         var rem = outroFrames
         while (rem > 0) {
             val n = minOf(2048, rem)
             dspSilent.renderStereoFrames(chunk, n)
+            observedOutroTimbres += dspSilent.activeVoiceTimbresSnapshot()
             rem -= n
         }
+        assertTrue(
+            "Celebration outro must include rising cheerful felt-marimba fanfare",
+            WiiAmbientTrackDsp.VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA in observedOutroTimbres
+        )
+        assertTrue(
+            "Celebration outro must include warm celebratory chime shimmer over Fmaj9",
+            WiiAmbientTrackDsp.VoiceTimbre.CELEBRATION_CHIME_SHIMMER in observedOutroTimbres
+        )
         assertTrue(dspSilent.isOutroCompleted)
         dspSilent.renderStereoFrames(ShortArray(20_000 * 2), 20_000)
         assertFalse(dspSilent.isActivelyRendering())
@@ -138,7 +148,7 @@ class InfinityAudioTest {
         dspHome.renderStereoFrames(ShortArray(WiiAmbientTrackDsp.FRAMES_PER_BEAT * 2), WiiAmbientTrackDsp.FRAMES_PER_BEAT)
         dspHome.armBeatQuantizedOutro(nextSceneAfterBreath = AmbientMusicScene.HOME_BROWSING)
 
-        // Cross beat boundary (cursor is already at exact beat multiple -> starts immediately on next frame)
+        // Cross 16th-note boundary (cursor is at exact beat/16th multiple -> starts immediately on next frame)
         dspHome.renderStereoFrames(ShortArray(4), 2)
         assertTrue(dspHome.isOutroPlaying)
 
@@ -286,10 +296,13 @@ class InfinityAudioTest {
     }
 
     @Test
-    fun leadFreeAmbientGroovesPreserveRhodesPadsBassAndSubtleEvenGridRipples() {
-        // 1. Neither Setup Wizard nor Home Menu contains any foreground lead voice timbre
-        assertFalse(WiiAmbientTrackDsp.HAS_FOREGROUND_LEAD_MELODY)
+    fun setupWizardSubtleMarimbaLeadHasBreathingRoomWhileHomeMenuStaysLeadFree() {
+        // 1. Setup Wizard has a subtle soft-felt-marimba lead; Home Menu stays 100% lead-free
+        assertTrue(WiiAmbientTrackDsp.HAS_SETUP_WIZARD_SUBTLE_LEAD)
+        assertFalse(WiiAmbientTrackDsp.HAS_HOME_MENU_LEAD_MELODY)
         val allowedTimbres = setOf(
+            WiiAmbientTrackDsp.VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA,
+            WiiAmbientTrackDsp.VoiceTimbre.CELEBRATION_CHIME_SHIMMER,
             WiiAmbientTrackDsp.VoiceTimbre.FELT_ACCOMP_MARIMBA,
             WiiAmbientTrackDsp.VoiceTimbre.WARM_COUNTER_MARIMBA,
             WiiAmbientTrackDsp.VoiceTimbre.WATER_DROP_PLUCK,
@@ -297,6 +310,17 @@ class InfinityAudioTest {
             WiiAmbientTrackDsp.VoiceTimbre.SOFT_BRUSH
         )
         assertEquals(allowedTimbres, WiiAmbientTrackDsp.VoiceTimbre.entries.toSet())
+
+        // Verify sparse catchy Setup Wizard lead phrases with generous open breathing room (>= 75% rests)
+        var leadNoteSteps = 0
+        for (step in 0 until WiiAmbientTrackDsp.WIZARD_LOOP_SIXTEENTHS) {
+            val midi = WiiAmbientTrackDsp.wizardLeadMidiAt(step)
+            if (midi > 0) {
+                assertTrue("Setup lead should stay in cozy felt-marimba register ($midi)", midi in 60..79)
+                leadNoteSteps++
+            }
+        }
+        assertTrue("Expected sparse catchy Setup Wizard lead (16..28 notes in 128 steps, got $leadNoteSteps)", leadNoteSteps in 16..28)
 
         // 2. Subtle background ripples sit strictly on clean even eighth-note grid steps across every bar
         for (bar in 0 until 8) {
@@ -320,28 +344,39 @@ class InfinityAudioTest {
             assertEquals("Expected 3 subtle water-drop ripples in Home bar ${bar + 1}", 3, dropletsInBar)
         }
 
-        // 3. Rendering Home Menu actively spawns subtle WATER_DROP_PLUCK ripples + bass/brush over Rhodes pads
-        val homeDsp = WiiAmbientTrackDsp()
-        homeDsp.setMasterVolume(0.70f)
-        homeDsp.setScene(AmbientMusicScene.HOME_BROWSING)
-        val observedHomeTimbres = mutableSetOf<WiiAmbientTrackDsp.VoiceTimbre>()
+        // 3. Rendering full 16-bar Home Menu spawns WATER_DROP_PLUCK + bass/brush and NEVER spawns lead or chime
         val stepBuf = ShortArray(WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH * 2)
-        repeat(16) {
-            homeDsp.renderStereoFrames(stepBuf, WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH)
-            observedHomeTimbres += homeDsp.activeVoiceTimbresSnapshot()
+        for (homeScene in listOf(AmbientMusicScene.HOME_BROWSING, AmbientMusicScene.HOME_FOCUSED_PADS)) {
+            val homeDsp = WiiAmbientTrackDsp()
+            homeDsp.setMasterVolume(0.70f)
+            homeDsp.setScene(homeScene)
+            val observedHomeTimbres = mutableSetOf<WiiAmbientTrackDsp.VoiceTimbre>()
+            repeat(WiiAmbientTrackDsp.HOME_LOOP_SIXTEENTHS) {
+                homeDsp.renderStereoFrames(stepBuf, WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH)
+                observedHomeTimbres += homeDsp.activeVoiceTimbresSnapshot()
+            }
+            assertTrue("Home Menu ($homeScene) must retain subtle water-drop ripples", WiiAmbientTrackDsp.VoiceTimbre.WATER_DROP_PLUCK in observedHomeTimbres)
+            assertTrue("Home Menu ($homeScene) must retain round lounge bass", WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS in observedHomeTimbres)
+            assertFalse(
+                "Home Menu ($homeScene) must remain 100% lead-free",
+                WiiAmbientTrackDsp.VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA in observedHomeTimbres
+            )
+            assertFalse(
+                "Home Menu ($homeScene) must not trigger completion chime shimmer",
+                WiiAmbientTrackDsp.VoiceTimbre.CELEBRATION_CHIME_SHIMMER in observedHomeTimbres
+            )
         }
-        assertTrue("Home Menu song must retain subtle water-drop ripples", WiiAmbientTrackDsp.VoiceTimbre.WATER_DROP_PLUCK in observedHomeTimbres)
-        assertTrue("Home Menu song must retain round lounge bass", WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS in observedHomeTimbres)
 
-        // 4. Rendering Setup Wizard actively spawns subtle FELT_ACCOMP_MARIMBA ripples + bass/warm chord cushion
+        // 4. Rendering Setup Wizard spawns subtle SUBTLE_FELT_LEAD_MARIMBA + FELT_ACCOMP_MARIMBA ripples + bass
         val wizDsp = WiiAmbientTrackDsp()
         wizDsp.setMasterVolume(0.70f)
         wizDsp.setScene(AmbientMusicScene.WIZARD_STEP_7)
         val observedWizTimbres = mutableSetOf<WiiAmbientTrackDsp.VoiceTimbre>()
-        repeat(16) {
+        repeat(32) {
             wizDsp.renderStereoFrames(stepBuf, WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH)
             observedWizTimbres += wizDsp.activeVoiceTimbresSnapshot()
         }
+        assertTrue("Setup Wizard song must spawn subtle felt-marimba lead", WiiAmbientTrackDsp.VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA in observedWizTimbres)
         assertTrue("Setup Wizard song must retain subtle felt ripples", WiiAmbientTrackDsp.VoiceTimbre.FELT_ACCOMP_MARIMBA in observedWizTimbres)
         assertTrue("Setup Wizard song must retain round lounge bass", WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS in observedWizTimbres)
     }

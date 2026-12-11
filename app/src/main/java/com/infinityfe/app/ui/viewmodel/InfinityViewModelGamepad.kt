@@ -628,7 +628,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             GamepadAction.UP -> {
                 when (consoleLayout) {
                     GameBrowseLayoutMode.COVERFLOW_3D -> moveLocalLibraryCarouselTier(-1)
-                    GameBrowseLayoutMode.POSTER_GRID -> moveLocalLibraryConsoleGridVertical(-1, columns = 4)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveLocalLibraryConsoleGridVertical(
+                        -1,
+                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                    )
                     GameBrowseLayoutMode.COMPACT_LIST -> moveLocalLibraryConsoleGridVertical(-1, columns = 1)
                 }
                 true
@@ -636,7 +639,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             GamepadAction.DOWN -> {
                 when (consoleLayout) {
                     GameBrowseLayoutMode.COVERFLOW_3D -> moveLocalLibraryCarouselTier(1)
-                    GameBrowseLayoutMode.POSTER_GRID -> moveLocalLibraryConsoleGridVertical(1, columns = 4)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveLocalLibraryConsoleGridVertical(
+                        1,
+                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                    )
                     GameBrowseLayoutMode.COMPACT_LIST -> moveLocalLibraryConsoleGridVertical(1, columns = 1)
                 }
                 true
@@ -662,27 +668,25 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         GamepadAction.LEFT -> { moveGameSelection(-1, 0, 1); true }
         GamepadAction.RIGHT -> { moveGameSelection(1, 0, 1); true }
         GamepadAction.UP -> {
-            val games = state.displayedGames
-            val currentIdx = games.indexOfFirst { it.id == state.selectedGame?.id }.coerceAtLeast(0)
             when (layoutMode) {
                 GameBrowseLayoutMode.COVERFLOW_3D -> Unit
-                GameBrowseLayoutMode.POSTER_GRID -> {
-                    if (games.isNotEmpty() && currentIdx >= 4) {
-                        moveGameSelection(0, -1, 4)
-                    }
-                }
-                GameBrowseLayoutMode.COMPACT_LIST -> {
-                    if (games.isNotEmpty() && currentIdx > 0) {
-                        moveGameSelection(0, -1, 1)
-                    }
-                }
+                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(
+                    0,
+                    -1,
+                    com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                )
+                GameBrowseLayoutMode.COMPACT_LIST -> moveGameSelection(0, -1, 1)
             }
             true
         }
         GamepadAction.DOWN -> {
             when (layoutMode) {
                 GameBrowseLayoutMode.COVERFLOW_3D -> Unit
-                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(0, 1, 4)
+                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(
+                    0,
+                    1,
+                    com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                )
                 GameBrowseLayoutMode.COMPACT_LIST -> moveGameSelection(0, 1, 1)
             }
             true
@@ -781,7 +785,10 @@ private fun InfinityViewModel.handleRommGamepad(
             GamepadAction.UP -> {
                 when (consoleLayout) {
                     GameBrowseLayoutMode.COVERFLOW_3D -> moveRommCarouselTier(-1)
-                    GameBrowseLayoutMode.POSTER_GRID -> moveRommConsoleGridVertical(-1, columns = 4)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveRommConsoleGridVertical(
+                        -1,
+                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                    )
                     GameBrowseLayoutMode.COMPACT_LIST -> moveRommConsoleGridVertical(-1, columns = 1)
                 }
                 true
@@ -789,7 +796,10 @@ private fun InfinityViewModel.handleRommGamepad(
             GamepadAction.DOWN -> {
                 when (consoleLayout) {
                     GameBrowseLayoutMode.COVERFLOW_3D -> moveRommCarouselTier(1)
-                    GameBrowseLayoutMode.POSTER_GRID -> moveRommConsoleGridVertical(1, columns = 4)
+                    GameBrowseLayoutMode.POSTER_GRID -> moveRommConsoleGridVertical(
+                        1,
+                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                    )
                     GameBrowseLayoutMode.COMPACT_LIST -> moveRommConsoleGridVertical(1, columns = 1)
                 }
                 true
@@ -812,30 +822,60 @@ private fun InfinityViewModel.handleRommGamepad(
     val layoutMode = state.coordinator.gameBrowseLayoutMode
     return when (action) {
         GamepadAction.UP -> {
-            val topEdge = when (layoutMode) {
-                GameBrowseLayoutMode.COVERFLOW_3D -> true
-                GameBrowseLayoutMode.POSTER_GRID -> romIdx < 4
-                GameBrowseLayoutMode.COMPACT_LIST -> romIdx == 0
-            }
-            if (roms.isNotEmpty() && !topEdge) {
-                val step = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) 4 else 1
-                selectRommRom(roms[(romIdx - step).coerceAtLeast(0)].id)
+            if (roms.isNotEmpty() && layoutMode != GameBrowseLayoutMode.COVERFLOW_3D) {
+                val nextIdx = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) {
+                    com.infinityfe.app.ui.components.stepLockedGridIndex(
+                        currentIndex = romIdx,
+                        itemCount = roms.size,
+                        deltaCol = 0,
+                        deltaRow = -1,
+                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                    )
+                } else {
+                    com.infinityfe.app.ui.components.stepLockedListIndex(
+                        currentIndex = romIdx,
+                        itemCount = roms.size,
+                        delta = -1
+                    )
+                }
+                if (nextIdx != romIdx) {
+                    selectRommRom(roms[nextIdx].id)
+                }
             }
             true
         }
         GamepadAction.LEFT -> {
             if (roms.isEmpty()) false
             else {
-                selectRommRom(roms[(romIdx - 1).coerceAtLeast(0)].id)
+                val wrapCircularly = layoutMode == GameBrowseLayoutMode.COVERFLOW_3D &&
+                    com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
+                        itemCount = roms.size,
+                        hasPendingPagination = romm.canLoadMore
+                    )
+                val prevIdx = if (wrapCircularly) {
+                    (romIdx - 1).mod(roms.size)
+                } else {
+                    (romIdx - 1).coerceAtLeast(0)
+                }
+                selectRommRom(roms[prevIdx].id)
                 true
             }
         }
         GamepadAction.RIGHT -> {
             if (roms.isEmpty()) false
             else {
-                val nextIdx = (romIdx + 1).coerceAtMost(roms.lastIndex)
+                val wrapCircularly = layoutMode == GameBrowseLayoutMode.COVERFLOW_3D &&
+                    com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
+                        itemCount = roms.size,
+                        hasPendingPagination = romm.canLoadMore
+                    )
+                val nextIdx = if (wrapCircularly) {
+                    (romIdx + 1).mod(roms.size)
+                } else {
+                    (romIdx + 1).coerceAtMost(roms.lastIndex)
+                }
                 selectRommRom(roms[nextIdx].id)
-                if (nextIdx == roms.lastIndex && romm.canLoadMore) {
+                if (nextIdx >= roms.lastIndex - 2 && romm.canLoadMore) {
                     loadMoreRommRoms()
                 }
                 true
@@ -846,10 +886,25 @@ private fun InfinityViewModel.handleRommGamepad(
             else if (layoutMode == GameBrowseLayoutMode.COVERFLOW_3D) {
                 true
             } else {
-                val step = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) 4 else 1
-                val nextIdx = (romIdx + step).coerceAtMost(roms.lastIndex)
-                selectRommRom(roms[nextIdx].id)
-                if (nextIdx >= roms.lastIndex - 2 && romm.canLoadMore) {
+                val nextIdx = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) {
+                    com.infinityfe.app.ui.components.stepLockedGridIndex(
+                        currentIndex = romIdx,
+                        itemCount = roms.size,
+                        deltaCol = 0,
+                        deltaRow = 1,
+                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                    )
+                } else {
+                    com.infinityfe.app.ui.components.stepLockedListIndex(
+                        currentIndex = romIdx,
+                        itemCount = roms.size,
+                        delta = 1
+                    )
+                }
+                if (nextIdx != romIdx) {
+                    selectRommRom(roms[nextIdx].id)
+                }
+                if (nextIdx >= roms.lastIndex - 4 && romm.canLoadMore) {
                     loadMoreRommRoms()
                 }
                 true

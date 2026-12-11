@@ -99,6 +99,8 @@ import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.HeaderShortcutIconButton
 import com.infinityfe.app.ui.components.HeaderSortShortcutButton
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
+import com.infinityfe.app.ui.components.LockedPagedListStage
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
@@ -904,62 +906,52 @@ fun GameListView(
     val deduplicatedGames = remember(games) {
         deduplicateGameList(games)
     }
+    if (deduplicatedGames.isEmpty()) return
 
-    val listState = rememberLazyListState()
-    LaunchedEffect(selectedGameId, deduplicatedGames.size) {
-        val idx = deduplicatedGames.indexOfFirst { it.id == selectedGameId }
-        if (idx >= 0) {
-            listState.smartCenterScrollToItem(idx)
-        }
+    val selectedIdx = remember(deduplicatedGames, selectedGameId) {
+        deduplicatedGames.indexOfFirst { it.id == selectedGameId }.coerceAtLeast(0)
     }
+    val currentOnSelectGame by rememberUpdatedState(onSelectGame)
+    val currentOnLaunchGame by rememberUpdatedState(onLaunchGame)
+    val currentOnOpenDetails by rememberUpdatedState(onOpenDetails)
 
-    ConsoleScrollIndicatorsBox(
-        listState = listState,
+    LockedPagedListStage(
+        items = deduplicatedGames,
+        selectedIndex = selectedIdx,
+        stageTestTag = "games_vertical_list",
+        rowsPerPage = LOCKED_LIST_ROWS,
+        contentPadding = PaddingValues(
+            start = UiTokens.GameListHorizontalInset,
+            end = 8.dp,
+            top = UiTokens.GameListVerticalPadding,
+            bottom = 10.dp
+        ),
+        rowSpacing = 6.dp,
+        onSelectIndex = { idx ->
+            deduplicatedGames.getOrNull(idx)?.let { currentOnSelectGame(it.id) }
+        },
         modifier = modifier.fillMaxSize()
-    ) {
-        val currentOnSelectGame by rememberUpdatedState(onSelectGame)
-        val currentOnLaunchGame by rememberUpdatedState(onLaunchGame)
-        val currentOnOpenDetails by rememberUpdatedState(onOpenDetails)
-
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(
-                start = UiTokens.GameListHorizontalInset,
-                end = UiTokens.GameListHorizontalInset,
-                top = UiTokens.GameListVerticalPadding,
-                bottom = 26.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("games_vertical_list")
-        ) {
-            items(
-                items = deduplicatedGames,
-                key = { it.id },
-                contentType = { "game_row" }
-            ) { game ->
-                val plat = platformsById[game.platformId]
-                val selected = game.id == selectedGameId
-                val onFocus = remember(game.id) { { currentOnSelectGame(game.id) } }
-                val onRowClick = remember(game.id, selected) {
-                    { if (selected) currentOnLaunchGame(game) else currentOnSelectGame(game.id) }
-                }
-                val onRowDetails = remember(game.id) { { currentOnOpenDetails(game.id) } }
-                GameListRow(
-                    game = game,
-                    platformShortName = plat?.shortName ?: game.platformId.uppercase(),
-                    platformAccentHex = plat?.accentHex ?: "#38BDF8",
-                    isSelected = selected,
-                    isControllerMode = isControllerMode,
-                    compact = compact,
-                    onSelectFocus = onFocus,
-                    onClick = onRowClick,
-                    onLongClick = onRowDetails,
-                    onOpenDetails = onRowDetails
-                )
-            }
+    ) { game, _ ->
+        val plat = platformsById[game.platformId]
+        val selected = game.id == selectedGameId
+        val onFocus = remember(game.id) { { currentOnSelectGame(game.id) } }
+        val onRowClick = remember(game.id, selected) {
+            { if (selected) currentOnLaunchGame(game) else currentOnSelectGame(game.id) }
         }
+        val onRowDetails = remember(game.id) { { currentOnOpenDetails(game.id) } }
+        GameListRow(
+            game = game,
+            platformShortName = plat?.shortName ?: game.platformId.uppercase(),
+            platformAccentHex = plat?.accentHex ?: "#38BDF8",
+            isSelected = selected,
+            isControllerMode = isControllerMode,
+            compact = compact,
+            fillLockedSlot = true,
+            onSelectFocus = onFocus,
+            onClick = onRowClick,
+            onLongClick = onRowDetails,
+            onOpenDetails = onRowDetails
+        )
     }
 }
 
@@ -972,6 +964,7 @@ fun GameListRow(
     isSelected: Boolean,
     isControllerMode: Boolean,
     compact: Boolean = false,
+    fillLockedSlot: Boolean = false,
     onSelectFocus: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -985,8 +978,8 @@ fun GameListRow(
         DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
     }
     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
-    val thumbWidth = if (compact) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
-    val thumbHeight = if (compact) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
+    val thumbWidth = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
+    val thumbHeight = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
     val targetWPx = remember(thumbWidth, density) { with(density) { thumbWidth.roundToPx() } }
     val targetHPx = remember(thumbHeight, density) { with(density) { thumbHeight.roundToPx() } }
     val coverModel = remember(artPath, targetWPx, targetHPx, context) {
@@ -999,38 +992,53 @@ fun GameListRow(
         isControllerMode = isControllerMode,
         accent = accent,
         shape = RoundedCornerShape(10.dp),
-        focusedScale = UiTokens.GameListFocusedScale,
+        focusedScale = if (fillLockedSlot) 1.008f else UiTokens.GameListFocusedScale,
         containerColor = InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
         focusedContainerColor = InfinityColors.ObsidianElevated,
         canAutoRequestFocus = false,
-        bringIntoViewOnFocus = true,
+        bringIntoViewOnFocus = !fillLockedSlot,
         onFocused = onSelectFocus,
         modifier = modifier
             .padding(horizontal = UiTokens.GameListFocusInset)
-            .fillMaxWidth()
+            .then(if (fillLockedSlot) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("game_list_row_${game.id}")
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = UiTokens.GameListRowMinHeight)
+                .then(
+                    if (fillLockedSlot) Modifier.fillMaxSize()
+                    else Modifier.fillMaxWidth().heightIn(min = UiTokens.GameListRowMinHeight)
+                )
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
                 .padding(
                     horizontal = UiTokens.GameListRowHorizontalPadding,
-                    vertical = if (compact) UiTokens.GameListRowCompactVerticalPadding else UiTokens.GameListRowVerticalPadding
+                    vertical = when {
+                        fillLockedSlot -> 4.dp
+                        compact -> UiTokens.GameListRowCompactVerticalPadding
+                        else -> UiTokens.GameListRowVerticalPadding
+                    }
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
-                modifier = Modifier
-                    .width(thumbWidth)
-                    .height(thumbHeight)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(InfinityColors.ObsidianBase),
+                modifier = if (fillLockedSlot) {
+                    Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(0.76f)
+                        .widthIn(min = 24.dp, max = 38.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(InfinityColors.ObsidianBase)
+                } else {
+                    Modifier
+                        .width(thumbWidth)
+                        .height(thumbHeight)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(InfinityColors.ObsidianBase)
+                },
                 contentAlignment = Alignment.Center
             ) {
                 if (coverModel != null) {

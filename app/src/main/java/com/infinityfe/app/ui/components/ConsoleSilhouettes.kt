@@ -1693,88 +1693,15 @@ private fun DrawScope.drawCollectionsEmblem(ox: Float, oy: Float, u: Float, p: H
 }
 
 /**
- * All Games Card: Clean minimal glowing Infinity (`∞`) emblem matching the Favorites heart aesthetic.
+ * All Games Card: Sculpted 3D satin Cyan-to-Violet Möbius Infinity emblem unified with the flagship brand mark.
  */
 private fun DrawScope.drawConsolesFolderEmblem(ox: Float, oy: Float, u: Float, p: Hardware3DPalette) {
-    val cx = ox + u * 0.50f
-    val cy = oy + u * 0.52f
-
-    // Soft cyan-violet ambient radial halo
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color(0xFF22D3EE).copy(alpha = if (p.isFocused) 0.32f else 0.17f),
-                Color(0xFFA855F7).copy(alpha = if (p.isFocused) 0.14f else 0.06f),
-                Color.Transparent
-            ),
-            center = Offset(cx, cy),
-            radius = u * 0.46f
-        ),
-        radius = u * 0.46f,
-        center = Offset(cx, cy)
-    )
-
-    val lobeX = u * 0.235f
-    val lobeY = u * 0.195f
-    val infinityPath = Path().apply {
-        moveTo(cx, cy)
-        cubicTo(
-            cx + lobeX * 0.52f, cy - lobeY,
-            cx + lobeX * 1.48f, cy - lobeY,
-            cx + lobeX * 1.48f, cy
-        )
-        cubicTo(
-            cx + lobeX * 1.48f, cy + lobeY,
-            cx + lobeX * 0.52f, cy + lobeY,
-            cx, cy
-        )
-        cubicTo(
-            cx - lobeX * 0.52f, cy - lobeY,
-            cx - lobeX * 1.48f, cy - lobeY,
-            cx - lobeX * 1.48f, cy
-        )
-        cubicTo(
-            cx - lobeX * 1.48f, cy + lobeY,
-            cx - lobeX * 0.52f, cy + lobeY,
-            cx, cy
-        )
-        close()
-    }
-
-    val ribbonW = u * 0.088f
-    // Outer soft neon glow pass
-    drawPath(
-        path = infinityPath,
-        brush = Brush.horizontalGradient(
-            colors = listOf(
-                Color(0xFF22D3EE).copy(alpha = if (p.isFocused) 0.38f else 0.20f),
-                Color(0xFFA855F7).copy(alpha = if (p.isFocused) 0.38f else 0.20f)
-            ),
-            startX = ox + u * 0.12f,
-            endX = ox + u * 0.88f
-        ),
-        style = Stroke(width = ribbonW * 1.65f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-    // Main smooth cyan -> indigo -> violet glowing ribbon
-    drawPath(
-        path = infinityPath,
-        brush = Brush.horizontalGradient(
-            colors = listOf(
-                Color(0xFF22D3EE),
-                Color(0xFF38BDF8),
-                Color(0xFF818CF8),
-                Color(0xFFA855F7)
-            ),
-            startX = ox + u * 0.14f,
-            endX = ox + u * 0.86f
-        ),
-        style = Stroke(width = ribbonW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-    // Crisp luminous white inner highlight core
-    drawPath(
-        path = infinityPath,
-        color = Color.White.copy(alpha = if (p.isFocused) 0.72f else 0.46f),
-        style = Stroke(width = ribbonW * 0.24f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    drawSculptedMobiusInfinityMark(
+        center = Offset(ox + u * 0.50f, oy + u * 0.52f),
+        markWidth = u * 0.80f,
+        markHeight = u * 0.44f,
+        showAmbientHalo = true,
+        haloIntensity = if (p.isFocused) 1.15f else 0.72f
     )
 }
 

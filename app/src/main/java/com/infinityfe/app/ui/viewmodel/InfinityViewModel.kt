@@ -1219,7 +1219,14 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         )
         if (tiles.isEmpty()) return
         val curIdx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
-        val next = tiles[(curIdx + deltaX).mod(tiles.size)]
+        val wrapCircularly = state.coordinator.consoleBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D &&
+            com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(tiles.size)
+        val nextIdx = if (wrapCircularly) {
+            (curIdx + deltaX).mod(tiles.size)
+        } else {
+            (curIdx + deltaX).coerceIn(0, tiles.lastIndex)
+        }
+        val next = tiles[nextIdx]
         coordinator.highlightConsole(next.id, classifyBrandTier(next).id)
     }
 
@@ -1233,17 +1240,24 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             tiers = state.consoleTiers,
             activeBrandFilterId = state.coordinator.consoleBrandFilterId
         )
-        if (tiles.isEmpty()) {
-            if (deltaRow < 0) coordinator.setPageSearchBarFocused(true)
-            return
-        }
+        if (tiles.isEmpty()) return
         val safeCols = columns.coerceAtLeast(1)
         val curIdx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
-        if (deltaRow < 0 && curIdx < safeCols) {
-            coordinator.setPageSearchBarFocused(true)
-            return
+        val nextIdx = if (safeCols > 1) {
+            com.infinityfe.app.ui.components.stepLockedGridIndex(
+                currentIndex = curIdx,
+                itemCount = tiles.size,
+                deltaCol = 0,
+                deltaRow = deltaRow,
+                columns = safeCols
+            )
+        } else {
+            com.infinityfe.app.ui.components.stepLockedListIndex(
+                currentIndex = curIdx,
+                itemCount = tiles.size,
+                delta = deltaRow
+            )
         }
-        val nextIdx = (curIdx + deltaRow * safeCols).coerceIn(0, tiles.lastIndex)
         val next = tiles[nextIdx]
         coordinator.highlightConsole(next.id, classifyBrandTier(next).id)
     }
@@ -1257,7 +1271,14 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         if (tiles.isEmpty()) return
         val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
         val curIdx = tiles.indexOfFirst { it.id == currentTileId }.coerceAtLeast(0)
-        val next = tiles[(curIdx + deltaX).mod(tiles.size)]
+        val wrapCircularly = state.coordinator.consoleBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D &&
+            com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(tiles.size)
+        val nextIdx = if (wrapCircularly) {
+            (curIdx + deltaX).mod(tiles.size)
+        } else {
+            (curIdx + deltaX).coerceIn(0, tiles.lastIndex)
+        }
+        val next = tiles[nextIdx]
         parseRommPlatformTileId(next.id)?.let { platformId ->
             rommRepo.highlightPlatform(platformId, classifyBrandTier(next).id)
         }
@@ -1273,18 +1294,25 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             tiers = state.rommConsoleTiers,
             activeBrandFilterId = state.coordinator.rommBrandFilterId
         )
-        if (tiles.isEmpty()) {
-            if (deltaRow < 0) coordinator.setPageSearchBarFocused(true)
-            return
-        }
+        if (tiles.isEmpty()) return
         val safeCols = columns.coerceAtLeast(1)
         val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
         val curIdx = tiles.indexOfFirst { it.id == currentTileId }.coerceAtLeast(0)
-        if (deltaRow < 0 && curIdx < safeCols) {
-            coordinator.setPageSearchBarFocused(true)
-            return
+        val nextIdx = if (safeCols > 1) {
+            com.infinityfe.app.ui.components.stepLockedGridIndex(
+                currentIndex = curIdx,
+                itemCount = tiles.size,
+                deltaCol = 0,
+                deltaRow = deltaRow,
+                columns = safeCols
+            )
+        } else {
+            com.infinityfe.app.ui.components.stepLockedListIndex(
+                currentIndex = curIdx,
+                itemCount = tiles.size,
+                delta = deltaRow
+            )
         }
-        val nextIdx = (curIdx + deltaRow * safeCols).coerceIn(0, tiles.lastIndex)
         val next = tiles[nextIdx]
         parseRommPlatformTileId(next.id)?.let { platformId ->
             rommRepo.highlightPlatform(platformId, classifyBrandTier(next).id)
@@ -1386,12 +1414,31 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun moveGameSelection(deltaX: Int, deltaY: Int, columns: Int) {
-        val games = uiState.value.displayedGames
+        val state = uiState.value
+        val games = state.displayedGames
         if (games.isEmpty()) return
-        val currentId = uiState.value.selectedGame?.id
+        val currentId = state.selectedGame?.id
         val currentIdx = games.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-        val step = deltaX + deltaY * columns.coerceAtLeast(1)
-        val nextIdx = (currentIdx + step).coerceIn(0, games.lastIndex)
+        val wrapCircularly = deltaY == 0 &&
+            state.coordinator.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D &&
+            com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(games.size)
+        val nextIdx = when {
+            wrapCircularly -> (currentIdx + deltaX).mod(games.size)
+            state.coordinator.gameBrowseLayoutMode == GameBrowseLayoutMode.POSTER_GRID ->
+                com.infinityfe.app.ui.components.stepLockedGridIndex(
+                    currentIndex = currentIdx,
+                    itemCount = games.size,
+                    deltaCol = deltaX,
+                    deltaRow = deltaY,
+                    columns = columns.coerceAtLeast(1)
+                )
+            else ->
+                com.infinityfe.app.ui.components.stepLockedListIndex(
+                    currentIndex = currentIdx,
+                    itemCount = games.size,
+                    delta = deltaX + deltaY
+                )
+        }
         coordinator.selectGame(games[nextIdx].id)
     }
 

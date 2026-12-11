@@ -2,15 +2,14 @@ package com.infinityfe.app.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -18,19 +17,309 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
- * Redesigned Dual-Screen Infinity brand emblem:
- * A continuous uniform monoline ribbon looping smoothly around two balanced symmetric glowing
- * clamshell display frames with internal glass depth, meeting at a crisp 45-degree hinge fold
- * in a calibrated Violet (#9366E8) to Cyan (#22C3E6) gradient.
+ * Shared flagship Infinity brand emblem renderer:
+ * A continuous sculpted 3D Möbius ribbon rendered in two physical passes (under-crossing strand,
+ * real clipped crossover occlusion shadow, and over-crossing strand) with variable ribbon twist
+ * thickness, satin Cyan (#22D3EE) -> Indigo (#6366F1) -> Violet (#A855F7) facet shading, and a
+ * crisp pearlescent specular highlight ridge—zero neon blur and zero fake background cutouts.
+ */
+internal fun DrawScope.drawSculptedMobiusInfinityMark(
+    center: Offset,
+    markWidth: Float,
+    markHeight: Float,
+    showAmbientHalo: Boolean = false,
+    haloIntensity: Float = 1.0f
+) {
+    if (markWidth <= 2f || markHeight <= 2f) return
+
+    val cx = center.x
+    val cy = center.y
+
+    val cyanBright = Color(0xFF5CE9FF)
+    val cyanSatin = Color(0xFF22D3EE)
+    val cyanDeep = Color(0xFF0E87C9)
+    val indigoLight = Color(0xFF7B88FA)
+    val indigoSatin = Color(0xFF5A67E8)
+    val indigoDeep = Color(0xFF3941B4)
+    val violetBright = Color(0xFFD8A4FF)
+    val violetSatin = Color(0xFFA855F7)
+    val violetDeep = Color(0xFF6E2AC9)
+
+    // Restrained satin ambient backdrop glow when enabled on hero/card surfaces
+    if (showAmbientHalo && haloIntensity > 0.01f) {
+        val hAlpha = (0.17f * haloIntensity).coerceIn(0f, 0.30f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(cyanSatin.copy(alpha = hAlpha), Color.Transparent),
+                center = Offset(cx - markWidth * 0.23f, cy),
+                radius = markWidth * 0.38f
+            ),
+            radius = markWidth * 0.38f,
+            center = Offset(cx - markWidth * 0.23f, cy)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(violetSatin.copy(alpha = hAlpha), Color.Transparent),
+                center = Offset(cx + markWidth * 0.23f, cy),
+                radius = markWidth * 0.38f
+            ),
+            radius = markWidth * 0.38f,
+            center = Offset(cx + markWidth * 0.23f, cy)
+        )
+    }
+
+    // Parametric full-bodied lemniscate geometry sized cleanly within [markWidth x markHeight]
+    // k = 0.42 produces lush, balanced loops matching the sculpted 3D Möbius launcher emblem.
+    val k = 0.42f
+    val maxRibbonHalf = (markHeight * 0.132f).coerceAtLeast(1.1f)
+    val ampX = (markWidth * 0.5f - maxRibbonHalf * 1.18f).coerceAtLeast(markWidth * 0.28f)
+    // Peak |sin(t)*cos(t)/(1 + k*cos^2(t))| occurs near cos^2(t) = 1/(1 + sqrt(1+k)) ≈ 0.415 -> value ≈ 0.420
+    val ampY = ((markHeight * 0.5f - maxRibbonHalf * 1.18f) / 0.422f).coerceAtLeast(markHeight * 0.52f)
+
+    fun centerPoint(t: Double): Offset {
+        val s = sin(t).toFloat()
+        val c = cos(t).toFloat()
+        val denom = 1f + k * c * c
+        return Offset(
+            x = cx + (ampX * s) / denom,
+            y = cy - (ampY * s * c) / denom
+        )
+    }
+
+    fun ribbonHalfWidth(t: Double): Float {
+        val s2 = sin(t).let { (it * it).toFloat() } // 1 at outer loop crests, 0 at center crossover
+        return maxRibbonHalf * (0.76f + 0.24f * s2)
+    }
+
+    data class RibbonSample(
+        val center: Offset,
+        val upperEdge: Offset,
+        val lowerEdge: Offset,
+        val twistRidge: Offset
+    )
+
+    fun sampleAt(t: Double): RibbonSample {
+        val eps = 0.008
+        val p = centerPoint(t)
+        val pPrev = centerPoint(t - eps)
+        val pNext = centerPoint(t + eps)
+        val tx = pNext.x - pPrev.x
+        val ty = pNext.y - pPrev.y
+        val len = hypot(tx, ty).coerceAtLeast(1e-4f)
+        // Normal oriented generally upward (sunlit top-left edge) across each strand
+        var nx = ty / len
+        var ny = -tx / len
+        if (ny > 0f || (kotlin.math.abs(ny) < 0.08f && nx > 0f)) {
+            nx = -nx
+            ny = -ny
+        }
+        val hw = ribbonHalfWidth(t)
+        // Subtle Möbius twist ridge shifts across the ribbon face as it orbits each loop
+        val ridgeShift = (0.18f * cos(t).toFloat()) * hw
+        return RibbonSample(
+            center = p,
+            upperEdge = Offset(p.x + nx * hw, p.y + ny * hw),
+            lowerEdge = Offset(p.x - nx * hw, p.y - ny * hw),
+            twistRidge = Offset(p.x + nx * ridgeShift, p.y + ny * ridgeShift)
+        )
+    }
+
+    fun buildRibbonPolygon(samples: List<RibbonSample>, topSelector: (RibbonSample) -> Offset, bottomSelector: (RibbonSample) -> Offset): Path {
+        val path = Path()
+        if (samples.isEmpty()) return path
+        val firstTop = topSelector(samples.first())
+        path.moveTo(firstTop.x, firstTop.y)
+        for (i in 1 until samples.size) {
+            val pt = topSelector(samples[i])
+            path.lineTo(pt.x, pt.y)
+        }
+        for (i in samples.lastIndex downTo 0) {
+            val pb = bottomSelector(samples[i])
+            path.lineTo(pb.x, pb.y)
+        }
+        path.close()
+        return path
+    }
+
+    fun buildPolyline(samples: List<RibbonSample>, selector: (RibbonSample) -> Offset): Path {
+        val path = Path()
+        if (samples.isEmpty()) return path
+        val first = selector(samples.first())
+        path.moveTo(first.x, first.y)
+        for (i in 1 until samples.size) {
+            val p = selector(samples[i])
+            path.lineTo(p.x, p.y)
+        }
+        return path
+    }
+
+    val steps = 76
+    // Under-strand: t in [0.46π .. 1.54π] (right crest -> bottom right -> center '\' under-bridge -> top left -> left crest)
+    val underStart = 0.46 * PI
+    val underEnd = 1.54 * PI
+    val underSamples = List(steps + 1) { idx ->
+        val t = underStart + (underEnd - underStart) * (idx.toDouble() / steps.toDouble())
+        sampleAt(t)
+    }
+
+    // Over-strand: t in [-0.54π .. +0.54π] (left crest -> bottom left -> center '/' over-bridge -> top right -> right crest)
+    val overStart = -0.54 * PI
+    val overEnd = 0.54 * PI
+    val overSamples = List(steps + 1) { idx ->
+        val t = overStart + (overEnd - overStart) * (idx.toDouble() / steps.toDouble())
+        sampleAt(t)
+    }
+
+    val leftEdgeX = cx - ampX - maxRibbonHalf
+    val rightEdgeX = cx + ampX + maxRibbonHalf
+
+    val satinBaseBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to cyanDeep,
+            0.22f to cyanSatin,
+            0.50f to indigoDeep,
+            0.78f to violetDeep,
+            1.00f to violetSatin
+        ),
+        start = Offset(leftEdgeX, cy + markHeight * 0.22f),
+        end = Offset(rightEdgeX, cy - markHeight * 0.16f)
+    )
+
+    val satinLitFacetBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to cyanBright,
+            0.26f to cyanSatin,
+            0.50f to indigoLight,
+            0.76f to violetBright,
+            1.00f to violetSatin
+        ),
+        start = Offset(leftEdgeX, cy - markHeight * 0.28f),
+        end = Offset(rightEdgeX, cy - markHeight * 0.08f)
+    )
+
+    val overBaseBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to cyanSatin,
+            0.24f to lerp(cyanDeep, indigoSatin, 0.35f),
+            0.50f to indigoSatin,
+            0.78f to violetSatin,
+            1.00f to violetDeep
+        ),
+        start = Offset(leftEdgeX, cy + markHeight * 0.20f),
+        end = Offset(rightEdgeX, cy + markHeight * 0.05f)
+    )
+
+    val specularBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(alpha = 0.72f),
+            0.28f to cyanBright.copy(alpha = 0.62f),
+            0.52f to Color.White.copy(alpha = 0.55f),
+            0.80f to violetBright.copy(alpha = 0.72f),
+            1.00f to Color.White.copy(alpha = 0.50f)
+        ),
+        start = Offset(leftEdgeX, cy - markHeight * 0.3f),
+        end = Offset(rightEdgeX, cy - markHeight * 0.3f)
+    )
+
+    // ── PASS 1: Under-Crossing Sculpted Möbius Strand ─────────────────────────────
+    val underFullPath = buildRibbonPolygon(underSamples, { it.upperEdge }, { it.lowerEdge })
+    val underUpperFacetPath = buildRibbonPolygon(underSamples, { it.upperEdge }, { it.twistRidge })
+    val underSpecularPath = buildPolyline(underSamples) { it.upperEdge }
+
+    drawPath(path = underFullPath, brush = satinBaseBrush)
+    drawPath(path = underUpperFacetPath, brush = satinLitFacetBrush, alpha = 0.88f)
+    drawPath(
+        path = underSpecularPath,
+        brush = specularBrush,
+        style = Stroke(
+            width = (maxRibbonHalf * 0.16f).coerceIn(0.75f, 2.2f),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    )
+
+    // ── PASS 2: Real Clipped Crossover Occlusion Shadow (Strictly on Under-Strand) ─
+    val overCenterBridgeSamples = overSamples.subList(steps / 4, (steps * 3) / 4 + 1)
+    val overShadowAxis = buildPolyline(overCenterBridgeSamples) { it.center }
+    clipPath(underFullPath) {
+        drawPath(
+            path = overShadowAxis,
+            color = Color(0xFF03050D).copy(alpha = 0.24f),
+            style = Stroke(width = maxRibbonHalf * 3.15f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = overShadowAxis,
+            color = Color(0xFF03050D).copy(alpha = 0.42f),
+            style = Stroke(width = maxRibbonHalf * 2.40f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = overShadowAxis,
+            color = Color(0xFF02040A).copy(alpha = 0.56f),
+            style = Stroke(width = maxRibbonHalf * 1.88f, cap = StrokeCap.Round)
+        )
+    }
+
+    // ── PASS 3: Over-Crossing Sculpted Möbius Strand + Twist Ridge + Specular Rim ─
+    val overFullPath = buildRibbonPolygon(overSamples, { it.upperEdge }, { it.lowerEdge })
+    val overUpperFacetPath = buildRibbonPolygon(overSamples, { it.upperEdge }, { it.twistRidge })
+    val overTwistRidgePath = buildPolyline(overSamples) { it.twistRidge }
+    val overSpecularPath = buildPolyline(overSamples) { it.upperEdge }
+
+    drawPath(path = overFullPath, brush = overBaseBrush)
+    drawPath(path = overUpperFacetPath, brush = satinLitFacetBrush, alpha = 0.94f)
+
+    // Subtle sculpted 3D Möbius center bevel crease
+    drawPath(
+        path = overTwistRidgePath,
+        brush = Brush.horizontalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.34f),
+                indigoLight.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.36f)
+            ),
+            startX = leftEdgeX,
+            endX = rightEdgeX
+        ),
+        style = Stroke(
+            width = (maxRibbonHalf * 0.13f).coerceIn(0.65f, 1.8f),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    )
+
+    // Crisp pearlescent top specular highlight rim
+    drawPath(
+        path = overSpecularPath,
+        brush = specularBrush,
+        style = Stroke(
+            width = (maxRibbonHalf * 0.18f).coerceIn(0.85f, 2.4f),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+    )
+}
+
+/**
+ * Professional Sculpted Satin Möbius Infinity brand emblem in Cyan -> Indigo -> Violet.
  */
 @Composable
 fun InfinityBrandMark(
@@ -50,368 +339,64 @@ fun InfinityBrandMark(
                 }
             }
     ) {
-        val w = size.width
-        val h = size.height
-        val cx = w * 0.5f
-        val cy = h * 0.5f
-
-        val cyan = InfinityColors.HolographicCyan
-        val violet = InfinityColors.HolographicViolet
-        val bridgeTint = lerp(cyan, violet, 0.5f)
-
-        val strokeW = (h * 0.16f).coerceIn(1.8.dp.toPx(), 6.5.dp.toPx())
-        val padX = strokeW * 0.85f
-        val padY = strokeW * 0.85f
-        val leftX = padX
-        val rightX = w - padX
-        val topY = padY
-        val bottomY = h - padY
-
-        // 45-degree hinge fold vector at center (cx, cy)
-        val hingeSpan = ((h - padY * 2f) * 0.25f).coerceAtLeast(strokeW * 1.15f)
-
-        // Subtle ambient halo behind the twin loops
-        if (showAmbientHalo) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(cyan.copy(alpha = 0.26f), Color.Transparent),
-                    center = Offset(cx - w * 0.22f, cy),
-                    radius = w * 0.44f
-                ),
-                radius = w * 0.44f,
-                center = Offset(cx - w * 0.22f, cy)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(violet.copy(alpha = 0.26f), Color.Transparent),
-                    center = Offset(cx + w * 0.22f, cy),
-                    radius = w * 0.44f
-                ),
-                radius = w * 0.44f,
-                center = Offset(cx + w * 0.22f, cy)
-            )
-        }
-
-        // Continuous uniform monoline infinity path with clean 45-degree diagonal crossover
-        val infinityPath = Path().apply {
-            // Top-left into center 45° hinge (top-left -> bottom-right)
-            moveTo(cx - hingeSpan, cy - hingeSpan)
-            lineTo(cx + hingeSpan, cy + hingeSpan)
-            // Right loop
-            cubicTo(
-                cx + hingeSpan + w * 0.11f, bottomY + h * 0.04f,
-                rightX, bottomY,
-                rightX, cy
-            )
-            cubicTo(
-                rightX, topY,
-                cx + hingeSpan + w * 0.11f, topY - h * 0.04f,
-                cx + hingeSpan, cy - hingeSpan
-            )
-            // Center 45° hinge (top-right -> bottom-left)
-            lineTo(cx - hingeSpan, cy + hingeSpan)
-            // Left loop
-            cubicTo(
-                cx - hingeSpan - w * 0.11f, bottomY + h * 0.04f,
-                leftX, bottomY,
-                leftX, cy
-            )
-            cubicTo(
-                leftX, topY,
-                cx - hingeSpan - w * 0.11f, topY - h * 0.04f,
-                cx - hingeSpan, cy - hingeSpan
-            )
-            close()
-        }
-
-        // Over-crossing 45° hinge fold segment (top-left -> bottom-right)
-        val hingeFoldPath = Path().apply {
-            moveTo(cx - hingeSpan * 1.10f, cy - hingeSpan * 1.10f)
-            lineTo(cx + hingeSpan * 1.10f, cy + hingeSpan * 1.10f)
-        }
-
-        val ribbonGradient = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.0f to cyan,
-                0.48f to bridgeTint,
-                1.0f to violet
-            ),
-            start = Offset(leftX, cy),
-            end = Offset(rightX, cy)
-        )
-        val ribbonGlowGradient = Brush.linearGradient(
-            colors = listOf(cyan.copy(alpha = 0.28f), violet.copy(alpha = 0.28f)),
-            start = Offset(leftX, cy),
-            end = Offset(rightX, cy)
-        )
-
-        // Outer luminous glow + smooth Cyan->Violet monoline stroke
-        drawPath(
-            path = infinityPath,
-            brush = ribbonGlowGradient,
-            style = Stroke(width = strokeW * 1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        drawPath(
-            path = infinityPath,
-            brush = ribbonGradient,
-            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        // 45° hinge fold occlusion gap + precision over-stroke
-        drawPath(
-            path = hingeFoldPath,
-            color = InfinityColors.ObsidianBase.copy(alpha = 0.94f),
-            style = Stroke(width = strokeW * 1.56f, cap = StrokeCap.Butt)
-        )
-        drawPath(
-            path = hingeFoldPath,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    lerp(cyan, bridgeTint, 0.35f),
-                    lerp(bridgeTint, violet, 0.35f)
-                ),
-                start = Offset(cx - hingeSpan, cy - hingeSpan),
-                end = Offset(cx + hingeSpan, cy + hingeSpan)
-            ),
-            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+        drawSculptedMobiusInfinityMark(
+            center = Offset(size.width * 0.5f, size.height * 0.5f),
+            markWidth = size.width,
+            markHeight = size.height,
+            showAmbientHalo = showAmbientHalo,
+            haloIntensity = 1.0f
         )
     }
 }
 
 /**
- * Custom stylized "INFINITY" geometric uppercase vector wordmark:
- * Wide-proportioned capitals with 45-degree angular bevel cuts, clean geometric stem slices
- * on N / F / T, and a dual-bar accent echoing the dual-screen architecture, shaded in pure
- * high-contrast white with a restrained outer glow.
+ * Clean, authoritative modern geometric sans-serif "INFINITY" wordmark without sci-fi stencil
+ * slices or trailing dual bars, rendered in bundled Outfit Bold with subtle satin Cyan-White-Violet polish.
  */
 @Composable
 fun InfinityStylizedWordmark(
     modifier: Modifier = Modifier,
     letterHeight: Dp = 13.dp,
     color: Color = Color.White,
-    glowColor: Color = InfinityColors.DownloadsAccent,
+    @Suppress("UNUSED_PARAMETER") glowColor: Color = InfinityColors.DownloadsAccent,
     contentDescriptionText: String? = "INFINITY"
 ) {
-    // Total aspect ratio in glyph units (6.26w : 1.0h)
-    val aspect = 6.26f
-    val wordWidth = letterHeight * aspect
-    Canvas(
-        modifier = modifier
-            .size(width = wordWidth, height = letterHeight)
-            .semantics {
-                if (contentDescriptionText != null) {
-                    contentDescription = contentDescriptionText
-                }
+    val density = LocalDensity.current
+    val fontSizeSp = with(density) { (letterHeight * 1.12f).toSp() }
+    val satinWordmarkBrush = Brush.horizontalGradient(
+        colors = listOf(
+            lerp(color, InfinityColors.HolographicCyan, 0.22f),
+            color,
+            lerp(color, InfinityColors.HolographicViolet, 0.24f)
+        )
+    )
+
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier.semantics {
+            if (contentDescriptionText != null) {
+                contentDescription = contentDescriptionText
             }
+        }
     ) {
-        val h = size.height
-        val scale = h
-        val s = 0.165f // stroke / bar thickness
-        val gap = 0.205f // letter spacing
-        val cut = 0.085f // 45° angular bevel cut
-        val sliceGap = 0.055f // razor-clean geometric stem slice gap
-
-        fun px(x: Float) = x * scale
-        fun py(y: Float) = y * scale
-
-        val combined = Path()
-
-        // Helper for chamfered vertical pillar ('I')
-        fun addLetterI(ox: Float) {
-            val w = 0.21f
-            combined.apply {
-                moveTo(px(ox + cut), py(0f))
-                lineTo(px(ox + w), py(0f))
-                lineTo(px(ox + w), py(1f - cut))
-                lineTo(px(ox + w - cut), py(1f))
-                lineTo(px(ox), py(1f))
-                lineTo(px(ox), py(cut))
-                close()
-            }
-        }
-
-        // Helper for wide geometric 'N' with clean diagonal stem slice
-        fun addLetterN(ox: Float) {
-            val w = 0.68f
-            combined.apply {
-                // Left stem (45° top-left bevel)
-                moveTo(px(ox + cut), py(0f))
-                lineTo(px(ox + s), py(0f))
-                lineTo(px(ox + s), py(1f))
-                lineTo(px(ox), py(1f))
-                lineTo(px(ox), py(cut))
-                close()
-
-                // Right stem (45° bottom-right bevel)
-                moveTo(px(ox + w - s), py(0f))
-                lineTo(px(ox + w), py(0f))
-                lineTo(px(ox + w), py(1f - cut))
-                lineTo(px(ox + w - cut), py(1f))
-                lineTo(px(ox + w - s), py(1f))
-                close()
-
-                // Angled diagonal crossbar sliced cleanly before meeting right stem
-                val diagStartX = ox + s * 0.85f
-                val diagEndX = ox + w - s - sliceGap
-                moveTo(px(diagStartX), py(0f))
-                lineTo(px(diagStartX + s * 1.15f), py(0f))
-                lineTo(px(diagEndX), py(0.76f))
-                lineTo(px(diagEndX), py(1.0f))
-                lineTo(px(diagEndX - s * 1.05f), py(1.0f))
-                lineTo(px(diagStartX), py(0.22f))
-                close()
-            }
-        }
-
-        // 'F' with beveled top bar and cleanly sliced middle bar
-        fun addLetterF(ox: Float) {
-            val w = 0.60f
-            combined.apply {
-                // Vertical stem + top bar unified with 45° angular bevel cuts
-                moveTo(px(ox + cut), py(0f))
-                lineTo(px(ox + w), py(0f))
-                lineTo(px(ox + w - cut), py(s))
-                lineTo(px(ox + s), py(s))
-                lineTo(px(ox + s), py(1f))
-                lineTo(px(ox), py(1f))
-                lineTo(px(ox), py(cut))
-                close()
-
-                // Sliced middle crossbar (detached cleanly from vertical stem)
-                val barStart = ox + s + sliceGap
-                val barTop = 0.44f
-                val barBot = barTop + s
-                moveTo(px(barStart), py(barTop))
-                lineTo(px(ox + w * 0.86f), py(barTop))
-                lineTo(px(ox + w * 0.86f - cut), py(barBot))
-                lineTo(px(barStart), py(barBot))
-                close()
-            }
-        }
-
-        // 'T' with sleek horizontal slice separating top bar from center stem
-        fun addLetterT(ox: Float) {
-            val w = 0.64f
-            combined.apply {
-                // Top crossbar (beveled left & right)
-                moveTo(px(ox + cut), py(0f))
-                lineTo(px(ox + w), py(0f))
-                lineTo(px(ox + w - cut), py(s))
-                lineTo(px(ox), py(s))
-                close()
-
-                // Center stem detached by clean geometric slice
-                val stemL = ox + (w - s) * 0.5f
-                val stemR = stemL + s
-                val stemTop = s + sliceGap
-                moveTo(px(stemL), py(stemTop))
-                lineTo(px(stemR), py(stemTop))
-                lineTo(px(stemR), py(1f - cut))
-                lineTo(px(stemR - cut), py(1f))
-                lineTo(px(stemL), py(1f))
-                close()
-            }
-        }
-
-        // 'Y' with angled upper arms and chamfered stem
-        fun addLetterY(ox: Float) {
-            val w = 0.66f
-            val mid = ox + w * 0.5f
-            val forkY = 0.56f
-            combined.apply {
-                // Left upper arm
-                moveTo(px(ox), py(0f))
-                lineTo(px(ox + s * 1.15f), py(0f))
-                lineTo(px(mid), py(forkY - s * 0.25f))
-                lineTo(px(mid - s * 0.5f), py(forkY))
-                close()
-
-                // Right upper arm
-                moveTo(px(ox + w - s * 1.15f), py(0f))
-                lineTo(px(ox + w), py(0f))
-                lineTo(px(mid + s * 0.5f), py(forkY))
-                lineTo(px(mid), py(forkY - s * 0.25f))
-                close()
-
-                // Lower vertical stem (with subtle slice below fork)
-                val stemTop = forkY + sliceGap * 0.55f
-                moveTo(px(mid - s * 0.5f), py(stemTop))
-                lineTo(px(mid + s * 0.5f), py(stemTop))
-                lineTo(px(mid + s * 0.5f), py(1f - cut))
-                lineTo(px(mid + s * 0.5f - cut), py(1f))
-                lineTo(px(mid - s * 0.5f), py(1f))
-                close()
-            }
-        }
-
-        // Dual-bar accent trailing the wordmark (echoes the twin displays)
-        val dualBars = Path()
-        fun addDualBarAccent(ox: Float) {
-            val barW = 0.26f
-            val barH = 0.115f
-            val y1 = 0.62f
-            val y2 = 0.86f
-            dualBars.apply {
-                moveTo(px(ox + 0.04f), py(y1))
-                lineTo(px(ox + barW), py(y1))
-                lineTo(px(ox + barW - 0.04f), py(y1 + barH))
-                lineTo(px(ox), py(y1 + barH))
-                close()
-
-                moveTo(px(ox + 0.04f), py(y2))
-                lineTo(px(ox + barW), py(y2))
-                lineTo(px(ox + barW - 0.04f), py(y2 + barH))
-                lineTo(px(ox), py(y2 + barH))
-                close()
-            }
-        }
-
-        var cursorX = 0f
-        addLetterI(cursorX); cursorX += 0.21f + gap
-        addLetterN(cursorX); cursorX += 0.68f + gap
-        addLetterF(cursorX); cursorX += 0.60f + gap
-        addLetterI(cursorX); cursorX += 0.21f + gap
-        addLetterN(cursorX); cursorX += 0.68f + gap
-        addLetterI(cursorX); cursorX += 0.21f + gap
-        addLetterT(cursorX); cursorX += 0.64f + gap
-        addLetterY(cursorX); cursorX += 0.66f + gap * 0.68f
-        addDualBarAccent(cursorX)
-
-        // Subtle outer soft glow under pure white wordmark caps
-        drawPath(
-            path = combined,
-            color = glowColor.copy(alpha = 0.18f),
-            style = Stroke(width = (h * 0.14f).coerceAtLeast(1.4.dp.toPx()), join = StrokeJoin.Round)
-        )
-        drawPath(
-            path = combined,
-            color = color.copy(alpha = 0.20f),
-            style = Stroke(width = (h * 0.08f).coerceAtLeast(0.9.dp.toPx()), join = StrokeJoin.Round)
-        )
-        // Luminous Cyan -> White -> Violet geometric capitals
-        drawPath(
-            path = combined,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    lerp(Color.White, InfinityColors.HolographicCyan, 0.25f),
-                    Color.White,
-                    lerp(Color.White, InfinityColors.HolographicViolet, 0.32f)
-                )
-            )
-        )
-
-        // Holographic Cyan-to-Violet dual-bar accent flourish
-        drawPath(
-            path = dualBars,
-            brush = Brush.horizontalGradient(
-                colors = listOf(InfinityColors.HolographicCyan, InfinityColors.HolographicViolet)
+        Text(
+            text = "INFINITY",
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
+                fontFamily = InfinityDisplayFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = fontSizeSp,
+                lineHeight = fontSizeSp,
+                letterSpacing = 0.18.em,
+                brush = satinWordmarkBrush
             )
         )
     }
 }
 
 /**
- * Paired Dual-Screen Infinity Emblem + stylized geometric "INFINITY" vector wordmark.
+ * Paired Sculpted Möbius Infinity Emblem + clean modern geometric sans "INFINITY" wordmark.
  */
 @Composable
 fun InfinityBrandWordmark(
@@ -422,12 +407,12 @@ fun InfinityBrandWordmark(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         modifier = modifier
     ) {
         InfinityBrandMark(
-            width = if (compact) 30.dp else 36.dp,
-            height = if (compact) 16.dp else 19.dp,
+            width = if (compact) 32.dp else 38.dp,
+            height = if (compact) 17.dp else 20.dp,
             accent = accent
         )
         if (showWordmark) {

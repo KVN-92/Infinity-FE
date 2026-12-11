@@ -115,6 +115,8 @@ import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.HolographicRommCoverflowStage
 import com.infinityfe.app.ui.components.HolographicRommPosterGrid
+import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
+import com.infinityfe.app.ui.components.LockedPagedListStage
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -373,20 +375,13 @@ fun RommNavigatorPane(
                             }
                         }
                     } else {
-                        // Level 2: Mirrored Local Library filter pills + single-instance ROM list
+                        // Level 2: Mirrored Local Library filter pills + single-instance paged ROM stage
                         val displayedRoms = uiState.displayedRommRoms
                         val downloadsByRomId = remember(uiState.downloads) {
                             uiState.downloads.associateBy { it.entity.rommRomId }
                         }
-                        val romListState = rememberLazyListState()
-                        LaunchedEffect(
-                            romm.openedPlatformId,
-                            romm.selectedCollectionId,
-                            romm.selectedRom?.id,
-                            displayedRoms.size
-                        ) {
-                            val idx = displayedRoms.indexOfFirst { it.id == romm.selectedRom?.id }
-                            if (idx >= 0) romListState.smartCenterScrollToItem(idx)
+                        val selectedRomIdx = remember(displayedRoms, romm.selectedRom?.id) {
+                            displayedRoms.indexOfFirst { it.id == romm.selectedRom?.id }.coerceAtLeast(0)
                         }
 
                         Column(modifier = Modifier.fillMaxSize()) {
@@ -475,84 +470,77 @@ fun RommNavigatorPane(
                                             selectedRomId = romm.selectedRom?.id,
                                             matchedLocalGameByRomId = uiState.matchedLocalGameByRomId,
                                             downloadsByRomId = downloadsByRomId,
+                                            canLoadMore = romm.canLoadMore,
+                                            isLoadingMore = romm.isLoadingMore,
                                             accent = accent,
                                             onSelectRom = onSelectRom,
                                             onDownloadRom = onDownloadRom,
                                             onLaunchLocalGame = onLaunchLocalGame,
+                                            onLoadMoreRoms = onLoadMoreRoms,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
                                     else -> {
-                                        ConsoleScrollIndicatorsBox(
-                                            listState = romListState,
-                                            modifier = Modifier.fillMaxSize()
-                                        ) {
-                                            LazyColumn(
-                                                state = romListState,
+                                        Box(modifier = Modifier.fillMaxSize()) {
+                                            LockedPagedListStage(
+                                                items = displayedRoms,
+                                                selectedIndex = selectedRomIdx,
+                                                stageTestTag = "romm_roms_vertical_list",
+                                                rowsPerPage = LOCKED_LIST_ROWS,
                                                 contentPadding = PaddingValues(
                                                     start = UiTokens.GameListHorizontalInset,
-                                                    end = UiTokens.GameListHorizontalInset,
+                                                    end = 8.dp,
                                                     top = UiTokens.GameListVerticalPadding,
-                                                    bottom = 26.dp
+                                                    bottom = 10.dp
                                                 ),
-                                                verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .testTag("romm_roms_vertical_list")
-                                            ) {
-                                                items(
-                                                    items = displayedRoms,
-                                                    key = { it.id },
-                                                    contentType = { "romm_row" }
-                                                ) { rom ->
-                                                    val selected = rom.id == romm.selectedRom?.id
-                                                    val matchedLocal = uiState.matchedLocalGameByRomId[rom.id]
-                                                    val activeDownload = downloadsByRomId[rom.id]
-                                                    RommRomRow(
-                                                        context = context,
-                                                        rom = rom,
-                                                        authHeader = romm.authHeader,
-                                                        isSelected = selected,
-                                                        isControllerMode = isControllerMode,
-                                                        compact = true,
-                                                        matchedLocalGame = matchedLocal,
-                                                        downloadEntry = activeDownload,
-                                                        onSelectFocus = { onSelectRom(rom.id) },
-                                                        onClick = {
-                                                            if (selected) {
-                                                                if (matchedLocal != null) onLaunchLocalGame(matchedLocal.id)
-                                                                else onDownloadRom(rom)
-                                                            } else {
-                                                                onSelectRom(rom.id)
-                                                            }
-                                                        },
-                                                        onDownload = { onDownloadRom(rom) },
-                                                        onPlayLocal = { matchedLocal?.let { onLaunchLocalGame(it.id) } }
-                                                    )
-                                                }
-
-                                                if (romm.canLoadMore || romm.isLoadingMore) {
-                                                    item(key = "load_more") {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(vertical = 8.dp),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            if (romm.isLoadingMore) {
-                                                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = accent)
-                                                            } else if (!isControllerMode) {
-                                                                ConsoleOsActionButton(
-                                                                    label = "Load More (${romm.roms.size} / ${romm.totalRoms})",
-                                                                    accent = accent,
-                                                                    primary = false,
-                                                                    compact = true,
-                                                                    onClick = onLoadMoreRoms
-                                                                )
-                                                            }
-                                                        }
+                                                rowSpacing = 6.dp,
+                                                accent = accent,
+                                                onSelectIndex = { idx ->
+                                                    displayedRoms.getOrNull(idx)?.let { onSelectRom(it.id) }
+                                                },
+                                                onNearEndPage = {
+                                                    if (romm.canLoadMore && !romm.isLoadingMore) {
+                                                        onLoadMoreRoms()
                                                     }
-                                                }
+                                                },
+                                                modifier = Modifier.fillMaxSize()
+                                            ) { rom, _ ->
+                                                val selected = rom.id == romm.selectedRom?.id
+                                                val matchedLocal = uiState.matchedLocalGameByRomId[rom.id]
+                                                val activeDownload = downloadsByRomId[rom.id]
+                                                RommRomRow(
+                                                    context = context,
+                                                    rom = rom,
+                                                    authHeader = romm.authHeader,
+                                                    isSelected = selected,
+                                                    isControllerMode = isControllerMode,
+                                                    compact = true,
+                                                    fillLockedSlot = true,
+                                                    matchedLocalGame = matchedLocal,
+                                                    downloadEntry = activeDownload,
+                                                    onSelectFocus = { onSelectRom(rom.id) },
+                                                    onClick = {
+                                                        if (selected) {
+                                                            if (matchedLocal != null) onLaunchLocalGame(matchedLocal.id)
+                                                            else onDownloadRom(rom)
+                                                        } else {
+                                                            onSelectRom(rom.id)
+                                                        }
+                                                    },
+                                                    onDownload = { onDownloadRom(rom) },
+                                                    onPlayLocal = { matchedLocal?.let { onLaunchLocalGame(it.id) } }
+                                                )
+                                            }
+
+                                            if (romm.isLoadingMore) {
+                                                CircularProgressIndicator(
+                                                    color = accent,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(end = 30.dp, bottom = 10.dp)
+                                                        .size(16.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -1348,6 +1336,7 @@ private fun RommRomRow(
     isSelected: Boolean,
     isControllerMode: Boolean,
     compact: Boolean = true,
+    fillLockedSlot: Boolean = false,
     matchedLocalGame: GameEntity?,
     downloadEntry: DownloadUiEntry?,
     onSelectFocus: () -> Unit,
@@ -1360,8 +1349,8 @@ private fun RommRomRow(
         it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
     }
     val isDownloading = activeDownload != null
-    val thumbWidth = if (compact) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
-    val thumbHeight = if (compact) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
+    val thumbWidth = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
+    val thumbHeight = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
     val platShort = rom.platformSlug.ifBlank { rom.platformName }.take(6).uppercase()
 
     // Exact structural & visual parity with GameListRow under unified obsidian accent
@@ -1371,21 +1360,23 @@ private fun RommRomRow(
         isControllerMode = isControllerMode,
         accent = accent,
         shape = RoundedCornerShape(10.dp),
-        focusedScale = UiTokens.GameListFocusedScale,
+        focusedScale = if (fillLockedSlot) 1.008f else UiTokens.GameListFocusedScale,
         containerColor = InfinityColors.GlassSurfaceTop,
         focusedContainerColor = InfinityColors.GlassSurfaceFocusedTop,
         canAutoRequestFocus = false,
-        bringIntoViewOnFocus = true,
+        bringIntoViewOnFocus = !fillLockedSlot,
         onFocused = onSelectFocus,
         modifier = Modifier
             .padding(horizontal = UiTokens.GameListFocusInset)
-            .fillMaxWidth()
+            .then(if (fillLockedSlot) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("romm_rom_row_${rom.id}")
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = UiTokens.GameListRowMinHeight)
+                .then(
+                    if (fillLockedSlot) Modifier.fillMaxSize()
+                    else Modifier.fillMaxWidth().heightIn(min = UiTokens.GameListRowMinHeight)
+                )
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -1394,13 +1385,18 @@ private fun RommRomRow(
                 )
                 .padding(
                     horizontal = UiTokens.GameListRowHorizontalPadding,
-                    vertical = if (compact) UiTokens.GameListRowCompactVerticalPadding else UiTokens.GameListRowVerticalPadding
+                    vertical = when {
+                        fillLockedSlot -> 4.dp
+                        compact -> UiTokens.GameListRowCompactVerticalPadding
+                        else -> UiTokens.GameListRowVerticalPadding
+                    }
                 ),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = if (fillLockedSlot) Arrangement.Center else Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = if (fillLockedSlot) Modifier.weight(1f) else Modifier.fillMaxWidth()
             ) {
                 val density = LocalDensity.current
                 val targetWPx = remember(thumbWidth, density) { with(density) { thumbWidth.roundToPx() } }
@@ -1409,11 +1405,20 @@ private fun RommRomRow(
                     rommImageRequest(context, rom.coverUrl, authHeader, targetWPx, targetHPx)
                 }
                 Box(
-                    modifier = Modifier
-                        .width(thumbWidth)
-                        .height(thumbHeight)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(InfinityColors.ObsidianBase),
+                    modifier = if (fillLockedSlot) {
+                        Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(0.76f)
+                            .widthIn(min = 24.dp, max = 38.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(InfinityColors.ObsidianBase)
+                    } else {
+                        Modifier
+                            .width(thumbWidth)
+                            .height(thumbHeight)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(InfinityColors.ObsidianBase)
+                    },
                     contentAlignment = Alignment.Center
                 ) {
                     if (coverReq != null) {
