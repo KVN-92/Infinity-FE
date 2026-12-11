@@ -286,87 +286,63 @@ class InfinityAudioTest {
     }
 
     @Test
-    fun catchyEighthNoteHooksRepeatRhythmicMotifAvoidRippleCollisionAndHitRubberMalletSweetSpot() {
-        // 1. Setup Wizard 8-bar hook: strict even eighth-note grid, repeating double-tap + leap rhythm
-        //    across Bars 1, 3, 5, wide catchy range (F4..G5 = 14 semitones), and clean F4 Bar-8 home landing
-        val wizNotes = (0 until WiiAmbientTrackDsp.WIZARD_LOOP_SIXTEENTHS).map { WiiAmbientTrackDsp.wizardLeadMidiAt(it) }
-        for (step in wizNotes.indices) {
-            if (wizNotes[step] > 0) {
-                assertEquals("Wizard hook must stay locked to even eighth-note grid ($step)", 0, step % 2)
-            }
-        }
-        fun barRhythm(notes: List<Int>, bar: Int): List<Int> =
-            (0 until 16).filter { notes[bar * 16 + it] > 0 }
+    fun leadFreeAmbientGroovesPreserveRhodesPadsBassAndSubtleEvenGridRipples() {
+        // 1. Neither Setup Wizard nor Home Menu contains any foreground lead voice timbre
+        assertFalse(WiiAmbientTrackDsp.HAS_FOREGROUND_LEAD_MELODY)
+        val allowedTimbres = setOf(
+            WiiAmbientTrackDsp.VoiceTimbre.FELT_ACCOMP_MARIMBA,
+            WiiAmbientTrackDsp.VoiceTimbre.WARM_COUNTER_MARIMBA,
+            WiiAmbientTrackDsp.VoiceTimbre.WATER_DROP_PLUCK,
+            WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS,
+            WiiAmbientTrackDsp.VoiceTimbre.SOFT_BRUSH
+        )
+        assertEquals(allowedTimbres, WiiAmbientTrackDsp.VoiceTimbre.entries.toSet())
 
-        // Bars 1, 3, and 5 share the exact signature [0, 2, 4, 6, 10, 12] double-tap & leap rhythm!
-        val wizHookRhythm = listOf(0, 2, 4, 6, 10, 12)
-        assertEquals(wizHookRhythm, barRhythm(wizNotes, 0))
-        assertEquals(wizHookRhythm, barRhythm(wizNotes, 2))
-        assertEquals(wizHookRhythm, barRhythm(wizNotes, 4))
-        val wizActivePitches = wizNotes.filter { it > 0 }
-        assertTrue("Wizard hook should span at least an octave of catchy sparkle", (wizActivePitches.max() - wizActivePitches.min()) >= 12)
-        assertEquals("Bar 8 Beat 1 must resolve home to F4 (MIDI 65)", 65, wizNotes[7 * 16])
-
-        // Even breath bars (Bars 2, 4, 6, 8) place ripples on Beats 2-3 (steps 4, 8) and pickups on Beat 4 (12, 14) with zero collision
-        for (evenBar in listOf(1, 3, 5, 7)) {
+        // 2. Subtle background ripples sit strictly on clean even eighth-note grid steps across every bar
+        for (bar in 0 until 8) {
+            var ripplesInBar = 0
             for (s in 0 until 16) {
-                if (WiiAmbientTrackDsp.wizardEvenBarRippleIndexAt(s) >= 0) {
-                    assertEquals(0, s % 2)
-                    assertEquals("Wizard breath ripple must never collide with lead pickup at bar ${evenBar + 1} step $s", 0, wizNotes[evenBar * 16 + s])
+                if (WiiAmbientTrackDsp.wizardRippleIndexAt(bar, s) >= 0) {
+                    assertEquals("Wizard background ripples must stay on even eighth-note steps ($s)", 0, s % 2)
+                    ripplesInBar++
                 }
             }
+            assertEquals("Expected 3 subtle background felt ripples in Wizard bar ${bar + 1}", 3, ripplesInBar)
         }
-
-        // 2. Home Menu 16-bar aquatic wave hook: strict even eighth-note grid, distinct [0, 2, 6, 10, 12]
-        //    Maj7 wave syncopation across Bars 1, 3, 5, 13, contrasting Bar 9/11 bridge, and F4 resolutions
-        val homeNotes = (0 until WiiAmbientTrackDsp.HOME_LOOP_SIXTEENTHS).map { WiiAmbientTrackDsp.homeLeadMidiAt(it) }
-        for (step in homeNotes.indices) {
-            if (homeNotes[step] > 0) {
-                assertEquals("Home hook must stay locked to even eighth-note grid ($step)", 0, step % 2)
-            }
-        }
-        val homeWaveRhythm = listOf(0, 2, 6, 10, 12)
-        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 0))
-        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 2))
-        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 4))
-        assertEquals(homeWaveRhythm, barRhythm(homeNotes, 12))
-        assertNotEquals("Home wave rhythm must be distinct from Wizard double-tap rhythm", wizHookRhythm, homeWaveRhythm)
-        assertNotEquals("Section-B bridge (Bar 9) should introduce a contrasting rhythmic contour", homeWaveRhythm, barRhythm(homeNotes, 8))
-        val homeActivePitches = homeNotes.filter { it > 0 }
-        assertTrue("Home aquatic hook should span >= 12 semitones up to G5 crest", (homeActivePitches.max() - homeActivePitches.min()) >= 12)
-        assertEquals(65, homeNotes[7 * 16])
-        assertEquals(65, homeNotes[15 * 16])
-
-        for (evenBar in listOf(1, 3, 5, 7, 9, 11, 13, 15)) {
+        for (bar in 0 until 16) {
+            var dropletsInBar = 0
             for (s in 0 until 16) {
-                if (WiiAmbientTrackDsp.homeEvenBarRippleIndexAt(s) >= 0) {
-                    assertEquals(0, s % 2)
-                    assertEquals("Home water-drop wave must never collide with vibraphone note at bar ${evenBar + 1} step $s", 0, homeNotes[evenBar * 16 + s])
+                if (WiiAmbientTrackDsp.homeWaterRippleIndexAt(bar, s) >= 0) {
+                    assertEquals("Home water-drop ripples must stay on even eighth-note steps ($s)", 0, s % 2)
+                    dropletsInBar++
                 }
             }
+            assertEquals("Expected 3 subtle water-drop ripples in Home bar ${bar + 1}", 3, dropletsInBar)
         }
 
-        // 3. Expressive forward dynamics: syncopated &-of-2 leap/crest accented above pickups
-        assertTrue(WiiAmbientTrackDsp.wizardLeadVelocityAt(6) > WiiAmbientTrackDsp.wizardLeadVelocityAt(16 + 12) + 0.20f)
-        assertTrue(WiiAmbientTrackDsp.homeLeadVelocityAt(6) > WiiAmbientTrackDsp.homeLeadVelocityAt(16 + 12) + 0.20f)
-
-        // 4. Medium-soft rubber-mallet onset sweet spot:
-        //    - Smooth zero-click start in first 1.5ms (frames 0..66 < 25% of full body peak)
-        //    - Crisp, immediate articulation within 12ms (frames 0..529 reaches > 70% of full body peak!)
-        for (isHomeLead in listOf(false, true)) {
-            val env = WiiAmbientTrackDsp.previewIsolatedLeadEnvelope(isHomeAquaticLead = isHomeLead)
-            val fullPeak = env.maxOf { abs(it) }
-            val first1p5MsPeak = (0 until 66).maxOf { abs(env[it]) }
-            val within12MsPeak = (0 until 530).maxOf { abs(env[it]) }
-            assertTrue("Lead body should stand out clearly ($fullPeak)", fullPeak > 0.55f)
-            assertTrue(
-                "First 1.5ms ($first1p5MsPeak) must avoid harsh click (< 25% of $fullPeak)",
-                first1p5MsPeak < fullPeak * 0.25f
-            )
-            assertTrue(
-                "Rubber-mallet tap must articulate crisply (> 70% of $fullPeak) within 12ms (got $within12MsPeak)",
-                within12MsPeak > fullPeak * 0.70f
-            )
+        // 3. Rendering Home Menu actively spawns subtle WATER_DROP_PLUCK ripples + bass/brush over Rhodes pads
+        val homeDsp = WiiAmbientTrackDsp()
+        homeDsp.setMasterVolume(0.70f)
+        homeDsp.setScene(AmbientMusicScene.HOME_BROWSING)
+        val observedHomeTimbres = mutableSetOf<WiiAmbientTrackDsp.VoiceTimbre>()
+        val stepBuf = ShortArray(WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH * 2)
+        repeat(16) {
+            homeDsp.renderStereoFrames(stepBuf, WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH)
+            observedHomeTimbres += homeDsp.activeVoiceTimbresSnapshot()
         }
+        assertTrue("Home Menu song must retain subtle water-drop ripples", WiiAmbientTrackDsp.VoiceTimbre.WATER_DROP_PLUCK in observedHomeTimbres)
+        assertTrue("Home Menu song must retain round lounge bass", WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS in observedHomeTimbres)
+
+        // 4. Rendering Setup Wizard actively spawns subtle FELT_ACCOMP_MARIMBA ripples + bass/warm chord cushion
+        val wizDsp = WiiAmbientTrackDsp()
+        wizDsp.setMasterVolume(0.70f)
+        wizDsp.setScene(AmbientMusicScene.WIZARD_STEP_7)
+        val observedWizTimbres = mutableSetOf<WiiAmbientTrackDsp.VoiceTimbre>()
+        repeat(16) {
+            wizDsp.renderStereoFrames(stepBuf, WiiAmbientTrackDsp.FRAMES_PER_SIXTEENTH)
+            observedWizTimbres += wizDsp.activeVoiceTimbresSnapshot()
+        }
+        assertTrue("Setup Wizard song must retain subtle felt ripples", WiiAmbientTrackDsp.VoiceTimbre.FELT_ACCOMP_MARIMBA in observedWizTimbres)
+        assertTrue("Setup Wizard song must retain round lounge bass", WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS in observedWizTimbres)
     }
 }

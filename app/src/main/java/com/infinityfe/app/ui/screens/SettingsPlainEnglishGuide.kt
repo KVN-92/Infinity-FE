@@ -212,9 +212,9 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "ctrl_ui_sound_volume" ->
         "Adjusts crisp glassy console plucks with a distinct note for Up, Right, Left, and Down plus consistent button taps that stand out clearly over music. Press Confirm to mute or unmute."
     key == "ctrl_music_volume" ->
-        "Adjusts the 87 BPM marimba Setup Guide theme and the aquatic vibraphone and Rhodes Home Menu lounge song. Press Confirm to mute or unmute."
+        "Adjusts the 87 BPM warm Rhodes and subtle ripple ambient songs across the Setup Guide and Home Menus. Press Confirm to mute or unmute."
     key == "ctrl_home_music" ->
-        "Plays an aquatic liquid-vibraphone and warm Rhodes lounge song while browsing games, softens into warm pads inside Settings and popups, and pauses automatically when a game opens."
+        "Plays a warm Rhodes, lounge bass, and subtle water-drop ambient groove while browsing games, softens into calm pads inside Settings and popups, and pauses automatically when a game opens."
     key == "ctrl_deadzone" ->
         "Adjusts how far the left stick must tilt before the highlight moves, helping prevent unwanted drift."
     key == "romm_connect" ->

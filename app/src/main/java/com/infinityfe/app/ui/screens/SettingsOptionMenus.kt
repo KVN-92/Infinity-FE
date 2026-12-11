@@ -1895,7 +1895,7 @@ private fun ControllerMappingMenu(
         meta = FocusedSettingsItemMeta(
             key = "ctrl_music_volume",
             title = "Background Music Volume",
-            description = "Adjusts the 87 BPM Setup Guide marimba theme and aquatic vibraphone Home Menu lounge song.",
+            description = "Adjusts the 87 BPM warm Rhodes & subtle ripple Setup Guide and aquatic Home Menu ambient lounge songs.",
             currentValue = musicVolLabel,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = if (musicVol <= 0.005f) "Unmute" else "Mute"
@@ -1905,7 +1905,7 @@ private fun ControllerMappingMenu(
     ConsoleSliderRow(
         title = "Background Music Volume",
         value = musicVol,
-        subtitle = "87 BPM marimba Setup Guide & aquatic vibraphone Home lounge songs",
+        subtitle = "87 BPM warm Rhodes & subtle ripple ambient lounge songs",
         leadingIcon = Icons.Rounded.MusicNote,
         isFocused = fMusicVol,
         confirmGlyph = glyphs.confirm,
@@ -1925,7 +1925,7 @@ private fun ControllerMappingMenu(
         meta = FocusedSettingsItemMeta(
             key = "ctrl_home_music",
             title = "Play Music on Home Menus",
-            description = "Plays the aquatic vibraphone & Rhodes lounge song while browsing, softens into warm pads inside Settings and popups, and pauses in games.",
+            description = "Plays the warm Rhodes & subtle water-drop ambient lounge groove while browsing, softens inside Settings and popups, and pauses in games.",
             currentValue = if (uiState.settings.homeMusicEnabled) "On" else "Setup Only",
             kind = SettingsControlKind.TOGGLE,
             confirmLabel = "Toggle"
@@ -1933,7 +1933,7 @@ private fun ControllerMappingMenu(
     ) { actions.onSetHomeMusicEnabled(!uiState.settings.homeMusicEnabled) }
     ConsoleToggleRow(
         title = "Play Music on Home Menus",
-        subtitle = "Aquatic vibraphone & Rhodes browsing song (softens in Settings, pauses in games)",
+        subtitle = "Warm Rhodes & water-drop ambient groove (softens in Settings, pauses in games)",
         checked = uiState.settings.homeMusicEnabled,
         onCheckedChange = {
             actions.onTouchInput()
