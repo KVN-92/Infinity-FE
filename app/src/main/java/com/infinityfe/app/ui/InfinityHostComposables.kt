@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode as ComposeInputMode
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -143,6 +144,7 @@ fun TopRoleContent(
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
     val metrics = LocalThorDisplayMetrics.current
     val topRootFocusRequester = remember { FocusRequester() }
+    var topHasFocus by remember { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
 
     LaunchedEffect(
@@ -151,13 +153,16 @@ fun TopRoleContent(
         uiState.settings.isScreenSwapped
     ) {
         delay(245L)
-        runCatching { topRootFocusRequester.requestFocus() }
+        if (!topHasFocus) {
+            runCatching { topRootFocusRequester.requestFocus() }
+        }
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .focusRequester(topRootFocusRequester)
+            .onFocusChanged { topHasFocus = it.hasFocus }
             .focusable()
     ) {
         if (uiState.coordinator.emulatorPickerTarget != null) {
@@ -251,6 +256,15 @@ fun BottomRoleContent(
     callbacks: ActivityCallbacks,
     modifier: Modifier = Modifier
 ) {
+    if (!uiState.isHydrated) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(InfinityColors.OledBlack)
+        )
+        return
+    }
+
     val selectedGame = uiState.selectedGame
     val selectedPlatform = remember(uiState.platforms, selectedGame?.platformId, uiState.selectedPlatform) {
         uiState.platforms.firstOrNull { it.platform.id == selectedGame?.platformId }?.platform
@@ -270,7 +284,7 @@ fun BottomRoleContent(
         } else null
     }
 
-    if (uiState.isHydrated && !uiState.settings.onboardingComplete) {
+    if (!uiState.settings.onboardingComplete) {
         SetupWizardBottomPreview(
             uiState = uiState,
             modifier = modifier
@@ -346,18 +360,24 @@ fun SingleScreenRootHost(
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
     val singleRootFocusRequester = remember { FocusRequester() }
+    var singleHasFocus by remember { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
 
     LaunchedEffect(uiState.isDualScreenActive, uiState.settings.screenMode) {
-        runCatching { singleRootFocusRequester.requestFocus() }
+        if (!singleHasFocus) {
+            runCatching { singleRootFocusRequester.requestFocus() }
+        }
         withFrameNanos { }
-        runCatching { singleRootFocusRequester.requestFocus() }
+        if (!singleHasFocus) {
+            runCatching { singleRootFocusRequester.requestFocus() }
+        }
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .focusRequester(singleRootFocusRequester)
+            .onFocusChanged { singleHasFocus = it.hasFocus }
             .focusable()
     ) {
         if (coord.emulatorPickerTarget != null) {

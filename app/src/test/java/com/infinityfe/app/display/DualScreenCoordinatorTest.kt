@@ -1555,4 +1555,110 @@ class DualScreenCoordinatorTest {
         coordinator.endGameSession(nowMs = wallMs + 5000L, nowElapsedMs = elapsedMs + 5000L)
         assertEquals(0L, coordinator.state.value.externalLaunchGraceUntilElapsedMs)
     }
+
+    @Test
+    fun secondaryTextEditOwnershipMatchesScreenSwapAndBottomFields() {
+        assertFalse(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = false,
+                activeTextEditId = null,
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertFalse(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = true,
+                activeTextEditId = null,
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = true,
+                activeTextEditId = "library_search",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = false,
+                activeTextEditId = "companion_notes_42",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = false,
+                activeTextEditId = "app_drawer_search",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertFalse(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = false,
+                activeTextEditId = "app_drawer_search",
+                appDrawerOnPrimaryTop = true
+            )
+        )
+        assertFalse(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = false,
+                activeTextEditId = "library_search",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertFalse(
+            shouldSecondaryOwnTextEdit(
+                isScreenSwapped = false,
+                activeTextEditId = "wiz_romm_url",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+    }
+
+    @Test
+    fun secondaryControllerKeyConsumptionLocksBottomWhenUnswapped() {
+        assertTrue(
+            shouldSecondaryConsumeControllerKey(
+                isScreenSwapped = false,
+                isAlwaysConsumedControllerKey = false,
+                isConfirmAction = true,
+                handled = true
+            )
+        )
+        // Unswapped bottom display is strictly touch-only: absorb even unhandled CONFIRM so it never clicks bottom UI.
+        assertTrue(
+            shouldSecondaryConsumeControllerKey(
+                isScreenSwapped = false,
+                isAlwaysConsumedControllerKey = true,
+                isConfirmAction = true,
+                handled = false
+            )
+        )
+        // Swapped secondary display hosts Primary Top UI: preserve CONFIRM passthrough when unhandled.
+        assertFalse(
+            shouldSecondaryConsumeControllerKey(
+                isScreenSwapped = true,
+                isAlwaysConsumedControllerKey = true,
+                isConfirmAction = true,
+                handled = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryConsumeControllerKey(
+                isScreenSwapped = true,
+                isAlwaysConsumedControllerKey = true,
+                isConfirmAction = false,
+                handled = false
+            )
+        )
+        assertFalse(
+            shouldSecondaryConsumeControllerKey(
+                isScreenSwapped = false,
+                isAlwaysConsumedControllerKey = false,
+                isConfirmAction = false,
+                handled = false
+            )
+        )
+    }
 }

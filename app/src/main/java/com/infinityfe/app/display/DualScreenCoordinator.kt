@@ -1977,3 +1977,26 @@ fun shouldSecondaryActivityFinish(
     if (!isHydrated) return false
     return !isDualScreenActive || !hasDualDisplays
 }
+
+fun shouldSecondaryOwnTextEdit(
+    isScreenSwapped: Boolean,
+    activeTextEditId: String?,
+    appDrawerOnPrimaryTop: Boolean
+): Boolean {
+    if (activeTextEditId == null) return false
+    if (isScreenSwapped) return true
+    if (activeTextEditId.startsWith("companion_notes_")) return true
+    if (activeTextEditId == "app_drawer_search" && !appDrawerOnPrimaryTop) return true
+    return false
+}
+
+fun shouldSecondaryConsumeControllerKey(
+    isScreenSwapped: Boolean,
+    isAlwaysConsumedControllerKey: Boolean,
+    isConfirmAction: Boolean,
+    handled: Boolean
+): Boolean {
+    if (handled) return true
+    if (!isAlwaysConsumedControllerKey) return false
+    return !isScreenSwapped || !isConfirmAction
+}

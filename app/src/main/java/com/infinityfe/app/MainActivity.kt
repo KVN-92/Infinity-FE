@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -76,6 +77,7 @@ import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.GamepadKeyMapper
 import com.infinityfe.app.ui.input.KeyHoldRepeatTracker
+import com.infinityfe.app.ui.screens.SetupWizardScreen
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
@@ -109,6 +111,7 @@ class MainActivity : ComponentActivity() {
     private var resumeNonce by mutableIntStateOf(0)
     private var homeIntentNonce by mutableIntStateOf(0)
     private var primaryFocusRequestNonce by mutableIntStateOf(0)
+    private var suppressResumeSecondaryRestoreUntilElapsedMs: Long = 0L
     private var userLeftMain = false
     private var isLaunchingInternalExternalIntent = false
     private var verticalTestTopBounds: RectF? = null
@@ -465,6 +468,7 @@ class MainActivity : ComponentActivity() {
                         !isWithinExternalLaunchGrace(latestCoord, latestElapsed) &&
                         !latestCoord.secondaryActivityAlive
                     ) {
+                        lastRestoredSignal = restoreSignal
                         consecutiveLaunchAttempts++
                         SecondaryDisplayActivity.launchOnDisplay(
                             context = this@MainActivity,
@@ -496,6 +500,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         val primaryRootFocusRequester = remember { FocusRequester() }
+                        var primaryHasFocus by remember { mutableStateOf(false) }
                         LaunchedEffect(
                             uiState.isDualScreenActive,
                             uiState.settings.screenMode,
@@ -506,10 +511,14 @@ class MainActivity : ComponentActivity() {
                                 delay(245L)
                                 window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                                 window?.decorView?.requestFocus()
-                                runCatching { primaryRootFocusRequester.requestFocus() }
+                                if (!primaryHasFocus) {
+                                    runCatching { primaryRootFocusRequester.requestFocus() }
+                                }
                                 delay(32L)
                                 window?.decorView?.requestFocus()
-                                runCatching { primaryRootFocusRequester.requestFocus() }
+                                if (!primaryHasFocus) {
+                                    runCatching { primaryRootFocusRequester.requestFocus() }
+                                }
                             }
                         }
 
@@ -522,6 +531,7 @@ class MainActivity : ComponentActivity() {
                                     .systemBarsPadding()
                             })
                                 .focusRequester(primaryRootFocusRequester)
+                                .onFocusChanged { primaryHasFocus = it.hasFocus }
                                 .focusable()
                         ) {
                             when {
@@ -542,9 +552,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
                                 }
-                                uiState.isDualScreenActive -> {
+                                else -> {
+                                    val showingSwappedBottom = uiState.isDualScreenActive && uiState.settings.isScreenSwapped
                                     AnimatedContent(
-                                        targetState = uiState.settings.isScreenSwapped,
+                                        targetState = showingSwappedBottom,
                                         transitionSpec = { ConsoleMotion.screenSwapTransition() },
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -556,16 +567,23 @@ class MainActivity : ComponentActivity() {
                                                 .fillMaxSize()
                                                 .graphicsLayer { clip = false }
                                         ) {
-                                            if (swapped) {
-                                                BottomRoleContent(uiState, viewModel, callbacks)
-                                            } else {
-                                                TopRoleContent(uiState, viewModel, callbacks)
+                                            when {
+                                                swapped -> BottomRoleContent(uiState, viewModel, callbacks)
+                                                uiState.isHydrated &&
+                                                    !uiState.settings.onboardingComplete &&
+                                                    uiState.coordinator.emulatorPickerTarget == null -> {
+                                                    SetupWizardScreen(
+                                                        uiState = uiState,
+                                                        viewModel = viewModel,
+                                                        callbacks = callbacks,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
+                                                uiState.isDualScreenActive -> TopRoleContent(uiState, viewModel, callbacks)
+                                                else -> SingleScreenRootHost(uiState, viewModel, callbacks)
                                             }
                                         }
                                     }
-                                }
-                                else -> {
-                                    SingleScreenRootHost(uiState, viewModel, callbacks)
                                 }
                             }
 
@@ -601,6 +619,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_FOCUS_PRIMARY_DISPLAY, false)) {
+            suppressResumeSecondaryRestoreUntilElapsedMs = SystemClock.elapsedRealtime() + 1000L
             userLeftMain = false
             isLaunchingInternalExternalIntent = false
             window?.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -610,6 +629,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (isHomeIntent(intent)) {
+            suppressResumeSecondaryRestoreUntilElapsedMs = 0L
             userLeftMain = false
             isLaunchingInternalExternalIntent = false
             appContainer.displayTopologyManager.refresh()
@@ -648,7 +668,13 @@ class MainActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.markUserDismissedSecondary(false)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         isMainResumed = true
-        resumeNonce++
+        val nowElapsedForRestore = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+        val suppressRestore = suppressResumeSecondaryRestoreUntilElapsedMs > 0L &&
+            nowElapsedForRestore in 1L..suppressResumeSecondaryRestoreUntilElapsedMs
+        suppressResumeSecondaryRestoreUntilElapsedMs = 0L
+        if (!suppressRestore) {
+            resumeNonce++
+        }
         viewModel.refreshSystemPermissions()
         viewModel.endActiveSession()
         lifecycleScope.launch {
@@ -671,6 +697,11 @@ class MainActivity : ComponentActivity() {
                 appContainer.dualScreenCoordinator.setSecondaryHiddenForBackground(true)
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        cancelAllInputHolds()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
