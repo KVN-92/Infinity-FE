@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.zIndex
+import com.infinityfe.app.audio.InfinityAudioBridge
+import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
@@ -316,7 +318,10 @@ fun InfinityCard(
                 if (onClick != null) {
                     Modifier
                         .focusProperties { canFocus = false }
-                        .clickable(onClick = onClick)
+                        .clickable {
+                            onClick()
+                            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                        }
                 } else {
                     Modifier
                 }

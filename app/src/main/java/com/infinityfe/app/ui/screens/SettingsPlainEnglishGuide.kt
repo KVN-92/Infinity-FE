@@ -77,7 +77,7 @@ fun friendlyExplanationForCategory(category: SettingsCategory): String = when (c
     SettingsCategory.EMULATORS ->
         "Match game players to your consoles, organize Android games and custom folders, turn on phone permissions, and set your main Home screen."
     SettingsCategory.CONTROLS ->
-        "Pick your controller button icons, adjust vibration and thumbstick drift protection, customize page colors and cover glow, or re-run the setup guide."
+        "Pick your controller button icons, adjust menu sound & ambient music volume, tune vibration and thumbstick drift protection, or customize page colors."
     SettingsCategory.ABOUT ->
         "View your app version, game and play time totals, battery and screen health, and filter or save safe activity logs in one place."
 }
@@ -123,7 +123,7 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
 
     // 5. Controls & Look
     SettingsSubcategory.CONTROLLER_MAPPING ->
-        "Choose Xbox, PlayStation, Nintendo, or plain button icons, swap physical Confirm and Back buttons, and toggle gentle controller vibration."
+        "Choose Xbox, PlayStation, Nintendo, or plain button icons, swap physical Confirm and Back buttons, adjust menu sound & ambient music sliders, and toggle vibration."
     SettingsSubcategory.ANALOG_SENSITIVITY ->
         "Adjust how far the left thumbstick must move before the highlight responds, preventing unwanted stick drift."
     SettingsSubcategory.APPEARANCE_AND_THEME ->
@@ -209,6 +209,12 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Swaps your physical Confirm and Back buttons on the controller without changing the icons shown on screen."
     key == "ctrl_haptics" ->
         "Adds light vibration clicks when moving through menus, turning pages, or starting games."
+    key == "ctrl_ui_sound_volume" ->
+        "Adjusts the volume of playful wooden marimba and warm synth plucks when moving around with a controller or tapping on screen. Press Confirm to mute or unmute."
+    key == "ctrl_music_volume" ->
+        "Adjusts the volume of the relaxing marimba ambient soundtrack played during setup and optional Home menus. Press Confirm to mute or unmute."
+    key == "ctrl_home_music" ->
+        "Keeps the relaxing ambient marimba soundtrack playing while browsing your main menus, and pauses it automatically whenever a game or app opens."
     key == "ctrl_deadzone" ->
         "Adjusts how far the left stick must tilt before the highlight moves, helping prevent unwanted drift."
     key == "romm_connect" ->

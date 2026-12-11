@@ -26,6 +26,8 @@ const val BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
 const val MIN_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MIN_DOCK_SLOTS
 const val MAX_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MAX_DOCK_SLOTS
 const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
+const val DEFAULT_UI_SOUND_VOLUME = 0.75f
+const val DEFAULT_MUSIC_VOLUME = 0.65f
 
 fun normalizeBottomDockSlotCount(count: Int): Int =
     count.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
@@ -272,6 +274,9 @@ data class AppSettings(
     val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
+    val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
+    val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
+    val homeMusicEnabled: Boolean = false,
     val analogDeadzone: Float = 0.55f,
     val dynamicAccentEnabled: Boolean = true,
     val fixedAccentHex: String = "AUTO",
@@ -324,6 +329,9 @@ class SettingsRepository(
         val BUTTON_GLYPH_GENERATION = stringPreferencesKey("button_glyph_generation")
         val SWAP_CONFIRM_BACK_BUTTONS = booleanPreferencesKey("swap_confirm_back_buttons")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val UI_SOUND_VOLUME = floatPreferencesKey("ui_sound_volume")
+        val MUSIC_VOLUME = floatPreferencesKey("music_volume")
+        val HOME_MUSIC_ENABLED = booleanPreferencesKey("home_music_enabled")
         val ANALOG_DEADZONE = floatPreferencesKey("analog_deadzone")
         val DYNAMIC_ACCENT_ENABLED = booleanPreferencesKey("dynamic_accent_enabled")
         val FIXED_ACCENT_HEX = stringPreferencesKey("fixed_accent_hex")
@@ -419,6 +427,9 @@ class SettingsRepository(
             },
             swapConfirmBackButtons = prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] ?: false,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
+            uiSoundVolume = (prefs[Keys.UI_SOUND_VOLUME] ?: DEFAULT_UI_SOUND_VOLUME).coerceIn(0f, 1f),
+            musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: DEFAULT_MUSIC_VOLUME).coerceIn(0f, 1f),
+            homeMusicEnabled = prefs[Keys.HOME_MUSIC_ENABLED] ?: false,
             analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: 0.55f).coerceIn(0.20f, 0.85f),
             dynamicAccentEnabled = prefs[Keys.DYNAMIC_ACCENT_ENABLED] ?: true,
             fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX] ?: "AUTO",
@@ -531,6 +542,20 @@ class SettingsRepository(
 
     suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.HAPTIC_FEEDBACK_ENABLED] = enabled }
+    }
+
+    suspend fun setUiSoundVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        context.dataStore.edit { it[Keys.UI_SOUND_VOLUME] = clamped }
+    }
+
+    suspend fun setMusicVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        context.dataStore.edit { it[Keys.MUSIC_VOLUME] = clamped }
+    }
+
+    suspend fun setHomeMusicEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HOME_MUSIC_ENABLED] = enabled }
     }
 
     suspend fun setAnalogDeadzone(deadzone: Float) {
@@ -770,6 +795,9 @@ class SettingsRepository(
             prefs[Keys.BUTTON_GLYPH_GENERATION] = restoredGeneration.name
             prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] = snapshot.swapConfirmBackButtons
             prefs[Keys.HAPTIC_FEEDBACK_ENABLED] = snapshot.hapticFeedbackEnabled
+            prefs[Keys.UI_SOUND_VOLUME] = snapshot.uiSoundVolume.coerceIn(0f, 1f)
+            prefs[Keys.MUSIC_VOLUME] = snapshot.musicVolume.coerceIn(0f, 1f)
+            prefs[Keys.HOME_MUSIC_ENABLED] = snapshot.homeMusicEnabled
             prefs[Keys.ANALOG_DEADZONE] = snapshot.analogDeadzone.coerceIn(0.20f, 0.85f)
             prefs[Keys.DYNAMIC_ACCENT_ENABLED] = snapshot.dynamicAccentEnabled
             if (snapshot.fixedAccentHex.isNotBlank()) {

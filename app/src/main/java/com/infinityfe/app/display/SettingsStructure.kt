@@ -215,9 +215,9 @@ enum class SettingsSubcategory(
 
     // ── 5. Controls & Look (4) ───────────────────────────────────────────────
     CONTROLLER_MAPPING(
-        label = "Buttons & Vibration",
-        description = "Pick Xbox, PlayStation, Nintendo, or plain button icons, swap Confirm/Back, and toggle vibration",
-        searchKeywords = "controller buttons icons xbox playstation nintendo era shortcuts swap confirm back a b vibration haptics click"
+        label = "Buttons, Sound & Vibration",
+        description = "Pick button icon styles, swap Confirm/Back, adjust menu sound & music volume sliders, and toggle vibration",
+        searchKeywords = "controller buttons icons xbox playstation nintendo era shortcuts swap confirm back a b vibration haptics click sound audio music volume mute marimba ambient"
     ),
     ANALOG_SENSITIVITY(
         label = "Thumbstick Feel",
@@ -306,7 +306,7 @@ enum class SettingsCategory(
     ),
     CONTROLS(
         label = "Controls & Look",
-        description = "Button icon style and vibration, thumbstick feel, page colors and cover glow, and setup guide",
+        description = "Button icon style, sound & music volume, vibration, thumbstick feel, page colors and cover glow, and setup guide",
         subcategories = listOf(
             SettingsSubcategory.CONTROLLER_MAPPING,
             SettingsSubcategory.ANALOG_SENSITIVITY,

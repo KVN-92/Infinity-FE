@@ -4,7 +4,10 @@ import android.net.Uri
 import android.os.Environment
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.viewModelScope
+import com.infinityfe.app.audio.InfinityAudioBridge
+import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.catalog.DefaultPlatforms
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.ui.input.GamepadAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -82,8 +85,14 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
     val wiz = state.coordinator.setupWizard
     val step = wiz.currentStep
     if (step == 3 && !state.systemPermissions.allFilesAccess) {
+        if (state.coordinator.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+        }
         coordinator.postStatus("Grant All Files Access before continuing")
         return
+    }
+    if (state.coordinator.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
     }
     if (step == 4) {
         viewModelScope.launch {
@@ -110,6 +119,10 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
 
 internal fun InfinityViewModel.stepBackWizardImpl() {
     val wiz = uiState.value.coordinator.setupWizard
+    val willStepBack = wiz.editingPlatformId != null || wiz.editingOnlineService != null || wiz.currentStep > 1
+    if (willStepBack && coordinator.state.value.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+    }
     when {
         wiz.editingPlatformId != null -> coordinator.openWizardPlatformEditor(null)
         wiz.editingOnlineService != null -> coordinator.openWizardOnlineEditor(null)

@@ -8,6 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.infinityfe.app.AppContainer
+import com.infinityfe.app.audio.InfinityAudioBridge
+import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.data.db.AppFolderEntity
 import com.infinityfe.app.data.db.CollectionWithCount
@@ -1099,6 +1101,12 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun selectSection(section: FrontendSection) {
+        val current = coordinator.state.value.activeSection
+        if (section != current && coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(
+                if (section.ordinal >= current.ordinal) UiSoundKind.TAB_NEXT else UiSoundKind.TAB_PREV
+            )
+        }
         coordinator.selectSection(section)
     }
 
@@ -1314,16 +1322,26 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun highlightConsole(consoleId: String?) {
+        val current = coordinator.state.value.highlightedConsoleId
+        if (consoleId != null && consoleId != current && coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE)
+        }
         val tile = consoleId?.let { id -> uiState.value.consoleTiles.firstOrNull { it.id == id } }
         coordinator.highlightConsole(consoleId, tile?.let { classifyBrandTier(it).id })
     }
 
     fun openConsole(consoleId: String) {
+        if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+        }
         val tile = uiState.value.consoleTiles.firstOrNull { it.id == consoleId }
         coordinator.openConsole(consoleId, tile?.let { classifyBrandTier(it).id })
     }
 
     fun closeOpenedConsole() {
+        if (coordinator.state.value.openedConsoleId != null && coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+        }
         coordinator.closeOpenedConsole()
     }
 
@@ -1332,6 +1350,11 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun selectGame(gameId: Long?) {
+        if (gameId != null && gameId != coordinator.state.value.selectedGameId &&
+            coordinator.state.value.inputMode == InputMode.TOUCH
+        ) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE)
+        }
         coordinator.selectGame(gameId)
     }
 
@@ -1717,6 +1740,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 hostDisplayId = hostDisplayId
             )
             if (broughtToFront) {
+                InfinityAudioBridge.onGameLaunching()
                 coordinator.closeLaunchFallback()
                 val nowWall = System.currentTimeMillis()
                 val nowElapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(nowWall)
@@ -1805,6 +1829,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
         when (result) {
             is LaunchResult.Success -> {
+                InfinityAudioBridge.onGameLaunching()
                 coordinator.closeLaunchFallback()
                 val pkg = result.packageName.orEmpty()
                 if (pkg.isNotBlank()) {
@@ -2063,6 +2088,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         assignDockSlot: Int? = null,
         showOnPrimaryTop: Boolean = false
     ) {
+        if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+        }
         val allowControllerFocus = controllerFocused && (showOnPrimaryTop || !uiState.value.isDualSimulatedOrActive)
         coordinator.openAppDrawer(
             controllerFocused = allowControllerFocus,
@@ -2072,14 +2100,23 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun closeAppDrawer() {
+        if (coordinator.state.value.isAppDrawerOpen && coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+        }
         coordinator.closeAppDrawer()
     }
 
     fun toggleAppDrawer(controllerFocused: Boolean = false) {
         val current = coordinator.state.value
         if (current.isAppDrawerOpen) {
+            if (current.inputMode == InputMode.TOUCH) {
+                InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+            }
             coordinator.closeAppDrawer()
         } else {
+            if (current.inputMode == InputMode.TOUCH) {
+                InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+            }
             val allowControllerFocus = controllerFocused && !uiState.value.isDualSimulatedOrActive
             coordinator.openAppDrawer(controllerFocused = allowControllerFocus)
         }
@@ -2188,6 +2225,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             hostDisplayId = activeHostDisplayId
         )
         if (launched) {
+            InfinityAudioBridge.onGameLaunching()
             if (!onBottomScreen) {
                 coordinator.markExternalLaunchHandoff()
             }
@@ -2349,6 +2387,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun openRommPlatform(platformId: Int) {
+        if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+        }
         val tierId = uiState.value.rommConsoleTiers
             .firstOrNull { grp -> grp.tiles.any { it.id == rommPlatformTileId(platformId) } }
             ?.tier?.id
@@ -2364,6 +2405,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun closeOpenedRommPlatform() {
+        if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+        }
         rommRepo.closeOpenedPlatform()
     }
 
@@ -2380,6 +2424,11 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun selectRommRom(romId: Int?) {
+        if (romId != null && romId != rommRepo.state.value.selectedRomId &&
+            coordinator.state.value.inputMode == InputMode.TOUCH
+        ) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE)
+        }
         rommRepo.selectRom(romId)
     }
 
@@ -2528,6 +2577,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     // --- Settings Categories & Controller Focus ---
     fun selectSettingsCategory(category: SettingsCategory?) {
+        if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(if (category == null) UiSoundKind.BACK else UiSoundKind.CONFIRM)
+        }
         coordinator.selectSettingsCategory(category)
     }
 
@@ -2540,6 +2592,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun selectSettingsSubcategory(subcategory: SettingsSubcategory?) {
+        if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(if (subcategory == null) UiSoundKind.BACK else UiSoundKind.CONFIRM)
+        }
         coordinator.selectSettingsSubcategory(subcategory)
     }
 
@@ -2548,7 +2603,11 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun navigateSettingsBack(): Boolean {
-        return coordinator.navigateSettingsBack()
+        val navigated = coordinator.navigateSettingsBack()
+        if (navigated && coordinator.state.value.inputMode == InputMode.TOUCH) {
+            InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+        }
+        return navigated
     }
 
     fun openSettingsSearch() {
@@ -2951,6 +3010,26 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setHapticFeedbackEnabled(enabled) }
+    }
+
+    fun setUiSoundVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        viewModelScope.launch { settingsRepo.setUiSoundVolume(clamped) }
+        if (clamped > 0.005f) {
+            InfinityAudioBridge.playUiSound(
+                kind = UiSoundKind.MOVE,
+                previewVolumeOverride = clamped
+            )
+        }
+    }
+
+    fun setMusicVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        viewModelScope.launch { settingsRepo.setMusicVolume(clamped) }
+    }
+
+    fun setHomeMusicEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setHomeMusicEnabled(enabled) }
     }
 
     fun setAnalogDeadzone(deadzone: Float) {

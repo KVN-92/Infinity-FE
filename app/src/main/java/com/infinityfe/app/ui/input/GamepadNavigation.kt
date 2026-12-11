@@ -1616,7 +1616,6 @@ object ControllerFeedback {
         hapticsEnabled: Boolean,
         audioTickEnabled: Boolean = true
     ) {
-        if (view == null) return
         val isNavStep = action.allowsKeyRepeat
         if (isNavStep) {
             val nowMs = System.nanoTime() / 1_000_000L
@@ -1625,7 +1624,7 @@ object ControllerFeedback {
             }
             lastStepFeedbackMs = nowMs
         }
-        if (hapticsEnabled) {
+        if (hapticsEnabled && view != null) {
             val constant = when (action) {
                 GamepadAction.CONFIRM,
                 GamepadAction.BACK,
@@ -1638,18 +1637,7 @@ object ControllerFeedback {
             runCatching { view.performHapticFeedback(constant) }
         }
         if (audioTickEnabled) {
-            val sound = when (action) {
-                GamepadAction.LEFT,
-                GamepadAction.PREV_PLATFORM,
-                GamepadAction.PREV_SECTION -> SoundEffectConstants.NAVIGATION_LEFT
-                GamepadAction.RIGHT,
-                GamepadAction.NEXT_PLATFORM,
-                GamepadAction.NEXT_SECTION -> SoundEffectConstants.NAVIGATION_RIGHT
-                GamepadAction.UP -> SoundEffectConstants.NAVIGATION_UP
-                GamepadAction.DOWN -> SoundEffectConstants.NAVIGATION_DOWN
-                else -> SoundEffectConstants.CLICK
-            }
-            runCatching { view.playSoundEffect(sound) }
+            com.infinityfe.app.audio.InfinityAudioBridge.playGamepadAction(action)
         }
     }
 }

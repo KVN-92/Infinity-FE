@@ -36,6 +36,9 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QueryStats
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Upload
@@ -48,8 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,9 +90,13 @@ import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
+import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
+import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
+import com.infinityfe.app.ui.components.ConsoleSliderRow
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
+import kotlin.math.roundToInt
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.highContrastOnAccent
@@ -1812,6 +1821,127 @@ private fun ControllerMappingMenu(
         },
         isFocused = fHaptics,
         confirmGlyph = glyphs.confirm
+    )
+
+    ConsoleSettingsSectionHeader(
+        title = "Sound & Music",
+        subtitle = "Wooden marimba menu sounds & relaxing ambient music"
+    )
+
+    val uiVol = uiState.settings.uiSoundVolume.coerceIn(0f, 1f)
+    var lastNonZeroUiVol by remember {
+        mutableFloatStateOf(if (uiVol > 0.01f) uiVol else DEFAULT_UI_SOUND_VOLUME)
+    }
+    LaunchedEffect(uiVol) {
+        if (uiVol > 0.01f) lastNonZeroUiVol = uiVol
+    }
+    val uiVolLabel = if (uiVol <= 0.005f) "Off" else "${(uiVol * 100f).roundToInt()}%"
+    val toggleUiMute = {
+        val next = if (uiVol > 0.005f) 0f else lastNonZeroUiVol.coerceIn(0.10f, 1f)
+        actions.onSetUiSoundVolume(next)
+    }
+    val stepUiVol: (Int) -> Unit = { delta ->
+        val stepped = (((uiVol + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
+        actions.onSetUiSoundVolume(stepped)
+    }
+    val fUiVol = focusScope.item(
+        "ctrl_ui_sound_volume", 40,
+        meta = FocusedSettingsItemMeta(
+            key = "ctrl_ui_sound_volume",
+            title = "Menu Sound Volume",
+            description = "Adjusts playful wooden marimba and warm synth plucks when moving around or tapping items.",
+            currentValue = uiVolLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = if (uiVol <= 0.005f) "Unmute" else "Mute"
+        ),
+        onStep = stepUiVol
+    ) { toggleUiMute() }
+    ConsoleSliderRow(
+        title = "Menu Sound Volume",
+        value = uiVol,
+        subtitle = "Playful pentatonic marimba & warm synth plucks",
+        leadingIcon = if (uiVol <= 0.005f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+        isFocused = fUiVol,
+        confirmGlyph = glyphs.confirm,
+        onValueChange = { next ->
+            actions.onTouchInput()
+            actions.onSetUiSoundVolume(next)
+        },
+        onToggleMute = {
+            actions.onTouchInput()
+            toggleUiMute()
+        },
+        modifier = Modifier.testTag("settings_ui_sound_volume_slider")
+    )
+
+    val musicVol = uiState.settings.musicVolume.coerceIn(0f, 1f)
+    var lastNonZeroMusicVol by remember {
+        mutableFloatStateOf(if (musicVol > 0.01f) musicVol else DEFAULT_MUSIC_VOLUME)
+    }
+    LaunchedEffect(musicVol) {
+        if (musicVol > 0.01f) lastNonZeroMusicVol = musicVol
+    }
+    val musicVolLabel = if (musicVol <= 0.005f) "Off" else "${(musicVol * 100f).roundToInt()}%"
+    val toggleMusicMute = {
+        val next = if (musicVol > 0.005f) 0f else lastNonZeroMusicVol.coerceIn(0.10f, 1f)
+        actions.onSetMusicVolume(next)
+    }
+    val stepMusicVol: (Int) -> Unit = { delta ->
+        val stepped = (((musicVol + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
+        actions.onSetMusicVolume(stepped)
+    }
+    val fMusicVol = focusScope.item(
+        "ctrl_music_volume", 50,
+        meta = FocusedSettingsItemMeta(
+            key = "ctrl_music_volume",
+            title = "Background Music Volume",
+            description = "Adjusts the relaxing marimba ambient music played in the Setup Guide and optional Home menus.",
+            currentValue = musicVolLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = if (musicVol <= 0.005f) "Unmute" else "Mute"
+        ),
+        onStep = stepMusicVol
+    ) { toggleMusicMute() }
+    ConsoleSliderRow(
+        title = "Background Music Volume",
+        value = musicVol,
+        subtitle = "Relaxing marimba & warm lounge pad soundtrack",
+        leadingIcon = Icons.Rounded.MusicNote,
+        isFocused = fMusicVol,
+        confirmGlyph = glyphs.confirm,
+        onValueChange = { next ->
+            actions.onTouchInput()
+            actions.onSetMusicVolume(next)
+        },
+        onToggleMute = {
+            actions.onTouchInput()
+            toggleMusicMute()
+        },
+        modifier = Modifier.testTag("settings_music_volume_slider")
+    )
+
+    val fHomeMusic = focusScope.item(
+        "ctrl_home_music", 60,
+        meta = FocusedSettingsItemMeta(
+            key = "ctrl_home_music",
+            title = "Play Music on Home Menus",
+            description = "Keeps the ambient marimba track playing while browsing your main menus and pauses automatically when a game starts.",
+            currentValue = if (uiState.settings.homeMusicEnabled) "On" else "Setup Only",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetHomeMusicEnabled(!uiState.settings.homeMusicEnabled) }
+    ConsoleToggleRow(
+        title = "Play Music on Home Menus",
+        subtitle = "Keep ambient marimba music playing outside the Setup Guide (pauses in games)",
+        checked = uiState.settings.homeMusicEnabled,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetHomeMusicEnabled(it)
+        },
+        isFocused = fHomeMusic,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_home_music_toggle")
     )
 }
 

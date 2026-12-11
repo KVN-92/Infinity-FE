@@ -142,6 +142,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import com.infinityfe.app.audio.InfinityAudioBridge
+import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
@@ -771,7 +773,10 @@ fun ConsoleOsPill(
                 )
             }
             .focusProperties { canFocus = false }
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                onClick()
+                InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+            }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -904,7 +909,15 @@ fun ConsoleOsActionButton(
                     )
                 }
             }
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                onClick()
+                val lower = label.trim().lowercase()
+                val isBackOrClose = leadingIcon == Icons.Rounded.Close ||
+                    lower == "back" || lower == "close" || lower == "cancel"
+                InfinityAudioBridge.playUiSound(
+                    if (isBackOrClose) UiSoundKind.BACK else UiSoundKind.CONFIRM
+                )
+            }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1274,7 +1287,10 @@ fun HeaderShortcutIconButton(
                 .align(Alignment.BottomStart)
                 .let { if (buttonTestTag != null) it.testTag(buttonTestTag) else it }
                 .clip(CircleShape)
-                .clickable(onClick = onClick)
+                .clickable {
+                    onClick()
+                    InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+                }
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Icon(
@@ -1411,7 +1427,10 @@ fun HeaderSortShortcutButton(
                 .let { if (buttonTestTag != null) it.testTag(buttonTestTag) else it }
                 .semantics { this.contentDescription = contentDescription }
                 .clip(CircleShape)
-                .clickable(onClick = onClick)
+                .clickable {
+                    onClick()
+                    InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+                }
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 SortModeMicroIcon(

@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.view.Display
 import java.lang.ref.WeakReference
+import com.infinityfe.app.audio.InfinityAudioEngine
 import com.infinityfe.app.data.backup.BackupManager
 import com.infinityfe.app.data.db.InfinityDatabase
 import com.infinityfe.app.data.prefs.SettingsRepository
@@ -132,6 +133,10 @@ class AppContainer(val appContext: Context) {
         diagnostics = diagnosticsLogStore,
         appVersionName = BuildConfig.VERSION_NAME
     )
+    val audioEngine = InfinityAudioEngine(
+        appContext = appContext,
+        scope = appScope
+    )
 
     private val _installedPackages = MutableStateFlow<Set<String>>(emptySet())
     val installedPackages: StateFlow<Set<String>> = _installedPackages.asStateFlow()
@@ -153,6 +158,7 @@ class AppContainer(val appContext: Context) {
                 is SecondaryDisplayActivity -> resumedSecondaryActivityRef = WeakReference(activity)
             }
         }
+        audioEngine.onForegroundChanged(isMainActivityResumed() || isSecondaryActivityResumed())
     }
 
     fun clearResumedActivity(activity: Activity) {
@@ -162,6 +168,7 @@ class AppContainer(val appContext: Context) {
                 is SecondaryDisplayActivity -> if (resumedSecondaryActivityRef?.get() === activity) resumedSecondaryActivityRef = null
             }
         }
+        audioEngine.onForegroundChanged(isMainActivityResumed() || isSecondaryActivityResumed())
     }
 
     fun isMainActivityResumed(): Boolean = synchronized(activityLock) {
@@ -268,6 +275,20 @@ class AppContainer(val appContext: Context) {
                             enableSecondaryHome = mode == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL
                         )
                     }
+            }
+        }
+        appScope.launch {
+            runCatching {
+                settingsRepository.settingsFlow.collect { settings ->
+                    audioEngine.onSettingsUpdated(settings)
+                }
+            }
+        }
+        appScope.launch {
+            runCatching {
+                dualScreenCoordinator.state.collect { coordState ->
+                    audioEngine.onCoordinatorUpdated(coordState)
+                }
             }
         }
     }

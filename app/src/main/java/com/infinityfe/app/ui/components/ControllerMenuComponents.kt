@@ -116,8 +116,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.util.lerp as lerpFloat
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -137,9 +141,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.infinityfe.app.audio.InfinityAudioBridge
+import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.input.ButtonGlyphRole
+import kotlin.math.roundToInt
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.input.resolveButtonGlyphRole
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -255,7 +262,10 @@ fun NeonGradientActionPill(
                         Brush.horizontalGradient(listOf(InfinityColors.ObsidianElevated, InfinityColors.ObsidianElevated))
                     }
                 )
-                .clickable(enabled = enabled, onClick = onClick)
+                .clickable(enabled = enabled) {
+                    onClick()
+                    InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -761,7 +771,10 @@ fun ConsoleFocusRowShell(
             .focusProperties { canFocus = false }
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(enabled = enabled, onClick = onClick)
+                    Modifier.clickable(enabled = enabled) {
+                        onClick()
+                        InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                    }
                 } else {
                     Modifier
                 }
@@ -937,7 +950,10 @@ fun AnimatedNeonToggle(
                 )
             }
             .focusProperties { canFocus = false }
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) {
+                onCheckedChange(!checked)
+                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+            }
     )
 }
 
@@ -1093,7 +1109,10 @@ fun ConsoleStepperRow(
                     modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
                 ) {
                     IconButton(
-                        onClick = { triggerStep(-1) },
+                        onClick = {
+                            triggerStep(-1)
+                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE)
+                        },
                         modifier = Modifier
                             .size(24.dp)
                             .focusProperties { canFocus = false }
@@ -1143,7 +1162,10 @@ fun ConsoleStepperRow(
                         }
                     }
                     IconButton(
-                        onClick = { triggerStep(1) },
+                        onClick = {
+                            triggerStep(1)
+                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE)
+                        },
                         modifier = Modifier
                             .size(24.dp)
                             .focusProperties { canFocus = false }
@@ -1155,6 +1177,220 @@ fun ConsoleStepperRow(
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConsoleSliderRow(
+    title: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onToggleMute: () -> Unit,
+    subtitle: String? = null,
+    leadingIcon: ImageVector? = null,
+    isFocused: Boolean = false,
+    accent: Color = LocalAccentColor.current,
+    confirmGlyph: String? = null,
+    stepFraction: Float = 0.10f,
+    bringIntoViewOnFocus: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val secondaryAccent = LocalSecondaryAccentColor.current
+    val clamped = value.coerceIn(0f, 1f)
+    val isMuted = clamped <= 0.005f
+    val percentInt = (clamped * 100f).roundToInt()
+    val readoutText = if (isMuted) "Off" else "$percentInt%"
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
+    val animatedFill by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = ConsoleMotion.MicroFloatSpec,
+        label = "consoleSliderFill"
+    )
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    var trackWidthPx by remember { mutableIntStateOf(1) }
+
+    fun snapTouchFraction(rawX: Float): Float {
+        val ratio = (rawX / trackWidthPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+        return ((ratio * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
+    }
+
+    ConsoleFocusRowShell(
+        isFocused = isFocused,
+        accent = accent,
+        bringIntoViewOnFocus = bringIntoViewOnFocus,
+        onClick = onToggleMute,
+        modifier = modifier.semantics {
+            role = Role.Button
+            selected = isFocused
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = UiTokens.SettingsItemMinHeight)
+                .padding(
+                    horizontal = UiTokens.SettingsItemHorizontalPadding,
+                    vertical = UiTokens.SettingsItemVerticalPadding
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (leadingIcon != null) {
+                InfinityIconBadge(
+                    icon = leadingIcon,
+                    accent = accent,
+                    isFocused = isFocused,
+                    size = 32.dp,
+                    iconSize = 16.dp,
+                    shape = RoundedCornerShape(9.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (isFocused) {
+                ConsoleActionBadge(
+                    text = "$resolvedConfirmGlyph ${if (isMuted) "Unmute" else "Mute"}",
+                    accent = accent,
+                    solid = false
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = if (isFocused) InfinityColors.ObsidianBase.copy(alpha = 0.92f) else InfinityColors.GlassSurfaceTop,
+                border = BorderStroke(1.dp, if (isFocused) accent else InfinityColors.BorderSubtle)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            val next = (((clamped - stepFraction) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
+                            currentOnValueChange(next)
+                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE)
+                        },
+                        modifier = Modifier
+                            .size(26.dp)
+                            .focusProperties { canFocus = false }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                            contentDescription = "Decrease $title",
+                            tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(106.dp)
+                            .height(28.dp)
+                            .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1) }
+                            .pointerInput(title) {
+                                detectTapGestures { offset ->
+                                    val snapped = snapTouchFraction(offset.x)
+                                    currentOnValueChange(snapped)
+                                }
+                            }
+                            .pointerInput("$title-drag") {
+                                detectHorizontalDragGestures { change, _ ->
+                                    change.consume()
+                                    val snapped = snapTouchFraction(change.position.x)
+                                    currentOnValueChange(snapped)
+                                }
+                            }
+                            .drawBehind {
+                                val trackH = 7.dp.toPx()
+                                val trackTop = (size.height - trackH) / 2f
+                                val corner = CornerRadius(trackH / 2f, trackH / 2f)
+                                drawRoundRect(
+                                    color = InfinityColors.TrackGraphite,
+                                    topLeft = Offset(0f, trackTop),
+                                    size = Size(size.width, trackH),
+                                    cornerRadius = corner
+                                )
+                                val fillW = (size.width * animatedFill).coerceIn(0f, size.width)
+                                if (fillW > 1f) {
+                                    drawRoundRect(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(accent, lerp(accent, secondaryAccent, 0.55f))
+                                        ),
+                                        topLeft = Offset(0f, trackTop),
+                                        size = Size(fillW, trackH),
+                                        cornerRadius = corner
+                                    )
+                                }
+                                val thumbR = if (isFocused) 7.dp.toPx() else 5.8.dp.toPx()
+                                val thumbX = fillW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
+                                val thumbCenter = Offset(thumbX, size.height / 2f)
+                                if (isFocused && !isMuted) {
+                                    drawCircle(
+                                        color = accent.copy(alpha = 0.28f),
+                                        radius = thumbR * 1.65f,
+                                        center = thumbCenter
+                                    )
+                                }
+                                drawCircle(
+                                    color = if (isMuted) InfinityColors.TextMuted else Color.White,
+                                    radius = thumbR,
+                                    center = thumbCenter
+                                )
+                                drawCircle(
+                                    color = if (isMuted) InfinityColors.BorderSubtle else accent,
+                                    radius = thumbR,
+                                    center = thumbCenter,
+                                    style = Stroke(width = 1.8.dp.toPx())
+                                )
+                            }
+                    )
+
+                    IconButton(
+                        onClick = {
+                            val next = (((clamped + stepFraction) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
+                            currentOnValueChange(next)
+                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE)
+                        },
+                        modifier = Modifier
+                            .size(26.dp)
+                            .focusProperties { canFocus = false }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Increase $title",
+                            tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    InfinityPillBadge(
+                        text = readoutText,
+                        accent = if (isMuted) InfinityColors.TextMuted else accent,
+                        filled = isFocused && !isMuted,
+                        modifier = Modifier.widthIn(min = 46.dp)
+                    )
                 }
             }
         }
