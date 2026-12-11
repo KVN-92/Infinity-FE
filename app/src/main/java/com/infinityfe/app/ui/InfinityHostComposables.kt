@@ -54,10 +54,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.EmulatorPickerTarget
 import com.infinityfe.app.display.FrontendSection
@@ -655,6 +660,9 @@ fun VerticalTestHost(
                 val bottomWidth = viewports.bottomWidthDp.dp
                 val bottomHeight = viewports.bottomHeightDp.dp
 
+                val isForcedSingle = uiState.settings.screenMode == ScreenMode.FORCE_SINGLE
+                val effectiveSwapped = !isForcedSingle && uiState.settings.isScreenSwapped
+
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -664,7 +672,7 @@ fun VerticalTestHost(
                         physicalWidthDp = topWidth,
                         physicalHeightDp = topHeight,
                         virtualDensityScale = viewports.virtualDensityScale,
-                        onViewportTouchDown = if (uiState.settings.isScreenSwapped) null else viewModel::onTouchInput,
+                        onViewportTouchDown = if (effectiveSwapped) null else viewModel::onTouchInput,
                         modifier = Modifier
                             .testTag("vertical_test_top_viewport")
                             .onGloballyPositioned { coords ->
@@ -681,23 +689,33 @@ fun VerticalTestHost(
                                 }
                             }
                     ) {
-                        AnimatedContent(
-                            targetState = uiState.settings.isScreenSwapped,
-                            transitionSpec = { ConsoleMotion.screenSwapTransition() },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clipToBounds(),
-                            label = "verticalTestTopSwap"
-                        ) { swapped ->
+                        if (isForcedSingle) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clipToBounds()
                             ) {
-                                if (swapped) {
-                                    BottomRoleContent(uiState, viewModel, callbacks)
-                                } else {
-                                    TopRoleContent(uiState, viewModel, callbacks)
+                                SingleScreenRootHost(uiState, viewModel, callbacks)
+                            }
+                        } else {
+                            AnimatedContent(
+                                targetState = effectiveSwapped,
+                                transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds(),
+                                label = "verticalTestTopSwap"
+                            ) { swapped ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clipToBounds()
+                                ) {
+                                    if (swapped) {
+                                        BottomRoleContent(uiState, viewModel, callbacks)
+                                    } else {
+                                        TopRoleContent(uiState, viewModel, callbacks)
+                                    }
                                 }
                             }
                         }
@@ -715,7 +733,7 @@ fun VerticalTestHost(
                         physicalWidthDp = bottomWidth,
                         physicalHeightDp = bottomHeight,
                         virtualDensityScale = viewports.virtualDensityScale,
-                        onViewportTouchDown = if (uiState.settings.isScreenSwapped) viewModel::onTouchInput else null,
+                        onViewportTouchDown = if (effectiveSwapped) viewModel::onTouchInput else null,
                         modifier = Modifier
                             .testTag("vertical_test_bottom_viewport")
                             .border(1.dp, InfinityColors.HairlineBorder)
@@ -733,23 +751,42 @@ fun VerticalTestHost(
                                 }
                             }
                     ) {
-                        AnimatedContent(
-                            targetState = uiState.settings.isScreenSwapped,
-                            transitionSpec = { ConsoleMotion.screenSwapTransition() },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clipToBounds(),
-                            label = "verticalTestBottomSwap"
-                        ) { swapped ->
+                        if (isForcedSingle) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clipToBounds()
+                                    .background(Color.Black)
+                                    .consumeDeadSpacePointers(onDownSwallowed = preserveControllerModeOnDeadSpace)
+                                    .testTag("vertical_test_bottom_single_blackout"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                if (swapped) {
-                                    TopRoleContent(uiState, viewModel, callbacks)
-                                } else {
-                                    BottomRoleContent(uiState, viewModel, callbacks)
+                                Text(
+                                    text = "SINGLE-SCREEN MODE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 1.6.sp,
+                                    color = Color.White.copy(alpha = 0.24f)
+                                )
+                            }
+                        } else {
+                            AnimatedContent(
+                                targetState = effectiveSwapped,
+                                transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds(),
+                                label = "verticalTestBottomSwap"
+                            ) { swapped ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clipToBounds()
+                                ) {
+                                    if (swapped) {
+                                        TopRoleContent(uiState, viewModel, callbacks)
+                                    } else {
+                                        BottomRoleContent(uiState, viewModel, callbacks)
+                                    }
                                 }
                             }
                         }

@@ -7,9 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,16 +41,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,15 +62,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -96,14 +88,12 @@ import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.ui.screens.rommImageRequest
 import com.infinityfe.app.ui.theme.ConsoleMotion
-import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
-import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
-import com.infinityfe.app.ui.theme.UiTokens
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.theme.platformGlassPalette
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -114,12 +104,12 @@ fun HolographicGameCoverflowStage(
     games: List<GameEntity>,
     platformsById: Map<String, PlatformEntity>,
     selectedGameId: Long?,
-    isControllerMode: Boolean,
+    @Suppress("UNUSED_PARAMETER") isControllerMode: Boolean,
     accent: Color = LocalAccentColor.current,
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
     onSelectGame: (Long) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
-    onToggleFavorite: (Long) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -140,18 +130,50 @@ fun HolographicGameCoverflowStage(
     val selectedGame = games[activeIndex]
     val context = LocalContext.current
 
-    val hoverTransition = rememberInfiniteTransition(label = "gameCoverflowHover")
+    // Gentle zero-gravity floating + subtle 3D sway matching the console showcase
+    val hoverTransition = rememberInfiniteTransition(label = "gameCoverflowZeroG")
     val floatBobDpState = hoverTransition.animateFloat(
-        initialValue = -2f,
-        targetValue = 2f,
+        initialValue = -5.0f,
+        targetValue = 5.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = UiTokens.CarouselFloatDurationMs, easing = EaseInOutSine),
+            animation = tween(durationMillis = 2700, easing = EaseInOutSine),
             repeatMode = RepeatMode.Reverse
         ),
         label = "gameCoverflowFloatY"
     )
+    val floatTiltYDegState = hoverTransition.animateFloat(
+        initialValue = -4.6f,
+        targetValue = 4.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gameCoverflowTiltY"
+    )
+    val floatTiltZDegState = hoverTransition.animateFloat(
+        initialValue = -1.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gameCoverflowTiltZ"
+    )
+    val floatTiltXDegState = hoverTransition.animateFloat(
+        initialValue = -2.0f,
+        targetValue = 2.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gameCoverflowTiltX"
+    )
 
     val pagerKey = remember(games) { games.joinToString(",") { it.id.toString() } }
+    val dominantAspect = remember(games) {
+        val sample = games.take(24).map { resolveBoxArtAspectRatio(it.platformId) }
+        sample.maxOrNull()?.coerceIn(0.71f, 1.42f) ?: 0.71f
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -159,19 +181,20 @@ fun HolographicGameCoverflowStage(
             .clipToBounds()
             .testTag("game_coverflow_stage")
     ) {
-        val metrics = LocalThorDisplayMetrics.current
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
-        val footerReserve = if (compactHeight) 66.dp else 88.dp
-        val dotsReserve = if (compactHeight) 24.dp else 30.dp
-        val reflectionReserve = if (compactHeight) 14.dp else 24.dp
-        val stageHeight = (maxHeight - footerReserve - dotsReserve).coerceAtLeast(120.dp)
-        val maxCardHeight = ((stageHeight - reflectionReserve) / 1.10f).coerceIn(96.dp, 232.dp)
-        val widthBoundW = (stageMaxWidth / 4.2f).coerceIn(76.dp, 174.dp)
-        val cardWidth = minOf(maxCardHeight * 0.72f, widthBoundW).coerceIn(72.dp, 170.dp)
-        val cardHeight = cardWidth / 0.72f
-        val cardSpacing = (cardWidth * 0.10f).coerceIn(6.dp, 16.dp)
-        val sidePadding = ((stageMaxWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
+        val titleReserve = if (compactHeight) 30.dp else 40.dp
+        val shadowReserve = if (compactHeight) 14.dp else 20.dp
+        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(136.dp)
+        val maxBoxHeight = ((stageHeight - shadowReserve) / 1.12f).coerceIn(106.dp, 268.dp)
+        val idealSlotWidth = when {
+            dominantAspect >= 1.25f -> minOf(maxBoxHeight * 1.28f, stageMaxWidth / 2.9f).coerceIn(132.dp, 236.dp)
+            dominantAspect >= 0.92f -> minOf(maxBoxHeight * 1.00f, stageMaxWidth / 3.3f).coerceIn(112.dp, 212.dp)
+            else -> minOf(maxBoxHeight * 0.78f, stageMaxWidth / 3.8f).coerceIn(94.dp, 188.dp)
+        }
+        val slotWidth = idealSlotWidth
+        val cardSpacing = (slotWidth * 0.11f).coerceIn(8.dp, 18.dp)
+        val sidePadding = ((stageMaxWidth - slotWidth) / 2f).coerceAtLeast(0.dp)
 
         key(pagerKey) {
             val latestGames by rememberUpdatedState(games)
@@ -222,9 +245,9 @@ fun HolographicGameCoverflowStage(
             }
 
             val density = LocalDensity.current
-            val cardWidthPx = with(density) { cardWidth.toPx() }
+            val slotWidthPx = with(density) { slotWidth.toPx() }
             val hoverDampState = animateFloatAsState(
-                targetValue = if (pagerState.isScrollInProgress) 0.15f else 1f,
+                targetValue = if (pagerState.isScrollInProgress) 0.10f else 1f,
                 animationSpec = ConsoleMotion.MicroFloatSpec,
                 label = "gameCoverflowDamp"
             )
@@ -244,21 +267,9 @@ fun HolographicGameCoverflowStage(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    HolographicStagePedestalRings(
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        compact = compactHeight,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 2.dp)
-                            .width((cardWidth * 2.5f).coerceAtMost(stageMaxWidth * 0.90f))
-                            .height(if (compactHeight) 24.dp else 36.dp)
-                            .zIndex(0f)
-                    )
-
                     HorizontalPager(
                         state = pagerState,
-                        pageSize = PageSize.Fixed(cardWidth),
+                        pageSize = PageSize.Fixed(slotWidth),
                         pageSpacing = cardSpacing,
                         contentPadding = PaddingValues(horizontal = sidePadding),
                         beyondViewportPageCount = 3,
@@ -279,8 +290,15 @@ fun HolographicGameCoverflowStage(
                         }
                         val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
                         val coverModel = remember(artPath, context) {
-                            artworkImageRequest(context, artPath, 420, 580)
+                            artworkImageRequest(context, artPath, 520, 520)
                         }
+                        var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
+                        val boxAspect = remember(game.platformId, imageNaturalAspect) {
+                            resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
+                        }
+                        val boxWidth = minOf(slotWidth, maxBoxHeight * boxAspect)
+                        val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
+
                         val handleActivate: () -> Unit = {
                             if (isCentered) {
                                 onLaunchGame(game)
@@ -304,44 +322,48 @@ fun HolographicGameCoverflowStage(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            // Consistent height stage cell so mixed case shapes share a clean shadow line
+                            Box(
                                 modifier = Modifier
-                                    .width(cardWidth)
-                                    .graphicsLayer {
-                                        val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
-                                        val pageOffset = -signedOffset
-                                        val absOffset = signedOffset.absoluteValue
-                                        val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
-
-                                        cameraDistance = 14f * density.density
-                                        rotationY = pageOffset.coerceIn(-2.2f, 2.2f) * 23f
-
-                                        val scale = when {
-                                            absOffset <= 1f -> lerpFloat(1.08f, 0.86f, absOffset)
-                                            absOffset <= 2f -> lerpFloat(0.86f, 0.74f, absOffset - 1f)
-                                            else -> lerpFloat(0.74f, 0.64f, (absOffset - 2f).coerceAtMost(1f))
-                                        }
-                                        val cardAlpha = when {
-                                            absOffset <= 1f -> lerpFloat(1f, 0.90f, absOffset)
-                                            absOffset <= 2f -> lerpFloat(0.90f, 0.72f, absOffset - 1f)
-                                            else -> lerpFloat(0.72f, 0.30f, (absOffset - 2f).coerceAtMost(1f))
-                                        }
-                                        val floatWeight = focusFraction * focusFraction * hoverDampState.value
-                                        val bobPx = floatBobDpState.value * density.density * floatWeight
-
-                                        scaleX = scale
-                                        scaleY = scale
-                                        translationX = -signedOffset * cardWidthPx * 0.08f
-                                        translationY = bobPx
-                                        alpha = cardAlpha
-                                    }
+                                    .width(slotWidth)
+                                    .height(maxBoxHeight),
+                                contentAlignment = Alignment.Center
                             ) {
-                                val cardShape = RoundedCornerShape(if (compactHeight) 12.dp else 14.dp)
+                                val cardShape = RoundedCornerShape(if (compactHeight) 11.dp else 13.dp)
                                 Box(
                                     modifier = Modifier
-                                        .width(cardWidth)
-                                        .height(cardHeight)
+                                        .width(boxWidth)
+                                        .height(boxHeight)
+                                        .graphicsLayer {
+                                            val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                            val pageOffset = -signedOffset
+                                            val absOffset = signedOffset.absoluteValue
+                                            val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
+                                            val floatWeight = focusFraction * focusFraction * hoverDampState.value
+
+                                            cameraDistance = 15f * density.density
+                                            rotationY = (pageOffset.coerceIn(-2.2f, 2.2f) * 23f) +
+                                                (floatTiltYDegState.value * floatWeight)
+                                            rotationZ = floatTiltZDegState.value * floatWeight
+                                            rotationX = floatTiltXDegState.value * floatWeight
+
+                                            val scale = when {
+                                                absOffset <= 1f -> lerpFloat(1.07f, 0.86f, absOffset)
+                                                absOffset <= 2f -> lerpFloat(0.86f, 0.74f, absOffset - 1f)
+                                                else -> lerpFloat(0.74f, 0.64f, (absOffset - 2f).coerceAtMost(1f))
+                                            }
+                                            val cardAlpha = when {
+                                                absOffset <= 1f -> lerpFloat(1f, 0.90f, absOffset)
+                                                absOffset <= 2f -> lerpFloat(0.90f, 0.72f, absOffset - 1f)
+                                                else -> lerpFloat(0.72f, 0.30f, (absOffset - 2f).coerceAtMost(1f))
+                                            }
+
+                                            scaleX = scale
+                                            scaleY = scale
+                                            translationX = -signedOffset * slotWidthPx * 0.08f
+                                            translationY = floatBobDpState.value * density.density * floatWeight
+                                            alpha = cardAlpha
+                                        }
                                         .drawBehind {
                                             if (isCentered) {
                                                 val outline = cardShape.createOutline(size, layoutDirection, this)
@@ -389,6 +411,12 @@ fun HolographicGameCoverflowStage(
                                             model = coverModel,
                                             contentDescription = game.title,
                                             contentScale = ContentScale.Crop,
+                                            onSuccess = { state ->
+                                                val d = state.result.drawable
+                                                if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                                    imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                                                }
+                                            },
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
@@ -427,150 +455,37 @@ fun HolographicGameCoverflowStage(
                                         }
                                     }
                                 }
-
-                                Spacer(modifier = Modifier.height(3.dp))
-
-                                Canvas(
-                                    modifier = Modifier
-                                        .width(cardWidth * 0.92f)
-                                        .height(reflectionReserve)
-                                ) {
-                                    val topAlpha = if (isCentered) 0.26f else 0.14f
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                glass.rimGlow.copy(alpha = topAlpha),
-                                                glass.bottomColor.copy(alpha = topAlpha * 0.3f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                                    )
-                                }
                             }
-                        }
-                    }
-                }
 
-                // Active game title + subtitle + PLAY pill CTA
-                val selPlatformName = platformsById[selectedGame.platformId]?.shortName ?: selectedGame.platformId.uppercase()
-                val selMeta = listOfNotNull(
-                    selPlatformName,
-                    selectedGame.region?.takeIf { it.isNotBlank() },
-                    formatPlaytime(selectedGame.playtimeSeconds).takeIf { selectedGame.playtimeSeconds > 0L }
-                ).joinToString(" • ")
+                            Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 7.dp))
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 5.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
-                ) {
-                    Text(
-                        text = selectedGame.title,
-                        style = (if (compactHeight) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
-                            fontFamily = InfinityDisplayFont
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
-                    ) {
-                        if (selMeta.isNotBlank()) {
-                            Text(
-                                text = selMeta,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1
+                            // Soft elliptical ground shadow replacing pedestal halo rings & reflection strip
+                            GameCardSoftShadow(
+                                isCentered = isCentered,
+                                floatBobDp = if (isCentered) floatBobDpState.value else 0f,
+                                modifier = Modifier
+                                    .width((boxWidth * 0.90f).coerceAtLeast(56.dp))
+                                    .height(shadowReserve)
                             )
                         }
-                        NeonGradientActionPill(
-                            label = "PLAY",
-                            leadingIcon = Icons.Rounded.PlayArrow,
-                            accent = accent,
-                            onClick = { onLaunchGame(selectedGame) },
-                            modifier = Modifier.testTag("coverflow_play_button")
-                        )
-                        if (!isControllerMode) {
-                            Surface(
-                                shape = CircleShape,
-                                color = InfinityColors.ObsidianContainer.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, InfinityColors.HairlineBorderFocus),
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .focusProperties { canFocus = false }
-                                    .clickable { onToggleFavorite(selectedGame.id) }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (selectedGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                        contentDescription = "Favorite",
-                                        tint = if (selectedGame.isFavorite) InfinityColors.Danger else InfinityColors.TextSecondary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = InfinityColors.ObsidianContainer.copy(alpha = 0.85f),
-                                border = BorderStroke(1.dp, InfinityColors.HairlineBorderFocus),
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .focusProperties { canFocus = false }
-                                    .clickable { onOpenDetails(selectedGame.id) }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Info,
-                                        contentDescription = "Details",
-                                        tint = accent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 
-                CoverflowPaginationStrip(
-                    totalItems = games.size,
-                    activeIndex = activeIndex,
-                    accent = accent,
-                    secondaryAccent = secondaryAccent,
-                    compact = compactHeight || metrics.isCompactDisplay,
-                    onStep = { delta ->
-                        val nextIdx = (activeIndex + delta).mod(games.size)
-                        onSelectGame(games[nextIdx].id)
-                        coroutineScope.launch {
-                            runCatching {
-                                pagerState.animateScrollToPage(
-                                    page = nextIdx,
-                                    animationSpec = ConsoleMotion.CarouselSnapSpring
-                                )
-                            }
-                        }
-                    },
-                    onJumpToIndex = { targetIdx ->
-                        val g = games.getOrNull(targetIdx) ?: return@CoverflowPaginationStrip
-                        onSelectGame(g.id)
-                        coroutineScope.launch {
-                            runCatching {
-                                pagerState.animateScrollToPage(
-                                    page = targetIdx,
-                                    animationSpec = ConsoleMotion.CarouselSnapSpring
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.padding(top = 4.dp, bottom = if (compactHeight) 2.dp else 4.dp)
+                // Clean game title only underneath the highlighted card
+                Text(
+                    text = selectedGame.title,
+                    style = (if (compactHeight) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
+                        fontFamily = InfinityDisplayFont
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = if (compactHeight) 4.dp else 8.dp)
+                        .testTag("game_coverflow_active_title")
                 )
             }
         }
@@ -603,6 +518,44 @@ fun HolographicRommCoverflowStage(
     val selectedRom = roms[activeIndex]
     val context = LocalContext.current
 
+    val hoverTransition = rememberInfiniteTransition(label = "rommCoverflowZeroG")
+    val floatBobDpState = hoverTransition.animateFloat(
+        initialValue = -5.0f,
+        targetValue = 5.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2700, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rommCoverflowFloatY"
+    )
+    val floatTiltYDegState = hoverTransition.animateFloat(
+        initialValue = -4.6f,
+        targetValue = 4.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rommCoverflowTiltY"
+    )
+    val floatTiltZDegState = hoverTransition.animateFloat(
+        initialValue = -1.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rommCoverflowTiltZ"
+    )
+    val floatTiltXDegState = hoverTransition.animateFloat(
+        initialValue = -2.0f,
+        targetValue = 2.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "rommCoverflowTiltX"
+    )
+
     LaunchedEffect(activeIndex, roms.size, canLoadMore, isLoadingMore) {
         if (canLoadMore && !isLoadingMore && activeIndex >= roms.lastIndex - 2) {
             onLoadMoreRoms()
@@ -610,6 +563,10 @@ fun HolographicRommCoverflowStage(
     }
 
     val pagerKey = remember(roms) { roms.joinToString(",") { it.id.toString() } }
+    val dominantAspect = remember(roms) {
+        val sample = roms.take(24).map { resolveBoxArtAspectRatio(it.platformSlug) }
+        sample.maxOrNull()?.coerceIn(0.71f, 1.42f) ?: 0.71f
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -617,19 +574,19 @@ fun HolographicRommCoverflowStage(
             .clipToBounds()
             .testTag("romm_coverflow_stage")
     ) {
-        val metrics = LocalThorDisplayMetrics.current
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
-        val footerReserve = if (compactHeight) 66.dp else 88.dp
-        val dotsReserve = if (compactHeight) 24.dp else 30.dp
-        val reflectionReserve = if (compactHeight) 14.dp else 24.dp
-        val stageHeight = (maxHeight - footerReserve - dotsReserve).coerceAtLeast(120.dp)
-        val maxCardHeight = ((stageHeight - reflectionReserve) / 1.10f).coerceIn(96.dp, 232.dp)
-        val widthBoundW = (stageMaxWidth / 4.2f).coerceIn(76.dp, 174.dp)
-        val cardWidth = minOf(maxCardHeight * 0.72f, widthBoundW).coerceIn(72.dp, 170.dp)
-        val cardHeight = cardWidth / 0.72f
-        val cardSpacing = (cardWidth * 0.10f).coerceIn(6.dp, 16.dp)
-        val sidePadding = ((stageMaxWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
+        val titleReserve = if (compactHeight) 30.dp else 40.dp
+        val shadowReserve = if (compactHeight) 14.dp else 20.dp
+        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(136.dp)
+        val maxBoxHeight = ((stageHeight - shadowReserve) / 1.12f).coerceIn(106.dp, 268.dp)
+        val slotWidth = when {
+            dominantAspect >= 1.25f -> minOf(maxBoxHeight * 1.28f, stageMaxWidth / 2.9f).coerceIn(132.dp, 236.dp)
+            dominantAspect >= 0.92f -> minOf(maxBoxHeight * 1.00f, stageMaxWidth / 3.3f).coerceIn(112.dp, 212.dp)
+            else -> minOf(maxBoxHeight * 0.78f, stageMaxWidth / 3.8f).coerceIn(94.dp, 188.dp)
+        }
+        val cardSpacing = (slotWidth * 0.11f).coerceIn(8.dp, 18.dp)
+        val sidePadding = ((stageMaxWidth - slotWidth) / 2f).coerceAtLeast(0.dp)
 
         key(pagerKey) {
             val latestRoms by rememberUpdatedState(roms)
@@ -680,7 +637,12 @@ fun HolographicRommCoverflowStage(
             }
 
             val density = LocalDensity.current
-            val cardWidthPx = with(density) { cardWidth.toPx() }
+            val slotWidthPx = with(density) { slotWidth.toPx() }
+            val hoverDampState = animateFloatAsState(
+                targetValue = if (pagerState.isScrollInProgress) 0.10f else 1f,
+                animationSpec = ConsoleMotion.MicroFloatSpec,
+                label = "rommCoverflowDamp"
+            )
             val flingBehavior = PagerDefaults.flingBehavior(
                 state = pagerState,
                 pagerSnapDistance = PagerSnapDistance.atMost(2),
@@ -697,21 +659,9 @@ fun HolographicRommCoverflowStage(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    HolographicStagePedestalRings(
-                        accent = accent,
-                        secondaryAccent = secondaryAccent,
-                        compact = compactHeight,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 2.dp)
-                            .width((cardWidth * 2.5f).coerceAtMost(stageMaxWidth * 0.90f))
-                            .height(if (compactHeight) 24.dp else 36.dp)
-                            .zIndex(0f)
-                    )
-
                     HorizontalPager(
                         state = pagerState,
-                        pageSize = PageSize.Fixed(cardWidth),
+                        pageSize = PageSize.Fixed(slotWidth),
                         pageSpacing = cardSpacing,
                         contentPadding = PaddingValues(horizontal = sidePadding),
                         beyondViewportPageCount = 3,
@@ -731,8 +681,15 @@ fun HolographicRommCoverflowStage(
                             platformGlassPalette(rom.platformSlug, null)
                         }
                         val coverModel = remember(rom.coverUrl, authHeader, context) {
-                            rommImageRequest(context, rom.coverUrl, authHeader, 420, 580)
+                            rommImageRequest(context, rom.coverUrl, authHeader, 520, 520)
                         }
+                        var imageNaturalAspect by remember(rom.coverUrl) { mutableStateOf<Float?>(null) }
+                        val boxAspect = remember(rom.platformSlug, imageNaturalAspect) {
+                            resolveBoxArtAspectRatio(rom.platformSlug, imageNaturalAspect)
+                        }
+                        val boxWidth = minOf(slotWidth, maxBoxHeight * boxAspect)
+                        val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
+
                         val handleActivate: () -> Unit = {
                             if (isCentered) {
                                 if (localMatch != null) onLaunchLocalGame(localMatch.id) else onDownloadRom(rom)
@@ -756,39 +713,46 @@ fun HolographicRommCoverflowStage(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            Box(
                                 modifier = Modifier
-                                    .width(cardWidth)
-                                    .graphicsLayer {
-                                        val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
-                                        val pageOffset = -signedOffset
-                                        val absOffset = signedOffset.absoluteValue
-
-                                        cameraDistance = 14f * density.density
-                                        rotationY = pageOffset.coerceIn(-2.2f, 2.2f) * 23f
-
-                                        val scale = when {
-                                            absOffset <= 1f -> lerpFloat(1.08f, 0.86f, absOffset)
-                                            absOffset <= 2f -> lerpFloat(0.86f, 0.74f, absOffset - 1f)
-                                            else -> lerpFloat(0.74f, 0.64f, (absOffset - 2f).coerceAtMost(1f))
-                                        }
-                                        val cardAlpha = when {
-                                            absOffset <= 1f -> lerpFloat(1f, 0.90f, absOffset)
-                                            absOffset <= 2f -> lerpFloat(0.90f, 0.72f, absOffset - 1f)
-                                            else -> lerpFloat(0.72f, 0.30f, (absOffset - 2f).coerceAtMost(1f))
-                                        }
-                                        scaleX = scale
-                                        scaleY = scale
-                                        translationX = -signedOffset * cardWidthPx * 0.08f
-                                        alpha = cardAlpha
-                                    }
+                                    .width(slotWidth)
+                                    .height(maxBoxHeight),
+                                contentAlignment = Alignment.Center
                             ) {
-                                val cardShape = RoundedCornerShape(if (compactHeight) 12.dp else 14.dp)
+                                val cardShape = RoundedCornerShape(if (compactHeight) 11.dp else 13.dp)
                                 Box(
                                     modifier = Modifier
-                                        .width(cardWidth)
-                                        .height(cardHeight)
+                                        .width(boxWidth)
+                                        .height(boxHeight)
+                                        .graphicsLayer {
+                                            val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                            val pageOffset = -signedOffset
+                                            val absOffset = signedOffset.absoluteValue
+                                            val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
+                                            val floatWeight = focusFraction * focusFraction * hoverDampState.value
+
+                                            cameraDistance = 15f * density.density
+                                            rotationY = (pageOffset.coerceIn(-2.2f, 2.2f) * 23f) +
+                                                (floatTiltYDegState.value * floatWeight)
+                                            rotationZ = floatTiltZDegState.value * floatWeight
+                                            rotationX = floatTiltXDegState.value * floatWeight
+
+                                            val scale = when {
+                                                absOffset <= 1f -> lerpFloat(1.07f, 0.86f, absOffset)
+                                                absOffset <= 2f -> lerpFloat(0.86f, 0.74f, absOffset - 1f)
+                                                else -> lerpFloat(0.74f, 0.64f, (absOffset - 2f).coerceAtMost(1f))
+                                            }
+                                            val cardAlpha = when {
+                                                absOffset <= 1f -> lerpFloat(1f, 0.90f, absOffset)
+                                                absOffset <= 2f -> lerpFloat(0.90f, 0.72f, absOffset - 1f)
+                                                else -> lerpFloat(0.72f, 0.30f, (absOffset - 2f).coerceAtMost(1f))
+                                            }
+                                            scaleX = scale
+                                            scaleY = scale
+                                            translationX = -signedOffset * slotWidthPx * 0.08f
+                                            translationY = floatBobDpState.value * density.density * floatWeight
+                                            alpha = cardAlpha
+                                        }
                                         .drawBehind {
                                             if (isCentered) {
                                                 val outline = cardShape.createOutline(size, layoutDirection, this)
@@ -830,6 +794,12 @@ fun HolographicRommCoverflowStage(
                                             model = coverModel,
                                             contentDescription = rom.name,
                                             contentScale = ContentScale.Crop,
+                                            onSuccess = { state ->
+                                                val d = state.result.drawable
+                                                if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                                    imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                                                }
+                                            },
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
@@ -868,47 +838,32 @@ fun HolographicRommCoverflowStage(
                                         }
                                     }
                                 }
-
-                                Spacer(modifier = Modifier.height(3.dp))
-
-                                Canvas(
-                                    modifier = Modifier
-                                        .width(cardWidth * 0.92f)
-                                        .height(reflectionReserve)
-                                ) {
-                                    val topAlpha = if (isCentered) 0.26f else 0.14f
-                                    drawRoundRect(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                glass.rimGlow.copy(alpha = topAlpha),
-                                                glass.bottomColor.copy(alpha = topAlpha * 0.3f),
-                                                Color.Transparent
-                                            )
-                                        ),
-                                        cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                                    )
-                                }
                             }
+
+                            Spacer(modifier = Modifier.height(if (compactHeight) 4.dp else 7.dp))
+
+                            GameCardSoftShadow(
+                                isCentered = isCentered,
+                                floatBobDp = if (isCentered) floatBobDpState.value else 0f,
+                                modifier = Modifier
+                                    .width((boxWidth * 0.90f).coerceAtLeast(56.dp))
+                                    .height(shadowReserve)
+                            )
                         }
                     }
                 }
 
-                val localMatch = matchedLocalGameByRomId[selectedRom.id]
                 val activeDl = downloadsByRomId[selectedRom.id]?.takeIf {
                     it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
                 }
-                val selMeta = listOfNotNull(
-                    selectedRom.platformName.takeIf { it.isNotBlank() },
-                    selectedRom.regions.firstOrNull(),
-                    selectedRom.sizeBytes.takeIf { it > 0L }?.let(::formatBytes)
-                ).joinToString(" • ")
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 5.dp),
+                // Clean game title only underneath the highlighted RomM card
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = 24.dp, vertical = if (compactHeight) 4.dp else 8.dp)
                 ) {
                     Text(
                         text = selectedRom.name,
@@ -917,87 +872,58 @@ fun HolographicRommCoverflowStage(
                         ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("romm_coverflow_active_title")
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
-                    ) {
-                        if (selMeta.isNotBlank()) {
-                            Text(
-                                text = selMeta,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1
-                            )
-                        }
-                        when {
-                            localMatch != null -> NeonGradientActionPill(
-                                label = "PLAY",
-                                leadingIcon = Icons.Rounded.PlayArrow,
-                                accent = accent,
-                                onClick = { onLaunchLocalGame(localMatch.id) }
-                            )
-                            activeDl != null -> NeonGradientActionPill(
-                                label = "DOWNLOADING ${(activeDl.fraction * 100f).toInt()}%",
-                                leadingIcon = Icons.Rounded.Downloading,
-                                accent = accent,
-                                enabled = false,
-                                onClick = {}
-                            )
-                            else -> NeonGradientActionPill(
-                                label = "DOWNLOAD",
-                                leadingIcon = Icons.Rounded.Download,
-                                accent = accent,
-                                onClick = { onDownloadRom(selectedRom) }
-                            )
-                        }
-                        if (isLoadingMore) {
-                            CircularProgressIndicator(
-                                color = accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    if (activeDl != null) {
+                        Text(
+                            text = "${(activeDl.fraction * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
+                            color = accent
+                        )
+                    } else if (isLoadingMore) {
+                        CircularProgressIndicator(
+                            color = accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
-
-                CoverflowPaginationStrip(
-                    totalItems = roms.size,
-                    activeIndex = activeIndex,
-                    accent = accent,
-                    secondaryAccent = secondaryAccent,
-                    compact = compactHeight || metrics.isCompactDisplay,
-                    onStep = { delta ->
-                        val nextIdx = (activeIndex + delta).mod(roms.size)
-                        onSelectRom(roms[nextIdx].id)
-                        coroutineScope.launch {
-                            runCatching {
-                                pagerState.animateScrollToPage(
-                                    page = nextIdx,
-                                    animationSpec = ConsoleMotion.CarouselSnapSpring
-                                )
-                            }
-                        }
-                    },
-                    onJumpToIndex = { targetIdx ->
-                        val rom = roms.getOrNull(targetIdx) ?: return@CoverflowPaginationStrip
-                        onSelectRom(rom.id)
-                        coroutineScope.launch {
-                            runCatching {
-                                pagerState.animateScrollToPage(
-                                    page = targetIdx,
-                                    animationSpec = ConsoleMotion.CarouselSnapSpring
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.padding(top = 4.dp, bottom = if (compactHeight) 2.dp else 4.dp)
-                )
             }
         }
+    }
+}
+
+@Composable
+private fun GameCardSoftShadow(
+    isCentered: Boolean,
+    floatBobDp: Float,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val bobNorm = ((floatBobDp + 5.0f) / 10.0f).coerceIn(0f, 1f)
+        val shadowScale = if (isCentered) lerpFloat(0.84f, 0.98f, bobNorm) else 0.78f
+        val shadowAlpha = if (isCentered) lerpFloat(0.46f, 0.64f, bobNorm) else 0.32f
+        val ovalW = size.width * shadowScale
+        val ovalH = size.height * (if (isCentered) 0.72f else 0.58f)
+        val left = (size.width - ovalW) / 2f
+        val top = (size.height - ovalH) / 2f
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = shadowAlpha),
+                    Color.Black.copy(alpha = shadowAlpha * 0.48f),
+                    Color.Transparent
+                ),
+                center = Offset(size.width / 2f, size.height / 2f),
+                radius = (ovalW / 2f).coerceAtLeast(1f)
+            ),
+            topLeft = Offset(left, top),
+            size = Size(ovalW, ovalH)
+        )
     }
 }
 
@@ -1016,6 +942,20 @@ fun HolographicGamePosterGrid(
     val selectedIdx = remember(games, selectedGameId) {
         games.indexOfFirst { it.id == selectedGameId }.coerceAtLeast(0)
     }
+    val isMixedPlatforms = remember(games) {
+        val distinctCount = games.asSequence().map { it.platformId }.distinct().take(2).count()
+        distinctCount > 1
+    }
+    val dominantAspect = remember(games, isMixedPlatforms) {
+        if (isMixedPlatforms) 1.0f
+        else games.firstOrNull()?.let { resolveBoxArtAspectRatio(it.platformId) } ?: 0.71f
+    }
+    val minCellSize = when {
+        dominantAspect >= 1.25f -> 152.dp
+        dominantAspect >= 0.92f -> 130.dp
+        else -> 118.dp
+    }
+
     LaunchedEffect(selectedIdx, games.size) {
         if (games.isNotEmpty() && selectedIdx in games.indices) {
             gridState.smartCenterScrollToItem(selectedIdx)
@@ -1023,7 +963,7 @@ fun HolographicGamePosterGrid(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 118.dp),
+        columns = GridCells.Adaptive(minSize = minCellSize),
         state = gridState,
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1040,6 +980,7 @@ fun HolographicGamePosterGrid(
                 platformShortName = plat?.shortName ?: game.platformId.uppercase(),
                 platformAccentHex = plat?.accentHex ?: "#22D3EE",
                 isSelected = selected,
+                centerInUniformCell = isMixedPlatforms,
                 onClick = {
                     if (selected) onLaunchGame(game) else onSelectGame(game.id)
                 },
@@ -1069,6 +1010,20 @@ fun HolographicRommPosterGrid(
     val selectedIdx = remember(roms, selectedRomId) {
         roms.indexOfFirst { it.id == selectedRomId }.coerceAtLeast(0)
     }
+    val isMixedPlatforms = remember(roms) {
+        val distinctCount = roms.asSequence().map { it.platformSlug }.distinct().take(2).count()
+        distinctCount > 1
+    }
+    val dominantAspect = remember(roms, isMixedPlatforms) {
+        if (isMixedPlatforms) 1.0f
+        else roms.firstOrNull()?.let { resolveBoxArtAspectRatio(it.platformSlug) } ?: 0.71f
+    }
+    val minCellSize = when {
+        dominantAspect >= 1.25f -> 152.dp
+        dominantAspect >= 0.92f -> 130.dp
+        else -> 118.dp
+    }
+
     LaunchedEffect(selectedIdx, roms.size) {
         if (roms.isNotEmpty() && selectedIdx in roms.indices) {
             gridState.smartCenterScrollToItem(selectedIdx)
@@ -1076,7 +1031,7 @@ fun HolographicRommPosterGrid(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 118.dp),
+        columns = GridCells.Adaptive(minSize = minCellSize),
         state = gridState,
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1092,98 +1047,124 @@ fun HolographicRommPosterGrid(
                 it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
             }
             val coverModel = remember(rom.coverUrl, authHeader, context) {
-                rommImageRequest(context, rom.coverUrl, authHeader, 280, 390)
+                rommImageRequest(context, rom.coverUrl, authHeader, 360, 360)
+            }
+            var imageNaturalAspect by remember(rom.coverUrl) { mutableStateOf<Float?>(null) }
+            val boxAspect = remember(rom.platformSlug, imageNaturalAspect) {
+                resolveBoxArtAspectRatio(rom.platformSlug, imageNaturalAspect)
             }
             val cardShape = RoundedCornerShape(12.dp)
+            val artModifier = if (isMixedPlatforms) {
+                if (boxAspect >= 1f) Modifier.fillMaxWidth().aspectRatio(boxAspect)
+                else Modifier.fillMaxHeight().aspectRatio(boxAspect)
+            } else {
+                Modifier.fillMaxWidth().aspectRatio(boxAspect)
+            }
+
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.70f)
-                        .clip(cardShape)
-                        .background(InfinityColors.ObsidianElevated)
-                        .drawWithContent {
-                            drawContent()
-                            val outline = cardShape.createOutline(size, layoutDirection, this)
-                            drawOutline(
-                                outline = outline,
-                                brush = if (selected) {
-                                    Brush.linearGradient(listOf(accent, secondaryAccent))
-                                } else {
-                                    Brush.linearGradient(listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder))
-                                },
-                                style = Stroke(width = if (selected) 2.dp.toPx() else 1.dp.toPx())
-                            )
-                        }
-                        .combinedClickable(
-                            onClick = {
-                                if (selected) {
-                                    if (localMatch != null) onLaunchLocalGame(localMatch.id) else onDownloadRom(rom)
-                                } else {
-                                    onSelectRom(rom.id)
-                                }
-                            },
-                            onLongClick = { onDownloadRom(rom) }
-                        )
-                ) {
-                    if (coverModel != null) {
-                        AsyncImage(
-                            model = coverModel,
-                            contentDescription = rom.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    modifier = if (isMixedPlatforms) {
+                        Modifier.fillMaxWidth().aspectRatio(1f)
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = rom.name,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextPrimary,
-                                textAlign = TextAlign.Center,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
+                        Modifier.fillMaxWidth()
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = artModifier
+                            .clip(cardShape)
+                            .background(InfinityColors.ObsidianElevated)
+                            .drawWithContent {
+                                drawContent()
+                                val outline = cardShape.createOutline(size, layoutDirection, this)
+                                drawOutline(
+                                    outline = outline,
+                                    brush = if (selected) {
+                                        Brush.linearGradient(listOf(accent, secondaryAccent))
+                                    } else {
+                                        Brush.linearGradient(listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder))
+                                    },
+                                    style = Stroke(width = if (selected) 2.dp.toPx() else 1.dp.toPx())
+                                )
+                            }
+                            .combinedClickable(
+                                onClick = {
+                                    if (selected) {
+                                        if (localMatch != null) onLaunchLocalGame(localMatch.id) else onDownloadRom(rom)
+                                    } else {
+                                        onSelectRom(rom.id)
+                                    }
+                                },
+                                onLongClick = { onDownloadRom(rom) }
                             )
+                    ) {
+                        if (coverModel != null) {
+                            AsyncImage(
+                                model = coverModel,
+                                contentDescription = rom.name,
+                                contentScale = ContentScale.Crop,
+                                onSuccess = { state ->
+                                    val d = state.result.drawable
+                                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                        imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = rom.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InfinityColors.TextPrimary,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    }
-                    if (localMatch != null) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(5.dp)
-                                .clip(CircleShape)
-                                .background(InfinityColors.OledBlack.copy(alpha = 0.8f))
-                                .padding(3.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "On Device",
-                                tint = InfinityColors.Success,
-                                modifier = Modifier.size(12.dp)
-                            )
+                        if (localMatch != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(5.dp)
+                                    .clip(CircleShape)
+                                    .background(InfinityColors.OledBlack.copy(alpha = 0.80f))
+                                    .padding(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "On Device",
+                                    tint = InfinityColors.Success,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
                         }
-                    } else if (dl != null) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(5.dp)
-                                .clip(CircleShape)
-                                .background(InfinityColors.OledBlack.copy(alpha = 0.85f))
-                                .padding(horizontal = 5.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "${(dl.fraction * 100f).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                color = accent
-                            )
+                        if (dl != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .background(InfinityColors.OledBlack.copy(alpha = 0.78f))
+                                    .padding(vertical = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${(dl.fraction * 100f).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = InfinityMonoFont,
+                                    color = accent
+                                )
+                            }
                         }
                     }
                 }
@@ -1192,9 +1173,10 @@ fun HolographicRommPosterGrid(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    textAlign = if (isMixedPlatforms) TextAlign.Center else TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 2.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
                 )
             }
         }

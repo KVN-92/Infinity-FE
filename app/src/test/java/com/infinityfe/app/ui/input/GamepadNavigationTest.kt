@@ -486,23 +486,36 @@ class GamepadNavigationTest {
         assertFalse(landscapeSinglePhoneDualPref.isDualSimulatedOrActive)
         assertFalse(contextButtonPromptsFor(landscapeSinglePhoneDualPref).any { it.label == "Swap Screens" })
 
-        // Portrait orientation ALWAYS enables dual-screen testing mode, even when Single Screen is selected
+        // Portrait orientation with AUTO_DUAL enables dual-screen testing mode;
+        // switching to FORCE_SINGLE keeps VerticalTestHost active while emulating single-screen (black bottom display)
         coordinator.setPortraitTestMode(true)
-        val portraitXbox = InfinityUiState(
+        val portraitDualXbox = InfinityUiState(
+            settings = AppSettings(
+                screenMode = ScreenMode.AUTO_DUAL,
+                buttonGlyphStyle = ButtonGlyphStyle.XBOX
+            ),
+            coordinator = coordinator.state.value
+        )
+        assertTrue(portraitDualXbox.isVerticalTestActive)
+        assertTrue(portraitDualXbox.isDualSimulatedOrActive)
+        assertFalse(portraitDualXbox.isDualScreenActive)
+        assertTrue(contextButtonPromptsFor(portraitDualXbox).any { it.key == "Y" && it.label == "Search" })
+
+        val portraitSingleXbox = InfinityUiState(
             settings = AppSettings(
                 screenMode = ScreenMode.FORCE_SINGLE,
                 buttonGlyphStyle = ButtonGlyphStyle.XBOX
             ),
             coordinator = coordinator.state.value
         )
-        assertTrue(portraitXbox.isVerticalTestActive)
-        assertTrue(portraitXbox.isDualSimulatedOrActive)
-        assertFalse(portraitXbox.isDualScreenActive)
-        assertTrue(contextButtonPromptsFor(portraitXbox).any { it.key == "Y" && it.label == "Search" })
+        assertTrue(portraitSingleXbox.isVerticalTestActive)
+        assertFalse(portraitSingleXbox.isDualSimulatedOrActive)
+        assertFalse(portraitSingleXbox.isDualScreenActive)
+        assertFalse(contextButtonPromptsFor(portraitSingleXbox).any { it.label == "Swap Screens" })
 
         val portraitNintendo = InfinityUiState(
             settings = AppSettings(
-                screenMode = ScreenMode.FORCE_SINGLE,
+                screenMode = ScreenMode.AUTO_DUAL,
                 buttonGlyphStyle = ButtonGlyphStyle.NINTENDO
             ),
             coordinator = coordinator.state.value

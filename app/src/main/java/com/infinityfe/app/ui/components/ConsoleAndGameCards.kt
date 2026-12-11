@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -158,8 +161,83 @@ fun PlatformRail(
 }
 
 /**
- * Full-bleed edge-to-edge game cover card with crisp thin single-tone accent focus ring
- * and soft outer halo. Full-color box art takes center stage on smoked obsidian surfaces.
+ * Authentic physical retail box-art aspect ratio (`width / height`) per platform.
+ * Returns null for generic/unmapped platforms so callers can fall back to the
+ * scraped cover image's natural aspect ratio.
+ */
+fun resolvePlatformBoxArtAspectRatio(platformId: String): Float? {
+    val key = platformId.lowercase().trim()
+        .replace("_", "")
+        .replace("-", "")
+        .replace(" ", "")
+    return when (key) {
+        // Square cases (Game Boy, DS/3DS, PS1/Dreamcast jewel cases, handheld square boxes)
+        "gb", "gameboy",
+        "gbc", "gameboycolor",
+        "gba", "gameboyadvance",
+        "nds", "ds", "dsi", "nintendods", "nintendodsi",
+        "n3ds", "3ds", "nintendo3ds", "newnintendo3ds",
+        "psx", "ps1", "psone", "playstation",
+        "dreamcast", "dc", "segadreamcast",
+        "pcengine", "pcenginecd", "tg16", "tgcd", "turbografx16", "turbografxcd", "supergrafx",
+        "ngp", "ngpc", "neogeopocket", "neogeopocketcolor", "neogeocd",
+        "wonderswan", "wonderswancolor", "wsc",
+        "pokemini", "pokemonmini", "pico8" -> 1.0f
+
+        // Wide horizontal rectangular cartridge boxes (N64, SNES, Virtual Boy)
+        "n64", "n64dd", "nintendo64",
+        "snes", "sfc", "sfam", "snesmsu1", "superfamicom", "supernintendo", "supernintendoentertainmentsystem",
+        "satellaview", "sufami" -> 1.42f
+        "virtualboy", "vb" -> 1.38f
+
+        // Tall slim cases (Switch, PSP, NA Saturn/Sega CD longboxes)
+        "switch", "ns", "nsw", "nintendoswitch" -> 0.62f
+        "psp", "playstationportable" -> 0.58f
+        "saturn", "segasaturn", "segacd", "megacd" -> 0.64f
+
+        // Compact Blu-ray / modern vertical cases (PS3, PS4, PS5, Vita, FDS, Game Gear)
+        "ps3", "playstation3" -> 0.80f
+        "ps4", "playstation4", "ps5", "playstation5", "psvita", "vita", "playstationvita" -> 0.78f
+        "fds", "famicomdisksystem" -> 0.86f
+        "gamegear", "gg", "segagamegear" -> 0.82f
+        "atarilynx", "lynx" -> 0.78f
+
+        // Standard vertical DVD & cartridge cases (PS2, GC, Wii, Wii U, Xbox, NES, Genesis, etc.)
+        "ps2", "playstation2",
+        "gc", "ngc", "gamecube", "nintendogamecube",
+        "wii", "nintendowii",
+        "wiiu", "nintendowiiu",
+        "xbox", "xbox360",
+        "nes", "fc", "famicom", "nintendoentertainmentsystem",
+        "megadrive", "genesis", "segagenesis", "segamegadrive",
+        "mastersystem", "sms", "segamastersystem", "sg1000", "sega32x", "32x",
+        "atari2600", "atari5200", "atari7800", "atarijaguar", "atarijaguarcd", "jaguar",
+        "neogeo", "neogeoaes", "arcade", "mame", "fbneo", "naomi", "atomiswave",
+        "3do", "cdi", "pcfx", "colecovision", "intellivision", "vectrex", "ngage" -> 0.71f
+
+        else -> null
+    }
+}
+
+/**
+ * Resolves the display aspect ratio for a game card: authentic platform case shape first,
+ * falling back to the decoded cover image's natural aspect ratio (or standard 0.71f portrait).
+ */
+fun resolveBoxArtAspectRatio(
+    platformId: String,
+    imageNaturalAspect: Float? = null
+): Float {
+    val platformRatio = resolvePlatformBoxArtAspectRatio(platformId)
+    if (platformRatio != null) return platformRatio
+    if (imageNaturalAspect != null && imageNaturalAspect.isFinite() && imageNaturalAspect > 0.1f) {
+        return imageNaturalAspect.coerceIn(0.58f, 1.48f)
+    }
+    return 0.71f
+}
+
+/**
+ * Full-bleed edge-to-edge game cover card with authentic console case shape, crisp thin
+ * accent focus ring, and optional centering inside a uniform grid cell for mixed folders.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -170,6 +248,7 @@ fun GameCoverCard(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    centerInUniformCell: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
@@ -182,16 +261,37 @@ fun GameCoverCard(
 
     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
     val model = remember(artPath) { artworkModel(artPath) }
+    var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
+    val boxAspect = remember(game.platformId, imageNaturalAspect) {
+        resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
+    }
     val cardShape = RoundedCornerShape(12.dp)
+
+    val artBoxModifier = if (centerInUniformCell) {
+        if (boxAspect >= 1f) {
+            Modifier.fillMaxWidth().aspectRatio(boxAspect)
+        } else {
+            Modifier.fillMaxHeight().aspectRatio(boxAspect)
+        }
+    } else {
+        Modifier.fillMaxWidth().aspectRatio(boxAspect)
+    }
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.70f)
+            modifier = if (centerInUniformCell) {
+                Modifier.fillMaxWidth().aspectRatio(1f)
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            contentAlignment = Alignment.Center
+        ) {
+        Box(
+            modifier = artBoxModifier
                 .drawBehind {
                     val p = focusProgressState.value.coerceIn(0f, 1f)
                     if (p > 0.01f) {
@@ -232,6 +332,12 @@ fun GameCoverCard(
                     model = model,
                     contentDescription = game.title,
                     contentScale = ContentScale.Crop,
+                    onSuccess = { state ->
+                        val d = state.result.drawable
+                        if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                            imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                        }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -322,15 +428,17 @@ fun GameCoverCard(
                 }
             }
         }
+        }
 
         Text(
             text = game.title,
             style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.1.sp),
             color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            textAlign = if (centerInUniformCell) TextAlign.Center else TextAlign.Start,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
         )
     }
 }
@@ -468,8 +576,8 @@ fun ConsoleCard(
                     onDoubleClick = onDoubleClickOrOpen
                 )
         ) {
-            val padH = if (compact) 8.dp else 10.dp
-            val padV = if (compact) 8.dp else 10.dp
+            val padH = if (compact) 7.dp else 9.dp
+            val padV = if (compact) 6.dp else 8.dp
             val showReleaseYear = console.kind == ConsoleTileKind.ROM_PLATFORM && console.releaseYear > 0
             Column(
                 modifier = Modifier
@@ -497,9 +605,9 @@ fun ConsoleCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = if (compact) 4.dp else 6.dp),
+                        .padding(top = if (compact) 3.dp else 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 1.5.dp else 2.5.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 2.dp)
                 ) {
                     AuthenticConsoleWordmark(
                         console = console,
@@ -558,7 +666,7 @@ private data class AuthenticWordmarkSpec(
 )
 
 @Composable
-private fun AuthenticConsoleWordmark(
+fun AuthenticConsoleWordmark(
     console: ConsoleTileInfo,
     compact: Boolean,
     accentHint: Color,
@@ -570,16 +678,16 @@ private fun AuthenticConsoleWordmark(
     val plainLength = spec.text.text.length
     val hasExplicitBreak = spec.text.text.contains('\n')
     val baseSp = when {
-        compact && (plainLength > 24 || hasExplicitBreak) -> 9.8f
-        compact && plainLength > 15 -> 10.6f
-        compact -> 11.8f
-        plainLength > 26 -> 11.2f
-        plainLength > 18 || hasExplicitBreak -> 12.2f
-        plainLength > 12 -> 13.4f
-        else -> 14.6f
+        compact && (plainLength > 24 || hasExplicitBreak) -> 10.8f
+        compact && plainLength > 15 -> 11.8f
+        compact -> 13.0f
+        plainLength > 26 -> 12.6f
+        plainLength > 18 || hasExplicitBreak -> 13.8f
+        plainLength > 12 -> 15.2f
+        else -> 16.6f
     }
-    val finalSp = (baseSp * spec.sizeScale).coerceIn(if (compact) 8.8f else 10.2f, if (compact) 13.0f else 16.0f)
-    val lineHeightSp = (finalSp * 1.18f)
+    val finalSp = (baseSp * spec.sizeScale).coerceIn(if (compact) 9.8f else 11.4f, if (compact) 14.4f else 18.2f)
+    val lineHeightSp = (finalSp * 1.15f)
 
     Text(
         text = spec.text,
@@ -598,6 +706,83 @@ private fun AuthenticConsoleWordmark(
         ),
         textAlign = TextAlign.Center,
         maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
+
+/**
+ * Single-line left-aligned authentic stylized brand wordmark for console game library headers.
+ * Flattens explicit line breaks to spaces while preserving all authentic brand colors and lettering styles.
+ */
+@Composable
+fun AuthenticConsoleHeaderWordmark(
+    consoleId: String,
+    displayName: String,
+    kind: ConsoleTileKind = ConsoleTileKind.ROM_PLATFORM,
+    accentHint: Color = LocalAccentColor.current,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val stubTile = remember(consoleId, displayName, kind) {
+        ConsoleTileInfo(
+            id = consoleId,
+            displayName = displayName,
+            shortName = displayName,
+            manufacturer = "",
+            releaseYear = 0,
+            accentHex = "#22D3EE",
+            gameCount = 0,
+            totalPlaytimeSeconds = 0L,
+            usesDualScreen = false,
+            previewCovers = emptyList(),
+            kind = kind,
+            silhouetteId = consoleId
+        )
+    }
+    val spec = remember(stubTile, accentHint) {
+        buildAuthenticWordmarkSpec(stubTile, accentHint)
+    }
+    val singleLineText = remember(spec.text) {
+        val raw = spec.text
+        if (!raw.text.contains('\n')) {
+            raw
+        } else {
+            androidx.compose.ui.text.buildAnnotatedString {
+                append(raw.text.replace('\n', ' '))
+                raw.spanStyles.forEach { range ->
+                    addStyle(range.item, range.start, range.end)
+                }
+            }
+        }
+    }
+    val plainLen = singleLineText.text.length
+    val baseSp = when {
+        compact && plainLen > 24 -> 14.2f
+        compact -> 16.0f
+        plainLen > 26 -> 15.8f
+        plainLen > 16 -> 17.4f
+        else -> 19.2f
+    }
+    val finalSp = (baseSp * spec.sizeScale).coerceIn(if (compact) 13.0f else 14.5f, if (compact) 17.5f else 21.0f)
+
+    Text(
+        text = singleLineText,
+        style = MaterialTheme.typography.titleMedium.copy(
+            fontFamily = spec.fontFamily,
+            fontSize = finalSp.sp,
+            lineHeight = (finalSp * 1.16f).sp,
+            fontWeight = spec.fontWeight,
+            fontStyle = spec.fontStyle,
+            letterSpacing = spec.letterSpacingSp.sp,
+            shadow = Shadow(
+                color = InfinityColors.OledBlack.copy(alpha = 0.80f),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 6f
+            )
+        ),
+        textAlign = TextAlign.Start,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )

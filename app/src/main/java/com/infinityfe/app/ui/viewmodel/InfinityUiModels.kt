@@ -223,7 +223,7 @@ data class InfinityUiState(
         get() = coordinator.isPortraitTestMode
 
     val isDualSimulatedOrActive: Boolean
-        get() = isDualScreenActive || isVerticalTestActive
+        get() = isDualScreenActive || (isVerticalTestActive && settings.screenMode != ScreenMode.FORCE_SINGLE)
 }
 
 fun RommUiState.toConnectionStatus(idleHint: String = "Saves right away and tests your RomM server login"): ServiceConnectionStatus {

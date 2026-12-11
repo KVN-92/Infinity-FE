@@ -3379,6 +3379,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun finishSetupWizard() =
         finishSetupWizardImpl()
 
+    fun devSkipSetupWizardToHome() =
+        devSkipSetupWizardToHomeImpl()
+
     fun resetAndRerunSetupWizard() =
         resetAndRerunSetupWizardImpl()
 

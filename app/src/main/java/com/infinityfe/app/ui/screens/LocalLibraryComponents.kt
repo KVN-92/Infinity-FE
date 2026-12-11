@@ -90,6 +90,7 @@ import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.emulator.EmulatorCatalog
+import com.infinityfe.app.ui.components.AuthenticConsoleHeaderWordmark
 import com.infinityfe.app.ui.components.ButtonGlyphCap
 import com.infinityfe.app.ui.components.ConsoleCard
 import com.infinityfe.app.ui.components.ConsoleFocusItem
@@ -97,6 +98,7 @@ import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.HeaderShortcutIconButton
 import com.infinityfe.app.ui.components.HeaderSortShortcutButton
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
@@ -210,6 +212,8 @@ fun LocalLibraryHeaderBar(
     title: String = "",
     subtitle: String? = null,
     showInlineTitle: Boolean = false,
+    stylizedConsoleId: String? = null,
+    stylizedConsoleKind: ConsoleTileKind = ConsoleTileKind.ROM_PLATFORM,
     isAtRoot: Boolean = false,
     isControllerMode: Boolean = false,
     onBack: () -> Unit = {},
@@ -356,30 +360,36 @@ fun LocalLibraryHeaderBar(
                 }
 
                 if (showInlineTitle && title.isNotBlank()) {
-                    InfinityBrandMark(
-                        width = 24.dp,
-                        height = 14.dp,
-                        accent = accentColor,
-                        contentDescriptionText = null
-                    )
-
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("library_header_title")
-                    )
+                    if (!stylizedConsoleId.isNullOrBlank()) {
+                        AuthenticConsoleHeaderWordmark(
+                            consoleId = stylizedConsoleId,
+                            displayName = title,
+                            kind = stylizedConsoleKind,
+                            accentHint = accentColor,
+                            compact = compact,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("library_header_title")
+                        )
+                    } else {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .testTag("library_header_title")
+                        )
+                    }
 
                     if (!subtitle.isNullOrBlank()) {
-                        Text(
+                        InfinityPillBadge(
                             text = subtitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            accent = accentColor,
+                            modifier = Modifier.testTag("library_header_count_pill")
                         )
                     }
                 }
@@ -510,7 +520,7 @@ fun ConsoleDetailHeaderBar(
     onTouchInput: () -> Unit = {},
     searchFieldId: String = "library_search",
     searchPlaceholder: String = "Search games...",
-    showInlineTitle: Boolean = false,
+    showInlineTitle: Boolean = true,
     browseLayoutMode: GameBrowseLayoutMode? = null,
     onCycleBrowseLayoutMode: (() -> Unit)? = null,
     sortOrder: GameSortOrder? = null,
@@ -527,6 +537,8 @@ fun ConsoleDetailHeaderBar(
         title = console.displayName,
         subtitle = countLabel,
         showInlineTitle = showInlineTitle,
+        stylizedConsoleId = console.silhouetteId,
+        stylizedConsoleKind = console.kind,
         isAtRoot = false,
         isControllerMode = isControllerMode,
         onBack = onBackToConsoles,

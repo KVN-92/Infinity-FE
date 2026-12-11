@@ -1263,7 +1263,15 @@ internal fun DrawScope.drawAynThorStraightOn(
         subContour = subContourColor
     )
 
-    if (screensLit && showScreenLayoutPreview && fp > 0.05f) {
+    if (screensLit && showAndroidLogo && fp > 0.05f) {
+        drawClassicGreenAndroidHead(
+            cx = topScrX + topScrW * 0.50f,
+            cy = topScrY + topScrH * 0.58f,
+            headRadius = topScrH * 0.34f,
+            alpha = fp,
+            isFocused = p.isFocused
+        )
+    } else if (screensLit && showScreenLayoutPreview && fp > 0.05f) {
         // Companion Bento + Floating Bottom Dock UI Preview
         val uiAlpha = 0.85f * fp
         drawRoundRect(

@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
     private val favoriteHoldTracker = ControllerFavoriteHoldTracker(graceDelayMs = 300L, countdownDurationMs = 3000L)
     private var favoriteHoldJob: Job? = null
     private val consumedKeyCodes = mutableSetOf<Int>()
+    private val heldKeyCodes = mutableSetOf<Int>()
     private var clearFocusAndKeyboard: (() -> Unit)? = null
     private var pendingPlatformFolderTarget: String? = null
     private var pendingArtworkTarget: Pair<Long, String>? = null
@@ -903,6 +904,11 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP) {
+            heldKeyCodes.remove(event.keyCode)
+        } else if (event.action == KeyEvent.ACTION_DOWN) {
+            heldKeyCodes.add(event.keyCode)
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && event.action == KeyEvent.ACTION_UP) {
             consumedKeyCodes.remove(event.keyCode)
             if (selectHoldTracker.isHolding()) {
@@ -1011,6 +1017,25 @@ class MainActivity : ComponentActivity() {
         }
         if (favoriteHoldTracker.isHolding() && event.keyCode != KeyEvent.KEYCODE_BUTTON_X) {
             cancelFavoriteHold()
+        }
+        val isOnWelcomeWizard = state.isHydrated &&
+            !state.settings.onboardingComplete &&
+            state.coordinator.emulatorPickerTarget == null &&
+            state.coordinator.setupWizard.currentStep == 1
+        if (isOnWelcomeWizard &&
+            event.repeatCount == 0 &&
+            (event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 ||
+                event.keyCode == KeyEvent.KEYCODE_BUTTON_R1 ||
+                event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) &&
+            heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_L1) &&
+            heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_R1) &&
+            heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_SELECT)
+        ) {
+            cancelAllInputHolds()
+            clearFocusAndKeyboard?.invoke()
+            viewModel.devSkipSetupWizardToHome()
+            performControllerFeedback(GamepadAction.CONFIRM)
+            return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && state.isDualSimulatedOrActive) {
             if (event.repeatCount == 0 && selectHoldTracker.onDown(SystemClock.uptimeMillis())) {
@@ -1189,6 +1214,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun cancelAllInputHolds() {
+        heldKeyCodes.clear()
         cancelKeyHold()
         cancelAnalogHold()
         cancelSelectHold()

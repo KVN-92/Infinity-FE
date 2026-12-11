@@ -164,6 +164,15 @@ internal fun InfinityViewModel.finishSetupWizardImpl() {
     }
 }
 
+internal fun InfinityViewModel.devSkipSetupWizardToHomeImpl() {
+    viewModelScope.launch {
+        settingsRepo.setOnboardingComplete(true)
+        coordinator.resetWizardState()
+        selectSection(com.infinityfe.app.display.FrontendSection.LOCAL_LIBRARY)
+        closeOpenedConsole()
+    }
+}
+
 internal fun InfinityViewModel.resetAndRerunSetupWizardImpl() {
     viewModelScope.launch {
         settingsRepo.resetWizardFactoryDefaults()

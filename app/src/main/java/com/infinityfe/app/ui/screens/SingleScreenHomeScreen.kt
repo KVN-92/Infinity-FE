@@ -230,9 +230,9 @@ fun SingleScreenHomeScreen(
             onDismissStatus = onDismissStatus,
             inputMode = coord.inputMode,
             onOpenAppDrawer = onOpenAppDrawer,
-            headerTitle = hudHeaderMeta.first,
-            headerSubtitle = hudHeaderMeta.second,
-            headerAccentColor = hudHeaderMeta.third,
+            headerTitle = null,
+            headerSubtitle = null,
+            headerAccentColor = null,
             refreshRateHz = primaryRefreshHz
         )
 
@@ -314,6 +314,14 @@ fun SingleScreenHomeScreen(
                                     LocalLibraryHeaderBar(
                                         title = hudHeaderMeta.first.orEmpty(),
                                         subtitle = hudHeaderMeta.second,
+                                        showInlineTitle = true,
+                                        stylizedConsoleId = romm.openedPlatform?.slug
+                                            ?: if (romm.openedPlatformId == ROMM_COLLECTIONS_ID) "collections_folder" else null,
+                                        stylizedConsoleKind = if (romm.openedPlatformId == ROMM_COLLECTIONS_ID) {
+                                            com.infinityfe.app.ui.viewmodel.ConsoleTileKind.COLLECTIONS_FOLDER
+                                        } else {
+                                            com.infinityfe.app.ui.viewmodel.ConsoleTileKind.ROM_PLATFORM
+                                        },
                                         isAtRoot = romm.openedPlatformId == null,
                                         isControllerMode = isControllerMode,
                                         onBack = onCloseRommPlatform,

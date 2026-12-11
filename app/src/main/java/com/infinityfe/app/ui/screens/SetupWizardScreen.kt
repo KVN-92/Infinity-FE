@@ -13,11 +13,13 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +70,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -362,7 +365,8 @@ fun SetupWizardScreen(
                             compact = compact,
                             glyphConfirm = glyphs.confirm,
                             onTouchInput = viewModel::onTouchInput,
-                            onStart = { viewModel.advanceWizardStep() }
+                            onStart = { viewModel.advanceWizardStep() },
+                            onDevSkipWizard = { viewModel.devSkipSetupWizardToHome() }
                         )
                         2 -> WizardDisplayAndHomeStep(
                             scope = scope,
@@ -807,9 +811,13 @@ private fun WizardWelcomeStep(
     compact: Boolean,
     glyphConfirm: String,
     onTouchInput: () -> Unit,
-    onStart: () -> Unit
+    onStart: () -> Unit,
+    onDevSkipWizard: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var devTapCount by remember { mutableIntStateOf(0) }
+    var devLastTapMs by remember { mutableLongStateOf(0L) }
     val (idx, focused) = scope.register("welcome_start", row = 0, col = 0, action = onStart)
     Box(
         contentAlignment = Alignment.Center,
@@ -828,13 +836,33 @@ private fun WizardWelcomeStep(
                 .widthIn(max = 760.dp)
                 .wrapContentHeight()
         ) {
-            InfinityBrandMark(
-                width = if (compact) 114.dp else 156.dp,
-                height = if (compact) 64.dp else 88.dp,
-                accent = accent,
-                showAmbientHalo = true,
-                contentDescriptionText = "Infinity Dual-Screen Emblem"
-            )
+            Box(
+                modifier = Modifier
+                    .testTag("wizard_welcome_brand_mark")
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        val now = SystemClock.uptimeMillis()
+                        devTapCount = if (now - devLastTapMs <= 2500L) devTapCount + 1 else 1
+                        devLastTapMs = now
+                        if (devTapCount >= 5) {
+                            devTapCount = 0
+                            haptic.performHapticFeedback(
+                                androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress
+                            )
+                            onDevSkipWizard()
+                        }
+                    }
+            ) {
+                InfinityBrandMark(
+                    width = if (compact) 114.dp else 156.dp,
+                    height = if (compact) 64.dp else 88.dp,
+                    accent = accent,
+                    showAmbientHalo = true,
+                    contentDescriptionText = "Infinity Dual-Screen Emblem"
+                )
+            }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
