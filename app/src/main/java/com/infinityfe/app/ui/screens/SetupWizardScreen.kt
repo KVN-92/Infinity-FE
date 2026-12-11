@@ -67,7 +67,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,11 +128,22 @@ internal class WizardFocusScope(
     val onSelectIndex: (Int) -> Unit
 ) {
     fun register(key: String, row: Int, col: Int, action: () -> Unit): Pair<Int, Boolean> {
-        val index = entries.size
-        entries += WizardFocusEntry(key = key, row = row, col = col, action = action)
+        val entry = WizardFocusEntry(key = key, row = row, col = col, action = action)
+        val existingIdx = entries.indexOfFirst { it.key == key }
+        val index = if (existingIdx >= 0) {
+            entries[existingIdx] = entry
+            existingIdx
+        } else {
+            entries += entry
+            entries.lastIndex
+        }
         return index to (index == focusedIndex)
     }
 }
+
+private class WizardActionsHolder(
+    var actions: List<() -> Unit> = emptyList()
+)
 
 internal data class WizardStepMeta(
     val step: Int,
@@ -195,13 +205,13 @@ fun SetupWizardScreen(
         viewModel.stepBackWizard()
     }
 
-    var latestActions by remember { mutableStateOf<List<() -> Unit>>(emptyList()) }
+    val latestActionsHolder = remember { WizardActionsHolder() }
     var lastHandledActivateNonce by remember { mutableIntStateOf(wiz.activateNonce) }
 
     LaunchedEffect(wiz.activateNonce) {
         if (wiz.activateNonce > lastHandledActivateNonce) {
             lastHandledActivateNonce = wiz.activateNonce
-            latestActions.getOrNull(wiz.focusedIndex)?.invoke()
+            latestActionsHolder.actions.getOrNull(wiz.focusedIndex)?.invoke()
         }
     }
 
@@ -346,11 +356,12 @@ fun SetupWizardScreen(
 
                     if (activeStep == step) {
                         val snapshotEntries = stepEntries.toList()
-                        val gridMap = remember(snapshotEntries) {
+                        val layoutKey = snapshotEntries.map { Triple(it.key, it.row, it.col) }
+                        val gridMap = remember(layoutKey) {
                             snapshotEntries.mapIndexed { idx, e -> idx to (e.row to e.col) }.toMap()
                         }
                         SideEffect {
-                            latestActions = snapshotEntries.map { it.action }
+                            latestActionsHolder.actions = snapshotEntries.map { it.action }
                             viewModel.setWizardLayout(snapshotEntries.size, gridMap)
                         }
                     }

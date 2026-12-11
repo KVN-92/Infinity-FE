@@ -36,10 +36,13 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -54,6 +57,7 @@ import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.shouldSecondaryActivityFinish
 import com.infinityfe.app.display.shouldSecondaryMoveToBackground
+import com.infinityfe.app.display.shouldSecondaryWindowBeFocusable
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.BottomRoleContent
 import com.infinityfe.app.ui.components.hideAndroidSoftKeyboard
@@ -74,17 +78,31 @@ import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 class SecondaryDisplayActivity : ComponentActivity() {
+
+    private val instanceToken: Long = nextInstanceToken.incrementAndGet()
 
     private val appContainer: AppContainer
         get() = (application as InfinityApplication).container
 
     private val viewModel: InfinityViewModel by viewModels {
         InfinityViewModel.Factory(appContainer)
+    }
+
+    private fun markInstanceAlive() {
+        activeInstanceToken = instanceToken
+        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
+    }
+
+    private fun markInstanceNotAliveIfCurrent() {
+        if (activeInstanceToken == instanceToken) {
+            activeInstanceToken = 0L
+            appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+        }
     }
 
     private val analogRepeater = AnalogStickRepeater()
@@ -235,8 +253,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
             finish()
             return
         }
+        val initialSwapped = intent?.getBooleanExtra(EXTRA_INITIAL_SCREEN_SWAPPED, false) == true
+        if (initialSwapped) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        }
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
-        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
+        markInstanceAlive()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -342,7 +366,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     focusManager.clearFocus(force = true)
                     keyboardController?.hide()
                     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-                    appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+                    markInstanceNotAliveIfCurrent()
                     if (coord.activeSession == null) {
                         MainActivity.transferFocusToPrimaryDisplay(
                             context = this@SecondaryDisplayActivity,
@@ -380,12 +404,27 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 ) {
                     ProvideThorDisplayMetrics {
                         val secondaryRootFocusRequester = remember { FocusRequester() }
-                        LaunchedEffect(uiState.settings.isScreenSwapped) {
-                            if (uiState.settings.isScreenSwapped) {
+                        var secondaryHasFocus by remember { mutableStateOf(false) }
+                        val secondaryShouldBeFocusable = shouldSecondaryWindowBeFocusable(
+                            isScreenSwapped = uiState.settings.isScreenSwapped,
+                            activeTextEditId = coord.activeTextEditId,
+                            appDrawerOnPrimaryTop = coord.appDrawerOnPrimaryTop
+                        )
+                        LaunchedEffect(
+                            uiState.isHydrated,
+                            secondaryShouldBeFocusable,
+                            uiState.settings.isScreenSwapped
+                        ) {
+                            if (!uiState.isHydrated) return@LaunchedEffect
+                            if (secondaryShouldBeFocusable) {
                                 window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-                                delay(245L)
-                                window.decorView.requestFocus()
-                                runCatching { secondaryRootFocusRequester.requestFocus() }
+                                if (uiState.settings.isScreenSwapped) {
+                                    delay(245L)
+                                    window.decorView.requestFocus()
+                                    if (!secondaryHasFocus) {
+                                        runCatching { secondaryRootFocusRequester.requestFocus() }
+                                    }
+                                }
                             } else {
                                 window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                             }
@@ -397,6 +436,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                                 .background(InfinityColors.OledBlack)
                                 .systemBarsPadding()
                                 .focusRequester(secondaryRootFocusRequester)
+                                .onFocusChanged { secondaryHasFocus = it.hasFocus }
                                 .focusable()
                         ) {
                             AnimatedContent(
@@ -435,8 +475,24 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyImmersiveLandscapeSystemBars(window)
+        val coordNow = appContainer.dualScreenCoordinator.state.value
+        val swappedNow = intent.getBooleanExtra(
+            EXTRA_INITIAL_SCREEN_SWAPPED,
+            viewModel.uiState.value.settings.isScreenSwapped
+        )
+        if (
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = swappedNow,
+                activeTextEditId = coordNow.activeTextEditId,
+                appDrawerOnPrimaryTop = coordNow.appDrawerOnPrimaryTop
+            )
+        ) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        }
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
-        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
+        markInstanceAlive()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -450,12 +506,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
+        markInstanceAlive()
     }
 
     override fun onResume() {
         super.onResume()
-        appContainer.dualScreenCoordinator.setSecondaryAlive(true)
+        markInstanceAlive()
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         viewModel.refreshSystemPermissions()
         applyImmersiveLandscapeSystemBars(window)
@@ -470,7 +526,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onStop()
         cancelAllInputHolds()
         if (!isChangingConfigurations) {
-            appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+            markInstanceNotAliveIfCurrent()
         }
     }
 
@@ -478,7 +534,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onDestroy()
         cancelAllInputHolds()
         if (!isChangingConfigurations) {
-            appContainer.dualScreenCoordinator.setSecondaryAlive(false)
+            markInstanceNotAliveIfCurrent()
             appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         }
     }
@@ -827,22 +883,31 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     companion object {
+        private val nextInstanceToken = AtomicLong(0L)
+
+        @Volatile
+        private var activeInstanceToken: Long = 0L
+
         const val EXTRA_TARGET_DISPLAY_ID = "com.infinityfe.app.extra.TARGET_DISPLAY_ID"
         const val EXTRA_HOST_DISPLAY_ID = "com.infinityfe.app.extra.HOST_DISPLAY_ID"
+        const val EXTRA_INITIAL_SCREEN_SWAPPED = "com.infinityfe.app.extra.INITIAL_SCREEN_SWAPPED"
 
         fun launchOnDisplay(
             context: Context,
             displayId: Int,
             hostDisplayId: Int = Display.DEFAULT_DISPLAY,
-            diagnostics: DiagnosticsLogStore? = null
+            diagnostics: DiagnosticsLogStore? = null,
+            initialScreenSwapped: Boolean = false
         ): Boolean {
             return try {
                 val intent = Intent(context, SecondaryDisplayActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                     addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                    addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
                     putExtra(EXTRA_TARGET_DISPLAY_ID, displayId)
                     putExtra(EXTRA_HOST_DISPLAY_ID, hostDisplayId)
+                    putExtra(EXTRA_INITIAL_SCREEN_SWAPPED, initialScreenSwapped)
                 }
                 val am = context.getSystemService(ActivityManager::class.java)
                 val allowed = runCatching {

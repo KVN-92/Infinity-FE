@@ -1977,3 +1977,38 @@ fun shouldSecondaryActivityFinish(
     if (!isHydrated) return false
     return !isDualScreenActive || !hasDualDisplays
 }
+
+fun shouldSecondaryWindowBeFocusable(
+    isScreenSwapped: Boolean,
+    activeTextEditId: String?,
+    appDrawerOnPrimaryTop: Boolean
+): Boolean {
+    if (isScreenSwapped) return true
+    if (activeTextEditId?.startsWith("companion_notes_") == true) return true
+    if (activeTextEditId == "app_drawer_search" && !appDrawerOnPrimaryTop) return true
+    return false
+}
+
+fun shouldReclaimPrimaryDisplayFocus(
+    isMainResumed: Boolean,
+    hasPrimaryWindowFocus: Boolean,
+    isDualScreenActive: Boolean,
+    isScreenSwapped: Boolean,
+    isLaunchingExternalIntent: Boolean,
+    coord: DualScreenUiState
+): Boolean {
+    if (!isMainResumed || hasPrimaryWindowFocus) return false
+    if (!isDualScreenActive || isScreenSwapped) return false
+    if (isLaunchingExternalIntent) return false
+    if (coord.activeSession != null || coord.secondaryExternalActivityOpen) return false
+    if (
+        shouldSecondaryWindowBeFocusable(
+            isScreenSwapped = false,
+            activeTextEditId = coord.activeTextEditId,
+            appDrawerOnPrimaryTop = coord.appDrawerOnPrimaryTop
+        )
+    ) {
+        return false
+    }
+    return true
+}

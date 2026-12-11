@@ -1555,4 +1555,176 @@ class DualScreenCoordinatorTest {
         coordinator.endGameSession(nowMs = wallMs + 5000L, nowElapsedMs = elapsedMs + 5000L)
         assertEquals(0L, coordinator.state.value.externalLaunchGraceUntilElapsedMs)
     }
+
+    @Test
+    fun secondaryWindowFocusabilityOnlyEnablesWhenSwappedOrEditingBottomField() {
+        assertFalse(
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = false,
+                activeTextEditId = null,
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = true,
+                activeTextEditId = null,
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = false,
+                activeTextEditId = "companion_notes_42",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = false,
+                activeTextEditId = "app_drawer_search",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertFalse(
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = false,
+                activeTextEditId = "app_drawer_search",
+                appDrawerOnPrimaryTop = true
+            )
+        )
+        assertFalse(
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = false,
+                activeTextEditId = "library_search",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertFalse(
+            shouldSecondaryWindowBeFocusable(
+                isScreenSwapped = false,
+                activeTextEditId = "wiz_romm_url",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+    }
+
+    @Test
+    fun primaryDisplayFocusReclaimPolicyGuardsAgainstLoopsAndActiveSessions() {
+        val baseCoord = DualScreenUiState()
+        assertTrue(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord
+            )
+        )
+
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = true,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = false,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = false,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = true,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = true,
+                coord = baseCoord
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord.copy(
+                    activeSession = ActiveGameSession(
+                        gameId = 1L,
+                        title = "Test",
+                        platformId = "snes",
+                        platformName = "SNES",
+                        coverArtPath = null,
+                        heroArtPath = null,
+                        notes = "",
+                        startedAtMs = 1000L,
+                        emulatorName = "Snes9x",
+                        emulatorUsesDualScreen = false
+                    )
+                )
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord.copy(secondaryExternalActivityOpen = true)
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord.copy(activeTextEditId = "companion_notes_1")
+            )
+        )
+        assertFalse(
+            shouldReclaimPrimaryDisplayFocus(
+                isMainResumed = true,
+                hasPrimaryWindowFocus = false,
+                isDualScreenActive = true,
+                isScreenSwapped = false,
+                isLaunchingExternalIntent = false,
+                coord = baseCoord.copy(activeTextEditId = "app_drawer_search", appDrawerOnPrimaryTop = false)
+            )
+        )
+    }
 }
