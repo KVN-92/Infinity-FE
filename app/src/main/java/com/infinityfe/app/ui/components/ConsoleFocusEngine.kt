@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +94,7 @@ fun ConsoleFocusItem(
     restingSecondaryBorderColor: Color? = null,
     restingHaloAlpha: Float = 0f,
     canAutoRequestFocus: Boolean = true,
+    hideHighlightInTouchMode: Boolean = canAutoRequestFocus,
     bringIntoViewOnFocus: Boolean = false,
     onFocused: (() -> Unit)? = null,
     content: @Composable BoxScope.(isFocused: Boolean) -> Unit
@@ -105,10 +107,17 @@ fun ConsoleFocusItem(
         ?: lerp(resolvedContainerBottomColor, secondaryAccent, 0.10f).copy(alpha = 0.97f)
     val resolvedRestingBorderColor = restingBorderColor ?: InfinityColors.HairlineBorder
     val resolvedRestingSecondaryBorderColor = restingSecondaryBorderColor ?: resolvedRestingBorderColor
+    val focusManager = LocalFocusManager.current
     val focusRequester = remember(focusKey) { FocusRequester() }
     val bringIntoViewRequester = remember(focusKey) { BringIntoViewRequester() }
     var composeFocused by remember(focusKey) { mutableStateOf(false) }
-    val activeFocus = if (canAutoRequestFocus) (isSelected || composeFocused) else isSelected
+    val activeFocus = if (!isControllerMode && hideHighlightInTouchMode) false else isSelected
+
+    LaunchedEffect(isControllerMode, composeFocused) {
+        if (!isControllerMode && composeFocused) {
+            runCatching { focusManager.clearFocus(force = true) }
+        }
+    }
 
     LaunchedEffect(isSelected, isControllerMode, canAutoRequestFocus) {
         if (isControllerMode && isSelected && canAutoRequestFocus) {
@@ -192,7 +201,7 @@ fun ConsoleFocusItem(
             .focusRequester(focusRequester)
             .onFocusChanged { state ->
                 composeFocused = state.isFocused
-                if (state.isFocused && !isSelected) {
+                if (state.isFocused && !isSelected && isControllerMode) {
                     onFocused?.invoke()
                 }
             }

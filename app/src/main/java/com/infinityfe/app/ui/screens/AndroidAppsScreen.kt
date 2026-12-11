@@ -192,8 +192,10 @@ fun AndroidAppsScreen(
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(
-                        horizontal = UiTokens.GameListFocusInset,
-                        vertical = UiTokens.GameListVerticalPadding
+                        start = UiTokens.GameListFocusInset,
+                        end = UiTokens.GameListFocusInset,
+                        top = UiTokens.GameListVerticalPadding,
+                        bottom = 26.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                     modifier = Modifier

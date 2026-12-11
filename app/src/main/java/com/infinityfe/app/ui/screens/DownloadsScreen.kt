@@ -240,7 +240,7 @@ fun DownloadsNavigatorPane(
                 val deduplicatedScrape = remember(scrape.items) { scrape.items.distinctBy { it.gameId } }
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(vertical = 4.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 26.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {

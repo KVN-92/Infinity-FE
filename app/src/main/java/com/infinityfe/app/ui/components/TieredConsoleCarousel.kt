@@ -174,13 +174,40 @@ fun TieredConsolesCarouselView(
 
     val hoverTransition = rememberInfiniteTransition(label = "${testTagPrefix}CoverflowHover")
     val floatBobDpState = hoverTransition.animateFloat(
-        initialValue = -2.5f,
-        targetValue = 2.5f,
+        initialValue = -5.5f,
+        targetValue = 5.5f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = UiTokens.CarouselFloatDurationMs, easing = EaseInOutSine),
+            animation = tween(durationMillis = 2700, easing = EaseInOutSine),
             repeatMode = RepeatMode.Reverse
         ),
         label = "${testTagPrefix}CoverflowFloatY"
+    )
+    val floatTiltYDegState = hoverTransition.animateFloat(
+        initialValue = -5.2f,
+        targetValue = 5.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "${testTagPrefix}CoverflowTiltY"
+    )
+    val floatTiltZDegState = hoverTransition.animateFloat(
+        initialValue = -1.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4300, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "${testTagPrefix}CoverflowTiltZ"
+    )
+    val floatTiltXDegState = hoverTransition.animateFloat(
+        initialValue = -2.2f,
+        targetValue = 2.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3100, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "${testTagPrefix}CoverflowTiltX"
     )
 
     Column(
@@ -269,14 +296,14 @@ fun TieredConsolesCarouselView(
             val metrics = LocalThorDisplayMetrics.current
             val stageMaxWidth = maxWidth
             val compactHeight = maxHeight < 250.dp
-            val dotsReserve = if (compactHeight) 28.dp else 36.dp
-            val reflectionReserve = if (compactHeight) 18.dp else 34.dp
-            val stageHeight = (maxHeight - dotsReserve - 8.dp).coerceAtLeast(130.dp)
-            val maxCardHeight = ((stageHeight - reflectionReserve) / 1.12f).coerceIn(104.dp, 248.dp)
-            val widthBoundCardW = (stageMaxWidth / 3.9f).coerceIn(88.dp, 196.dp)
-            val cardWidth = minOf(maxCardHeight * 0.76f, widthBoundCardW).coerceIn(84.dp, 192.dp)
-            val cardHeight = cardWidth / 0.76f
-            val cardSpacing = (cardWidth * 0.08f).coerceIn(6.dp, 16.dp)
+            val dotsReserve = if (compactHeight) 24.dp else 32.dp
+            val shadowReserve = if (compactHeight) 16.dp else 24.dp
+            val stageHeight = (maxHeight - dotsReserve - 8.dp).coerceAtLeast(136.dp)
+            val maxCardSize = ((stageHeight - shadowReserve) / 1.13f).coerceIn(112.dp, 232.dp)
+            val widthBoundCardSize = (stageMaxWidth / 3.35f).coerceIn(104.dp, 224.dp)
+            val cardWidth = minOf(maxCardSize, widthBoundCardSize).coerceIn(104.dp, 224.dp)
+            val cardHeight = cardWidth
+            val cardSpacing = (cardWidth * 0.09f).coerceIn(8.dp, 18.dp)
             val sidePadding = ((stageMaxWidth - cardWidth) / 2f).coerceAtLeast(0.dp)
 
             key(pagerKey) {
@@ -368,19 +395,6 @@ fun TieredConsolesCarouselView(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        // 3 concentric Cyan/Violet holographic pedestal rings at bottom center of stage
-                        HolographicStagePedestalRings(
-                            accent = unifiedAccent,
-                            secondaryAccent = secondaryAccent,
-                            compact = compactHeight,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = if (compactHeight) 2.dp else 4.dp)
-                                .width((cardWidth * 2.55f).coerceAtMost(stageMaxWidth * 0.92f))
-                                .height(if (compactHeight) 28.dp else 44.dp)
-                                .zIndex(0f)
-                        )
-
                         HorizontalPager(
                             state = pagerState,
                             pageSize = PageSize.Fixed(cardWidth),
@@ -437,8 +451,8 @@ fun TieredConsolesCarouselView(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .width(cardWidth)
                                         .graphicsLayer {
@@ -448,20 +462,22 @@ fun TieredConsolesCarouselView(
                                             val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
 
                                             cameraDistance = 14f * density.density
-                                            rotationY = pageOffset.coerceIn(-2.2f, 2.2f) * 22f
+                                            val floatWeight = focusFraction * focusFraction * hoverDampingState.value
+                                            rotationY = (pageOffset.coerceIn(-2.2f, 2.2f) * 22f) + (floatTiltYDegState.value * floatWeight)
+                                            rotationZ = floatTiltZDegState.value * floatWeight
+                                            rotationX = floatTiltXDegState.value * floatWeight
 
                                             val scale = when {
-                                                absOffset <= 1f -> lerp(1.10f, 0.90f, absOffset)
-                                                absOffset <= 2f -> lerp(0.90f, 0.78f, absOffset - 1f)
-                                                else -> lerp(0.78f, 0.68f, (absOffset - 2f).coerceAtMost(1f))
+                                                absOffset <= 1f -> lerp(1.08f, 0.88f, absOffset)
+                                                absOffset <= 2f -> lerp(0.88f, 0.76f, absOffset - 1f)
+                                                else -> lerp(0.76f, 0.66f, (absOffset - 2f).coerceAtMost(1f))
                                             }
                                             val cardAlpha = when {
-                                                absOffset <= 1f -> lerp(1.0f, 0.92f, absOffset)
-                                                absOffset <= 2f -> lerp(0.92f, 0.74f, absOffset - 1f)
-                                                else -> lerp(0.74f, 0.34f, (absOffset - 2f).coerceAtMost(1f))
+                                                absOffset <= 1f -> lerp(1.0f, 0.90f, absOffset)
+                                                absOffset <= 2f -> lerp(0.90f, 0.72f, absOffset - 1f)
+                                                else -> lerp(0.72f, 0.34f, (absOffset - 2f).coerceAtMost(1f))
                                             }
                                             val arcPullPx = -signedOffset * cardWidthPx * 0.08f
-                                            val floatWeight = focusFraction * focusFraction * hoverDampingState.value
                                             val bobPx = floatBobDpState.value * density.density * floatWeight
 
                                             scaleX = scale
@@ -472,7 +488,7 @@ fun TieredConsolesCarouselView(
                                         }
                                         .focusRequester(cardFocusRequester)
                                         .onFocusChanged { state ->
-                                            if (state.isFocused && !pagerState.isScrollInProgress && console.id != latestHighlightedId) {
+                                            if (state.isFocused && isControllerMode && !pagerState.isScrollInProgress && console.id != latestHighlightedId) {
                                                 onHighlightTile(console.id)
                                             }
                                         }
@@ -482,7 +498,7 @@ fun TieredConsolesCarouselView(
                                         isSelected = isCentered,
                                         onClick = handleCardActivate,
                                         onDoubleClickOrOpen = { onOpenTile(console.id) },
-                                        compact = compactHeight || cardWidth < 120.dp,
+                                        compact = compactHeight || cardWidth < 132.dp,
                                         isControllerMode = isControllerMode,
                                         buttonGlyphStyle = buttonGlyphStyle,
                                         accentOverride = unifiedAccent,
@@ -492,39 +508,57 @@ fun TieredConsolesCarouselView(
                                             .height(cardHeight)
                                             .testTag("carousel_card_${console.id}")
                                     )
+                                }
 
-                                    Spacer(modifier = Modifier.height(if (compactHeight) 3.dp else 5.dp))
+                                Spacer(modifier = Modifier.height(if (compactHeight) 6.dp else 10.dp))
 
-                                    // Downward smoked-glass floor mirror reflection beneath each Coverflow card
-                                    Canvas(
-                                        modifier = Modifier
-                                            .width(cardWidth * 0.94f)
-                                            .height(reflectionReserve)
-                                    ) {
-                                        val topAlpha = if (isCentered) 0.34f else 0.18f
-                                        val smokedFloor = Color(0xFF121723)
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
+                                // Soft ambient floor shadow beneath each console card (reacts gently to center float height)
+                                Canvas(
+                                    modifier = Modifier
+                                        .width(cardWidth * 0.88f)
+                                        .height(shadowReserve)
+                                        .graphicsLayer {
+                                            val signedOffset = (page - pagerState.currentPage) - pagerState.currentPageOffsetFraction
+                                            val absOffset = signedOffset.absoluteValue
+                                            val focusFraction = (1f - absOffset.coerceIn(0f, 1f))
+                                            val floatWeight = focusFraction * focusFraction * hoverDampingState.value
+                                            val normalizedBob = (floatBobDpState.value / 5.5f) * floatWeight
+                                            val arcPullPx = -signedOffset * cardWidthPx * 0.08f
+                                            translationX = arcPullPx
+                                            scaleX = (1f + normalizedBob * 0.09f) * lerp(1.06f, 0.80f, absOffset.coerceIn(0f, 1f))
+                                            scaleY = 1f + normalizedBob * 0.06f
+                                            alpha = lerp(1f, 0.35f, (absOffset / 2f).coerceIn(0f, 1f)) * (1f + normalizedBob * 0.14f).coerceIn(0.7f, 1.15f)
+                                        }
+                                ) {
+                                    val cx = size.width * 0.5f
+                                    val cy = size.height * 0.52f
+                                    val rx = size.width * 0.48f
+                                    val ry = size.height * 0.44f
+                                    drawOval(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.Black.copy(alpha = if (isCentered) 0.72f else 0.50f),
+                                                Color.Black.copy(alpha = if (isCentered) 0.36f else 0.22f),
+                                                Color.Transparent
+                                            ),
+                                            center = Offset(cx, cy),
+                                            radius = rx
+                                        ),
+                                        topLeft = Offset(cx - rx, cy - ry),
+                                        size = Size(rx * 2f, ry * 2f)
+                                    )
+                                    if (isCentered) {
+                                        drawOval(
+                                            brush = Brush.radialGradient(
                                                 colors = listOf(
-                                                    lerpColor(smokedFloor, glass.rimGlow, 0.16f).copy(alpha = topAlpha),
-                                                    smokedFloor.copy(alpha = topAlpha * 0.38f),
+                                                    glass.rimGlow.copy(alpha = 0.11f),
                                                     Color.Transparent
-                                                )
+                                                ),
+                                                center = Offset(cx, cy),
+                                                radius = rx * 0.72f
                                             ),
-                                            cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
-                                        )
-                                        drawLine(
-                                            brush = Brush.horizontalGradient(
-                                                listOf(
-                                                    Color.Transparent,
-                                                    lerpColor(Color(0xFF333D54), glass.rimGlow, if (isCentered) 0.55f else 0.25f)
-                                                        .copy(alpha = if (isCentered) 0.46f else 0.22f),
-                                                    Color.Transparent
-                                                )
-                                            ),
-                                            start = Offset(size.width * 0.08f, 0f),
-                                            end = Offset(size.width * 0.92f, 0f),
-                                            strokeWidth = 1.2f
+                                            topLeft = Offset(cx - rx * 0.72f, cy - ry * 0.65f),
+                                            size = Size(rx * 1.44f, ry * 1.30f)
                                         )
                                     }
                                 }
@@ -582,14 +616,14 @@ private fun HolographicConsolePosterGrid(
     val gridState = rememberLazyGridState()
     LaunchedEffect(activeIndex, tiles.size) {
         if (tiles.isNotEmpty() && activeIndex in tiles.indices) {
-            runCatching { gridState.animateScrollToItem(activeIndex) }
+            gridState.smartCenterScrollToItem(activeIndex)
         }
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 128.dp),
+        columns = GridCells.Adaptive(minSize = 140.dp),
         state = gridState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset, bottom = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset, bottom = 26.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
@@ -641,7 +675,7 @@ private fun HolographicConsoleCompactList(
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset, bottom = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .fillMaxSize()

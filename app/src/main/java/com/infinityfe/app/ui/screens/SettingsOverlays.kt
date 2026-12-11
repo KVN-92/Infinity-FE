@@ -353,7 +353,7 @@ internal fun SettingsSearchOverlay(
                 } else {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(vertical = 2.dp),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .weight(1f)

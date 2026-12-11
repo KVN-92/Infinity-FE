@@ -996,7 +996,8 @@ internal fun DrawScope.drawAynThorStraightOn(
     p: Hardware3DPalette,
     screensLit: Boolean = true,
     showScreenLayoutPreview: Boolean = false,
-    fillProgress: Float = 1f
+    fillProgress: Float = 1f,
+    showAndroidLogo: Boolean = false
 ) {
     val fp = fillProgress.coerceIn(0f, 1f)
     val monoStroke = Color(0xFF8E97A8).copy(alpha = 0.74f)
@@ -1075,7 +1076,15 @@ internal fun DrawScope.drawAynThorStraightOn(
         subContour = subContourColor
     )
 
-    if (screensLit && showScreenLayoutPreview && fp > 0.05f) {
+    if (screensLit && showAndroidLogo && fp > 0.05f) {
+        drawClassicGreenAndroidHead(
+            cx = topScrX + topScrW * 0.50f,
+            cy = topScrY + topScrH * 0.58f,
+            headRadius = topScrH * 0.34f,
+            alpha = fp,
+            isFocused = p.isFocused
+        )
+    } else if (screensLit && showScreenLayoutPreview && fp > 0.05f) {
         // Dual-screen Top Showcase UI Preview (slim HUD bar + 3D Coverflow trio)
         val uiAlpha = 0.85f * fp
         drawRoundRect(
@@ -1363,7 +1372,8 @@ internal fun DrawScope.drawAynOdin3StraightOn(
     p: Hardware3DPalette,
     screensLit: Boolean = true,
     showScreenLayoutPreview: Boolean = false,
-    fillProgress: Float = 1f
+    fillProgress: Float = 1f,
+    showAndroidLogo: Boolean = false
 ) {
     val fp = fillProgress.coerceIn(0f, 1f)
     val monoStroke = Color(0xFF8E97A8).copy(alpha = 0.74f)
@@ -1524,7 +1534,15 @@ internal fun DrawScope.drawAynOdin3StraightOn(
         subContour = subContourColor
     )
 
-    if (screensLit && showScreenLayoutPreview && fp > 0.05f) {
+    if (screensLit && showAndroidLogo && fp > 0.05f) {
+        drawClassicGreenAndroidHead(
+            cx = scrX + scrW * 0.50f,
+            cy = scrY + scrH * 0.58f,
+            headRadius = scrH * 0.34f,
+            alpha = fp,
+            isFocused = p.isFocused
+        )
+    } else if (screensLit && showScreenLayoutPreview && fp > 0.05f) {
         // Single-Screen Split-Pane Layout Preview (Top HUD + Left Hero Art Pane + Right Scrollable Grid/List Pane)
         val uiAlpha = 0.85f * fp
         drawRoundRect(
@@ -1641,6 +1659,101 @@ internal fun DrawScope.drawAynOdin3StraightOn(
         strokeWidth = strokeW * 0.9f,
         cap = StrokeCap.Round
     )
+}
+
+/**
+ * Classic glowing green Android head silhouette (semicircular dome, angled antennae, and twin eyes)
+ * rendered centered inside the AYN Thor top screen and AYN Odin 3 main screen for the Android folder card.
+ */
+private fun DrawScope.drawClassicGreenAndroidHead(
+    cx: Float,
+    cy: Float,
+    headRadius: Float,
+    alpha: Float,
+    isFocused: Boolean
+) {
+    val androidGreenBright = Color(0xFF3DDC84)
+    val androidGreenDeep = Color(0xFF16A34A)
+    val glowAlpha = (if (isFocused) 0.42f else 0.28f) * alpha
+
+    // Soft emerald screen aura behind the Android head
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                androidGreenBright.copy(alpha = glowAlpha),
+                androidGreenDeep.copy(alpha = glowAlpha * 0.38f),
+                Color.Transparent
+            ),
+            center = Offset(cx, cy - headRadius * 0.25f),
+            radius = headRadius * 1.95f
+        ),
+        radius = headRadius * 1.95f,
+        center = Offset(cx, cy - headRadius * 0.25f)
+    )
+
+    // Two classic angled antennae with rounded caps
+    val antennaStroke = (headRadius * 0.145f).coerceAtLeast(1.4f)
+    val antStartY = cy - headRadius * 0.72f
+    val antEndY = cy - headRadius * 1.24f
+    val antStartDx = headRadius * 0.36f
+    val antEndDx = headRadius * 0.68f
+    drawLine(
+        color = androidGreenBright.copy(alpha = alpha),
+        start = Offset(cx - antStartDx, antStartY),
+        end = Offset(cx - antEndDx, antEndY),
+        strokeWidth = antennaStroke,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = androidGreenBright.copy(alpha = alpha),
+        start = Offset(cx + antStartDx, antStartY),
+        end = Offset(cx + antEndDx, antEndY),
+        strokeWidth = antennaStroke,
+        cap = StrokeCap.Round
+    )
+
+    // Classic semicircular Android head dome (flat bottom edge, crisp semi-circle crown)
+    val domeRect = androidx.compose.ui.geometry.Rect(
+        left = cx - headRadius,
+        top = cy - headRadius,
+        right = cx + headRadius,
+        bottom = cy + headRadius
+    )
+    val headPath = Path().apply {
+        moveTo(cx - headRadius, cy + headRadius * 0.10f)
+        arcTo(
+            rect = domeRect,
+            startAngleDegrees = 180f,
+            sweepAngleDegrees = 180f,
+            forceMoveTo = false
+        )
+        lineTo(cx + headRadius, cy + headRadius * 0.10f)
+        close()
+    }
+    drawPath(
+        path = headPath,
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF6EE7B7).copy(alpha = alpha),
+                androidGreenBright.copy(alpha = alpha),
+                androidGreenDeep.copy(alpha = alpha)
+            ),
+            startY = cy - headRadius,
+            endY = cy + headRadius * 0.12f
+        )
+    )
+    drawPath(
+        path = headPath,
+        color = Color(0xFFA7F3D0).copy(alpha = (if (isFocused) 0.78f else 0.50f) * alpha),
+        style = Stroke(width = (headRadius * 0.07f).coerceAtLeast(0.8f), join = StrokeJoin.Round)
+    )
+
+    // Classic twin circular eyes
+    val eyeR = (headRadius * 0.115f).coerceAtLeast(1.1f)
+    val eyeY = cy - headRadius * 0.36f
+    val eyeDx = headRadius * 0.42f
+    drawCircle(color = Color(0xFF061018).copy(alpha = alpha), radius = eyeR, center = Offset(cx - eyeDx, eyeY))
+    drawCircle(color = Color(0xFF061018).copy(alpha = alpha), radius = eyeR, center = Offset(cx + eyeDx, eyeY))
 }
 
 private fun DrawScope.drawHandheldAmoledPanel(

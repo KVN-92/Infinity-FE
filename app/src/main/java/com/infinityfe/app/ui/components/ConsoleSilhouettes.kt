@@ -836,9 +836,9 @@ fun ConsoleSilhouette(
             "x68000" -> drawX680003D(ox, oy, unit, palette)
             "fantasy" -> drawFantasyConsole3D(ox, oy, unit, palette)
 
-            // Straight-On Matte-Black AYN Thor (Dual-Screen) / AYN Odin 3 (Single-Screen) & 3D Smart Folders
-            "android" -> drawAynThorStraightOn(ox, oy, unit, palette)
-            "android_odin3" -> drawAynOdin3StraightOn(ox, oy, unit, palette)
+            // Straight-On Matte-Black AYN Thor (Dual-Screen) / AYN Odin 3 (Single-Screen) & Minimal Glowing Smart Folders
+            "android" -> drawAynThorStraightOn(ox, oy, unit, palette, showAndroidLogo = true)
+            "android_odin3" -> drawAynOdin3StraightOn(ox, oy, unit, palette, showAndroidLogo = true)
             "favorites" -> drawFavoritesEmblem(ox, oy, unit, palette)
             "recent" -> drawRecentEmblem(ox, oy, unit, palette)
             "collections" -> drawCollectionsEmblem(ox, oy, unit, palette)
@@ -1372,145 +1372,99 @@ internal fun DrawScope.drawVentSlats(
 // =============================================================================
 
 /**
- * Favorites Card: Faceted 3D ruby crystal heart with multi-plane bevelled facets & golden 4-point sparkles.
+ * Favorites Card: Clean minimal glowing heart matching the Hold-[X] Favorite heart silhouette.
  */
 private fun DrawScope.drawFavoritesEmblem(ox: Float, oy: Float, u: Float, p: Hardware3DPalette) {
     val cx = ox + u * 0.50f
-    val cy = oy + u * 0.51f
-    drawStudioFloorShadow(cx, oy + u * 0.89f, u * 0.30f, u * 0.052f, alpha = 0.48f)
+    val cy = oy + u * 0.52f
+    val heartW = u * 0.64f
+    val heartH = u * 0.62f
+    val top = cy - heartH * 0.50f
+    val topCleftY = top + heartH * 0.24f
+    val bottomTipY = top + heartH * 0.94f
 
-    // Soft ruby ambient back-glow
+    val roseGlow = Color(0xFFFB7185)
+    val rosePrimary = Color(0xFFF43F5E)
+    val roseDeep = Color(0xFFBE123C)
+
+    // Soft rose ambient radial halo
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFFF43F5E).copy(alpha = if (p.isFocused) 0.34f else 0.18f),
-                Color.Transparent
-            ),
-            center = Offset(cx, cy - u * 0.02f),
-            radius = u * 0.42f
-        ),
-        radius = u * 0.42f,
-        center = Offset(cx, cy - u * 0.02f)
-    )
-
-    val topValley = Offset(cx, oy + u * 0.28f)
-    val leftCrown = Offset(cx - u * 0.21f, oy + u * 0.16f)
-    val leftShoulder = Offset(cx - u * 0.36f, oy + u * 0.33f)
-    val leftCheek = Offset(cx - u * 0.28f, oy + u * 0.56f)
-    val bottomTip = Offset(cx, oy + u * 0.82f)
-    val rightCheek = Offset(cx + u * 0.28f, oy + u * 0.56f)
-    val rightShoulder = Offset(cx + u * 0.36f, oy + u * 0.33f)
-    val rightCrown = Offset(cx + u * 0.21f, oy + u * 0.16f)
-
-    // Inner crystal table vertices
-    val tableTop = Offset(cx, oy + u * 0.35f)
-    val tableLeft = Offset(cx - u * 0.16f, oy + u * 0.36f)
-    val tableRight = Offset(cx + u * 0.16f, oy + u * 0.36f)
-    val tableLowLeft = Offset(cx - u * 0.11f, oy + u * 0.54f)
-    val tableLowRight = Offset(cx + u * 0.11f, oy + u * 0.54f)
-    val tableBottom = Offset(cx, oy + u * 0.64f)
-
-    // 3D drop rim thickness underneath heart
-    val rimShadow = Path().apply {
-        moveTo(leftShoulder.x, leftShoulder.y + u * 0.024f)
-        lineTo(leftCheek.x, leftCheek.y + u * 0.026f)
-        lineTo(bottomTip.x, bottomTip.y + u * 0.028f)
-        lineTo(rightCheek.x, rightCheek.y + u * 0.026f)
-        lineTo(rightShoulder.x, rightShoulder.y + u * 0.024f)
-        close()
-    }
-    drawPath(rimShadow, color = Color(0xFF380412).copy(alpha = 0.85f))
-
-    fun poly(pts: List<Offset>) = Path().apply {
-        pts.forEachIndexed { idx, pt -> if (idx == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y) }
-        close()
-    }
-
-    // Upper-left sunlit rose-ruby crown facets
-    drawPath(poly(listOf(topValley, leftCrown, leftShoulder, tableLeft, tableTop)), color = Color(0xFFFDA4AF))
-    drawPath(poly(listOf(leftShoulder, leftCheek, tableLowLeft, tableLeft)), color = Color(0xFFFB7185))
-    drawPath(poly(listOf(leftCheek, bottomTip, tableBottom, tableLowLeft)), color = Color(0xFFE11D48))
-
-    // Upper-right rich crimson & deep garnet pavilion facets
-    drawPath(poly(listOf(topValley, rightCrown, rightShoulder, tableRight, tableTop)), color = Color(0xFFF43F5E))
-    drawPath(poly(listOf(rightShoulder, rightCheek, tableLowRight, tableRight)), color = Color(0xFFBE123C))
-    drawPath(poly(listOf(rightCheek, bottomTip, tableBottom, tableLowRight)), color = Color(0xFF881337))
-
-    // Central cut-ruby crystal table facet
-    val centerTable = poly(listOf(tableTop, tableRight, tableLowRight, tableBottom, tableLowLeft, tableLeft))
-    drawPath(
-        centerTable,
-        brush = Brush.linearGradient(
-            colors = listOf(Color(0xFFFFE4E6), Color(0xFFF43F5E), Color(0xFF9F1239)),
-            start = tableLeft,
-            end = tableLowRight
-        )
-    )
-
-    // Specular facet ridge lines
-    val ridgeColor = Color.White.copy(alpha = if (p.isFocused) 0.50f else 0.32f)
-    val ridgeStroke = (p.strokePx * 0.72f).coerceAtLeast(0.85f)
-    drawPath(centerTable, color = ridgeColor, style = Stroke(width = ridgeStroke, join = StrokeJoin.Round))
-    listOf(
-        topValley to tableTop,
-        leftCrown to tableLeft,
-        leftShoulder to tableLeft,
-        leftCheek to tableLowLeft,
-        bottomTip to tableBottom,
-        rightCrown to tableRight,
-        rightShoulder to tableRight,
-        rightCheek to tableLowRight
-    ).forEach { (a, b) ->
-        drawLine(color = ridgeColor.copy(alpha = 0.34f), start = a, end = b, strokeWidth = ridgeStroke * 0.85f)
-    }
-
-    // Outer perimeter crystal contour
-    val outerHeart = poly(
-        listOf(topValley, leftCrown, leftShoulder, leftCheek, bottomTip, rightCheek, rightShoulder, rightCrown)
-    )
-    drawPath(
-        outerHeart,
-        color = Color(0xFFFFE4E6).copy(alpha = if (p.isFocused) 0.84f else 0.56f),
-        style = Stroke(width = p.strokePx * 1.15f, join = StrokeJoin.Round)
-    )
-
-    // Golden 4-point sparkles orbiting the ruby heart
-    drawGoldSparkle4Pt(ox + u * 0.81f, oy + u * 0.20f, u * 0.105f, p.isFocused)
-    drawGoldSparkle4Pt(ox + u * 0.16f, oy + u * 0.67f, u * 0.082f, p.isFocused)
-    drawGoldSparkle4Pt(ox + u * 0.80f, oy + u * 0.72f, u * 0.062f, p.isFocused)
-}
-
-private fun DrawScope.drawGoldSparkle4Pt(cx: Float, cy: Float, r: Float, isFocused: Boolean) {
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color(0xFFFACC15).copy(alpha = if (isFocused) 0.45f else 0.25f),
+                rosePrimary.copy(alpha = if (p.isFocused) 0.36f else 0.20f),
+                roseGlow.copy(alpha = if (p.isFocused) 0.12f else 0.05f),
                 Color.Transparent
             ),
             center = Offset(cx, cy),
-            radius = r * 1.35f
+            radius = u * 0.45f
         ),
-        radius = r * 1.35f,
+        radius = u * 0.45f,
         center = Offset(cx, cy)
     )
-    val waist = r * 0.26f
-    val star = Path().apply {
-        moveTo(cx, cy - r)
-        quadraticTo(cx + waist * 0.45f, cy - waist * 0.45f, cx + r, cy)
-        quadraticTo(cx + waist * 0.45f, cy + waist * 0.45f, cx, cy + r)
-        quadraticTo(cx - waist * 0.45f, cy + waist * 0.45f, cx - r, cy)
-        quadraticTo(cx - waist * 0.45f, cy - waist * 0.45f, cx, cy - r)
+
+    // Exact smooth cubic Bezier heart matching FavoriteHoldHeartOverlay.buildHeartPath
+    val heartPath = Path().apply {
+        moveTo(cx, topCleftY)
+        cubicTo(
+            cx + heartW * 0.16f, top,
+            cx + heartW * 0.54f, top + heartH * 0.08f,
+            cx + heartW * 0.48f, top + heartH * 0.42f
+        )
+        cubicTo(
+            cx + heartW * 0.44f, top + heartH * 0.64f,
+            cx + heartW * 0.18f, top + heartH * 0.80f,
+            cx, bottomTipY
+        )
+        cubicTo(
+            cx - heartW * 0.18f, top + heartH * 0.80f,
+            cx - heartW * 0.44f, top + heartH * 0.64f,
+            cx - heartW * 0.48f, top + heartH * 0.42f
+        )
+        cubicTo(
+            cx - heartW * 0.54f, top + heartH * 0.08f,
+            cx - heartW * 0.16f, top,
+            cx, topCleftY
+        )
         close()
     }
+
+    // Soft outer glow stroke
     drawPath(
-        star,
+        path = heartPath,
+        color = rosePrimary.copy(alpha = if (p.isFocused) 0.36f else 0.20f),
+        style = Stroke(width = u * 0.052f, join = StrokeJoin.Round)
+    )
+
+    // Clean vertical rose gradient fill
+    drawPath(
+        path = heartPath,
         brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFFFEF9C3), Color(0xFFFACC15), Color(0xFFD97706)),
-            startY = cy - r,
-            endY = cy + r
+            colors = listOf(roseGlow, rosePrimary, roseDeep),
+            startY = top,
+            endY = bottomTipY
         )
     )
-    drawCircle(color = Color.White.copy(alpha = 0.82f), radius = r * 0.15f, center = Offset(cx, cy))
+
+    // Crisp luminous rim contour matching the Favorite hold overlay
+    drawPath(
+        path = heartPath,
+        color = if (p.isFocused) Color.White.copy(alpha = 0.88f) else roseGlow.copy(alpha = 0.85f),
+        style = Stroke(width = (u * 0.022f).coerceAtLeast(p.strokePx * 1.15f), join = StrokeJoin.Round)
+    )
+
+    // Minimal curved specular glint on upper-left lobe
+    val glint = Path().apply {
+        moveTo(cx - heartW * 0.30f, top + heartH * 0.34f)
+        quadraticTo(
+            cx - heartW * 0.28f, top + heartH * 0.18f,
+            cx - heartW * 0.14f, top + heartH * 0.17f
+        )
+    }
+    drawPath(
+        path = glint,
+        color = Color.White.copy(alpha = if (p.isFocused) 0.55f else 0.36f),
+        style = Stroke(width = (u * 0.024f).coerceAtLeast(1.4f), cap = StrokeCap.Round)
+    )
 }
 
 /**
@@ -1634,341 +1588,194 @@ private fun DrawScope.drawRecentEmblem(ox: Float, oy: Float, u: Float, p: Hardwa
 }
 
 /**
- * Collections Card: Fanned trio of 3D collector game cases with distinct color-coded 3D spines
- * (Electric Cyan, Royal Violet, Trophy Gold) and glossy cover windows.
+ * Collections Card: Clean minimal glowing layered cards stack matching the Favorites heart aesthetic.
  */
 private fun DrawScope.drawCollectionsEmblem(ox: Float, oy: Float, u: Float, p: Hardware3DPalette) {
-    drawStudioFloorShadow(ox + u * 0.50f, oy + u * 0.89f, u * 0.37f, u * 0.055f, alpha = 0.50f)
+    val cx = ox + u * 0.50f
+    val cy = oy + u * 0.52f
+    val violetGlow = Color(0xFFA855F7)
+    val cyanGlow = Color(0xFF38BDF8)
+    val violetBright = Color(0xFFD8B4FE)
 
-    fun drawCollectorCase3D(
-        x: Float,
-        y: Float,
-        w: Float,
-        h: Float,
-        spineW: Float,
-        tiltX: Float,
-        spineTop: Color,
-        spineBottom: Color,
-        coverTop: Color,
-        coverBottom: Color,
-        badgeAccent: Color
-    ) {
-        // Left 3D extruded collector spine
-        val spine = Path().apply {
-            moveTo(x + tiltX, y)
-            lineTo(x + spineW + tiltX, y - u * 0.012f)
-            lineTo(x + spineW, y + h - u * 0.012f)
-            lineTo(x, y + h)
-            close()
-        }
-        // Front 3D cover box face
-        val cover = Path().apply {
-            moveTo(x + spineW + tiltX, y - u * 0.012f)
-            lineTo(x + spineW + w + tiltX, y + u * 0.016f)
-            lineTo(x + spineW + w, y + h + u * 0.016f)
-            lineTo(x + spineW, y + h - u * 0.012f)
-            close()
-        }
-
-        drawPath(
-            spine,
-            brush = Brush.verticalGradient(
-                colors = listOf(spineTop, spineBottom),
-                startY = y,
-                endY = y + h
-            )
-        )
-        drawPath(
-            cover,
-            brush = Brush.verticalGradient(
-                colors = listOf(coverTop, coverBottom),
-                startY = y,
-                endY = y + h
-            )
-        )
-
-        // Spine collector header band & bottom number pill
-        drawLine(
-            color = Color.White.copy(alpha = 0.72f),
-            start = Offset(x + spineW * 0.50f + tiltX * 0.86f, y + h * 0.12f),
-            end = Offset(x + spineW * 0.50f + tiltX * 0.52f, y + h * 0.44f),
-            strokeWidth = (spineW * 0.30f).coerceAtLeast(1.4f),
-            cap = StrokeCap.Round
-        )
-        drawCircle(
-            color = Color(0xFF090C14).copy(alpha = 0.75f),
-            radius = spineW * 0.24f,
-            center = Offset(x + spineW * 0.50f + tiltX * 0.16f, y + h * 0.84f)
-        )
-
-        // Cover header banner + framed artwork window + foil emblem
-        val winX = x + spineW + w * 0.13f + tiltX * 0.65f
-        val winY = y + h * 0.15f
-        val winW = w * 0.74f
-        val winH = h * 0.66f
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(badgeAccent.copy(alpha = 0.45f), Color(0xFF0A0F1D).copy(alpha = 0.85f)),
-                start = Offset(winX, winY),
-                end = Offset(winX + winW, winY + winH)
+    // Soft violet-cyan ambient radial halo
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                violetGlow.copy(alpha = if (p.isFocused) 0.34f else 0.18f),
+                cyanGlow.copy(alpha = if (p.isFocused) 0.12f else 0.05f),
+                Color.Transparent
             ),
-            topLeft = Offset(winX, winY),
-            size = Size(winW, winH),
-            cornerRadius = CornerRadius(u * 0.024f, u * 0.024f)
-        )
-        drawCircle(
-            color = badgeAccent.copy(alpha = 0.85f),
-            radius = minOf(winW, winH) * 0.22f,
-            center = Offset(winX + winW * 0.50f, winY + winH * 0.48f)
-        )
-
-        // Glossy sleeve reflection & crisp case borders
-        drawPath(
-            spine,
-            color = Color.White.copy(alpha = if (p.isFocused) 0.55f else 0.34f),
-            style = Stroke(width = p.strokePx * 0.9f, join = StrokeJoin.Round)
-        )
-        drawPath(
-            cover,
-            color = Color.White.copy(alpha = if (p.isFocused) 0.45f else 0.26f),
-            style = Stroke(width = p.strokePx * 0.9f, join = StrokeJoin.Round)
-        )
-    }
-
-    // 1. Back-left fanned case (Electric Cyan Spine + Deep Sapphire Cover)
-    drawCollectorCase3D(
-        x = ox + u * 0.11f,
-        y = oy + u * 0.21f,
-        w = u * 0.34f,
-        h = u * 0.58f,
-        spineW = u * 0.082f,
-        tiltX = -u * 0.032f,
-        spineTop = Color(0xFF67E8F9),
-        spineBottom = Color(0xFF0284C7),
-        coverTop = Color(0xFF1E3A8A),
-        coverBottom = Color(0xFF0B132B),
-        badgeAccent = Color(0xFF22D3EE)
+            center = Offset(cx, cy),
+            radius = u * 0.46f
+        ),
+        radius = u * 0.46f,
+        center = Offset(cx, cy)
     )
 
-    // 2. Center-mid fanned case (Royal Violet Spine + Indigo Cover)
-    drawCollectorCase3D(
-        x = ox + u * 0.28f,
-        y = oy + u * 0.15f,
-        w = u * 0.36f,
-        h = u * 0.62f,
-        spineW = u * 0.086f,
-        tiltX = u * 0.004f,
-        spineTop = Color(0xFFE879F9),
-        spineBottom = Color(0xFF7E22CE),
-        coverTop = Color(0xFF4C1D95),
-        coverBottom = Color(0xFF160B30),
-        badgeAccent = Color(0xFFA855F7)
+    val cardW = u * 0.54f
+    val cardH = u * 0.38f
+    val cr = CornerRadius(u * 0.068f, u * 0.068f)
+    val rimW = (u * 0.022f).coerceAtLeast(p.strokePx * 1.15f)
+
+    // Back-top pill layer (subtle luminous peek)
+    val backW = cardW * 0.78f
+    val backX = cx - backW * 0.5f
+    val backY = cy - cardH * 0.76f
+    drawRoundRect(
+        color = violetGlow.copy(alpha = 0.32f),
+        topLeft = Offset(backX, backY),
+        size = Size(backW, cardH * 0.60f),
+        cornerRadius = cr
+    )
+    drawRoundRect(
+        color = violetBright.copy(alpha = if (p.isFocused) 0.65f else 0.42f),
+        topLeft = Offset(backX, backY),
+        size = Size(backW, cardH * 0.60f),
+        cornerRadius = cr,
+        style = Stroke(width = rimW * 0.85f)
     )
 
-    // 3. Front-right hero collector case (Trophy Gold Spine + Warm Crimson-Amber Cover)
-    drawCollectorCase3D(
-        x = ox + u * 0.45f,
-        y = oy + u * 0.23f,
-        w = u * 0.37f,
-        h = u * 0.61f,
-        spineW = u * 0.090f,
-        tiltX = u * 0.026f,
-        spineTop = Color(0xFFFEF08A),
-        spineBottom = Color(0xFFD97706),
-        coverTop = Color(0xFF9A3412),
-        coverBottom = Color(0xFF270E07),
-        badgeAccent = Color(0xFFFACC15)
+    // Middle layer
+    val midW = cardW * 0.90f
+    val midX = cx - midW * 0.5f
+    val midY = cy - cardH * 0.50f
+    drawRoundRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(Color(0xFF4C1D95).copy(alpha = 0.88f), Color(0xFF1E3A8A).copy(alpha = 0.88f)),
+            startX = midX,
+            endX = midX + midW
+        ),
+        topLeft = Offset(midX, midY),
+        size = Size(midW, cardH * 0.78f),
+        cornerRadius = cr
+    )
+    drawRoundRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(violetBright.copy(alpha = 0.75f), cyanGlow.copy(alpha = 0.75f)),
+            startX = midX,
+            endX = midX + midW
+        ),
+        topLeft = Offset(midX, midY),
+        size = Size(midW, cardH * 0.78f),
+        cornerRadius = cr,
+        style = Stroke(width = rimW * 0.95f)
+    )
+
+    // Front primary glowing card
+    val frontX = cx - cardW * 0.5f
+    val frontY = cy - cardH * 0.18f
+    drawRoundRect(
+        brush = Brush.linearGradient(
+            colors = listOf(Color(0xFFA855F7), Color(0xFF7C3AED), Color(0xFF38BDF8)),
+            start = Offset(frontX, frontY),
+            end = Offset(frontX + cardW, frontY + cardH)
+        ),
+        topLeft = Offset(frontX, frontY),
+        size = Size(cardW, cardH),
+        cornerRadius = cr
+    )
+    drawRoundRect(
+        color = if (p.isFocused) Color.White.copy(alpha = 0.88f) else violetBright.copy(alpha = 0.82f),
+        topLeft = Offset(frontX, frontY),
+        size = Size(cardW, cardH),
+        cornerRadius = cr,
+        style = Stroke(width = rimW)
+    )
+
+    // Clean minimal centered handle/glint bar on the front card
+    drawLine(
+        color = Color.White.copy(alpha = if (p.isFocused) 0.78f else 0.52f),
+        start = Offset(cx - cardW * 0.18f, frontY + cardH * 0.48f),
+        end = Offset(cx + cardW * 0.18f, frontY + cardH * 0.48f),
+        strokeWidth = (u * 0.028f).coerceAtLeast(1.8f),
+        cap = StrokeCap.Round
     )
 }
 
 /**
- * All Games Card: Glowing 3D Infinity (`∞`) emblem interwoven with game media
- * (iridescent 3D optical game disc, grooved 3D ROM cartridge, and 4 floating 3D ABXY jewels).
+ * All Games Card: Clean minimal glowing Infinity (`∞`) emblem matching the Favorites heart aesthetic.
  */
 private fun DrawScope.drawConsolesFolderEmblem(ox: Float, oy: Float, u: Float, p: Hardware3DPalette) {
     val cx = ox + u * 0.50f
-    val cy = oy + u * 0.53f
-    drawStudioFloorShadow(cx, oy + u * 0.89f, u * 0.38f, u * 0.055f, alpha = 0.48f)
+    val cy = oy + u * 0.52f
 
-    // 1. Background Right: Iridescent 3D Optical Game Disc
-    val discCx = ox + u * 0.67f
-    val discCy = oy + u * 0.33f
-    val discR = u * 0.21f
+    // Soft cyan-violet ambient radial halo
     drawCircle(
-        color = Color(0xFF0A0F1D),
-        radius = discR,
-        center = Offset(discCx, discCy + u * 0.015f)
-    )
-    drawCircle(
-        brush = Brush.sweepGradient(
+        brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFF38BDF8),
-                Color(0xFFE0F2FE),
-                Color(0xFFA855F7),
-                Color(0xFF67E8F9),
-                Color(0xFFF472B6),
-                Color(0xFFCBD5E1),
-                Color(0xFF38BDF8)
+                Color(0xFF22D3EE).copy(alpha = if (p.isFocused) 0.32f else 0.17f),
+                Color(0xFFA855F7).copy(alpha = if (p.isFocused) 0.14f else 0.06f),
+                Color.Transparent
             ),
-            center = Offset(discCx, discCy)
+            center = Offset(cx, cy),
+            radius = u * 0.46f
         ),
-        radius = discR,
-        center = Offset(discCx, discCy)
+        radius = u * 0.46f,
+        center = Offset(cx, cy)
     )
-    drawCircle(
-        color = Color.White.copy(alpha = 0.58f),
-        radius = discR,
-        center = Offset(discCx, discCy),
-        style = Stroke(width = p.strokePx * 0.9f)
-    )
-    // Polycarbonate inner clamping ring & spindle hole
-    drawCircle(color = Color(0xFF1E293B), radius = discR * 0.36f, center = Offset(discCx, discCy))
-    drawCircle(color = Color(0xFF94A3B8), radius = discR * 0.36f, center = Offset(discCx, discCy), style = Stroke(width = p.strokePx * 0.7f))
-    drawCircle(color = Color(0xFF07090F), radius = discR * 0.16f, center = Offset(discCx, discCy))
 
-    // 2. Background Left-Center: Grooved 3D ROM Cartridge with Holographic Label & Gold Pins
-    val cartX = ox + u * 0.21f
-    val cartY = oy + u * 0.15f
-    val cartW = u * 0.33f
-    val cartH = u * 0.39f
-    val cartCr = CornerRadius(u * 0.032f, u * 0.032f)
-    drawRoundRect(
-        color = Color(0xFF0D1322),
-        topLeft = Offset(cartX + u * 0.018f, cartY + u * 0.018f),
-        size = Size(cartW, cartH),
-        cornerRadius = cartCr
-    )
-    drawRoundRect(
-        brush = Brush.verticalGradient(
-            colors = listOf(Color(0xFF334155), Color(0xFF1E293B), Color(0xFF0F172A)),
-            startY = cartY,
-            endY = cartY + cartH
-        ),
-        topLeft = Offset(cartX, cartY),
-        size = Size(cartW, cartH),
-        cornerRadius = cartCr
-    )
-    drawRoundRect(
-        color = Color(0xFF94A3B8).copy(alpha = 0.65f),
-        topLeft = Offset(cartX, cartY),
-        size = Size(cartW, cartH),
-        cornerRadius = cartCr,
-        style = Stroke(width = p.strokePx * 0.9f)
-    )
-    // Cartridge top grip grooves
-    for (g in 0..2) {
-        val gy = cartY + u * (0.035f + g * 0.022f)
-        drawLine(
-            color = Color(0xFF0F172A),
-            start = Offset(cartX + cartW * 0.18f, gy),
-            end = Offset(cartX + cartW * 0.82f, gy),
-            strokeWidth = p.strokePx * 0.8f,
-            cap = StrokeCap.Round
+    val lobeX = u * 0.235f
+    val lobeY = u * 0.195f
+    val infinityPath = Path().apply {
+        moveTo(cx, cy)
+        cubicTo(
+            cx + lobeX * 0.52f, cy - lobeY,
+            cx + lobeX * 1.48f, cy - lobeY,
+            cx + lobeX * 1.48f, cy
         )
-    }
-    // Glowing holographic cartridge artwork label
-    drawRoundRect(
-        brush = Brush.linearGradient(
-            colors = listOf(Color(0xFF22D3EE), Color(0xFF6366F1), Color(0xFFA855F7)),
-            start = Offset(cartX, cartY + cartH * 0.26f),
-            end = Offset(cartX + cartW, cartY + cartH * 0.76f)
-        ),
-        topLeft = Offset(cartX + cartW * 0.14f, cartY + cartH * 0.26f),
-        size = Size(cartW * 0.72f, cartH * 0.46f),
-        cornerRadius = CornerRadius(u * 0.018f, u * 0.018f)
-    )
-    // Gold edge-connector pins peeking at bottom of cartridge
-    for (pin in 0..4) {
-        val px = cartX + cartW * (0.22f + pin * 0.14f)
-        drawLine(
-            color = Color(0xFFFACC15),
-            start = Offset(px, cartY + cartH * 0.82f),
-            end = Offset(px, cartY + cartH * 0.94f),
-            strokeWidth = p.strokePx * 1.1f,
-            cap = StrokeCap.Round
+        cubicTo(
+            cx + lobeX * 1.48f, cy + lobeY,
+            cx + lobeX * 0.52f, cy + lobeY,
+            cx, cy
         )
+        cubicTo(
+            cx - lobeX * 0.52f, cy - lobeY,
+            cx - lobeX * 1.48f, cy - lobeY,
+            cx - lobeX * 1.48f, cy
+        )
+        cubicTo(
+            cx - lobeX * 1.48f, cy + lobeY,
+            cx - lobeX * 0.52f, cy + lobeY,
+            cx, cy
+        )
+        close()
     }
 
-    // 3. Foreground Hero: Volumetric 3D Prismatic Cyan -> Violet Infinity (`∞`) Emblem
-    fun buildInfinityPath(dy: Float): Path {
-        val lobeX = u * 0.255f
-        val lobeY = u * 0.205f
-        val yMid = cy + dy
-        return Path().apply {
-            moveTo(cx, yMid)
-            cubicTo(
-                cx + lobeX * 0.52f, yMid - lobeY,
-                cx + lobeX * 1.48f, yMid - lobeY,
-                cx + lobeX * 1.48f, yMid
-            )
-            cubicTo(
-                cx + lobeX * 1.48f, yMid + lobeY,
-                cx + lobeX * 0.52f, yMid + lobeY,
-                cx, yMid
-            )
-            cubicTo(
-                cx - lobeX * 0.52f, yMid - lobeY,
-                cx - lobeX * 1.48f, yMid - lobeY,
-                cx - lobeX * 1.48f, yMid
-            )
-            cubicTo(
-                cx - lobeX * 1.48f, yMid + lobeY,
-                cx - lobeX * 0.52f, yMid + lobeY,
-                cx, yMid
-            )
-            close()
-        }
-    }
-
-    val ribbonW = u * 0.092f
-    // Soft ambient neon halo
+    val ribbonW = u * 0.088f
+    // Outer soft neon glow pass
     drawPath(
-        path = buildInfinityPath(0f),
+        path = infinityPath,
         brush = Brush.horizontalGradient(
             colors = listOf(
-                Color(0xFF22D3EE).copy(alpha = if (p.isFocused) 0.34f else 0.18f),
-                Color(0xFFA855F7).copy(alpha = if (p.isFocused) 0.34f else 0.18f)
+                Color(0xFF22D3EE).copy(alpha = if (p.isFocused) 0.38f else 0.20f),
+                Color(0xFFA855F7).copy(alpha = if (p.isFocused) 0.38f else 0.20f)
             ),
-            startX = ox + u * 0.10f,
-            endX = ox + u * 0.90f
+            startX = ox + u * 0.12f,
+            endX = ox + u * 0.88f
         ),
         style = Stroke(width = ribbonW * 1.65f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
-    // 3D extruded dark-indigo underside thickness
+    // Main smooth cyan -> indigo -> violet glowing ribbon
     drawPath(
-        path = buildInfinityPath(u * 0.026f),
-        color = Color(0xFF0B132B).copy(alpha = 0.95f),
-        style = Stroke(width = ribbonW * 1.06f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-    // Main 3D Cyan -> Sapphire -> Violet -> Magenta prismatic ribbon body
-    val mainInfinity = buildInfinityPath(0f)
-    drawPath(
-        path = mainInfinity,
+        path = infinityPath,
         brush = Brush.horizontalGradient(
             colors = listOf(
                 Color(0xFF22D3EE),
                 Color(0xFF38BDF8),
                 Color(0xFF818CF8),
-                Color(0xFFA855F7),
-                Color(0xFFE879F9)
+                Color(0xFFA855F7)
             ),
-            startX = ox + u * 0.12f,
-            endX = ox + u * 0.88f
+            startX = ox + u * 0.14f,
+            endX = ox + u * 0.86f
         ),
         style = Stroke(width = ribbonW, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
-    // Specular inner glass core highlight along the 3D ribbon
+    // Crisp luminous white inner highlight core
     drawPath(
-        path = buildInfinityPath(-u * 0.008f),
-        color = Color.White.copy(alpha = if (p.isFocused) 0.62f else 0.42f),
+        path = infinityPath,
+        color = Color.White.copy(alpha = if (p.isFocused) 0.72f else 0.46f),
         style = Stroke(width = ribbonW * 0.24f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
-
-    // 4. Four Floating 3D ABXY Colored Jewel Buttons Accenting Foreground
-    draw3DButtonCap(ox + u * 0.77f, oy + u * 0.72f, u * 0.026f, Color(0xFFFACC15))
-    draw3DButtonCap(ox + u * 0.84f, oy + u * 0.78f, u * 0.026f, Color(0xFFEF4444))
-    draw3DButtonCap(ox + u * 0.77f, oy + u * 0.84f, u * 0.026f, Color(0xFF22C55E))
-    draw3DButtonCap(ox + u * 0.70f, oy + u * 0.78f, u * 0.026f, Color(0xFF38BDF8))
 }
 
 /**

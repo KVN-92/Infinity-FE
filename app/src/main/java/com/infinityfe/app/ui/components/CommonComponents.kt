@@ -1251,7 +1251,7 @@ fun HeaderShortcutIconButton(
 
     Box(
         modifier = modifier
-            .size(width = if (usePillBadge) 41.dp else 38.dp, height = 38.dp)
+            .size(width = if (usePillBadge) 45.dp else 42.dp, height = 42.dp)
             .focusProperties { canFocus = false }
     ) {
         Surface(
@@ -1270,7 +1270,7 @@ fun HeaderShortcutIconButton(
                 }
             ),
             modifier = Modifier
-                .size(34.dp)
+                .size(38.dp)
                 .align(Alignment.BottomStart)
                 .let { if (buttonTestTag != null) it.testTag(buttonTestTag) else it }
                 .clip(CircleShape)
@@ -1281,7 +1281,7 @@ fun HeaderShortcutIconButton(
                     imageVector = icon,
                     contentDescription = contentDescription,
                     tint = if (isActive) accentColor else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -1312,12 +1312,12 @@ fun HeaderShortcutIconButton(
                     .align(Alignment.TopEnd)
                     .background(InfinityColors.ObsidianBase, badgeShape)
                     .padding(0.8.dp)
-                    .let { if (usePillBadge) it.height(15.dp) else it.size(15.dp) }
+                    .let { if (usePillBadge) it.height(16.dp) else it.size(16.dp) }
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = if (usePillBadge) {
-                        Modifier.padding(horizontal = 4.dp)
+                        Modifier.padding(horizontal = 4.5.dp)
                     } else {
                         Modifier.fillMaxSize()
                     }
@@ -1327,15 +1327,15 @@ fun HeaderShortcutIconButton(
                         ButtonGlyphSymbolCanvas(
                             symbol = psSymbol,
                             color = badgeTint,
-                            strokeWidthDp = 1.35.dp,
-                            modifier = Modifier.size(9.dp)
+                            strokeWidthDp = 1.4.dp,
+                            modifier = Modifier.size(10.dp)
                         )
                     } else {
                         Text(
                             text = trimmedGlyph,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = if (trimmedGlyph.length > 1) 7.sp else 8.5.sp,
-                                lineHeight = 9.sp
+                                fontSize = if (trimmedGlyph.length > 1) 7.5.sp else 9.sp,
+                                lineHeight = 9.5.sp
                             ),
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.ExtraBold,
@@ -1373,7 +1373,7 @@ fun HeaderSortShortcutButton(
 
     Box(
         modifier = modifier
-            .size(width = 41.dp, height = 38.dp)
+            .size(width = 45.dp, height = 42.dp)
             .focusProperties { canFocus = false }
     ) {
         Surface(
@@ -1392,7 +1392,7 @@ fun HeaderSortShortcutButton(
                 }
             ),
             modifier = Modifier
-                .size(34.dp)
+                .size(38.dp)
                 .align(Alignment.BottomStart)
                 .drawBehind {
                     if (isActive) {
@@ -1417,7 +1417,7 @@ fun HeaderSortShortcutButton(
                 SortModeMicroIcon(
                     sortOrder = sortOrder,
                     tint = if (isActive) accentColor else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -1447,17 +1447,17 @@ fun HeaderSortShortcutButton(
                 .align(Alignment.TopEnd)
                 .background(InfinityColors.ObsidianBase, badgeShape)
                 .padding(0.8.dp)
-                .height(15.dp)
+                .height(16.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 4.dp)
+                modifier = Modifier.padding(horizontal = 4.5.dp)
             ) {
                 Text(
                     text = shortcutLabel,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 7.sp,
-                        lineHeight = 9.sp
+                        fontSize = 7.5.sp,
+                        lineHeight = 9.5.sp
                     ),
                     fontFamily = InfinityMonoFont,
                     fontWeight = FontWeight.ExtraBold,

@@ -392,8 +392,10 @@ fun RaNavigatorPane(
                             LazyColumn(
                                 state = listState,
                                 contentPadding = PaddingValues(
-                                    horizontal = UiTokens.GameListFocusInset,
-                                    vertical = UiTokens.GameListVerticalPadding
+                                    start = UiTokens.GameListFocusInset,
+                                    end = UiTokens.GameListFocusInset,
+                                    top = UiTokens.GameListVerticalPadding,
+                                    bottom = 26.dp
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                                 modifier = Modifier.weight(1f).fillMaxWidth().focusProperties { canFocus = false }
@@ -435,7 +437,7 @@ fun RaNavigatorPane(
                         val deduplicatedPlanned = remember(ra.plannedAchievements) { ra.plannedAchievements.distinctBy { it.achievementId } }
                         LazyColumn(
                             state = planListState,
-                            contentPadding = PaddingValues(vertical = 4.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 26.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -502,8 +504,10 @@ fun RaNavigatorPane(
                             LazyColumn(
                                 state = wtpListState,
                                 contentPadding = PaddingValues(
-                                    horizontal = UiTokens.GameListFocusInset,
-                                    vertical = UiTokens.GameListVerticalPadding
+                                    start = UiTokens.GameListFocusInset,
+                                    end = UiTokens.GameListFocusInset,
+                                    top = UiTokens.GameListVerticalPadding,
+                                    bottom = 26.dp
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
                                 modifier = Modifier.weight(1f).fillMaxWidth()

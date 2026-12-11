@@ -173,7 +173,7 @@ object ConsoleMotion {
 
 suspend fun LazyListState.smartCenterScrollToItem(
     targetIndex: Int,
-    centerDeadzoneFraction: Float = 0.26f,
+    centerDeadzoneFraction: Float = 0.24f,
     snapDistanceThreshold: Int = 4
 ) {
     val totalCount = layoutInfo.totalItemsCount
@@ -182,19 +182,42 @@ suspend fun LazyListState.smartCenterScrollToItem(
     val visible = layoutInfo.visibleItemsInfo
     val viewportStart = layoutInfo.viewportStartOffset
     val viewportEnd = layoutInfo.viewportEndOffset
-    val viewportLength = (viewportEnd - viewportStart).coerceAtLeast(1)
-    val viewportCenter = viewportStart + viewportLength / 2
+    val effectiveStart = viewportStart + layoutInfo.beforeContentPadding
+    val effectiveEnd = (viewportEnd - layoutInfo.afterContentPadding).coerceAtLeast(effectiveStart + 1)
+    val viewportLength = (effectiveEnd - effectiveStart).coerceAtLeast(1)
+    val viewportCenter = effectiveStart + viewportLength / 2
 
     val visibleItem = visible.firstOrNull { it.index == clamped }
     if (visibleItem != null) {
-        val itemCenter = visibleItem.offset + visibleItem.size / 2
-        val delta = (itemCenter - viewportCenter).toFloat()
-        if (abs(delta) > viewportLength * centerDeadzoneFraction ||
-            visibleItem.offset < viewportStart ||
-            visibleItem.offset + visibleItem.size > viewportEnd
-        ) {
+        val focusMargin = (visibleItem.size * 0.12f).toInt().coerceAtLeast(24)
+        val itemStart = visibleItem.offset
+        val itemEnd = visibleItem.offset + visibleItem.size
+        val itemCenter = itemStart + visibleItem.size / 2
+        val centerDelta = (itemCenter - viewportCenter).toFloat()
+        val isLastItem = clamped >= totalCount - 1
+        val isFirstItem = clamped == 0
+
+        val scrollDelta = when {
+            isLastItem && (itemEnd + focusMargin > effectiveEnd || itemEnd > effectiveEnd) -> {
+                // Ensure the full bottom of the last item + afterContentPadding + focus halo clears the viewport edge.
+                maxOf(centerDelta, (itemEnd + focusMargin - effectiveEnd + layoutInfo.afterContentPadding).toFloat())
+            }
+            isFirstItem && (itemStart - focusMargin < effectiveStart || itemStart < effectiveStart) -> {
+                minOf(centerDelta, (itemStart - focusMargin - effectiveStart - layoutInfo.beforeContentPadding).toFloat())
+            }
+            itemEnd + focusMargin > effectiveEnd -> {
+                maxOf(centerDelta, (itemEnd + focusMargin - effectiveEnd).toFloat())
+            }
+            itemStart - focusMargin < effectiveStart -> {
+                minOf(centerDelta, (itemStart - focusMargin - effectiveStart).toFloat())
+            }
+            abs(centerDelta) > viewportLength * centerDeadzoneFraction -> centerDelta
+            else -> 0f
+        }
+
+        if (abs(scrollDelta) > 1f) {
             runCatching {
-                animateScrollBy(delta, animationSpec = ConsoleMotion.ScrollSpring)
+                animateScrollBy(scrollDelta, animationSpec = ConsoleMotion.ScrollSpring)
             }
         }
         return
@@ -214,17 +237,37 @@ suspend fun LazyListState.smartCenterScrollToItem(
         ?.coerceAtLeast(1f)
         ?: 120f
     val itemsBeforeCenter = ((viewportLength * 0.42f) / avgSize).toInt().coerceAtLeast(0)
-    val scrollTarget = (clamped - itemsBeforeCenter).coerceIn(0, totalCount - 1)
+    val scrollTarget = if (clamped >= totalCount - 1) {
+        clamped
+    } else {
+        (clamped - itemsBeforeCenter).coerceIn(0, totalCount - 1)
+    }
     if (distance > snapDistanceThreshold || isScrollInProgress) {
         scrollToItem(scrollTarget)
     } else {
         animateScrollToItem(scrollTarget)
     }
+
+    // Follow-up clearance pass after jump so the final item is never clipped at the bottom edge.
+    val settledItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == clamped }
+    if (settledItem != null) {
+        val settledEnd = settledItem.offset + settledItem.size
+        val settledEffectiveEnd = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+            .coerceAtLeast(layoutInfo.viewportStartOffset + 1)
+        val focusMargin = (settledItem.size * 0.12f).toInt().coerceAtLeast(24)
+        val overflow = (settledEnd + focusMargin - settledEffectiveEnd) +
+            if (clamped >= totalCount - 1) layoutInfo.afterContentPadding else 0
+        if (overflow > 1) {
+            runCatching {
+                animateScrollBy(overflow.toFloat(), animationSpec = ConsoleMotion.ScrollSpring)
+            }
+        }
+    }
 }
 
 suspend fun LazyGridState.smartCenterScrollToItem(
     targetIndex: Int,
-    centerDeadzoneFraction: Float = 0.26f,
+    centerDeadzoneFraction: Float = 0.24f,
     snapDistanceThreshold: Int = 4
 ) {
     val totalCount = layoutInfo.totalItemsCount
@@ -233,21 +276,43 @@ suspend fun LazyGridState.smartCenterScrollToItem(
     val visible = layoutInfo.visibleItemsInfo
     val viewportStart = layoutInfo.viewportStartOffset
     val viewportEnd = layoutInfo.viewportEndOffset
-    val viewportLength = (viewportEnd - viewportStart).coerceAtLeast(1)
-    val viewportCenter = viewportStart + viewportLength / 2
+    val effectiveStart = viewportStart + layoutInfo.beforeContentPadding
+    val effectiveEnd = (viewportEnd - layoutInfo.afterContentPadding).coerceAtLeast(effectiveStart + 1)
+    val viewportLength = (effectiveEnd - effectiveStart).coerceAtLeast(1)
+    val viewportCenter = effectiveStart + viewportLength / 2
 
     val visibleItem = visible.firstOrNull { it.index == clamped }
     if (visibleItem != null) {
         val itemTop = visibleItem.offset.y
         val itemHeight = visibleItem.size.height
+        val itemBottom = itemTop + itemHeight
+        val focusMargin = (itemHeight * 0.12f).toInt().coerceAtLeast(24)
         val itemCenter = itemTop + itemHeight / 2
-        val delta = (itemCenter - viewportCenter).toFloat()
-        if (abs(delta) > viewportLength * centerDeadzoneFraction ||
-            itemTop < viewportStart ||
-            itemTop + itemHeight > viewportEnd
-        ) {
+        val centerDelta = (itemCenter - viewportCenter).toFloat()
+        val maxRow = visible.maxOfOrNull { it.row } ?: visibleItem.row
+        val isNearEnd = clamped >= totalCount - 1 || (visible.lastOrNull()?.index == totalCount - 1 && visibleItem.row == maxRow)
+        val isFirstRow = visibleItem.row == 0
+
+        val scrollDelta = when {
+            isNearEnd && (itemBottom + focusMargin > effectiveEnd || itemBottom > effectiveEnd) -> {
+                maxOf(centerDelta, (itemBottom + focusMargin - effectiveEnd + layoutInfo.afterContentPadding).toFloat())
+            }
+            isFirstRow && (itemTop - focusMargin < effectiveStart || itemTop < effectiveStart) -> {
+                minOf(centerDelta, (itemTop - focusMargin - effectiveStart - layoutInfo.beforeContentPadding).toFloat())
+            }
+            itemBottom + focusMargin > effectiveEnd -> {
+                maxOf(centerDelta, (itemBottom + focusMargin - effectiveEnd).toFloat())
+            }
+            itemTop - focusMargin < effectiveStart -> {
+                minOf(centerDelta, (itemTop - focusMargin - effectiveStart).toFloat())
+            }
+            abs(centerDelta) > viewportLength * centerDeadzoneFraction -> centerDelta
+            else -> 0f
+        }
+
+        if (abs(scrollDelta) > 1f) {
             runCatching {
-                animateScrollBy(delta, animationSpec = ConsoleMotion.ScrollSpring)
+                animateScrollBy(scrollDelta, animationSpec = ConsoleMotion.ScrollSpring)
             }
         }
         return
@@ -264,5 +329,21 @@ suspend fun LazyGridState.smartCenterScrollToItem(
         scrollToItem(clamped)
     } else {
         animateScrollToItem(clamped)
+    }
+
+    // Follow-up clearance pass so final-row grid tiles never clip at the bottom edge.
+    val settledItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == clamped }
+    if (settledItem != null) {
+        val settledBottom = settledItem.offset.y + settledItem.size.height
+        val settledEffectiveEnd = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+            .coerceAtLeast(layoutInfo.viewportStartOffset + 1)
+        val focusMargin = (settledItem.size.height * 0.12f).toInt().coerceAtLeast(24)
+        val overflow = (settledBottom + focusMargin - settledEffectiveEnd) +
+            if (clamped >= totalCount - 4) layoutInfo.afterContentPadding else 0
+        if (overflow > 1) {
+            runCatching {
+                animateScrollBy(overflow.toFloat(), animationSpec = ConsoleMotion.ScrollSpring)
+            }
+        }
     }
 }

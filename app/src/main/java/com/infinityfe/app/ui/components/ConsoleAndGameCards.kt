@@ -370,7 +370,7 @@ fun ConsoleCard(
 
     Box(
         modifier = modifier
-            .aspectRatio(0.76f)
+            .aspectRatio(1f)
             .drawBehind {
                 val p = glowAlphaState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
@@ -429,11 +429,11 @@ fun ConsoleCard(
                                 glass.rimGlow.copy(alpha = lerpFloat(0.05f, 0.14f, p)),
                                 Color.Transparent
                             ),
-                            center = Offset(size.width * 0.5f, size.height * 0.40f),
-                            radius = size.minDimension * 0.68f
+                            center = Offset(size.width * 0.5f, size.height * 0.36f),
+                            radius = size.minDimension * 0.62f
                         ),
-                        radius = size.minDimension * 0.68f,
-                        center = Offset(size.width * 0.5f, size.height * 0.40f)
+                        radius = size.minDimension * 0.62f,
+                        center = Offset(size.width * 0.5f, size.height * 0.36f)
                     )
                 }
                 .drawWithContent {
@@ -468,11 +468,13 @@ fun ConsoleCard(
                     onDoubleClick = onDoubleClickOrOpen
                 )
         ) {
-            val pad = if (compact) 8.dp else 11.dp
+            val padH = if (compact) 8.dp else 10.dp
+            val padV = if (compact) 8.dp else 10.dp
+            val showReleaseYear = console.kind == ConsoleTileKind.ROM_PLATFORM && console.releaseYear > 0
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = pad, vertical = if (compact) 8.dp else 13.dp),
+                    .padding(horizontal = padH, vertical = padV),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -480,7 +482,7 @@ fun ConsoleCard(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = if (compact) 1.dp else 2.dp),
+                        .padding(horizontal = if (compact) 2.dp else 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     ConsoleSilhouette(
@@ -495,35 +497,41 @@ fun ConsoleCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = if (compact) 6.dp else 8.dp),
+                        .padding(top = if (compact) 4.dp else 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 1.5.dp else 2.5.dp)
                 ) {
-                    Text(
-                        text = formatShowcaseConsoleTitle(console),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = com.infinityfe.app.ui.theme.InfinityDisplayFont,
-                            fontSize = if (compact) 12.5.sp else 15.5.sp,
-                            lineHeight = if (compact) 15.sp else 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.6.sp,
-                            shadow = Shadow(
-                                color = InfinityColors.OledBlack.copy(alpha = 0.72f),
-                                offset = Offset(0f, 1.5f),
-                                blurRadius = 6f
-                            )
-                        ),
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    AuthenticConsoleWordmark(
+                        console = console,
+                        compact = compact,
+                        accentHint = glass.rimGlow,
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    if (showReleaseYear) {
+                        Text(
+                            text = "${console.releaseYear}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = if (compact) 9.sp else 10.5.sp,
+                                lineHeight = if (compact) 11.sp else 12.sp,
+                                letterSpacing = 0.8.sp,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextMuted.copy(alpha = 0.92f),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     Text(
                         text = formatShowcaseGameCount(console),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = if (compact) 10.5.sp else 12.sp,
+                            fontSize = if (compact) 9.5.sp else 11.sp,
+                            lineHeight = if (compact) 11.5.sp else 13.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         fontWeight = FontWeight.Medium,
@@ -531,7 +539,8 @@ fun ConsoleCard(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -539,33 +548,432 @@ fun ConsoleCard(
     }
 }
 
-fun formatShowcaseConsoleTitle(console: ConsoleTileInfo): String {
-    if (console.kind != ConsoleTileKind.ROM_PLATFORM) {
-        return console.displayName.uppercase()
+private data class AuthenticWordmarkSpec(
+    val text: androidx.compose.ui.text.AnnotatedString,
+    val fontFamily: androidx.compose.ui.text.font.FontFamily = InfinityDisplayFont,
+    val fontWeight: FontWeight = FontWeight.ExtraBold,
+    val fontStyle: androidx.compose.ui.text.font.FontStyle = androidx.compose.ui.text.font.FontStyle.Normal,
+    val letterSpacingSp: Float = 0.45f,
+    val sizeScale: Float = 1.0f
+)
+
+@Composable
+private fun AuthenticConsoleWordmark(
+    console: ConsoleTileInfo,
+    compact: Boolean,
+    accentHint: Color,
+    modifier: Modifier = Modifier
+) {
+    val spec = remember(console.id, console.silhouetteId, console.displayName, console.kind, accentHint) {
+        buildAuthenticWordmarkSpec(console, accentHint)
     }
+    val plainLength = spec.text.text.length
+    val hasExplicitBreak = spec.text.text.contains('\n')
+    val baseSp = when {
+        compact && (plainLength > 24 || hasExplicitBreak) -> 9.8f
+        compact && plainLength > 15 -> 10.6f
+        compact -> 11.8f
+        plainLength > 26 -> 11.2f
+        plainLength > 18 || hasExplicitBreak -> 12.2f
+        plainLength > 12 -> 13.4f
+        else -> 14.6f
+    }
+    val finalSp = (baseSp * spec.sizeScale).coerceIn(if (compact) 8.8f else 10.2f, if (compact) 13.0f else 16.0f)
+    val lineHeightSp = (finalSp * 1.18f)
+
+    Text(
+        text = spec.text,
+        style = MaterialTheme.typography.titleMedium.copy(
+            fontFamily = spec.fontFamily,
+            fontSize = finalSp.sp,
+            lineHeight = lineHeightSp.sp,
+            fontWeight = spec.fontWeight,
+            fontStyle = spec.fontStyle,
+            letterSpacing = spec.letterSpacingSp.sp,
+            shadow = Shadow(
+                color = InfinityColors.OledBlack.copy(alpha = 0.78f),
+                offset = Offset(0f, 1.5f),
+                blurRadius = 6f
+            )
+        ),
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
+
+private fun buildAuthenticWordmarkSpec(
+    console: ConsoleTileInfo,
+    accentHint: Color
+): AuthenticWordmarkSpec {
+    val key = console.silhouetteId.lowercase().ifBlank { console.id.lowercase() }
+    val fullTitle = formatShowcaseConsoleTitle(console)
+
+    fun styled(
+        fontFamily: androidx.compose.ui.text.font.FontFamily = InfinityDisplayFont,
+        fontWeight: FontWeight = FontWeight.ExtraBold,
+        fontStyle: androidx.compose.ui.text.font.FontStyle = androidx.compose.ui.text.font.FontStyle.Normal,
+        letterSpacingSp: Float = 0.45f,
+        sizeScale: Float = 1.0f,
+        block: androidx.compose.ui.text.AnnotatedString.Builder.() -> Unit
+    ): AuthenticWordmarkSpec = AuthenticWordmarkSpec(
+        text = androidx.compose.ui.text.buildAnnotatedString(block),
+        fontFamily = fontFamily,
+        fontWeight = fontWeight,
+        fontStyle = fontStyle,
+        letterSpacingSp = letterSpacingSp,
+        sizeScale = sizeScale
+    )
+
+    fun androidx.compose.ui.text.AnnotatedString.Builder.colored(
+        value: String,
+        color: Color,
+        weight: FontWeight? = null,
+        style: androidx.compose.ui.text.font.FontStyle? = null,
+        letterSpacing: Float? = null,
+        fontFamily: androidx.compose.ui.text.font.FontFamily? = null
+    ) {
+        val start = length
+        append(value)
+        addStyle(
+            androidx.compose.ui.text.SpanStyle(
+                color = color,
+                fontWeight = weight,
+                fontStyle = style,
+                letterSpacing = letterSpacing?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+                fontFamily = fontFamily
+            ),
+            start,
+            length
+        )
+    }
+
+    if (console.kind == ConsoleTileKind.ANDROID_GAMES || key == "android" || key == "android_odin3") {
+        return styled(
+            fontWeight = FontWeight.Bold,
+            letterSpacingSp = 0.4f,
+            sizeScale = 1.02f
+        ) {
+            colored("Android", Color(0xFF3DDC84), weight = FontWeight.ExtraBold)
+        }
+    }
+
+    if (console.kind != ConsoleTileKind.ROM_PLATFORM) {
+        val folderTint = when (console.kind) {
+            ConsoleTileKind.FAVORITES_FOLDER -> Color(0xFFFF6B8A)
+            ConsoleTileKind.ALL_GAMES_FOLDER, ConsoleTileKind.CONSOLES_FOLDER -> Color(0xFFE8F7FF)
+            ConsoleTileKind.COLLECTIONS_FOLDER -> Color(0xFFDDD6FE)
+            else -> Color.White
+        }
+        return styled(fontWeight = FontWeight.ExtraBold, letterSpacingSp = 0.35f) {
+            colored(fullTitle, folderTint)
+        }
+    }
+
+    val nintendoRed = Color(0xFFE60012)
+    val snesPurple = Color(0xFFA78BFA)
+    val segaBlue = Color(0xFF2896FF)
+    val xboxGreen = Color(0xFF4ADE80)
+    val atariOrange = Color(0xFFFF5E2B)
+    val neoGold = Color(0xFFFACC15)
+    val silverChrome = Color(0xFFE2E8F0)
+    val psCobalt = Color(0xFF3B82F6)
+
+    return when (key) {
+        "nes" -> styled(letterSpacingSp = 0.5f, sizeScale = 0.96f) {
+            colored("Nintendo\n", nintendoRed, weight = FontWeight.Black)
+            colored("ENTERTAINMENT SYSTEM", Color(0xFFF1F5F9), weight = FontWeight.Bold, letterSpacing = 0.7f)
+        }
+        "fds" -> styled(letterSpacingSp = 0.45f, sizeScale = 0.94f) {
+            colored("Family Computer\n", Color(0xFFEF4444), weight = FontWeight.Black)
+            colored("DISK SYSTEM", Color(0xFFF5C542), weight = FontWeight.ExtraBold)
+        }
+        "snes" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.5f,
+            sizeScale = 0.94f
+        ) {
+            colored("SUPER ", Color(0xFFEF4444), weight = FontWeight.Black)
+            colored("NINTENDO\n", snesPurple, weight = FontWeight.Black)
+            colored("ENTERTAINMENT SYSTEM", silverChrome, weight = FontWeight.Bold, letterSpacing = 0.65f)
+        }
+        "snesmsu1" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.45f,
+            sizeScale = 0.93f
+        ) {
+            colored("SUPER NINTENDO\n", snesPurple, weight = FontWeight.Black)
+            colored("MSU-1", Color(0xFF38BDF8), weight = FontWeight.ExtraBold)
+        }
+        "n64" -> styled(letterSpacingSp = 0.75f, sizeScale = 1.04f) {
+            colored("NINTENDO ", nintendoRed, weight = FontWeight.Black)
+            colored("6", Color(0xFF22C55E), weight = FontWeight.Black)
+            colored("4", Color(0xFFFACC15), weight = FontWeight.Black)
+        }
+        "n64dd" -> styled(letterSpacingSp = 0.65f, sizeScale = 1.02f) {
+            colored("NINTENDO ", nintendoRed, weight = FontWeight.Black)
+            colored("64", Color(0xFF22C55E), weight = FontWeight.Black)
+            colored("DD", Color(0xFF38BDF8), weight = FontWeight.Black)
+        }
+        "gc", "gamecube" -> styled(letterSpacingSp = 0.85f, sizeScale = 1.0f) {
+            colored("NINTENDO\n", silverChrome, weight = FontWeight.Bold, letterSpacing = 1.1f)
+            colored("GAMECUBE", Color(0xFF818CF8), weight = FontWeight.Black, letterSpacing = 1.0f)
+        }
+        "wii" -> styled(fontWeight = FontWeight.SemiBold, letterSpacingSp = 0.25f, sizeScale = 1.08f) {
+            colored("Nintendo ", Color(0xFFCBD5E1), weight = FontWeight.Medium)
+            colored("Wii", Color.White, weight = FontWeight.Bold)
+        }
+        "wiiu" -> styled(fontWeight = FontWeight.SemiBold, letterSpacingSp = 0.25f, sizeScale = 1.04f) {
+            colored("Nintendo ", Color(0xFFCBD5E1), weight = FontWeight.Medium)
+            colored("Wii ", Color.White, weight = FontWeight.Bold)
+            colored("U", Color(0xFF00B4E6), weight = FontWeight.Black)
+        }
+        "switch" -> styled(letterSpacingSp = 0.7f, sizeScale = 1.02f) {
+            colored("NINTENDO\n", nintendoRed, weight = FontWeight.Black)
+            colored("SWITCH", Color.White, weight = FontWeight.Black, letterSpacing = 0.9f)
+        }
+        "gb" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.6f,
+            sizeScale = 1.02f
+        ) {
+            colored("Nintendo\n", Color(0xFFCBD5E1), weight = FontWeight.Bold, style = androidx.compose.ui.text.font.FontStyle.Normal)
+            colored("GAME BOY", Color(0xFF7B8FF7), weight = FontWeight.Black)
+        }
+        "gbc" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.55f,
+            sizeScale = 0.98f
+        ) {
+            colored("GAME BOY\n", Color(0xFFCBD5E1), weight = FontWeight.Black)
+            colored("C", Color(0xFFEF4444), weight = FontWeight.Black)
+            colored("O", Color(0xFFA855F7), weight = FontWeight.Black)
+            colored("L", Color(0xFF84CC16), weight = FontWeight.Black)
+            colored("O", Color(0xFFFACC15), weight = FontWeight.Black)
+            colored("R", Color(0xFF38BDF8), weight = FontWeight.Black)
+        }
+        "gba" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.6f,
+            sizeScale = 0.98f
+        ) {
+            colored("GAME BOY\n", silverChrome, weight = FontWeight.Black)
+            colored("ADVANCE", Color(0xFF7C83FD), weight = FontWeight.Black, letterSpacing = 0.9f)
+        }
+        "nds" -> styled(letterSpacingSp = 0.75f, sizeScale = 1.02f) {
+            colored("NINTENDO ", silverChrome, weight = FontWeight.Bold)
+            colored("DS", Color(0xFF38BDF8), weight = FontWeight.Black)
+        }
+        "n3ds", "3ds" -> styled(letterSpacingSp = 0.7f, sizeScale = 1.02f) {
+            colored("NINTENDO ", silverChrome, weight = FontWeight.Bold)
+            colored("3", nintendoRed, weight = FontWeight.Black)
+            colored("DS", Color.White, weight = FontWeight.Black)
+        }
+        "virtualboy" -> styled(letterSpacingSp = 0.9f, sizeScale = 1.0f) {
+            colored("VIRTUAL BOY", Color(0xFFFF1F3D), weight = FontWeight.Black)
+        }
+        "pokemini" -> styled(letterSpacingSp = 0.4f, sizeScale = 0.98f) {
+            colored("Pokémon ", Color(0xFFFACC15), weight = FontWeight.Black)
+            colored("mini", Color(0xFF38BDF8), weight = FontWeight.Bold)
+        }
+        "psx", "ps1" -> styled(letterSpacingSp = 0.35f, sizeScale = 1.02f) {
+            colored("Play", Color.White, weight = FontWeight.Black)
+            colored("Station", Color(0xFFCBD5E1), weight = FontWeight.Bold)
+        }
+        "ps2" -> styled(letterSpacingSp = 0.4f, sizeScale = 1.02f) {
+            colored("PlayStation ", Color.White, weight = FontWeight.ExtraBold)
+            colored("2", psCobalt, weight = FontWeight.Black)
+        }
+        "ps3" -> styled(letterSpacingSp = 0.85f, sizeScale = 1.0f) {
+            colored("PLAYSTATION ", Color.White, weight = FontWeight.Bold)
+            colored("3", Color(0xFFEF4444), weight = FontWeight.Black)
+        }
+        "psp" -> styled(letterSpacingSp = 0.55f, sizeScale = 0.96f) {
+            colored("PlayStation\n", Color.White, weight = FontWeight.ExtraBold)
+            colored("Portable", Color(0xFF93C5FD), weight = FontWeight.Bold)
+        }
+        "psvita", "vita" -> styled(letterSpacingSp = 0.55f, sizeScale = 0.98f) {
+            colored("PlayStation\n", Color.White, weight = FontWeight.ExtraBold)
+            colored("Vita", Color(0xFF38BDF8), weight = FontWeight.Black)
+        }
+        "megadrive", "genesis" -> styled(letterSpacingSp = 0.85f, sizeScale = 1.0f) {
+            colored("SEGA\n", segaBlue, weight = FontWeight.Black, letterSpacing = 1.2f)
+            colored(
+                if (console.displayName.contains("Mega Drive", ignoreCase = true)) "MEGA DRIVE" else "GENESIS",
+                silverChrome,
+                weight = FontWeight.Black,
+                letterSpacing = 1.0f
+            )
+        }
+        "mastersystem" -> styled(letterSpacingSp = 0.65f, sizeScale = 0.96f) {
+            colored("SEGA\n", segaBlue, weight = FontWeight.Black, letterSpacing = 1.2f)
+            colored("Master System", Color(0xFFF87171), weight = FontWeight.ExtraBold)
+        }
+        "gamegear" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.65f,
+            sizeScale = 0.98f
+        ) {
+            colored("SEGA\n", segaBlue, weight = FontWeight.Black, style = androidx.compose.ui.text.font.FontStyle.Normal, letterSpacing = 1.2f)
+            colored("GAME GEAR", Color.White, weight = FontWeight.Black)
+        }
+        "segacd" -> styled(letterSpacingSp = 0.85f, sizeScale = 1.02f) {
+            colored("SEGA ", segaBlue, weight = FontWeight.Black, letterSpacing = 1.1f)
+            colored("CD", Color(0xFF60A5FA), weight = FontWeight.Black)
+        }
+        "sega32x" -> styled(letterSpacingSp = 0.85f, sizeScale = 1.02f) {
+            colored("SEGA ", segaBlue, weight = FontWeight.Black, letterSpacing = 1.1f)
+            colored("32X", Color(0xFFFACC15), weight = FontWeight.Black)
+        }
+        "saturn" -> styled(letterSpacingSp = 0.85f, sizeScale = 1.0f) {
+            colored("SEGA\n", segaBlue, weight = FontWeight.Black, letterSpacing = 1.2f)
+            colored("SATURN", Color(0xFFE2E8F0), weight = FontWeight.Black, letterSpacing = 1.1f)
+        }
+        "dreamcast" -> styled(letterSpacingSp = 0.45f, sizeScale = 1.0f) {
+            colored("SEGA\n", segaBlue, weight = FontWeight.Black, letterSpacing = 1.2f)
+            colored("D", Color(0xFFF97316), weight = FontWeight.Black)
+            colored("reamcast", Color.White, weight = FontWeight.ExtraBold)
+        }
+        "sg-1000", "naomi", "model2", "model3" -> styled(letterSpacingSp = 0.75f, sizeScale = 0.98f) {
+            val rest = console.displayName.removePrefix("Sega ").removePrefix("SEGA ").trim()
+            colored("SEGA\n", segaBlue, weight = FontWeight.Black, letterSpacing = 1.2f)
+            colored(rest.uppercase(), Color.White, weight = FontWeight.ExtraBold)
+        }
+        "xbox" -> styled(letterSpacingSp = 1.1f, sizeScale = 1.06f) {
+            colored("XBOX", xboxGreen, weight = FontWeight.Black)
+        }
+        "xbox360" -> styled(letterSpacingSp = 0.85f, sizeScale = 1.02f) {
+            colored("XBOX ", Color.White, weight = FontWeight.Black)
+            colored("360", xboxGreen, weight = FontWeight.Black)
+        }
+        "atari2600", "atari5200", "atari7800", "atari800", "atarilynx", "atarijaguar", "atarijaguarcd", "atarist" -> styled(
+            letterSpacingSp = 0.75f,
+            sizeScale = 0.98f
+        ) {
+            val model = console.displayName.removePrefix("Atari ").removePrefix("ATARI ").trim()
+            colored("ATARI\n", atariOrange, weight = FontWeight.Black, letterSpacing = 1.1f)
+            colored(model.uppercase(), Color(0xFFFDE68A), weight = FontWeight.ExtraBold)
+        }
+        "neogeo", "neogeocd", "ngp", "ngpc" -> styled(letterSpacingSp = 0.75f, sizeScale = 0.95f) {
+            val model = when (key) {
+                "neogeo" -> "NEO·GEO"
+                "neogeocd" -> "NEO·GEO CD"
+                "ngp" -> "NEO·GEO\nPOCKET"
+                else -> "NEO·GEO\nPOCKET COLOR"
+            }
+            colored(model, neoGold, weight = FontWeight.Black)
+        }
+        "pcengine", "tg-cd", "supergrafx", "pcfx" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.55f,
+            sizeScale = 0.95f
+        ) {
+            when (key) {
+                "pcengine" -> {
+                    colored("TurboGrafx", Color.White, weight = FontWeight.Black)
+                    colored("-16", Color(0xFFF97316), weight = FontWeight.Black)
+                }
+                "tg-cd" -> {
+                    colored("TurboGrafx", Color.White, weight = FontWeight.Black)
+                    colored("-CD", Color(0xFFF97316), weight = FontWeight.Black)
+                }
+                "supergrafx" -> {
+                    colored("PC Engine\n", Color(0xFFF97316), weight = FontWeight.Black)
+                    colored("SuperGrafx", Color.White, weight = FontWeight.ExtraBold)
+                }
+                else -> {
+                    colored("NEC ", Color(0xFF60A5FA), weight = FontWeight.Black)
+                    colored("PC-FX", Color.White, weight = FontWeight.Black)
+                }
+            }
+        }
+        "wonderswan", "wonderswancolor" -> styled(letterSpacingSp = 0.4f, sizeScale = 0.96f) {
+            colored("WonderSwan", Color(0xFF38BDF8), weight = FontWeight.ExtraBold)
+            if (key == "wonderswancolor") {
+                colored("\nColor", Color(0xFFF472B6), weight = FontWeight.Black)
+            }
+        }
+        "c64" -> styled(letterSpacingSp = 0.45f, sizeScale = 0.98f) {
+            colored("Commodore ", silverChrome, weight = FontWeight.ExtraBold)
+            colored("64", Color(0xFFEF4444), weight = FontWeight.Black)
+        }
+        "amiga" -> styled(
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacingSp = 0.65f,
+            sizeScale = 1.0f
+        ) {
+            colored("Commodore\n", silverChrome, weight = FontWeight.Bold)
+            colored("AMIGA", Color(0xFFF97316), weight = FontWeight.Black)
+        }
+        "zxspectrum" -> styled(letterSpacingSp = 0.4f, sizeScale = 0.96f) {
+            colored("ZX ", Color.White, weight = FontWeight.Black)
+            colored("Spec", Color(0xFFEF4444), weight = FontWeight.ExtraBold)
+            colored("tr", Color(0xFFFACC15), weight = FontWeight.ExtraBold)
+            colored("um", Color(0xFF38BDF8), weight = FontWeight.ExtraBold)
+        }
+        "pico8" -> styled(fontFamily = InfinityMonoFont, letterSpacingSp = 0.8f, sizeScale = 1.04f) {
+            colored("PICO", Color(0xFFFF77A8), weight = FontWeight.Black)
+            colored("-8", Color(0xFF29ADFF), weight = FontWeight.Black)
+        }
+        "arcade", "mame", "fbneo", "cps" -> styled(letterSpacingSp = 0.7f, sizeScale = 0.98f) {
+            colored(fullTitle, Color(0xFFFBBF24), weight = FontWeight.Black)
+        }
+        else -> styled(letterSpacingSp = 0.45f, sizeScale = 0.96f) {
+            val blended = lerp(Color.White, accentHint, 0.14f)
+            colored(fullTitle, blended, weight = FontWeight.ExtraBold)
+        }
+    }
+}
+
+fun formatShowcaseConsoleTitle(console: ConsoleTileInfo): String {
+    if (console.kind == ConsoleTileKind.ANDROID_GAMES) {
+        return "Android"
+    }
+    if (console.kind != ConsoleTileKind.ROM_PLATFORM) {
+        return console.displayName.trim()
+    }
+    val key = console.silhouetteId.lowercase().ifBlank { console.id.lowercase() }
     val raw = console.displayName.trim()
-    val short = console.shortName.trim()
-    return when {
-        short.equals("PS2", ignoreCase = true) ||
-            short.equals("PSP", ignoreCase = true) ||
-            short.equals("PS1", ignoreCase = true) ||
-            short.equals("PS3", ignoreCase = true) ||
-            short.equals("SNES", ignoreCase = true) ||
-            short.equals("NES", ignoreCase = true) ||
-            short.equals("N64", ignoreCase = true) ||
-            short.equals("GBA", ignoreCase = true) ||
-            short.equals("GBC", ignoreCase = true) ||
-            short.equals("GB", ignoreCase = true) ||
-            short.equals("NDS", ignoreCase = true) -> short.uppercase()
-        raw.startsWith("Nintendo 3DS", ignoreCase = true) -> "NINTENDO 3DS"
-        raw.startsWith("Nintendo DS", ignoreCase = true) -> "NINTENDO DS"
-        raw.startsWith("Nintendo ", ignoreCase = true) -> raw.removePrefix("Nintendo ").uppercase()
-        raw.startsWith("Sony ", ignoreCase = true) -> raw.removePrefix("Sony ").uppercase()
-        raw.startsWith("Sega ", ignoreCase = true) -> raw.removePrefix("Sega ").uppercase()
-        raw.startsWith("Microsoft ", ignoreCase = true) -> raw.removePrefix("Microsoft ").uppercase()
-        raw.length <= 16 -> raw.uppercase()
-        short.isNotBlank() -> short.uppercase()
-        else -> raw.uppercase()
+    return when (key) {
+        "nes" -> "Nintendo Entertainment System"
+        "fds" -> "Family Computer Disk System"
+        "snes" -> "Super Nintendo Entertainment System"
+        "snesmsu1" -> "Super Nintendo MSU-1"
+        "n64" -> "Nintendo 64"
+        "n64dd" -> "Nintendo 64DD"
+        "gc", "gamecube" -> "Nintendo GameCube"
+        "wii" -> "Nintendo Wii"
+        "wiiu" -> "Nintendo Wii U"
+        "switch" -> "Nintendo Switch"
+        "gb" -> "Nintendo Game Boy"
+        "gbc" -> "Game Boy Color"
+        "gba" -> "Game Boy Advance"
+        "nds" -> "Nintendo DS"
+        "n3ds", "3ds" -> "Nintendo 3DS"
+        "virtualboy" -> "Virtual Boy"
+        "psx", "ps1" -> "PlayStation"
+        "ps2" -> "PlayStation 2"
+        "ps3" -> "PlayStation 3"
+        "psp" -> "PlayStation Portable"
+        "psvita", "vita" -> "PlayStation Vita"
+        "megadrive", "genesis" -> if (raw.contains("Mega Drive", ignoreCase = true)) "Sega Mega Drive" else "Sega Genesis"
+        "mastersystem" -> "Sega Master System"
+        "gamegear" -> "Sega Game Gear"
+        "segacd" -> "Sega CD"
+        "sega32x" -> "Sega 32X"
+        "saturn" -> "Sega Saturn"
+        "dreamcast" -> "Sega Dreamcast"
+        "xbox" -> "Xbox"
+        "xbox360" -> "Xbox 360"
+        "neogeo" -> "SNK Neo Geo"
+        "neogeocd" -> "SNK Neo Geo CD"
+        "ngp" -> "Neo Geo Pocket"
+        "ngpc" -> "Neo Geo Pocket Color"
+        "pcengine" -> "TurboGrafx-16"
+        "tg-cd" -> "TurboGrafx-CD"
+        "mame" -> "MAME Arcade"
+        else -> raw
     }
 }
 
@@ -590,21 +998,31 @@ fun ConsoleCardCaption(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)
     ) {
         Text(
             text = formatShowcaseConsoleTitle(console),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = com.infinityfe.app.ui.theme.InfinityDisplayFont,
-                fontSize = if (compact) 14.sp else 16.sp,
+                fontSize = if (compact) 13.5.sp else 15.5.sp,
                 fontWeight = FontWeight.Bold
             ),
             color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()
         )
+        if (console.kind == ConsoleTileKind.ROM_PLATFORM && console.releaseYear > 0) {
+            Text(
+                text = "${console.releaseYear}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                fontFamily = InfinityMonoFont,
+                color = InfinityColors.TextMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+        }
         Text(
             text = formatShowcaseGameCount(console),
             style = MaterialTheme.typography.labelSmall,

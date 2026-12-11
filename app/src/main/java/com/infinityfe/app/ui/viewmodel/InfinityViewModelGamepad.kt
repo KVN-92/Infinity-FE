@@ -443,14 +443,10 @@ private fun InfinityViewModel.handleAppDrawerGamepad(
     return when (action) {
         GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.UP, GamepadAction.DOWN -> {
             if (apps.isEmpty()) {
-                if (action == GamepadAction.UP) {
-                    coordinator.setPageSearchBarFocused(true)
-                }
                 return true
             }
             val idx = apps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
             if (action == GamepadAction.UP && idx < drawerCols) {
-                coordinator.setPageSearchBarFocused(true)
                 return true
             }
             val step = when (action) {
@@ -541,9 +537,7 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         return when (action) {
             GamepadAction.UP -> {
                 val idx = filteredApps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
-                if (filteredApps.isEmpty() || idx == 0) {
-                    coordinator.setPageSearchBarFocused(true)
-                } else {
+                if (filteredApps.isNotEmpty() && idx > 0) {
                     coordinator.selectAndroidAppPackage(filteredApps[idx - 1].packageName)
                 }
                 true
@@ -670,21 +664,15 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         GamepadAction.UP -> {
             val games = state.displayedGames
             val currentIdx = games.indexOfFirst { it.id == state.selectedGame?.id }.coerceAtLeast(0)
-            when {
-                layoutMode == GameBrowseLayoutMode.COVERFLOW_3D -> {
-                    coordinator.setPageSearchBarFocused(true)
-                }
-                layoutMode == GameBrowseLayoutMode.POSTER_GRID -> {
-                    if (games.isEmpty() || currentIdx < 4) {
-                        coordinator.setPageSearchBarFocused(true)
-                    } else {
+            when (layoutMode) {
+                GameBrowseLayoutMode.COVERFLOW_3D -> Unit
+                GameBrowseLayoutMode.POSTER_GRID -> {
+                    if (games.isNotEmpty() && currentIdx >= 4) {
                         moveGameSelection(0, -1, 4)
                     }
                 }
-                else -> {
-                    if (games.isEmpty() || currentIdx == 0) {
-                        coordinator.setPageSearchBarFocused(true)
-                    } else {
+                GameBrowseLayoutMode.COMPACT_LIST -> {
+                    if (games.isNotEmpty() && currentIdx > 0) {
                         moveGameSelection(0, -1, 1)
                     }
                 }
@@ -829,9 +817,7 @@ private fun InfinityViewModel.handleRommGamepad(
                 GameBrowseLayoutMode.POSTER_GRID -> romIdx < 4
                 GameBrowseLayoutMode.COMPACT_LIST -> romIdx == 0
             }
-            if (roms.isEmpty() || topEdge) {
-                coordinator.setPageSearchBarFocused(true)
-            } else {
+            if (roms.isNotEmpty() && !topEdge) {
                 val step = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) 4 else 1
                 selectRommRom(roms[(romIdx - step).coerceAtLeast(0)].id)
             }

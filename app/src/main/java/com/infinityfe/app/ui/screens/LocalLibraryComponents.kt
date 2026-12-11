@@ -912,8 +912,10 @@ fun GameListView(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                horizontal = UiTokens.GameListHorizontalInset,
-                vertical = UiTokens.GameListVerticalPadding
+                start = UiTokens.GameListHorizontalInset,
+                end = UiTokens.GameListHorizontalInset,
+                top = UiTokens.GameListVerticalPadding,
+                bottom = 26.dp
             ),
             verticalArrangement = Arrangement.spacedBy(UiTokens.GameListItemSpacing),
             modifier = Modifier

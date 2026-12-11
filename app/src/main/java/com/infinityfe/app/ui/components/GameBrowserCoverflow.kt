@@ -96,6 +96,7 @@ import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.ui.screens.rommImageRequest
 import com.infinityfe.app.ui.theme.ConsoleMotion
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
@@ -1017,14 +1018,14 @@ fun HolographicGamePosterGrid(
     }
     LaunchedEffect(selectedIdx, games.size) {
         if (games.isNotEmpty() && selectedIdx in games.indices) {
-            runCatching { gridState.animateScrollToItem(selectedIdx) }
+            gridState.smartCenterScrollToItem(selectedIdx)
         }
     }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 118.dp),
         state = gridState,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
@@ -1070,14 +1071,14 @@ fun HolographicRommPosterGrid(
     }
     LaunchedEffect(selectedIdx, roms.size) {
         if (roms.isNotEmpty() && selectedIdx in roms.indices) {
-            runCatching { gridState.animateScrollToItem(selectedIdx) }
+            gridState.smartCenterScrollToItem(selectedIdx)
         }
     }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 118.dp),
         state = gridState,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier

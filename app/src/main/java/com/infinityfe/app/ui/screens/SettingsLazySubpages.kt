@@ -797,8 +797,10 @@ internal fun SettingsLazyDetailSubcategory(
         LazyColumn(
             state = lazyListState,
             contentPadding = PaddingValues(
-                horizontal = UiTokens.SettingsListHorizontalPadding,
-                vertical = UiTokens.SettingsListVerticalPadding
+                start = UiTokens.SettingsListHorizontalPadding,
+                end = UiTokens.SettingsListHorizontalPadding,
+                top = UiTokens.SettingsListVerticalPadding,
+                bottom = 26.dp
             ),
             verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing),
             modifier = Modifier.fillMaxSize()

@@ -5,6 +5,10 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
@@ -62,6 +66,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -131,11 +136,19 @@ import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.HeaderShortcutIconButton
+import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.UiTokens
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.AppQuickActionItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -911,11 +924,22 @@ fun AppDrawerSheetContent(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val coord = uiState.coordinator
     val assignSlot = coord.appDrawerAssigningDockSlot
     val isControllerFocused = coord.appDrawerControllerFocused
     val dockSlots = uiState.settings.bottomDockPackages
     val searchQuery = coord.appDrawerSearchQuery
+    val glyphs = remember(uiState.settings.buttonGlyphStyle) {
+        buttonGlyphsFor(uiState.settings.buttonGlyphStyle)
+    }
+    val glyphGeneration = uiState.settings.resolvedGlyphGeneration
+    var manualSearchExpanded by remember { mutableStateOf(false) }
+    val searchVisible = manualSearchExpanded ||
+        searchQuery.isNotBlank() ||
+        coord.activeTextEditId == "app_drawer_search" ||
+        (isControllerFocused && coord.pageSearchBarFocused)
+
     val visibleApps = remember(uiState.androidApps, searchQuery) {
         visibleAppDrawerApps(uiState.androidApps, searchQuery)
     }
@@ -937,40 +961,82 @@ fun AppDrawerSheetContent(
         }
     }
 
-    Surface(
-        color = InfinityColors.ObsidianBase.copy(alpha = 0.96f),
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+    val drawerShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    Box(
         modifier = modifier
             .fillMaxSize()
+            .clip(drawerShape)
+            .background(Color(0xFF06080E).copy(alpha = 0.96f))
+            .neonAmbientBackdrop(accent = accent)
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        accent.copy(alpha = 0.42f),
+                        secondaryAccent.copy(alpha = 0.18f),
+                        InfinityColors.HairlineBorder.copy(alpha = 0.35f)
+                    )
+                ),
+                shape = drawerShape
+            )
+            .testTag("app_drawer_sheet")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header
+            // Smoked OLED Glass Header with Top-Right Search Icon Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(InfinityColors.SurfaceObsidian)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Rounded.Apps, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (assignSlot != null) {
-                            "Pin App to Shortcut ${assignSlot + 1}"
-                        } else {
-                            "All Apps"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF0D111C).copy(alpha = 0.88f),
+                                Color(0xFF080B12).copy(alpha = 0.62f)
+                            )
+                        )
                     )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                InfinityIconBadge(
+                    icon = Icons.Rounded.Apps,
+                    accent = accent,
+                    size = 34.dp,
+                    iconSize = 18.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (assignSlot != null) {
+                                "Pin App to Shortcut ${assignSlot + 1}"
+                            } else {
+                                "All Apps"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = InfinityDisplayFont,
+                                letterSpacing = 0.3.sp
+                            ),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        InfinityPillBadge(
+                            text = "${visibleApps.size}",
+                            accent = accent
+                        )
+                    }
                     Text(
                         text = if (assignSlot != null) {
-                            "Tap or press Confirm on an app to pin it"
+                            "Select an app to pin it to your bottom dock"
                         } else {
-                            "${visibleApps.size} apps • Long-press or Y for screen & shortcut options"
+                            "Long-press an app for screen & dock options"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = InfinityColors.TextSecondary,
@@ -979,146 +1045,233 @@ fun AppDrawerSheetContent(
                     )
                 }
 
-                if (isControllerFocused) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = accent.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = "SEL / B Close",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                // Top-Right Search Shortcut Icon Button (replaces always-visible search bar)
+                HeaderShortcutIconButton(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = "Search Installed Apps",
+                    shortcutGlyph = if (isControllerFocused) glyphs.search else "",
+                    glyphGeneration = glyphGeneration,
+                    accentColor = accent,
+                    isActive = searchVisible,
+                    buttonTestTag = "app_drawer_search_trigger",
+                    onClick = {
+                        onTouchInput()
+                        if (searchVisible) {
+                            manualSearchExpanded = false
+                            if (searchQuery.isNotBlank()) {
+                                onSearchQueryChange("")
+                            }
+                            onEndTextEdit("app_drawer_search")
+                        } else {
+                            manualSearchExpanded = true
+                            onBeginTextEdit("app_drawer_search")
+                        }
+                    }
+                )
+
+                // Smoked-Glass Circular Close Button
+                Surface(
+                    shape = CircleShape,
+                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.80f),
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorderFocus.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            onTouchInput()
+                            onCloseDrawer()
+                        }
+                        .testTag("app_drawer_close_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close App Drawer",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
-
-                IconButton(
-                    onClick = onCloseDrawer,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .focusProperties { canFocus = false }
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close App Drawer", tint = InfinityColors.TextSecondary)
-                }
             }
 
-            // Search bar
-            ControllerSearchBar(
-                fieldId = "app_drawer_search",
-                query = searchQuery,
-                onQueryChange = onSearchQueryChange,
-                placeholder = "Search installed apps...",
-                activeTextEditId = coord.activeTextEditId,
-                onBeginEdit = onBeginTextEdit,
-                onEndEdit = onEndTextEdit,
-                isFocused = isControllerFocused && coord.pageSearchBarFocused,
-                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                onTouchInput = onTouchInput,
+            // Luminous Glass Divider Hairline
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 3.dp)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                accent.copy(alpha = 0.34f),
+                                secondaryAccent.copy(alpha = 0.24f),
+                                Color.Transparent
+                            )
+                        )
+                    )
             )
 
-            // Pinned & Favorites Strip
-            if (pinnedOrFavApps.isNotEmpty()) {
-                Column(
+            // Expandable Search Bar (shown on demand via top-right icon or [Y])
+            AnimatedVisibility(
+                visible = searchVisible,
+                enter = expandVertically(animationSpec = tween(160)) + fadeIn(animationSpec = tween(140)),
+                exit = shrinkVertically(animationSpec = tween(140)) + fadeOut(animationSpec = tween(120))
+            ) {
+                ControllerSearchBar(
+                    fieldId = "app_drawer_search",
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange,
+                    placeholder = "Search installed apps...",
+                    activeTextEditId = coord.activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = { endedId ->
+                        onEndTextEdit(endedId)
+                        if (searchQuery.isBlank()) {
+                            manualSearchExpanded = false
+                        }
+                    },
+                    isFocused = isControllerFocused && coord.pageSearchBarFocused,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    onTouchInput = onTouchInput,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+
+            // Compact Smoked-Glass Pinned & Favorites Strip
+            if (pinnedOrFavApps.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = InfinityColors.GlassSurfaceTop.copy(alpha = 0.62f),
+                    border = BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                accent.copy(alpha = 0.28f),
+                                secondaryAccent.copy(alpha = 0.18f),
+                                InfinityColors.HairlineBorder.copy(alpha = 0.35f)
+                            )
+                        )
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .testTag("app_drawer_pinned_strip")
                 ) {
-                    Text(
-                        text = "PINNED & FAVORITES",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextMuted
-                    )
-                    val deduplicatedPinned = remember(pinnedOrFavApps) { pinnedOrFavApps.distinctBy { it.packageName } }
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .focusProperties { canFocus = false }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        items(
-                            items = deduplicatedPinned,
-                            key = { it.packageName },
-                            contentType = { "pinned_app" }
-                        ) { app ->
-                            val dockSlot = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = InfinityColors.SurfaceObsidian,
-                                border = BorderStroke(
-                                    width = 1.dp,
-                                    brush = Brush.linearGradient(
-                                        listOf(
-                                            accent.copy(alpha = 0.54f),
-                                            InfinityColors.HolographicViolet.copy(alpha = 0.34f)
+                        Text(
+                            text = "PINNED & FAVORITES",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                letterSpacing = 1.1.sp
+                            ),
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.Bold,
+                            color = accent.copy(alpha = 0.88f)
+                        )
+                        val deduplicatedPinned = remember(pinnedOrFavApps) {
+                            pinnedOrFavApps.distinctBy { it.packageName }
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusProperties { canFocus = false }
+                        ) {
+                            items(
+                                items = deduplicatedPinned,
+                                key = { it.packageName },
+                                contentType = { "pinned_app" }
+                            ) { app ->
+                                val dockSlot = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
+                                val pillShape = RoundedCornerShape(11.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(min = 96.dp, max = 148.dp)
+                                        .clip(pillShape)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    InfinityColors.GlassSurfaceTop.copy(alpha = 0.90f),
+                                                    InfinityColors.GlassSurfaceBottom.copy(alpha = 0.94f)
+                                                )
+                                            )
                                         )
-                                    )
-                                ),
-                                modifier = Modifier
-                                    .widthIn(min = 96.dp, max = 140.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .focusProperties { canFocus = false }
-                                    .combinedClickable(
-                                        onClick = {
-                                            if (assignSlot != null) {
-                                                onAssignDockSlot(assignSlot, app.packageName)
-                                            } else {
-                                                onLaunchAppSmart(app.packageName)
+                                        .border(
+                                            width = 1.dp,
+                                            brush = Brush.linearGradient(
+                                                listOf(
+                                                    accent.copy(alpha = 0.50f),
+                                                    secondaryAccent.copy(alpha = 0.30f)
+                                                )
+                                            ),
+                                            shape = pillShape
+                                        )
+                                        .focusProperties { canFocus = false }
+                                        .combinedClickable(
+                                            onClick = {
+                                                onTouchInput()
+                                                if (assignSlot != null) {
+                                                    onAssignDockSlot(assignSlot, app.packageName)
+                                                } else {
+                                                    onLaunchAppSmart(app.packageName)
+                                                }
+                                            },
+                                            onLongClick = {
+                                                onTouchInput()
+                                                onOpenAppActionMenu(app.packageName, dockSlot)
                                             }
-                                        },
-                                        onLongClick = {
-                                            onOpenAppActionMenu(app.packageName, dockSlot)
-                                        }
-                                    )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        )
                                 ) {
-                                    val iconBitmap = remember(app.packageName, app.icon) {
-                                        app.icon?.let { drawableToImageBitmap(it) }
-                                    }
-                                    if (iconBitmap != null) {
-                                        Image(
-                                            bitmap = iconBitmap,
-                                            contentDescription = app.label,
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .clip(RoundedCornerShape(5.dp))
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val iconBitmap = remember(app.packageName, app.icon) {
+                                            app.icon?.let { drawableToImageBitmap(it) }
+                                        }
+                                        if (iconBitmap != null) {
+                                            Image(
+                                                bitmap = iconBitmap,
+                                                contentDescription = app.label,
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SportsEsports,
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = InfinityColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SportsEsports,
-                                            contentDescription = null,
-                                            tint = accent,
-                                            modifier = Modifier.size(18.dp)
-                                        )
                                     }
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = InfinityColors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
                 }
             }
 
-            // All Apps Grid
+            // Glowing Smoked-Glass App Grid
             if (visibleApps.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -1145,13 +1298,15 @@ fun AppDrawerSheetContent(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    val deduplicatedVisible = remember(visibleApps) { visibleApps.distinctBy { it.packageName } }
+                    val deduplicatedVisible = remember(visibleApps) {
+                        visibleApps.distinctBy { it.packageName }
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(gridColumns.coerceIn(4, 7)),
                         state = gridState,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 26.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxSize()
                             .focusProperties { canFocus = false }
@@ -1161,131 +1316,176 @@ fun AppDrawerSheetContent(
                             key = { it.packageName },
                             contentType = { "drawer_app" }
                         ) { app ->
-                        val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
-                        val dockSlotIdx = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
-                        val onBottom = resolveAppLaunchOnBottomScreen(app)
+                            val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
+                            val dockSlotIdx = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
+                            val onBottom = resolveAppLaunchOnBottomScreen(app)
 
-                        ConsoleFocusItem(
-                            focusKey = app.packageName,
-                            isSelected = isSelected,
-                            isControllerMode = isControllerFocused,
-                            accent = accent,
-                            shape = RoundedCornerShape(10.dp),
-                            focusedScale = 1.06f,
-                            containerColor = InfinityColors.ObsidianContainer,
-                            focusedContainerColor = InfinityColors.ObsidianElevated,
-                            canAutoRequestFocus = false,
-                            bringIntoViewOnFocus = true,
-                            onFocused = { onSelectPackage(app.packageName) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusProperties { canFocus = false }
-                                .combinedClickable(
-                                    onClick = {
-                                        onSelectPackage(app.packageName)
-                                        if (assignSlot != null) {
-                                            onAssignDockSlot(assignSlot, app.packageName)
-                                        } else {
-                                            onLaunchAppSmart(app.packageName)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        onOpenAppActionMenu(app.packageName, dockSlotIdx ?: assignSlot)
-                                    }
-                                )
-                        ) {
-                            Box(
+                            ConsoleFocusItem(
+                                focusKey = app.packageName,
+                                isSelected = isSelected,
+                                isControllerMode = isControllerFocused,
+                                accent = accent,
+                                shape = RoundedCornerShape(14.dp),
+                                focusedScale = 1.06f,
+                                containerColor = InfinityColors.GlassSurfaceTop.copy(alpha = 0.84f),
+                                focusedContainerColor = InfinityColors.GlassSurfaceFocusedTop.copy(alpha = 0.96f),
+                                canAutoRequestFocus = false,
+                                bringIntoViewOnFocus = true,
+                                onFocused = { onSelectPackage(app.packageName) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 6.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        val iconBitmap = remember(app.packageName, app.icon) {
-                                            app.icon?.let { drawableToImageBitmap(it) }
+                                    .focusProperties { canFocus = false }
+                                    .combinedClickable(
+                                        onClick = {
+                                            onTouchInput()
+                                            onSelectPackage(app.packageName)
+                                            if (assignSlot != null) {
+                                                onAssignDockSlot(assignSlot, app.packageName)
+                                            } else {
+                                                onLaunchAppSmart(app.packageName)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            onTouchInput()
+                                            onOpenAppActionMenu(app.packageName, dockSlotIdx ?: assignSlot)
                                         }
-                                        if (iconBitmap != null) {
-                                            Image(
-                                                bitmap = iconBitmap,
-                                                contentDescription = app.label,
-                                                modifier = Modifier
-                                                    .size(30.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                            )
-                                        } else {
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = InfinityColors.SurfaceElevated,
-                                                modifier = Modifier.size(30.dp)
+                                    )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .drawBehind {
+                                            if (isSelected) {
+                                                drawCircle(
+                                                    brush = Brush.radialGradient(
+                                                        colors = listOf(
+                                                            accent.copy(alpha = 0.22f),
+                                                            secondaryAccent.copy(alpha = 0.08f),
+                                                            Color.Transparent
+                                                        ),
+                                                        center = Offset(size.width * 0.5f, size.height * 0.36f),
+                                                        radius = size.minDimension * 0.65f
+                                                    ),
+                                                    radius = size.minDimension * 0.65f,
+                                                    center = Offset(size.width * 0.5f, size.height * 0.36f)
+                                                )
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 8.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .background(
+                                                    if (isSelected) {
+                                                        accent.copy(alpha = 0.16f)
+                                                    } else {
+                                                        Color(0xFF0A0D16).copy(alpha = 0.72f)
+                                                    }
+                                                )
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = if (isSelected) {
+                                                        accent.copy(alpha = 0.55f)
+                                                    } else {
+                                                        InfinityColors.HairlineBorder.copy(alpha = 0.55f)
+                                                    },
+                                                    shape = RoundedCornerShape(11.dp)
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            val iconBitmap = remember(app.packageName, app.icon) {
+                                                app.icon?.let { drawableToImageBitmap(it) }
+                                            }
+                                            if (iconBitmap != null) {
+                                                Image(
+                                                    bitmap = iconBitmap,
+                                                    contentDescription = app.label,
+                                                    modifier = Modifier
+                                                        .size(32.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.SportsEsports,
+                                                    contentDescription = null,
+                                                    tint = accent,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Text(
+                                            text = app.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+
+                                        if (uiState.isDualScreenActive || dockSlotIdx != null) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.SportsEsports,
-                                                        contentDescription = null,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
+                                                if (uiState.isDualScreenActive) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = (if (onBottom) accent else InfinityColors.Success).copy(alpha = 0.16f)
+                                                    ) {
+                                                        Text(
+                                                            text = if (onBottom) "BTM" else "TOP",
+                                                            fontSize = 8.5.sp,
+                                                            fontFamily = InfinityMonoFont,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (onBottom) accent else InfinityColors.Success,
+                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (dockSlotIdx != null) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = InfinityColors.Warning.copy(alpha = 0.16f)
+                                                    ) {
+                                                        Text(
+                                                            text = "D${dockSlotIdx + 1}",
+                                                            fontSize = 8.5.sp,
+                                                            fontFamily = InfinityMonoFont,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = InfinityColors.Warning,
+                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
 
-                                    Text(
-                                        text = app.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = InfinityColors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (uiState.isDualScreenActive) {
-                                            Text(
-                                                text = if (onBottom) "BTM" else "TOP",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (onBottom) accent else InfinityColors.Success
-                                            )
-                                        }
-                                        if (dockSlotIdx != null) {
-                                            Text(
-                                                text = "D${dockSlotIdx + 1}",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = InfinityColors.Warning
-                                            )
-                                        }
+                                    if (app.isFavorite) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Favorite,
+                                            contentDescription = "Favorite",
+                                            tint = Color(0xFFF43F5E),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(12.dp)
+                                        )
                                     }
-                                }
-
-                                if (app.isFavorite) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Favorite,
-                                        contentDescription = "Favorite",
-                                        tint = InfinityColors.Danger,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(12.dp)
-                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
             if (isControllerFocused) {
                 ButtonPromptBar(
