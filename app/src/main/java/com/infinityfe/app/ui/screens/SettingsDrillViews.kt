@@ -1,13 +1,5 @@
 package com.infinityfe.app.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,13 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -83,7 +73,6 @@ import com.infinityfe.app.ui.components.SettingsSubcategoryIllustration
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
-import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
@@ -125,11 +114,7 @@ internal fun SettingsCategoriesView(
 
     val categories = SettingsCategory.entries
     val gridColumns = UiTokens.SettingsGridColumns
-    val pageSize = (gridColumns * UiTokens.SettingsGridVisibleRows).coerceAtLeast(1)
-    val pages = remember(categories, pageSize) { categories.chunked(pageSize) }
-    val pageCount = pages.size.coerceAtLeast(1)
-    val focusedIndex = categories.indexOf(coord.focusedSettingsCategory).coerceAtLeast(0)
-    val currentPage = (focusedIndex / pageSize).coerceIn(0, pageCount - 1)
+    val gridState = rememberLazyGridState()
 
     val gridHorizontalSpacing = UiTokens.settingsCategoryGridSpacing(metrics)
     val gridVerticalSpacing = UiTokens.settingsGridVerticalSpacing(metrics)
@@ -149,11 +134,11 @@ internal fun SettingsCategoriesView(
     }
 
     val activeCategory = coord.focusedSettingsCategory
-    val headerSubtitle = remember(activeCategory, currentPage, pageCount, categoryFocusActive) {
+    val headerSubtitle = remember(activeCategory, categoryFocusActive) {
         if (categoryFocusActive) {
             "${activeCategory.label} • ${activeCategory.description}"
         } else {
-            "Page ${currentPage + 1} of $pageCount • ${activeCategory.label}"
+            activeCategory.description
         }
     }
 
@@ -182,26 +167,13 @@ internal fun SettingsCategoriesView(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "• Page ${currentPage + 1} of $pageCount",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1
+                )
                 Text(
                     text = headerSubtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -210,19 +182,6 @@ internal fun SettingsCategoriesView(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-
-            SettingsPageIndicatorDots(
-                pageCount = pageCount,
-                currentPage = currentPage,
-                accent = accent,
-                onSelectPage = { targetPage ->
-                    actions.onTouchInput()
-                    val firstOnPage = pages.getOrNull(targetPage)?.firstOrNull()
-                    if (firstOnPage != null) {
-                        actions.onFocusCategory(firstOnPage)
-                    }
-                }
-            )
 
             Surface(
                 color = InfinityColors.ObsidianCapsule,
@@ -266,111 +225,59 @@ internal fun SettingsCategoriesView(
                 verticalSpacing = gridVerticalSpacing
             )
 
-            AnimatedContent(
-                targetState = currentPage,
-                transitionSpec = {
-                    val forward = targetState > initialState
-                    val slideIn = slideInHorizontally(
-                        animationSpec = tween(220, easing = FastOutSlowInEasing),
-                        initialOffsetX = { fullWidth -> if (forward) fullWidth / 3 else -fullWidth / 3 }
-                    ) + fadeIn(tween(180))
-                    val slideOut = slideOutHorizontally(
-                        animationSpec = tween(200, easing = FastOutSlowInEasing),
-                        targetOffsetX = { fullWidth -> if (forward) -fullWidth / 3 else fullWidth / 3 }
-                    ) + fadeOut(tween(140))
-                    slideIn togetherWith slideOut
-                },
-                label = "settingsCategoryPageSnapTransition",
-                modifier = Modifier.fillMaxSize()
-            ) { pageIdx ->
-                val pageCategories = pages.getOrNull(pageIdx).orEmpty()
-                val pageGridState = rememberLazyGridState()
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(gridColumns),
-                    state = pageGridState,
-                    userScrollEnabled = false,
-                    contentPadding = PaddingValues(
-                        horizontal = gridHorizontalPadding,
-                        vertical = gridVerticalPadding
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(gridHorizontalSpacing),
-                    verticalArrangement = Arrangement.spacedBy(gridVerticalSpacing),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("settings_categories_grid")
-                ) {
-                    items(
-                        items = pageCategories,
-                        key = { it.name },
-                        contentType = { "settings_category_card" }
-                    ) { category ->
-                        val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
-                        SettingsVisualGridCard(
-                            focusKey = "settings_category_card_${category.name}",
-                            label = category.label,
-                            contentDescriptionText = "${category.label}. ${category.description}",
-                            cardColor = accent,
-                            secondaryCardColor = secondaryAccent,
-                            isFocused = isFocused,
-                            isControllerMode = isControllerMode,
-                            canAutoRequestFocus = categoryFocusActive,
-                            onFocused = { actions.onFocusCategory(category) },
-                            onClick = {
-                                actions.onTouchInput()
-                                actions.onSelectCategory(category)
-                            },
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(gridColumns),
+                state = gridState,
+                userScrollEnabled = false,
+                contentPadding = PaddingValues(
+                    horizontal = gridHorizontalPadding,
+                    vertical = gridVerticalPadding
+                ),
+                horizontalArrangement = Arrangement.spacedBy(gridHorizontalSpacing),
+                verticalArrangement = Arrangement.spacedBy(gridVerticalSpacing),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("settings_categories_grid")
+            ) {
+                items(
+                    items = categories,
+                    key = { it.name },
+                    contentType = { "settings_category_card" }
+                ) { category ->
+                    val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
+                    SettingsVisualGridCard(
+                        focusKey = "settings_category_card_${category.name}",
+                        label = category.label,
+                        contentDescriptionText = "${category.label}. ${category.description}",
+                        cardColor = accent,
+                        secondaryCardColor = secondaryAccent,
+                        isFocused = isFocused,
+                        isControllerMode = isControllerMode,
+                        canAutoRequestFocus = categoryFocusActive,
+                        onFocused = { actions.onFocusCategory(category) },
+                        onClick = {
+                            actions.onTouchInput()
+                            actions.onSelectCategory(category)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(cardHeight)
+                            .testTag("settings_category_${category.name.lowercase()}")
+                    ) { activeFocus ->
+                        SettingsCategoryIllustration(
+                            category = category,
+                            accentColor = Color.Unspecified,
+                            isFocused = activeFocus,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(cardHeight)
-                                .testTag("settings_category_${category.name.lowercase()}")
-                        ) { activeFocus ->
-                            SettingsCategoryIllustration(
-                                category = category,
-                                accentColor = Color.Unspecified,
-                                isFocused = activeFocus,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(
-                                        horizontal = if (metrics.isCompactDisplay) 5.dp else 10.dp,
-                                        vertical = if (metrics.isCompactDisplay) 4.dp else 6.dp
-                                    )
-                            )
-                        }
+                                .fillMaxSize()
+                                .padding(
+                                    horizontal = if (metrics.isCompactDisplay) 5.dp else 10.dp,
+                                    vertical = if (metrics.isCompactDisplay) 4.dp else 6.dp
+                                )
+                        )
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SettingsPageIndicatorDots(
-    pageCount: Int,
-    currentPage: Int,
-    accent: Color,
-    onSelectPage: (Int) -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(InfinityColors.ObsidianCapsule)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .testTag("settings_category_page_dots")
-    ) {
-        for (page in 0 until pageCount) {
-            val active = page == currentPage
-            Box(
-                modifier = Modifier
-                    .height(7.dp)
-                    .width(if (active) 20.dp else 7.dp)
-                    .clip(CircleShape)
-                    .background(if (active) accent else InfinityColors.HairlineBorderFocus)
-                    .focusProperties { canFocus = false }
-                    .clickable { onSelectPage(page) }
-                    .testTag("settings_page_dot_${page + 1}")
-            )
         }
     }
 }

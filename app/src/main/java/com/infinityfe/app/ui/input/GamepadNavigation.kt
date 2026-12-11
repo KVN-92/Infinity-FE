@@ -902,14 +902,6 @@ fun handleSettingsGamepadAction(
                 coordinator.moveFocusedSettingsCategoryGrid(deltaRow = 0, deltaCol = 1)
                 true
             }
-            GamepadAction.PREV_PLATFORM -> {
-                coordinator.moveFocusedSettingsCategoryPage(-1)
-                true
-            }
-            GamepadAction.NEXT_PLATFORM -> {
-                coordinator.moveFocusedSettingsCategoryPage(1)
-                true
-            }
             GamepadAction.CONFIRM -> {
                 coordinator.enterSettingsDetailFocus()
                 true
@@ -949,12 +941,20 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
-                        coordinator.jumpSettingsDetail(-1)
-                        true
+                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                            coordinator.jumpSettingsDetail(-1)
+                            true
+                        } else {
+                            false
+                        }
                     }
                     GamepadAction.NEXT_PLATFORM -> {
-                        coordinator.jumpSettingsDetail(1)
-                        true
+                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                            coordinator.jumpSettingsDetail(1)
+                            true
+                        } else {
+                            false
+                        }
                     }
                     GamepadAction.BACK -> {
                         coordinator.navigateSettingsBack()
@@ -989,12 +989,20 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
-                        coordinator.jumpSettingsDetail(-1)
-                        true
+                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                            coordinator.jumpSettingsDetail(-1)
+                            true
+                        } else {
+                            false
+                        }
                     }
                     GamepadAction.NEXT_PLATFORM -> {
-                        coordinator.jumpSettingsDetail(1)
-                        true
+                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                            coordinator.jumpSettingsDetail(1)
+                            true
+                        } else {
+                            false
+                        }
                     }
                     GamepadAction.BACK -> {
                         coordinator.navigateSettingsBack()
@@ -1030,14 +1038,6 @@ fun handleSettingsGamepadAction(
                 }
                 GamepadAction.FAVORITE -> {
                     coordinator.secondaryFocusedSettingsItem()
-                    true
-                }
-                GamepadAction.PREV_PLATFORM -> {
-                    coordinator.cycleSettingsCategoryWhileInDetail(-1)
-                    true
-                }
-                GamepadAction.NEXT_PLATFORM -> {
-                    coordinator.cycleSettingsCategoryWhileInDetail(1)
                     true
                 }
                 GamepadAction.BACK -> {

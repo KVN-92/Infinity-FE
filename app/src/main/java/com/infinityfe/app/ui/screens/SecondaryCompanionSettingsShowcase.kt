@@ -419,7 +419,7 @@ fun SettingsTopShowcasePane(
                 }
             }
 
-            // Translucent Live Visual Preview Card per Section (all 18 Settings Categories)
+            // Translucent Live Visual Preview Card per Section (all 6 Settings Categories)
             AnimatedContent(
                 targetState = focusedCategory,
                 transitionSpec = { ConsoleMotion.crossfadeTransition() },
@@ -427,103 +427,203 @@ fun SettingsTopShowcasePane(
             ) { previewCategory ->
                 when (previewCategory) {
                     SettingsCategory.CONTROLS -> {
-                        val deadzoneFraction = (meta?.deadzoneFraction ?: uiState.settings.analogDeadzone).coerceIn(0.05f, 0.90f)
-                        val deadzonePct = (deadzoneFraction * 100f).toInt()
-                        val glyphStyleLabel = uiState.settings.resolvedGlyphGeneration.shortLabel
-                        InfinityCard(
-                            accent = accent,
-                            isSelected = true,
-                            cornerRadius = 12.dp,
-                            surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        val showLookSwatches = activeSubpage == SettingsSubcategory.APPEARANCE_AND_THEME ||
+                            activeSubpage == SettingsSubcategory.DYNAMIC_BACKDROP_GLOW ||
+                            (activeSubpage == null &&
+                                coord.selectedSettingsCategory == SettingsCategory.CONTROLS &&
+                                coord.focusedSettingsItemIndex in 3..4)
+
+                        if (showLookSwatches) {
+                            val activeHex = meta?.accentHex ?: uiState.settings.fixedAccentHex
+                            InfinityCard(
+                                accent = accent,
+                                cornerRadius = 12.dp,
+                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Canvas(modifier = Modifier.size(54.dp)) {
-                                    val center = Offset(size.width / 2f, size.height / 2f)
-                                    val outerRadius = size.minDimension / 2f - 4.dp.toPx()
-                                    val dzRadius = outerRadius * deadzoneFraction
-                                    drawCircle(
-                                        color = InfinityColors.SurfaceElevated,
-                                        radius = outerRadius,
-                                        center = center
-                                    )
-                                    drawCircle(
-                                        color = InfinityColors.BorderSubtle,
-                                        radius = outerRadius,
-                                        center = center,
-                                        style = Stroke(width = 1.5.dp.toPx())
-                                    )
-                                    drawCircle(
-                                        color = accent.copy(alpha = 0.26f),
-                                        radius = dzRadius,
-                                        center = center
-                                    )
-                                    drawCircle(
-                                        color = accent,
-                                        radius = dzRadius,
-                                        center = center,
-                                        style = Stroke(width = 2.dp.toPx())
-                                    )
-                                    drawLine(
-                                        color = accent.copy(alpha = 0.65f),
-                                        start = Offset(center.x - outerRadius, center.y),
-                                        end = Offset(center.x + outerRadius, center.y),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
-                                    drawLine(
-                                        color = accent.copy(alpha = 0.65f),
-                                        start = Offset(center.x, center.y - outerRadius),
-                                        end = Offset(center.x, center.y + outerRadius),
-                                        strokeWidth = 1.dp.toPx()
-                                    )
+                                val activePresetLabel = if (InfinityColors.isPerPageAuto(activeHex)) {
+                                    "5-Color Auto"
+                                } else {
+                                    CYBERPUNK_THEME_SWATCHES.firstOrNull { (hex, _) ->
+                                        activeHex.equals(hex, ignoreCase = true)
+                                    }?.second ?: activeHex.uppercase()
                                 }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
+                                Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "$glyphStyleLabel Buttons • Stick Rest $deadzonePct%",
+                                            text = if (uiState.settings.dynamicAccentEnabled) {
+                                                "Page Colors • Cover Glow"
+                                            } else {
+                                                "5-Page Colors"
+                                            },
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = InfinityColors.TextPrimary
                                         )
-                                        if (uiState.settings.swapConfirmBackButtons) {
-                                            CompanionBadge(text = "SWAPPED", color = InfinityColors.Warning, filled = false)
-                                        }
+                                        CompanionBadge(
+                                            text = activePresetLabel.uppercase(),
+                                            color = accent,
+                                            filled = true
+                                        )
                                     }
-                                    LinearProgressIndicator(
-                                        progress = { deadzoneFraction },
-                                        color = accent,
-                                        trackColor = InfinityColors.TrackGraphite,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(5.dp)
-                                            .clip(RoundedCornerShape(3.dp))
-                                    )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        CompanionBadge(text = "${glyphs.confirm}: OK", color = accent, filled = true)
-                                        CompanionBadge(text = "${glyphs.back}: Back", color = InfinityColors.TextSecondary, filled = false)
-                                        CompanionBadge(text = "${glyphs.search}: Search", color = InfinityColors.TextSecondary, filled = false)
+                                        CYBERPUNK_THEME_SWATCHES.forEach { (hex, _) ->
+                                            val isAuto = InfinityColors.isPerPageAuto(hex)
+                                            val swatchColor = remember(hex, accent) {
+                                                if (isAuto) accent else DynamicPaletteExtractor.parseColorSafe(hex, accent)
+                                            }
+                                            val selected = if (isAuto) {
+                                                InfinityColors.isPerPageAuto(activeHex)
+                                            } else {
+                                                activeHex.equals(hex, ignoreCase = true)
+                                            }
+                                            val swatchScaleState = animateFloatAsState(
+                                                targetValue = if (selected) 1f else 0.78f,
+                                                animationSpec = ConsoleMotion.FocusSpring,
+                                                label = "companionSwatchScale"
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .graphicsLayer {
+                                                        val s = swatchScaleState.value
+                                                        scaleX = s
+                                                        scaleY = s
+                                                    }
+                                                    .clip(CircleShape)
+                                                    .then(
+                                                        if (isAuto) {
+                                                            Modifier.background(
+                                                                Brush.sweepGradient(
+                                                                    InfinityColors.PrismaticRibbonColors +
+                                                                        InfinityColors.PrismaticRibbonColors.first()
+                                                                )
+                                                            )
+                                                        } else {
+                                                            Modifier.background(swatchColor)
+                                                        }
+                                                    )
+                                            ) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color.Transparent,
+                                                    border = BorderStroke(
+                                                        width = if (selected) 2.dp else 1.dp,
+                                                        color = if (selected) InfinityColors.TextPrimary else InfinityColors.HairlineBorder
+                                                    ),
+                                                    modifier = Modifier.fillMaxSize()
+                                                ) {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            val deadzoneFraction = (meta?.deadzoneFraction ?: uiState.settings.analogDeadzone).coerceIn(0.05f, 0.90f)
+                            val deadzonePct = (deadzoneFraction * 100f).toInt()
+                            val glyphStyleLabel = uiState.settings.resolvedGlyphGeneration.shortLabel
+                            InfinityCard(
+                                accent = accent,
+                                isSelected = true,
+                                cornerRadius = 12.dp,
+                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Canvas(modifier = Modifier.size(54.dp)) {
+                                        val center = Offset(size.width / 2f, size.height / 2f)
+                                        val outerRadius = size.minDimension / 2f - 4.dp.toPx()
+                                        val dzRadius = outerRadius * deadzoneFraction
+                                        drawCircle(
+                                            color = InfinityColors.SurfaceElevated,
+                                            radius = outerRadius,
+                                            center = center
+                                        )
+                                        drawCircle(
+                                            color = InfinityColors.BorderSubtle,
+                                            radius = outerRadius,
+                                            center = center,
+                                            style = Stroke(width = 1.5.dp.toPx())
+                                        )
+                                        drawCircle(
+                                            color = accent.copy(alpha = 0.26f),
+                                            radius = dzRadius,
+                                            center = center
+                                        )
+                                        drawCircle(
+                                            color = accent,
+                                            radius = dzRadius,
+                                            center = center,
+                                            style = Stroke(width = 2.dp.toPx())
+                                        )
+                                        drawLine(
+                                            color = accent.copy(alpha = 0.65f),
+                                            start = Offset(center.x - outerRadius, center.y),
+                                            end = Offset(center.x + outerRadius, center.y),
+                                            strokeWidth = 1.dp.toPx()
+                                        )
+                                        drawLine(
+                                            color = accent.copy(alpha = 0.65f),
+                                            start = Offset(center.x, center.y - outerRadius),
+                                            end = Offset(center.x, center.y + outerRadius),
+                                            strokeWidth = 1.dp.toPx()
+                                        )
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "$glyphStyleLabel Buttons • Stick Rest $deadzonePct%",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InfinityColors.TextPrimary
+                                            )
+                                            if (uiState.settings.swapConfirmBackButtons) {
+                                                CompanionBadge(text = "SWAPPED", color = InfinityColors.Warning, filled = false)
+                                            }
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { deadzoneFraction },
+                                            color = accent,
+                                            trackColor = InfinityColors.TrackGraphite,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                                .clip(RoundedCornerShape(3.dp))
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            CompanionBadge(text = "${glyphs.confirm}: OK", color = accent, filled = true)
+                                            CompanionBadge(text = "${glyphs.back}: Back", color = InfinityColors.TextSecondary, filled = false)
+                                            CompanionBadge(text = "${glyphs.search}: Search", color = InfinityColors.TextSecondary, filled = false)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
 
-                    SettingsCategory.DISPLAY,
-                    SettingsCategory.BOTTOM_DOCK -> {
+                    SettingsCategory.DISPLAY -> {
                         val activeSlotCount = normalizeBottomDockSlotCount(uiState.settings.bottomDockSlotCount)
                         val dockApps = uiState.settings.bottomDockPackages
                         val modeEnum = uiState.settings.screenMode
@@ -547,7 +647,7 @@ fun SettingsTopShowcasePane(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Screens & $activeSlotCount Shortcut Slots",
+                                        text = "Screens & $activeSlotCount Shortcut Spots",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = InfinityColors.TextPrimary
@@ -652,104 +752,7 @@ fun SettingsTopShowcasePane(
                         }
                     }
 
-                    SettingsCategory.THEME_VISUALS -> {
-                        val activeHex = meta?.accentHex ?: uiState.settings.fixedAccentHex
-                        InfinityCard(
-                            accent = accent,
-                            cornerRadius = 12.dp,
-                            surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val activePresetLabel = if (InfinityColors.isPerPageAuto(activeHex)) {
-                                "5-Color Auto"
-                            } else {
-                                CYBERPUNK_THEME_SWATCHES.firstOrNull { (hex, _) ->
-                                    activeHex.equals(hex, ignoreCase = true)
-                                }?.second ?: activeHex.uppercase()
-                            }
-                            Column(modifier = Modifier.padding(9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = if (uiState.settings.dynamicAccentEnabled) {
-                                            "Theme Colors • Cover Glow"
-                                        } else {
-                                            "5-Color Theme"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InfinityColors.TextPrimary
-                                    )
-                                    CompanionBadge(
-                                        text = activePresetLabel.uppercase(),
-                                        color = accent,
-                                        filled = true
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    CYBERPUNK_THEME_SWATCHES.forEach { (hex, _) ->
-                                        val isAuto = InfinityColors.isPerPageAuto(hex)
-                                        val swatchColor = remember(hex, accent) {
-                                            if (isAuto) accent else DynamicPaletteExtractor.parseColorSafe(hex, accent)
-                                        }
-                                        val selected = if (isAuto) {
-                                            InfinityColors.isPerPageAuto(activeHex)
-                                        } else {
-                                            activeHex.equals(hex, ignoreCase = true)
-                                        }
-                                        val swatchScaleState = animateFloatAsState(
-                                            targetValue = if (selected) 1f else 0.78f,
-                                            animationSpec = ConsoleMotion.FocusSpring,
-                                            label = "companionSwatchScale"
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .graphicsLayer {
-                                                    val s = swatchScaleState.value
-                                                    scaleX = s
-                                                    scaleY = s
-                                                }
-                                                .clip(CircleShape)
-                                                .then(
-                                                    if (isAuto) {
-                                                        Modifier.background(
-                                                            Brush.sweepGradient(
-                                                                InfinityColors.PrismaticRibbonColors +
-                                                                    InfinityColors.PrismaticRibbonColors.first()
-                                                            )
-                                                        )
-                                                    } else {
-                                                        Modifier.background(swatchColor)
-                                                    }
-                                                )
-                                        ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = Color.Transparent,
-                                                border = BorderStroke(
-                                                    width = if (selected) 2.dp else 1.dp,
-                                                    color = if (selected) InfinityColors.TextPrimary else InfinityColors.HairlineBorder
-                                                ),
-                                                modifier = Modifier.fillMaxSize()
-                                            ) {}
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    SettingsCategory.ACCOUNTS,
-                    SettingsCategory.RETROACHIEVEMENTS,
-                    SettingsCategory.ARTWORK_SCRAPERS -> {
+                    SettingsCategory.ACCOUNTS -> {
                         val hasScraperKeys = uiState.settings.steamGridDbApiKey.isNotBlank() ||
                             uiState.settings.screenScraperUser.isNotBlank()
                         Row(
@@ -773,7 +776,7 @@ fun SettingsTopShowcasePane(
                                 modifier = Modifier.weight(1f)
                             )
                             CompanionStatCard(
-                                label = "Cover Finder",
+                                label = "Covers",
                                 value = if (hasScraperKeys) "Custom" else "Automatic",
                                 color = accent,
                                 icon = Icons.Rounded.Image,
@@ -783,7 +786,6 @@ fun SettingsTopShowcasePane(
                         }
                     }
 
-                    SettingsCategory.ROM_FOLDERS,
                     SettingsCategory.LIBRARY -> {
                         val populatedCount = uiState.platforms.count { it.gameCount > 0 }
                         val customFolders = uiState.platforms.count {
@@ -803,17 +805,17 @@ fun SettingsTopShowcasePane(
                                 modifier = Modifier.weight(1f)
                             )
                             CompanionStatCard(
-                                label = "Systems",
+                                label = "Consoles",
                                 value = "$populatedCount / ${uiState.platforms.size}",
                                 color = accent,
                                 icon = Icons.Rounded.SportsEsports,
                                 iconTint = accent,
-                                badgeText = "SYSTEM",
+                                badgeText = "ACTIVE",
                                 surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
                                 modifier = Modifier.weight(1f)
                             )
                             CompanionStatCard(
-                                label = "Custom Paths",
+                                label = "Custom Folders",
                                 value = "$customFolders",
                                 color = accent,
                                 icon = Icons.Rounded.Memory,
@@ -824,49 +826,22 @@ fun SettingsTopShowcasePane(
                         }
                     }
 
-                    SettingsCategory.EMULATORS,
-                    SettingsCategory.ANDROID_APPS -> {
+                    SettingsCategory.EMULATORS -> {
                         val explicitEmuCount = uiState.platforms.count { it.platform.defaultEmulatorId != null }
                         val scan = uiState.emulatorScanResult
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            CompanionStatCard(
-                                label = "Built-In Players",
-                                value = "${scan.detectedCoreCount}",
-                                color = if (scan.detectedCoreCount > 0) InfinityColors.Success else InfinityColors.TextMuted,
-                                icon = Icons.Rounded.Memory,
-                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompanionStatCard(
-                                label = "Apps",
-                                value = "${uiState.androidApps.size}",
-                                color = accent,
-                                icon = Icons.Rounded.SportsEsports,
-                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompanionStatCard(
-                                label = "Chosen",
-                                value = "$explicitEmuCount",
-                                color = accent,
-                                icon = Icons.Rounded.CheckCircle,
-                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    SettingsCategory.LAUNCHER_SETUP,
-                    SettingsCategory.PERMISSIONS_ROLES,
-                    SettingsCategory.BACKUPS_VAULT -> {
                         val perms = uiState.systemPermissions
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
+                            CompanionStatCard(
+                                label = "Game Players",
+                                value = "${scan.detectedCoreCount + scan.detectedStandaloneCount}",
+                                color = if (scan.detectedCoreCount + scan.detectedStandaloneCount > 0) InfinityColors.Success else InfinityColors.TextMuted,
+                                icon = Icons.Rounded.Memory,
+                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
+                                modifier = Modifier.weight(1f)
+                            )
                             CompanionStatCard(
                                 label = "Permissions",
                                 value = "${perms.grantedCount}/${perms.totalCount}",
@@ -876,61 +851,16 @@ fun SettingsTopShowcasePane(
                                 modifier = Modifier.weight(1f)
                             )
                             CompanionStatCard(
-                                label = "Home Screen",
-                                value = if (uiState.isDefaultHomeLauncher) "Active" else "Not Set",
-                                color = if (uiState.isDefaultHomeLauncher) accent else InfinityColors.TextMuted,
+                                label = "Custom Picks",
+                                value = "$explicitEmuCount",
+                                color = accent,
                                 icon = Icons.Rounded.SportsEsports,
                                 surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
                                 modifier = Modifier.weight(1f)
                             )
-                            CompanionStatCard(
-                                label = "Lockbox",
-                                value = "Protected",
-                                color = InfinityColors.SettingsAccent,
-                                icon = Icons.Rounded.Memory,
-                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
 
-                    SettingsCategory.DOWNLOADS_NETWORK -> {
-                        val activeCount = uiState.downloads.count {
-                            it.entity.status == "DOWNLOADING" || it.entity.status == "QUEUED"
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            CompanionStatCard(
-                                label = "Wi-Fi",
-                                value = if (telemetry.isWifiConnected) "Online" else "Offline",
-                                color = if (telemetry.isWifiConnected) InfinityColors.Success else InfinityColors.Danger,
-                                icon = Icons.Rounded.CloudDownload,
-                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompanionStatCard(
-                                label = "Downloading",
-                                value = "$activeCount active",
-                                color = accent,
-                                icon = Icons.Rounded.Storage,
-                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompanionStatCard(
-                                label = "Total Items",
-                                value = "${uiState.downloads.size}",
-                                color = InfinityColors.DownloadsAccent,
-                                icon = Icons.Rounded.Equalizer,
-                                surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-
-                    SettingsCategory.DEVICE_TELEMETRY,
-                    SettingsCategory.DIAGNOSTICS_LOGS,
                     SettingsCategory.ABOUT -> {
                         val crashOrErrorCount = uiState.diagnosticLogs.count {
                             it.category == LogCategory.CRASH || it.level == LogLevel.ERROR
@@ -948,15 +878,15 @@ fun SettingsTopShowcasePane(
                                 modifier = Modifier.weight(1f)
                             )
                             CompanionStatCard(
-                                label = "Error Logs",
-                                value = if (crashOrErrorCount == 0) "Clean" else "$crashOrErrorCount errs",
+                                label = "Problems",
+                                value = if (crashOrErrorCount == 0) "Clean" else "$crashOrErrorCount",
                                 color = if (crashOrErrorCount == 0) InfinityColors.SettingsAccent else InfinityColors.Danger,
                                 icon = Icons.Rounded.BugReport,
                                 surfaceAlpha = COMPANION_CARD_SURFACE_ALPHA,
                                 modifier = Modifier.weight(1f)
                             )
                             CompanionStatCard(
-                                label = "Events",
+                                label = "Activity",
                                 value = "${uiState.diagnosticLogs.size}",
                                 color = accent,
                                 icon = Icons.Rounded.Equalizer,

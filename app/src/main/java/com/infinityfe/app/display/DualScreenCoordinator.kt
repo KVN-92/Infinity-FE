@@ -162,7 +162,7 @@ data class DualScreenUiState(
     val selectedPlannedAchievementId: Int? = null,
     val selectedSettingsCategory: SettingsCategory? = null,
     val selectedSettingsSubcategory: SettingsSubcategory? = null,
-    val focusedSettingsCategory: SettingsCategory = SettingsCategory.ROM_FOLDERS,
+    val focusedSettingsCategory: SettingsCategory = SettingsCategory.LIBRARY,
     val settingsCategoryGridColumns: Int = 3,
     val settingsDetailFocused: Boolean = false,
     val isSettingsSearchOpen: Boolean = false,

@@ -323,10 +323,10 @@ internal fun SettingsSearchOverlay(
                 }
 
                 ControllerTextFieldRow(
-                    label = "Filter all 108 Settings",
+                    label = "Search all ${SettingsSubcategory.entries.size} Settings",
                     value = query,
                     onValueChange = { next -> actions.onSetSettingsSearchQuery(next) },
-                    placeholder = "Type keyword (e.g. emulator, dock, Wi-Fi, logs, achievements)",
+                    placeholder = "Type a word (e.g. players, bottom bar, Wi-Fi, logs, trophies)",
                     fieldId = "settings_global_search",
                     activeTextEditId = coord.activeTextEditId,
                     isFocused = isControllerMode && coord.activeTextEditId == "settings_global_search",

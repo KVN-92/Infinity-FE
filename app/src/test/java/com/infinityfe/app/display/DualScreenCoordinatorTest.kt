@@ -223,13 +223,13 @@ class DualScreenCoordinatorTest {
         assertEquals(202, coordinator.state.value.selectedRaAchievementId)
         assertEquals(303, coordinator.state.value.selectedPlannedAchievementId)
 
-        assertEquals(SettingsCategory.ROM_FOLDERS, coordinator.state.value.focusedSettingsCategory)
-        coordinator.moveFocusedSettingsCategory(1)
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        coordinator.moveFocusedSettingsCategory(1)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
         coordinator.enterSettingsDetailFocus()
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         coordinator.setSettingsDetailItemCount(6)
         coordinator.moveSettingsDetailFocus(1)
@@ -238,14 +238,14 @@ class DualScreenCoordinatorTest {
         coordinator.activateFocusedSettingsItem()
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
 
-        // L1/R1 flips categories while staying focused in subcategories and keeping row memory
+        // Coordinator helper preserves per-category row memory
         coordinator.cycleSettingsCategoryWhileInDetail(1)
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
         coordinator.cycleSettingsCategoryWhileInDetail(-1)
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
         assertTrue(coordinator.navigateSettingsBack())
@@ -461,23 +461,23 @@ class DualScreenCoordinatorTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // State 1: Categories root (default XBOX uses LB/RB and omits Back at page root)
+        // State 1: Categories root (single 3x2 grid omits LB/RB and omits Back at page root)
         val rootPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertFalse(rootPrompts.any { it.key == "L2/R2" })
         assertFalse(rootPrompts.any { it.key == "B" })
+        assertFalse(rootPrompts.any { it.key == "LB/RB" })
         assertEquals("Open", rootPrompts.first { it.highlighted }.label)
-        assertTrue(rootPrompts.any { it.key == "LB/RB" && it.label == "Page" })
         assertTrue(rootPrompts.any { it.key == "Y" && it.label == "Search" })
         assertTrue(rootPrompts.any { it.key == "View" && it.label == "Apps" })
 
-        // State 2: Subcategories panel focused
+        // State 2: Subcategories panel focused (single 3x2 grid omits LB/RB and includes Back)
         coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
         val inlinePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Open", inlinePrompts.first { it.highlighted }.label)
-        assertTrue(inlinePrompts.any { it.key == "LB/RB" && it.label == "Group" })
+        assertFalse(inlinePrompts.any { it.key == "LB/RB" })
         assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Back" })
 
-        // State 3: Option Menu focused (lazy list shows LB/RB Filter + Y Search)
+        // State 3: Option Menu focused (filterable lazy list shows LB/RB Filter + Y Search)
         coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
         val subpagePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Select", subpagePrompts.first { it.highlighted }.label)
@@ -1037,7 +1037,7 @@ class DualScreenCoordinatorTest {
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
         val categoryPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertTrue(categoryPrompts.any { it.key == "LB/RB" && it.label == "Group" })
+        assertFalse(categoryPrompts.any { it.key == "LB/RB" })
 
         coordinator.selectSettingsSubcategory(SettingsSubcategory.ANALOG_SENSITIVITY)
         coordinator.setFocusedSettingsItemMeta(
@@ -1424,21 +1424,21 @@ class DualScreenCoordinatorTest {
 
     @Test
     fun permissionsSubcategoryAndStatusSummaryWorkInThreeTierSettings() {
-        assertTrue(SettingsSubcategory.SYSTEM_PERMISSIONS in SettingsCategory.PERMISSIONS_ROLES.subcategories)
-        assertEquals(SettingsCategory.PERMISSIONS_ROLES, SettingsCategory.parentOf(SettingsSubcategory.SYSTEM_PERMISSIONS))
+        assertTrue(SettingsSubcategory.SYSTEM_PERMISSIONS in SettingsCategory.EMULATORS.subcategories)
+        assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.SYSTEM_PERMISSIONS))
 
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_PERMISSIONS)
-        assertEquals(SettingsCategory.PERMISSIONS_ROLES, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsSubcategory.SYSTEM_PERMISSIONS, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
         assertTrue(coordinator.navigateSettingsBack())
-        assertEquals(SettingsCategory.PERMISSIONS_ROLES, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(
-            SettingsCategory.PERMISSIONS_ROLES.subcategories.indexOf(SettingsSubcategory.SYSTEM_PERMISSIONS),
+            SettingsCategory.EMULATORS.subcategories.indexOf(SettingsSubcategory.SYSTEM_PERMISSIONS),
             coordinator.state.value.focusedSettingsItemIndex
         )
 
@@ -1466,7 +1466,7 @@ class DualScreenCoordinatorTest {
             "perm_battery"
         ).forEach { key ->
             val guide = plainEnglishGuideFor(
-                category = SettingsCategory.PERMISSIONS_ROLES,
+                category = SettingsCategory.EMULATORS,
                 subcategory = SettingsSubcategory.SYSTEM_PERMISSIONS,
                 focusedMeta = FocusedSettingsItemMeta(
                     key = key,

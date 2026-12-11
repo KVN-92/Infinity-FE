@@ -42,7 +42,6 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
-import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
@@ -626,32 +625,14 @@ private fun SettingsSubcategoryContent(
 
         SettingsSubcategory.PLATFORM_FOLDERS,
         SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
-        SettingsSubcategory.HIDDEN_SYSTEM_APPS,
-        SettingsSubcategory.PINNED_ANDROID_GAMES,
         SettingsSubcategory.CUSTOM_APP_FOLDERS,
-        SettingsSubcategory.DIAGNOSTICS_LOGS,
-        SettingsSubcategory.EMULATOR_LAUNCH_LOGS,
-        SettingsSubcategory.SCANNER_SCRAPER_LOGS,
-        SettingsSubcategory.CLOUD_SYNC_LOGS -> {
-            val initialAppFilter = when (subcategory) {
-                SettingsSubcategory.HIDDEN_SYSTEM_APPS -> InstalledAppScopeFilter.HIDDEN
-                SettingsSubcategory.PINNED_ANDROID_GAMES -> InstalledAppScopeFilter.GAMES_PINNED
-                else -> InstalledAppScopeFilter.ALL
-            }
-            val initialLogFilter = when (subcategory) {
-                SettingsSubcategory.EMULATOR_LAUNCH_LOGS -> LogCategory.LAUNCH
-                SettingsSubcategory.SCANNER_SCRAPER_LOGS -> LogCategory.SCAN
-                SettingsSubcategory.CLOUD_SYNC_LOGS -> LogCategory.ROMM
-                else -> null
-            }
+        SettingsSubcategory.DIAGNOSTICS_LOGS -> {
             SettingsLazyDetailSubcategory(
                 subcategory = subcategory,
                 uiState = uiState,
                 actions = actions,
                 isActivePane = isActivePane,
                 modalOverlayActive = modalOverlayActive,
-                initialAppFilter = initialAppFilter,
-                initialLogFilter = initialLogFilter,
                 onShowCreateFolder = onShowCreateFolder,
                 onEditFolder = onEditFolder,
                 onPickFolderApps = onPickFolderApps,
@@ -662,11 +643,8 @@ private fun SettingsSubcategoryContent(
         }
 
         SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
-        SettingsSubcategory.DOCK_SLOTS_1_TO_3,
-        SettingsSubcategory.DOCK_SLOTS_4_TO_6,
         SettingsSubcategory.DISPLAY_DIAGNOSTICS,
         SettingsSubcategory.ROMM_ACCOUNT,
-        SettingsSubcategory.ROMM_TOKEN_AUTH,
         SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT,
         SettingsSubcategory.ARTWORK_SCRAPERS,
         SettingsSubcategory.STEAMGRIDDB_SCRAPER -> {
@@ -707,18 +685,6 @@ private fun SettingsSubcategoryContent(
         SettingsSubcategory.ABOUT_CRASH_LOGS,
         SettingsSubcategory.ABOUT_STORAGE_HEALTH -> {
             SettingsOptionMenuPane(
-                subcategory = subcategory,
-                uiState = uiState,
-                actions = actions,
-                isActivePane = isActivePane,
-                modalOverlayActive = modalOverlayActive,
-                onRequestConfirm = onRequestConfirm,
-                modifier = modifier
-            )
-        }
-
-        else -> {
-            SettingsExpandedSubmenuPane(
                 subcategory = subcategory,
                 uiState = uiState,
                 actions = actions,

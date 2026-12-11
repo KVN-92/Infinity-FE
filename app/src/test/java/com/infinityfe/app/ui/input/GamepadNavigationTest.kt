@@ -28,45 +28,38 @@ class GamepadNavigationTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // Root: Level 1 Settings 3x2 Paginated 2D Grid (3 columns × 2 rows = 6 per page × 3 pages = 18 categories)
-        // Page 1 Row 0: ROM_FOLDERS(0), LIBRARY(1), EMULATORS(2)
-        // Page 1 Row 1: DISPLAY(3), BOTTOM_DOCK(4), CONTROLS(5)
+        // Root: Level 1 Settings single locked 3x2 Grid (3 columns × 2 rows = 6 categories)
+        // Row 0: LIBRARY(0), DISPLAY(1), ACCOUNTS(2)
+        // Row 1: EMULATORS(3), CONTROLS(4), ABOUT(5)
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.ROM_FOLDERS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.BOTTOM_DOCK, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
-        assertEquals(SettingsCategory.ROM_FOLDERS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
-        // R1/L1 snaps cleanly page-by-page across Page 1 (ROM_FOLDERS) -> Page 2 (THEME_VISUALS) -> Page 3 (PERMISSIONS_ROLES) -> wrap Page 1
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.THEME_VISUALS, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.PERMISSIONS_ROLES, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.ROM_FOLDERS, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
-        assertEquals(SettingsCategory.PERMISSIONS_ROLES, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.ROM_FOLDERS, coordinator.state.value.focusedSettingsCategory)
+        // L1/R1 are inactive on Level 1 Categories (only active inside Level 3 menus with filter tabs)
+        assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
-        // Move right to ACCOUNTS on Page 2 via R1 + D-pad RIGHT × 2
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        // Move right to ACCOUNTS (index 2) via D-pad RIGHT × 2
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
 
-        // Compact 2-column check: DOWN moves by 2 columns safely, UP restores
+        // Compact 2-column check: DOWN from ACCOUNTS(2) moves by 2 columns to CONTROLS(4), UP restores ACCOUNTS(2)
         coordinator.setSettingsCategoryGridColumns(2)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.ARTWORK_SCRAPERS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
         coordinator.setSettingsCategoryGridColumns(3)
@@ -100,30 +93,33 @@ class GamepadNavigationTest {
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
 
-        // L1/R1 cycles categories directly while staying in Level 2 + preserving tile index
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.RETROACHIEVEMENTS, coordinator.state.value.selectedSettingsCategory)
-        assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
-
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
+        // L1/R1 are inactive on Level 2 Subcategories (no multi-page category cycling)
+        assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
 
-        // Opening slide-in Level 3 sub-page (DISPLAY_DIAGNOSTICS = index 4 in DISPLAY) supports L1/R1 filter jumps and B pops back
+        // Level 3 menu WITHOUT filter tabs ignores L1/R1
         coordinator.selectSettingsSubcategory(SettingsSubcategory.DISPLAY_DIAGNOSTICS)
         assertEquals(SettingsSubcategory.DISPLAY_DIAGNOSTICS, coordinator.state.value.selectedSettingsSubcategory)
+        assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
+        assertEquals(0, coordinator.state.value.settingsJumpNonce)
+
+        // Level 3 menu WITH filter tabs (PLATFORM_FOLDERS = index 2 in LIBRARY) triggers L1/R1 filter jump and B pops back
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
+        assertEquals(SettingsSubcategory.PLATFORM_FOLDERS, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(1, coordinator.state.value.settingsJumpNonce)
         assertEquals(1, coordinator.state.value.settingsJumpDelta)
 
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(4, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
 
-        // Global [Y] Settings search jumps straight to any of the 108 Level 3 menus
+        // Global [Y] Settings search jumps straight to any of the 36 Level 3 menus
         coordinator.openSettingsSearch()
         assertTrue(coordinator.state.value.isSettingsSearchOpen)
         coordinator.setSettingsSearchQuery("dock")
@@ -132,25 +128,25 @@ class GamepadNavigationTest {
         coordinator.moveSettingsSearchFocus(1, searchMatches.size)
         coordinator.jumpToSettingsSearchSubcategory(SettingsSubcategory.SECONDARY_BOTTOM_DOCK)
         assertFalse(coordinator.state.value.isSettingsSearchOpen)
-        assertEquals(SettingsCategory.BOTTOM_DOCK, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsSubcategory.SECONDARY_BOTTOM_DOCK, coordinator.state.value.selectedSettingsSubcategory)
 
-        // BACK to Level 2 then BACK to Level 1 grid
+        // BACK to Level 2 (SECONDARY_BOTTOM_DOCK is index 4 in DISPLAY) then BACK to Level 1 grid
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.BOTTOM_DOCK, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(4, coordinator.state.value.focusedSettingsItemIndex)
 
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsCategory.BOTTOM_DOCK, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
-        // Re-entering via CONFIRM restores remembered index 0
+        // Re-entering via CONFIRM restores remembered index 4
         coordinator.setSettingsDetailItemCount(0)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(4, coordinator.state.value.focusedSettingsItemIndex)
     }
 
     @Test

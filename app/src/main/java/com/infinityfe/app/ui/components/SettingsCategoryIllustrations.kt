@@ -38,29 +38,17 @@ internal data class CategoryArtPalette(
 )
 
 internal fun categoryColorTriad(category: SettingsCategory): Triple<Color, Color, Color> = when (category) {
-    SettingsCategory.ROM_FOLDERS -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent, InfinityColors.RaAccent)
     SettingsCategory.LIBRARY -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.LocalLibrarySecondary, InfinityColors.DownloadsAccent)
-    SettingsCategory.EMULATORS -> Triple(InfinityColors.RaAccent, InfinityColors.RaSecondary, InfinityColors.SettingsAccent)
     SettingsCategory.DISPLAY -> Triple(InfinityColors.DownloadsAccent, InfinityColors.DownloadsSecondary, InfinityColors.LocalLibraryAccent)
-    SettingsCategory.BOTTOM_DOCK -> Triple(InfinityColors.DownloadsAccent, InfinityColors.SettingsAccent, InfinityColors.LocalLibraryAccent)
-    SettingsCategory.CONTROLS -> Triple(InfinityColors.LocalLibrarySecondary, InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent)
-    SettingsCategory.THEME_VISUALS -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.RommAccent, InfinityColors.DownloadsAccent)
-    SettingsCategory.ANDROID_APPS -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.LocalLibraryAccent)
     SettingsCategory.ACCOUNTS -> Triple(InfinityColors.RommAccent, InfinityColors.RommSecondary, InfinityColors.DownloadsAccent)
-    SettingsCategory.RETROACHIEVEMENTS -> Triple(InfinityColors.RaAccent, InfinityColors.RaSecondary, InfinityColors.RommAccent)
-    SettingsCategory.ARTWORK_SCRAPERS -> Triple(InfinityColors.RommAccent, InfinityColors.RaAccent, InfinityColors.DownloadsAccent)
-    SettingsCategory.LAUNCHER_SETUP -> Triple(InfinityColors.DownloadsAccent, InfinityColors.SettingsAccent, InfinityColors.RaAccent)
-    SettingsCategory.PERMISSIONS_ROLES -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.RaAccent)
-    SettingsCategory.BACKUPS_VAULT -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent)
-    SettingsCategory.DOWNLOADS_NETWORK -> Triple(InfinityColors.DownloadsAccent, InfinityColors.DownloadsSecondary, InfinityColors.SettingsAccent)
-    SettingsCategory.DEVICE_TELEMETRY -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.RaAccent)
-    SettingsCategory.DIAGNOSTICS_LOGS -> Triple(InfinityColors.RaAccent, InfinityColors.RommAccent, InfinityColors.DownloadsAccent)
+    SettingsCategory.EMULATORS -> Triple(InfinityColors.RaAccent, InfinityColors.RaSecondary, InfinityColors.SettingsAccent)
+    SettingsCategory.CONTROLS -> Triple(InfinityColors.LocalLibrarySecondary, InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent)
     SettingsCategory.ABOUT -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.LocalLibraryAccent)
 }
 
 /**
  * Multi-tone calibrated Canvas illustrations for each of the
- * 18 Level 1 Settings category cards across 3x2 views.
+ * 6 Level 1 Settings category cards in the single 3x2 grid.
  * Scales responsively across 6.0" primary and 3.92" compact displays.
  */
 @Composable
@@ -117,23 +105,11 @@ fun SettingsCategoryIllustration(
         )
 
         when (category) {
-            SettingsCategory.ROM_FOLDERS -> drawRomFoldersCategoryArt(cx, cy, unit, palette)
             SettingsCategory.LIBRARY -> drawLibraryStorageArt(cx, cy, unit, palette)
-            SettingsCategory.EMULATORS -> drawChipAndroidGearArt(cx, cy, unit, palette)
             SettingsCategory.DISPLAY -> drawDualScreenClamshellArt(cx, cy, unit, palette)
-            SettingsCategory.BOTTOM_DOCK -> drawBottomDockCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.CONTROLS -> drawGamepadSwatchesArt(cx, cy, unit, palette)
-            SettingsCategory.THEME_VISUALS -> drawThemeVisualsCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.ANDROID_APPS -> drawAndroidAppsCategoryArt(cx, cy, unit, palette)
             SettingsCategory.ACCOUNTS -> drawCloudTrophyShieldArt(cx, cy, unit, palette)
-            SettingsCategory.RETROACHIEVEMENTS -> drawRetroAchievementsCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.ARTWORK_SCRAPERS -> drawArtworkScrapersCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.LAUNCHER_SETUP -> drawLauncherSetupCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.PERMISSIONS_ROLES -> drawPermissionsRolesCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.BACKUPS_VAULT -> drawBackupsVaultCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.DOWNLOADS_NETWORK -> drawDownloadsNetworkCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.DEVICE_TELEMETRY -> drawDeviceTelemetryCategoryArt(cx, cy, unit, palette)
-            SettingsCategory.DIAGNOSTICS_LOGS -> drawDiagnosticsLogsCategoryArt(cx, cy, unit, palette)
+            SettingsCategory.EMULATORS -> drawChipAndroidGearArt(cx, cy, unit, palette)
+            SettingsCategory.CONTROLS -> drawGamepadSwatchesArt(cx, cy, unit, palette)
             SettingsCategory.ABOUT -> drawAboutDiagnosticsArt(cx, cy, unit, palette)
         }
     }

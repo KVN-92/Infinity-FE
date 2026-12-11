@@ -57,11 +57,11 @@ class ObsidianThemeRedesignTest {
     }
 
     @Test
-    fun settingsMatrixFillsEighteenCategoriesAndOneHundredEightSubcategories() {
-        assertEquals(18, SettingsCategory.entries.size)
-        assertEquals(SettingsCategory.ROM_FOLDERS, SettingsCategory.entries.first())
+    fun settingsMatrixFillsSixCategoriesAndThirtySixSubcategoriesInSingle3x2Grids() {
+        assertEquals(6, SettingsCategory.entries.size)
+        assertEquals(SettingsCategory.LIBRARY, SettingsCategory.entries.first())
         assertEquals(SettingsCategory.ABOUT, SettingsCategory.entries.last())
-        assertEquals(108, SettingsSubcategory.entries.size)
+        assertEquals(36, SettingsSubcategory.entries.size)
         SettingsCategory.entries.forEach { category ->
             assertEquals(
                 "Expected 6 subcategories in ${category.name}",
@@ -75,7 +75,7 @@ class ObsidianThemeRedesignTest {
             )
         }
         val assigned = SettingsCategory.entries.flatMap { it.subcategories }.toSet()
-        assertEquals(108, assigned.size)
+        assertEquals(36, assigned.size)
         assertEquals(SettingsSubcategory.entries.toSet(), assigned)
 
         val dockResults = SettingsSubcategory.search("dock")

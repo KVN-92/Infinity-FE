@@ -242,7 +242,8 @@ internal fun SettingsOptionMenuPane(
                     uiState = uiState,
                     actions = actions,
                     focusScope = focusScope,
-                    glyphs = glyphs
+                    glyphs = glyphs,
+                    onRequestConfirm = onRequestConfirm
                 )
 
                 SettingsSubcategory.EMULATOR_AUTO_SETUP -> EmulatorAutoSetupMenu(
@@ -250,7 +251,8 @@ internal fun SettingsOptionMenuPane(
                     actions = actions,
                     focusScope = focusScope,
                     glyphs = glyphs,
-                    accent = accent
+                    accent = accent,
+                    onRequestConfirm = onRequestConfirm
                 )
 
                 SettingsSubcategory.SYSTEM_PERMISSIONS -> SystemPermissionsMenu(
@@ -501,6 +503,33 @@ private fun StorageAndFoldersMenu(
             }
         )
     }
+
+    ConsoleSettingsSectionHeader(
+        title = "Console Subfolder Layout",
+        subtitle = "Automatically match standard console folders inside your Main Games Folder"
+    )
+    val fSortedFolders = focusScope.item(
+        "lib_sorted_consoles", 40,
+        meta = FocusedSettingsItemMeta(
+            key = "lib_sorted_consoles",
+            title = "Match Standard Console Subfolders",
+            description = "Finds standard console folders like snes, gba, nds, and ps2 inside your Main Games Folder automatically.",
+            currentValue = if (uiState.settings.useSortedConsolesFolder) "On" else "Off",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetUseSortedConsolesFolder(!uiState.settings.useSortedConsolesFolder) }
+    ConsoleToggleRow(
+        title = "Match Standard Console Subfolders",
+        subtitle = "Automatically recognizes standard console folders (snes, gba, ps2, and more)",
+        checked = uiState.settings.useSortedConsolesFolder,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetUseSortedConsolesFolder(it)
+        },
+        isFocused = fSortedFolders,
+        confirmGlyph = glyphs.confirm
+    )
 }
 
 @Composable
@@ -1055,25 +1084,29 @@ private fun EmulatorAutoSetupMenu(
     actions: SettingsActions,
     focusScope: DetailFocusScope,
     glyphs: ButtonGlyphLabels,
-    accent: Color
+    accent: Color,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
     val scan = uiState.emulatorScanResult
-    val scanSummary = "${scan.detectedCoreCount} built-in players • ${scan.detectedStandaloneCount} game player apps"
+    val scanSummary = "${scan.detectedCoreCount} built-in players • ${scan.detectedStandaloneCount} player apps"
+    val manualOverrideCount = remember(uiState.platforms) {
+        uiState.platforms.count { it.platform.defaultEmulatorId != null }
+    }
 
     ConsoleSettingsSectionHeader(
-        title = "Auto-Match Game Players",
-        subtitle = "$scanSummary • RetroArch players matched first, standalone apps next"
+        title = "Auto-Pick Game Players",
+        subtitle = "$scanSummary • Built-in players matched first, standalone apps next"
     )
 
     val fAuto = focusScope.item(
         "emu_auto_detect", 10,
         meta = FocusedSettingsItemMeta(
             key = "emu_auto_detect",
-            title = "Auto-Match Game Players",
-            description = "Checks your device for installed RetroArch game players and matches them to your consoles. Any console left over is matched to standalone apps like Azahar or Dolphin.",
+            title = "Auto-Pick Game Players",
+            description = "Checks your device for installed built-in game players and matches them to your consoles. Any console left over is matched to standalone player apps.",
             currentValue = "${scan.detectedCoreCount} built-in • ${scan.detectedStandaloneCount} apps",
             kind = SettingsControlKind.ACTION,
-            confirmLabel = if (uiState.isScanningEmulators) "Scanning" else "Auto-Match"
+            confirmLabel = if (uiState.isScanningEmulators) "Scanning" else "Auto-Pick"
         )
     ) {
         if (!uiState.isScanningEmulators) {
@@ -1081,18 +1114,18 @@ private fun EmulatorAutoSetupMenu(
         }
     }
     ConsoleActionRow(
-        title = if (uiState.isScanningEmulators) "Finding Game Players..." else "Auto-Match Game Players",
+        title = if (uiState.isScanningEmulators) "Finding Game Players..." else "Auto-Pick Game Players",
         subtitle = if (uiState.isScanningEmulators) {
-            "Looking for installed RetroArch players and game apps..."
+            "Looking for installed game players on your device..."
         } else {
             "$scanSummary • Matches built-in players first, standalone apps next"
         },
-        valueBadge = if (uiState.isScanningEmulators) "Scanning" else "Auto-Match",
+        valueBadge = if (uiState.isScanningEmulators) "Scanning" else "Auto-Pick",
         icon = Icons.Rounded.AutoAwesome,
         isFocused = fAuto,
         enabled = !uiState.isScanningEmulators,
         accent = accent,
-        actionBadgeLabel = "${glyphs.confirm} Auto-Match",
+        actionBadgeLabel = "${glyphs.confirm} Auto-Pick",
         onClick = {
             actions.onTouchInput()
             if (!uiState.isScanningEmulators) {
@@ -1100,6 +1133,76 @@ private fun EmulatorAutoSetupMenu(
             }
         },
         modifier = Modifier.testTag("settings_auto_detect_emulators_btn")
+    )
+
+    ConsoleSettingsSectionHeader(
+        title = "Two-Screen Handoff & Reset",
+        subtitle = "Control bottom-screen handoff for two-screen consoles or clear manual picks"
+    )
+    val fYield = focusScope.item(
+        "emu_auto_yield", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "emu_auto_yield",
+            title = "Step Aside for Two-Screen Games",
+            description = "Automatically hands the bottom screen over when launching DS, 3DS, or Wii U games so both screens belong to your game.",
+            currentValue = if (uiState.settings.autoYieldDualScreenEmulators) "On" else "Off",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetAutoYieldDualScreenEmulators(!uiState.settings.autoYieldDualScreenEmulators) }
+    ConsoleToggleRow(
+        title = "Step Aside for Two-Screen Games",
+        subtitle = "Automatically hands the bottom screen to DS, 3DS, and Wii U games",
+        checked = uiState.settings.autoYieldDualScreenEmulators,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetAutoYieldDualScreenEmulators(it)
+        },
+        isFocused = fYield,
+        confirmGlyph = glyphs.confirm
+    )
+
+    val confirmResetOverrides = {
+        onRequestConfirm(
+            SettingsConfirmRequest(
+                title = "Reset Manual Player Picks",
+                message = "Clear all $manualOverrideCount manual console player choices and go back to automatic player matching?",
+                confirmLabel = "Reset Picks",
+                isDestructive = true,
+                onConfirm = actions.onResetAllPlatformEmulatorOverrides
+            )
+        )
+    }
+    val fResetOverrides = focusScope.item(
+        "emu_reset_overrides", 30,
+        meta = FocusedSettingsItemMeta(
+            key = "emu_reset_overrides",
+            title = "Reset Manual Player Picks",
+            description = "Clears every manual player pick you chose for individual consoles so Infinity picks players automatically again.",
+            currentValue = "$manualOverrideCount custom picks",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Reset"
+        )
+    ) {
+        if (manualOverrideCount > 0) confirmResetOverrides()
+    }
+    ConsoleActionRow(
+        title = "Reset Manual Player Picks",
+        subtitle = if (manualOverrideCount > 0) {
+            "$manualOverrideCount consoles currently use a manual player choice"
+        } else {
+            "All consoles currently use automatic player matching"
+        },
+        valueBadge = "$manualOverrideCount Custom",
+        icon = Icons.Rounded.RestartAlt,
+        isFocused = fResetOverrides,
+        enabled = manualOverrideCount > 0,
+        isDestructive = manualOverrideCount > 0,
+        actionBadgeLabel = "${glyphs.confirm} Reset",
+        onClick = {
+            actions.onTouchInput()
+            if (manualOverrideCount > 0) confirmResetOverrides()
+        }
     )
 }
 
@@ -1463,6 +1566,39 @@ private fun SystemLauncherMenu(
         },
         modifier = Modifier.testTag("settings_default_home_row")
     )
+
+    val perms = uiState.systemPermissions
+    val hasRomFolder = uiState.settings.romRootPath != null || uiState.settings.romRootTreeUri != null
+    val totalPlayers = uiState.emulatorScanResult.detectedCoreCount + uiState.emulatorScanResult.detectedStandaloneCount
+    ConsoleSettingsSectionHeader(
+        title = "Setup Readiness Check",
+        subtitle = "Quick check of permissions, games folder, and game players"
+    )
+    InfinityCard(
+        isHighlighted = false,
+        accent = accent,
+        cornerRadius = 14.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "${perms.grantedCount} of ${perms.totalCount} Phone Permissions Allowed",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = InfinityColors.TextPrimary
+            )
+            Text(
+                text = "Main Games Folder: ${if (hasRomFolder) "Ready" else "Not chosen yet"} • Game Players Found: $totalPlayers",
+                style = MaterialTheme.typography.bodySmall,
+                color = InfinityColors.TextSecondary
+            )
+        }
+    }
 
     ConsoleSettingsSectionHeader(
         title = "About Infinity",

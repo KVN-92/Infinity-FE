@@ -592,11 +592,7 @@ fun contextButtonPromptsFor(
                 meta.opensSubpage -> "Open"
                 else -> "Select"
             }
-            if (isCategoriesLevel) {
-                add(ButtonPrompt(l1r1Key, "Page"))
-            } else if (!isOptionsMenu) {
-                add(ButtonPrompt(l1r1Key, "Group"))
-            } else if (coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
+            if (isOptionsMenu && coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
                 add(ButtonPrompt(l1r1Key, "Filter"))
             }
             add(ButtonPrompt(selectKey, "Apps"))

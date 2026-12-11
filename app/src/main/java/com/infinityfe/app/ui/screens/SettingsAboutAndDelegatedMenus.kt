@@ -33,6 +33,7 @@ import com.infinityfe.app.diagnostics.LogLevel
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.classifyThorDisplay
+import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
@@ -216,6 +217,42 @@ internal fun LibraryVisibilityMenu(
             actions.onTriggerScan()
         }
     )
+
+    val favoriteCount = remember(uiState.allGames) { uiState.allGames.count { it.isFavorite } }
+    ConsoleSettingsSectionHeader(
+        title = "Favorites & Custom Lists",
+        subtitle = "Saved favorites and personal game lists in your library"
+    )
+    InfinityCard(
+        accent = InfinityColors.LocalLibraryAccent,
+        contentPadding = PaddingValues(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "$favoriteCount Favorite Games • ${uiState.collections.size} Custom Lists",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary
+                )
+                Text(
+                    text = "Mark favorites or organize custom lists anytime while browsing your games",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary
+                )
+            }
+            InfinityPillBadge(
+                text = "${uiState.allGamesCount} Total",
+                accent = InfinityColors.LocalLibraryAccent,
+                monospace = true
+            )
+        }
+    }
 }
 
 @Composable
@@ -340,25 +377,26 @@ internal fun RommSyncOptionsMenu(
     uiState: InfinityUiState,
     actions: SettingsActions,
     focusScope: DetailFocusScope,
-    glyphs: ButtonGlyphLabels
+    glyphs: ButtonGlyphLabels,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
     ConsoleSettingsSectionHeader(
-        title = "RomM Sync & Artwork Behavior",
-        subtitle = "Choose whether new RomM downloads automatically get cover art and game info"
+        title = "Server Sync & Artwork",
+        subtitle = "Choose whether new server downloads automatically get cover art and game info"
     )
     val fAutoScrape = focusScope.item(
         "acc_romm_autoscrape", 10,
         meta = FocusedSettingsItemMeta(
             key = "acc_romm_autoscrape",
-            title = "Auto-Get Art After RomM Download",
-            description = "Automatically downloads missing covers, screenshots, and descriptions right after a RomM game finishes downloading.",
+            title = "Auto-Get Art After Download",
+            description = "Automatically downloads missing covers, screenshots, and descriptions right after a game finishes downloading.",
             currentValue = if (uiState.settings.rommAutoScrapeAfterDownload) "On" else "Off",
             kind = SettingsControlKind.TOGGLE,
             confirmLabel = "Toggle"
         )
     ) { actions.onSetRommAutoScrapeAfterDownload(!uiState.settings.rommAutoScrapeAfterDownload) }
     ConsoleToggleRow(
-        title = "Auto-Get Art After RomM Download",
+        title = "Auto-Get Art After Download",
         subtitle = "Fetch missing covers and game info automatically when a download finishes",
         checked = uiState.settings.rommAutoScrapeAfterDownload,
         onCheckedChange = {
@@ -381,13 +419,13 @@ internal fun RommSyncOptionsMenu(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = if (uiState.rommState.isConnected) "RomM Server Connected" else "RomM Server Offline",
+                    text = if (uiState.rommState.isConnected) "Home Game Server Connected" else "Home Game Server Offline",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary
                 )
                 Text(
-                    text = uiState.settings.rommServerUrl.ifBlank { "Enter your server web address in Accounts → RomM Connection" },
+                    text = uiState.settings.rommServerUrl.ifBlank { "Enter your server web address in Online & Artwork → Game Server" },
                     style = MaterialTheme.typography.bodySmall,
                     color = InfinityColors.TextSecondary,
                     maxLines = 1,
@@ -395,13 +433,76 @@ internal fun RommSyncOptionsMenu(
                 )
             }
             InfinityPillBadge(
-                text = if (uiState.rommState.isConnected) "${uiState.rommState.platforms.size} Systems" else "Offline",
+                text = if (uiState.rommState.isConnected) "${uiState.rommState.platforms.size} Consoles" else "Offline",
                 accent = if (uiState.rommState.isConnected) InfinityColors.Success else InfinityColors.RommAccent,
                 filled = uiState.rommState.isConnected,
                 monospace = true
             )
         }
     }
+
+    val activeDownloads = remember(uiState.downloads) {
+        uiState.downloads.count {
+            it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
+        }
+    }
+    val finishedDownloads = remember(uiState.downloads) {
+        uiState.downloads.count {
+            it.statusEnum == DownloadStatus.COMPLETED ||
+                it.statusEnum == DownloadStatus.FAILED ||
+                it.statusEnum == DownloadStatus.CANCELLED
+        }
+    }
+    ConsoleSettingsSectionHeader(
+        title = "Downloads & Wi-Fi Status",
+        subtitle = if (uiState.telemetry.isWifiConnected) {
+            "Wi-Fi Connected • $activeDownloads active • $finishedDownloads finished"
+        } else {
+            "Wi-Fi Offline • $activeDownloads waiting • $finishedDownloads finished"
+        }
+    )
+
+    val confirmClearDownloads = {
+        onRequestConfirm(
+            SettingsConfirmRequest(
+                title = "Clear Finished Downloads",
+                message = "Remove $finishedDownloads completed or stopped items from your download history? Downloaded game files stay safe.",
+                confirmLabel = "Clear History",
+                isDestructive = false,
+                onConfirm = actions.onClearFinishedDownloads
+            )
+        )
+    }
+    val fClearFinished = focusScope.item(
+        "acc_clear_finished_downloads", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "acc_clear_finished_downloads",
+            title = "Clear Finished Downloads",
+            description = "Clears completed, cancelled, and failed items from your download list without deleting any downloaded games.",
+            currentValue = "$finishedDownloads finished",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Clear"
+        )
+    ) {
+        if (finishedDownloads > 0) confirmClearDownloads()
+    }
+    ConsoleActionRow(
+        title = "Clear Finished Downloads",
+        subtitle = if (finishedDownloads > 0) {
+            "Clean up $finishedDownloads completed or stopped items from the Downloads list"
+        } else {
+            "No finished items waiting to be cleared"
+        },
+        valueBadge = "$activeDownloads Active",
+        icon = Icons.Rounded.Delete,
+        isFocused = fClearFinished,
+        enabled = finishedDownloads > 0,
+        actionBadgeLabel = "${glyphs.confirm} Clear",
+        onClick = {
+            actions.onTouchInput()
+            if (finishedDownloads > 0) confirmClearDownloads()
+        }
+    )
 }
 
 @Composable

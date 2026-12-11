@@ -1,9 +1,6 @@
 package com.infinityfe.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,37 +8,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.FolderSpecial
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,31 +30,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
-import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
-import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.classifyThorDisplay
-import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.ui.components.ConsoleActionRow
-import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.input.buttonGlyphsFor
-import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
@@ -288,95 +261,6 @@ internal fun SettingsStandardDetailSubcategory(
                 }
             }
 
-            SettingsSubcategory.DOCK_SLOTS_1_TO_3,
-            SettingsSubcategory.DOCK_SLOTS_4_TO_6 -> {
-                val slotCount = uiState.settings.bottomDockSlotCount.coerceIn(
-                    UiTokens.MIN_DOCK_SLOTS,
-                    UiTokens.MAX_DOCK_SLOTS
-                )
-                val isFirstBank = subcategory == SettingsSubcategory.DOCK_SLOTS_1_TO_3
-                val slotRange = if (isFirstBank) 0..2 else 3..5
-                val appsByPkg = remember(uiState.androidApps) {
-                    uiState.androidApps.associateBy { it.packageName }
-                }
-                ConsoleSettingsSectionHeader(
-                    title = if (isFirstBank) "Left Shortcut Spots 1–3" else "Right Shortcut Spots 4–6",
-                    subtitle = if (isFirstBank) {
-                        "Pick quick-launch apps for the left side • $slotCount of ${UiTokens.MAX_DOCK_SLOTS} spots currently shown"
-                    } else {
-                        "Pick quick-launch apps for the right side • $slotCount of ${UiTokens.MAX_DOCK_SLOTS} spots currently shown"
-                    }
-                )
-                slotRange.forEach { slot ->
-                    val pkg = uiState.settings.bottomDockPackages.getOrNull(slot).orEmpty()
-                    val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
-                    val appLabel = assignedApp?.label ?: pkg.ifBlank { "Empty" }
-                    val isVisibleOnDock = slot < slotCount
-                    val statusBadge = when {
-                        !isVisibleOnDock && pkg.isNotBlank() -> "Hidden (Spot > $slotCount)"
-                        !isVisibleOnDock -> "Hidden ($slotCount active)"
-                        pkg.isNotBlank() -> "Pinned"
-                        else -> "Empty"
-                    }
-                    val fSlot = focusScope.item(
-                        "dock_bank_slot_$slot", 10 + slot * 5,
-                        meta = FocusedSettingsItemMeta(
-                            key = "dock_slot_$slot",
-                            title = "Bottom Bar Spot ${slot + 1}",
-                            description = if (isVisibleOnDock) {
-                                "Press ${glyphs.confirm} to pin an Android app to Spot ${slot + 1}."
-                            } else {
-                                "Spot ${slot + 1} is hidden while Shortcut Count is $slotCount. Raise Shortcut Count to ${slot + 1} or more to show it."
-                            },
-                            currentValue = appLabel,
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
-                            secondaryLabel = if (pkg.isNotBlank()) "Clear Spot" else null
-                        ),
-                        onSecondary = if (pkg.isNotBlank()) { -> actions.onClearBottomDockSlot(slot) } else null
-                    ) { actions.onOpenDockSlotPicker(slot) }
-
-                    ConsoleActionRow(
-                        title = "Spot ${slot + 1}: $appLabel",
-                        subtitle = if (pkg.isNotBlank()) "Pinned to bottom app bar" else "No shortcut yet • Opens app list on Top screen",
-                        valueBadge = statusBadge,
-                        icon = Icons.Rounded.Apps,
-                        isFocused = fSlot,
-                        actionBadgeLabel = "${glyphs.confirm} ${if (pkg.isNotBlank()) "Change" else "Pin"}",
-                        secondaryBadgeLabel = if (pkg.isNotBlank()) "${glyphs.favorite} Clear" else null,
-                        onClick = {
-                            actions.onTouchInput()
-                            actions.onOpenDockSlotPicker(slot)
-                        }
-                    )
-                }
-                if (!isFirstBank && slotCount < UiTokens.MAX_DOCK_SLOTS) {
-                    val fExpand = focusScope.item(
-                        "dock_bank_expand", 100,
-                        meta = FocusedSettingsItemMeta(
-                            key = "dock_slot_count",
-                            title = "Show All 6 Shortcut Spots",
-                            description = "Expands the bottom app bar from $slotCount to ${UiTokens.MAX_DOCK_SLOTS} shortcut spots.",
-                            currentValue = "$slotCount / 6 active",
-                            kind = SettingsControlKind.ACTION,
-                            confirmLabel = "Enable 6 Spots"
-                        )
-                    ) { actions.onSetBottomDockSlotCount(UiTokens.MAX_DOCK_SLOTS) }
-                    ConsoleActionRow(
-                        title = "Show All 6 Spots on Bottom Bar",
-                        subtitle = "Currently showing $slotCount spots; tap to expand the bar to 6 shortcuts",
-                        valueBadge = "$slotCount → 6",
-                        icon = Icons.Rounded.Add,
-                        isFocused = fExpand,
-                        actionBadgeLabel = "${glyphs.confirm} Enable 6",
-                        onClick = {
-                            actions.onTouchInput()
-                            actions.onSetBottomDockSlotCount(UiTokens.MAX_DOCK_SLOTS)
-                        }
-                    )
-                }
-            }
-
             SettingsSubcategory.DISPLAY_DIAGNOSTICS -> {
                 val metrics = LocalThorDisplayMetrics.current
                 val secAlive = uiState.coordinator.secondaryActivityAlive
@@ -494,29 +378,21 @@ internal fun SettingsStandardDetailSubcategory(
                 )
             }
 
-            SettingsSubcategory.ROMM_ACCOUNT,
-            SettingsSubcategory.ROMM_TOKEN_AUTH -> {
+            SettingsSubcategory.ROMM_ACCOUNT -> {
                 var serverUrl by remember(uiState.settings.rommServerUrl) {
                     mutableStateOf(uiState.settings.rommServerUrl)
                 }
-                val defaultAuthMode = if (subcategory == SettingsSubcategory.ROMM_TOKEN_AUTH) {
-                    RommAuthMode.API_TOKEN
-                } else {
-                    uiState.settings.rommAuthMode
+                var authMode by remember(uiState.settings.rommAuthMode) {
+                    mutableStateOf(uiState.settings.rommAuthMode)
                 }
-                var authMode by remember(subcategory, uiState.settings.rommAuthMode) { mutableStateOf(defaultAuthMode) }
                 var username by remember(uiState.settings.rommUsername) { mutableStateOf(uiState.settings.rommUsername) }
                 var password by remember(uiState.settings.rommPassword) { mutableStateOf(uiState.settings.rommPassword) }
                 var token by remember(uiState.settings.rommApiToken) { mutableStateOf(uiState.settings.rommApiToken) }
                 val romm = uiState.rommState
 
                 ConsoleSettingsSectionHeader(
-                    title = if (subcategory == SettingsSubcategory.ROMM_TOKEN_AUTH) {
-                        "RomM Sign-In Code"
-                    } else {
-                        "RomM Home Library Connection"
-                    },
-                    subtitle = if (romm.isConnected) "Connected as ${romm.user?.username ?: "User"} (${romm.serverUrl})" else "Not connected"
+                    title = "Home Game Server Sign-In",
+                    subtitle = if (romm.isConnected) "Connected as ${romm.user?.username ?: "User"} (${romm.serverUrl})" else "Connect to your personal home game server"
                 )
 
                 val fUrl = focusScope.item(
@@ -724,6 +600,53 @@ internal fun SettingsStandardDetailSubcategory(
                     )
                 }
 
+                if (romm.isConnected) {
+                    ConsoleSettingsSectionHeader(
+                        title = "Server Status & Consoles",
+                        subtitle = "Live connection summary for your home game server"
+                    )
+                    InfinityCard(
+                        accent = InfinityColors.RommAccent,
+                        contentPadding = PaddingValues(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Signed in as ${romm.user?.username ?: "User"}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary
+                                )
+                                Text(
+                                    text = romm.serverUrl.ifBlank { serverUrl },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InfinityColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            InfinityPillBadge(
+                                text = "${romm.platforms.size} Consoles",
+                                accent = InfinityColors.Success,
+                                filled = true,
+                                monospace = true
+                            )
+                        }
+                    }
+                }
+
+                ConsoleSettingsSectionHeader(
+                    title = "Artwork After Downloading",
+                    subtitle = "Automatically add covers when a server download finishes"
+                )
                 val fAutoScrape = focusScope.item(
                     "romm_auto_scrape", 80,
                     meta = FocusedSettingsItemMeta(
@@ -841,7 +764,7 @@ internal fun SettingsStandardDetailSubcategory(
                     val confirmLogout = {
                         onRequestConfirm(
                             SettingsConfirmRequest(
-                                title = "Sign Out of RetroAchievements",
+                                title = "Sign Out of Achievements",
                                 message = "Sign out of \"${ra.username}\" and remove your saved sign-in key?",
                                 confirmLabel = "Sign Out",
                                 isDestructive = true,
@@ -854,7 +777,7 @@ internal fun SettingsStandardDetailSubcategory(
                         meta = FocusedSettingsItemMeta(
                             key = "ra_logout",
                             title = "Sign Out",
-                            description = "Disconnects your RetroAchievements account.",
+                            description = "Disconnects your online achievements account.",
                             currentValue = ra.username,
                             kind = SettingsControlKind.ACTION,
                             confirmLabel = "Sign Out"
@@ -862,7 +785,7 @@ internal fun SettingsStandardDetailSubcategory(
                     ) { confirmLogout() }
                     ConsoleActionRow(
                         title = "Sign Out",
-                        subtitle = "Forget saved RetroAchievements login",
+                        subtitle = "Forget saved achievements login",
                         icon = Icons.Rounded.Close,
                         isFocused = fLogout,
                         isDestructive = true,
@@ -872,6 +795,47 @@ internal fun SettingsStandardDetailSubcategory(
                             confirmLogout()
                         }
                     )
+
+                    val earnedTrophies = remember(ra.completionGames) {
+                        ra.completionGames.sumOf { it.bestEarnedCount }
+                    }
+                    ConsoleSettingsSectionHeader(
+                        title = "Your Trophy Summary",
+                        subtitle = "Live points, unlocked trophies, and saved play list"
+                    )
+                    InfinityCard(
+                        accent = InfinityColors.RaAccent,
+                        contentPadding = PaddingValues(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "${ra.profile?.totalPoints ?: 0} Total Points",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary
+                                )
+                                Text(
+                                    text = "$earnedTrophies trophies earned • ${ra.wantToPlayGames.size} Want-to-Play games",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InfinityColors.TextSecondary
+                                )
+                            }
+                            InfinityPillBadge(
+                                text = ra.username,
+                                accent = InfinityColors.RaAccent,
+                                filled = true
+                            )
+                        }
+                    }
                 }
             }
 

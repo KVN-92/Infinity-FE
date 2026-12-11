@@ -138,8 +138,6 @@ internal fun SettingsLazyDetailSubcategory(
     actions: SettingsActions,
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
-    initialAppFilter: InstalledAppScopeFilter = InstalledAppScopeFilter.ALL,
-    initialLogFilter: LogCategory? = null,
     onShowCreateFolder: () -> Unit,
     onEditFolder: (AppFolderInfo) -> Unit,
     onPickFolderApps: (Long) -> Unit,
@@ -160,10 +158,10 @@ internal fun SettingsLazyDetailSubcategory(
             if (hasAnyPopulated) PlatformScopeFilter.Populated else PlatformScopeFilter.All
         )
     }
-    var logFilter by remember(subcategory, initialLogFilter) { mutableStateOf(initialLogFilter) }
+    var logFilter by remember(subcategory) { mutableStateOf<LogCategory?>(null) }
     var expandedLogId by remember(subcategory) { mutableStateOf<String?>(null) }
     var appQuery by remember(subcategory) { mutableStateOf("") }
-    var appScope by remember(subcategory, initialAppFilter) { mutableStateOf(initialAppFilter) }
+    var appScope by remember(subcategory) { mutableStateOf(InstalledAppScopeFilter.ALL) }
 
     val timeFormatter = remember {
         DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
@@ -284,10 +282,7 @@ internal fun SettingsLazyDetailSubcategory(
                 }
             }
 
-            SettingsSubcategory.DIAGNOSTICS_LOGS,
-            SettingsSubcategory.EMULATOR_LAUNCH_LOGS,
-            SettingsSubcategory.SCANNER_SCRAPER_LOGS,
-            SettingsSubcategory.CLOUD_SYNC_LOGS -> {
+            SettingsSubcategory.DIAGNOSTICS_LOGS -> {
                 val cats: List<LogCategory?> = listOf(null) + LogCategory.entries
                 val filteredLogs = if (logFilter == null) {
                     uiState.diagnosticLogs
@@ -405,9 +400,7 @@ internal fun SettingsLazyDetailSubcategory(
                 }
             }
 
-            SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
-            SettingsSubcategory.HIDDEN_SYSTEM_APPS,
-            SettingsSubcategory.PINNED_ANDROID_GAMES -> {
+            SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> {
                 val q = appQuery.trim()
                 val appScopes = InstalledAppScopeFilter.entries
                 val filteredApps = uiState.androidApps.filter { app ->
@@ -815,17 +808,12 @@ internal fun SettingsLazyDetailSubcategory(
                         val idx = scopes.indexOf(currentPlatformScope).coerceAtLeast(0)
                         platformScope = scopes[(idx + delta).mod(scopes.size)]
                     }
-                    SettingsSubcategory.DIAGNOSTICS_LOGS,
-                    SettingsSubcategory.EMULATOR_LAUNCH_LOGS,
-                    SettingsSubcategory.SCANNER_SCRAPER_LOGS,
-                    SettingsSubcategory.CLOUD_SYNC_LOGS -> {
+                    SettingsSubcategory.DIAGNOSTICS_LOGS -> {
                         val cats: List<LogCategory?> = listOf(null) + LogCategory.entries
                         val idx = cats.indexOf(currentLogFilter).let { if (it >= 0) it else 0 }
                         logFilter = cats[(idx + delta).mod(cats.size)]
                     }
-                    SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
-                    SettingsSubcategory.HIDDEN_SYSTEM_APPS,
-                    SettingsSubcategory.PINNED_ANDROID_GAMES -> {
+                    SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> {
                         val appScopes = InstalledAppScopeFilter.entries
                         val idx = appScopes.indexOf(currentAppScope).coerceAtLeast(0)
                         appScope = appScopes[(idx + delta).mod(appScopes.size)]

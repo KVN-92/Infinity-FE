@@ -134,7 +134,6 @@ fun SettingsSubcategoryIllustration(
             SettingsSubcategory.ABOUT_CRASH_LOGS -> drawAboutCrashLogsArt(cx, cy, unit, p)
             SettingsSubcategory.DIAGNOSTICS_LOGS -> drawDiagnosticsLogsArt(cx, cy, unit, p)
             SettingsSubcategory.ABOUT_STORAGE_HEALTH -> drawAboutStorageHealthArt(cx, cy, unit, p)
-            else -> drawExpandedSubcategoryArt(subcategory, cx, cy, unit, p)
         }
     }
 }

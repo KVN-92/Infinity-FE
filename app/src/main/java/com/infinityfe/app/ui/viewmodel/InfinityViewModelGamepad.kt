@@ -135,10 +135,7 @@ internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
                     coordinator.beginTextEdit("settings_platform_folder_search")
                     true
                 }
-                SettingsSubcategory.DIAGNOSTICS_LOGS,
-                SettingsSubcategory.EMULATOR_LAUNCH_LOGS,
-                SettingsSubcategory.SCANNER_SCRAPER_LOGS,
-                SettingsSubcategory.CLOUD_SYNC_LOGS -> {
+                SettingsSubcategory.DIAGNOSTICS_LOGS -> {
                     coordinator.beginTextEdit("settings_diagnostics_search")
                     true
                 }
