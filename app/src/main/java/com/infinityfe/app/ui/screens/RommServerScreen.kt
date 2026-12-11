@@ -48,7 +48,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -180,7 +179,7 @@ fun RommNavigatorPane(
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
     onSelectBrandFilter: (String?) -> Unit = {},
-    onCycleBrowseLayoutMode: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onCycleBrowseLayoutMode: () -> Unit = {},
     showInlineSearchBar: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -317,6 +316,7 @@ fun RommNavigatorPane(
                                     secondaryAccentOverride = InfinityColors.HolographicViolet,
                                     activeBrandFilterId = coord.rommBrandFilterId,
                                     onSelectBrandFilter = onSelectBrandFilter,
+                                    layoutMode = coord.consoleBrowseLayoutMode,
                                     onHighlightTile = { tileId ->
                                         parseRommPlatformTileId(tileId)?.let(onHighlightPlatform)
                                     },
@@ -410,17 +410,6 @@ fun RommNavigatorPane(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                ConsoleOsPill(
-                                    label = coord.gameBrowseLayoutMode.label,
-                                    selected = true,
-                                    onClick = {
-                                        onTouchInput()
-                                        onCycleBrowseLayoutMode()
-                                    },
-                                    accent = accent,
-                                    leadingIcon = Icons.Rounded.ViewCarousel,
-                                    modifier = Modifier.testTag("romm_view_mode_pill")
-                                )
                                 ConsoleOsPill(
                                     label = coord.rommSortOrder.label,
                                     selected = true,

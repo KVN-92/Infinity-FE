@@ -267,6 +267,7 @@ data class AppSettings(
     val preferredSecondaryDisplayId: Int? = null,
     val companionEnabled: Boolean = true,
     val autoYieldDualScreenEmulators: Boolean = true,
+    val confirmGameSwitch: Boolean = true,
     val buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
@@ -318,6 +319,7 @@ class SettingsRepository(
         val PREFERRED_SECONDARY_DISPLAY_ID = intPreferencesKey("preferred_secondary_display_id")
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
         val AUTO_YIELD_DUAL_SCREEN_EMULATORS = booleanPreferencesKey("auto_yield_dual_screen_emulators")
+        val CONFIRM_GAME_SWITCH = booleanPreferencesKey("confirm_game_switch")
         val BUTTON_GLYPH_STYLE = stringPreferencesKey("button_glyph_style")
         val BUTTON_GLYPH_GENERATION = stringPreferencesKey("button_glyph_generation")
         val SWAP_CONFIRM_BACK_BUTTONS = booleanPreferencesKey("swap_confirm_back_buttons")
@@ -402,6 +404,7 @@ class SettingsRepository(
             preferredSecondaryDisplayId = prefs[Keys.PREFERRED_SECONDARY_DISPLAY_ID]?.takeIf { it >= 0 },
             companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true,
             autoYieldDualScreenEmulators = prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] ?: true,
+            confirmGameSwitch = prefs[Keys.CONFIRM_GAME_SWITCH] ?: true,
             buttonGlyphStyle = prefs[Keys.BUTTON_GLYPH_STYLE]?.let {
                 runCatching { ButtonGlyphStyle.valueOf(it) }.getOrNull()
             } ?: ButtonGlyphStyle.XBOX,
@@ -497,6 +500,10 @@ class SettingsRepository(
 
     suspend fun setAutoYieldDualScreenEmulators(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = enabled }
+    }
+
+    suspend fun setConfirmGameSwitch(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.CONFIRM_GAME_SWITCH] = enabled }
     }
 
     suspend fun setButtonGlyphStyle(style: ButtonGlyphStyle) {
@@ -752,6 +759,7 @@ class SettingsRepository(
             }
             prefs[Keys.COMPANION_ENABLED] = snapshot.companionEnabled
             prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = snapshot.autoYieldDualScreenEmulators
+            prefs[Keys.CONFIRM_GAME_SWITCH] = snapshot.confirmGameSwitch
             val restoredStyle = runCatching { ButtonGlyphStyle.valueOf(snapshot.buttonGlyphStyle) }
                 .getOrDefault(ButtonGlyphStyle.XBOX)
             val restoredGeneration = snapshot.buttonGlyphGeneration

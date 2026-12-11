@@ -37,7 +37,8 @@ data class LaunchSpec(
     val extras: Map<String, String> = emptyMap(),
     val grantReadUriPermission: Boolean = false,
     val targetDisplayId: Int? = null,
-    val clearTask: Boolean = false
+    val clearTask: Boolean = false,
+    val singleTop: Boolean = false
 )
 
 enum class LaunchFailureKind {
@@ -53,7 +54,10 @@ sealed class LaunchResult {
         val emulatorName: String,
         val emulatorUsesDualScreen: Boolean,
         val targetDisplayId: Int?,
-        val packageName: String? = null
+        val packageName: String? = null,
+        val profileId: String = "",
+        val isRetroArch: Boolean = false,
+        val corePath: String? = null
     ) : LaunchResult()
 
     data class Failure(

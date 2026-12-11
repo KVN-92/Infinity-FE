@@ -264,6 +264,16 @@ fun buildPageOptions(
         }
         val onConsoleLevel1 = state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
             state.coordinator.openedConsoleId == null
+        val selectedGame = state.selectedGame
+        if (!onConsoleLevel1 && selectedGame != null) {
+            add(
+                ConsoleOptionItem(
+                    id = "toggle_selected_favorite",
+                    label = if (selectedGame.isFavorite) "Remove from Favorites" else "Add to Favorites",
+                    subtitle = selectedGame.title
+                )
+            )
+        }
         if (!onConsoleLevel1) {
             add(
                 ConsoleOptionItem(

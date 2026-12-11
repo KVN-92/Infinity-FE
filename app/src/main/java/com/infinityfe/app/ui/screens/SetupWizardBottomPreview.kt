@@ -258,7 +258,7 @@ fun SetupWizardBottomPreview(
                     )
                 }
                 Text(
-                    text = "Hold [Y] 2s to Swap",
+                    text = "Hold [Select] 2s to Swap",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = InfinityMonoFont,
                     color = InfinityColors.TextMuted,

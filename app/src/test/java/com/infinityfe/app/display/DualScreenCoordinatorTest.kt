@@ -1,5 +1,7 @@
 package com.infinityfe.app.display
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.view.Display
 import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.data.db.GameEntity
@@ -1892,4 +1894,326 @@ class DualScreenCoordinatorTest {
         val missingBrandFallsBack = orderFlatCoverflowTiles(tiers, activeBrandFilterId = ConsoleBrandTier.SEGA.id)
         assertEquals(listOf("gc", "ps2", ALL_GAMES_FOLDER_ID), missingBrandFallsBack.map { it.id })
     }
+
+    @Test
+    fun homeIntentResetPreservesPageWhileClosingModalsDrawerAndSuppressionFlags() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.openConsole("snes")
+        coordinator.selectGame(99L)
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsCategory(SettingsCategory.DISPLAY)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.DISPLAY_MODE)
+        coordinator.setWizardStep(5)
+        coordinator.openWizardOnlineEditor("romm")
+
+        coordinator.startGameSession(
+            gameId = 99L,
+            title = "Super Metroid",
+            platformId = "snes",
+            platformName = "SNES",
+            coverArtPath = null,
+            heroArtPath = null,
+            notes = "",
+            emulatorName = "Azahar Dual",
+            emulatorUsesDualScreen = true,
+            companionEnabled = true,
+            autoYieldDualScreenEmulators = true,
+            initialBlackout = true
+        )
+        coordinator.openAppDrawer(controllerFocused = true, showOnPrimaryTop = true)
+        coordinator.setBottomDockEditMode(true)
+        coordinator.openDetailModal(99L)
+        coordinator.openPageOptionsMenu(PageOptionsMenuKind.LOCAL_LIBRARY)
+        coordinator.openEmulatorPickerForPlatform("snes")
+        coordinator.openSettingsSearch()
+        coordinator.setActiveOverlayModal("confirm_action")
+        coordinator.beginTextEdit("settings_search")
+        coordinator.markUserDismissedSecondary(true)
+        coordinator.setSecondaryHiddenForBackground(true)
+        coordinator.setSecondaryExternalActivityOpen(true)
+
+        val beforeNonce = coordinator.state.value.reopenSecondaryNonce
+        coordinator.handleHomeIntentReset()
+        val after = coordinator.state.value
+
+        assertEquals(FrontendSection.SETTINGS, after.activeSection)
+        assertEquals("snes", after.openedConsoleId)
+        assertEquals(99L, after.selectedGameId)
+        assertEquals(SettingsCategory.DISPLAY, after.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.DISPLAY_MODE, after.selectedSettingsSubcategory)
+        assertEquals(5, after.setupWizard.currentStep)
+
+        assertNull(after.detailModalGameId)
+        assertNull(after.activePageOptionsMenu)
+        assertNull(after.launchFallback)
+        assertNull(after.emulatorPickerTarget)
+        assertNull(after.activeOverlayModalKey)
+        assertNull(after.activeTextEditId)
+        assertNull(after.setupWizard.editingPlatformId)
+        assertNull(after.setupWizard.editingOnlineService)
+        assertFalse(after.isSettingsSearchOpen)
+        assertFalse(after.isAppDrawerOpen)
+        assertFalse(after.appDrawerControllerFocused)
+        assertFalse(after.appDrawerOnPrimaryTop)
+        assertFalse(after.isBottomDockEditMode)
+        assertFalse(after.isCompanionBlackout)
+        assertFalse(after.secondarySuppressedForSession)
+        assertFalse(after.userDismissedSecondary)
+        assertFalse(after.secondaryHiddenForBackground)
+        assertFalse(after.secondaryExternalActivityOpen)
+        assertEquals(0L, after.externalLaunchGraceUntilElapsedMs)
+        assertTrue(after.reopenSecondaryNonce > beforeNonce)
+    }
+
+    @Test
+    fun defaultHomeLauncherKeepsSecondaryAliveUnlessSuppressedForDualScreenSession() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.setSecondaryHiddenForBackground(true)
+
+        assertTrue(shouldSecondaryMoveToBackground(coordinator.state.value, isDefaultHomeLauncher = false))
+        assertFalse(shouldSecondaryMoveToBackground(coordinator.state.value, isDefaultHomeLauncher = true))
+
+        coordinator.startGameSession(
+            gameId = 7L,
+            title = "Pokemon Y",
+            platformId = "3ds",
+            platformName = "Nintendo 3DS",
+            coverArtPath = null,
+            heroArtPath = null,
+            notes = "",
+            emulatorName = "Azahar",
+            emulatorUsesDualScreen = true,
+            companionEnabled = true,
+            autoYieldDualScreenEmulators = true
+        )
+        assertTrue(shouldSecondaryMoveToBackground(coordinator.state.value, isDefaultHomeLauncher = true))
+    }
+
+    @Test
+    fun homeIntentHelpersSecondaryAliasSyncAndMisplacedPrimaryCheckBehaveProperly() {
+        assertTrue(isHomeOrSecondaryHomeIntent(Intent.ACTION_MAIN, setOf(Intent.CATEGORY_HOME)))
+        assertTrue(isHomeOrSecondaryHomeIntent(Intent.ACTION_MAIN, setOf(Intent.CATEGORY_SECONDARY_HOME)))
+        assertFalse(isHomeOrSecondaryHomeIntent(Intent.ACTION_VIEW, setOf(Intent.CATEGORY_HOME)))
+        assertFalse(isHomeOrSecondaryHomeIntent(Intent.ACTION_MAIN, setOf(Intent.CATEGORY_LAUNCHER)))
+
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            shouldUpdateSecondaryHomeAliasState(
+                enableSecondaryHome = true,
+                currentComponentState = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            )
+        )
+        assertNull(
+            shouldUpdateSecondaryHomeAliasState(
+                enableSecondaryHome = true,
+                currentComponentState = PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            )
+        )
+        assertEquals(
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            shouldUpdateSecondaryHomeAliasState(
+                enableSecondaryHome = false,
+                currentComponentState = PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            )
+        )
+        assertNull(
+            shouldUpdateSecondaryHomeAliasState(
+                enableSecondaryHome = false,
+                currentComponentState = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            )
+        )
+
+        assertTrue(
+            shouldRelocateMainToPrimaryDisplay(
+                hasDualDisplays = true,
+                currentDisplayId = 4,
+                primaryDisplayId = 0,
+                secondaryDisplayId = 4
+            )
+        )
+        assertFalse(
+            shouldRelocateMainToPrimaryDisplay(
+                hasDualDisplays = true,
+                currentDisplayId = 0,
+                primaryDisplayId = 0,
+                secondaryDisplayId = 4
+            )
+        )
+        assertFalse(
+            shouldRelocateMainToPrimaryDisplay(
+                hasDualDisplays = false,
+                currentDisplayId = 4,
+                primaryDisplayId = 0,
+                secondaryDisplayId = null
+            )
+        )
+    }
+
+    @Test
+    fun resolveSuspendedLaunchDecisionHandlesColdResumePromptAndImmediateSwitch() {
+        val suspended = SuspendedEmulatorSession(
+            gameId = 10L,
+            gameTitle = "Super Mario World",
+            platformId = "snes",
+            platformName = "Super Nintendo",
+            profileId = "ra64_snes9x",
+            emulatorName = "RetroArch (Snes9x)",
+            packageName = "com.retroarch.aarch64",
+            isRetroArch = true
+        )
+
+        assertEquals(
+            SuspendedLaunchDecision.COLD_LAUNCH,
+            resolveSuspendedLaunchDecision(
+                suspended = null,
+                hasSuspendedPackageExited = false,
+                targetGameId = 10L,
+                targetProfileId = "ra64_snes9x",
+                confirmGameSwitchEnabled = true
+            )
+        )
+        assertEquals(
+            SuspendedLaunchDecision.COLD_LAUNCH,
+            resolveSuspendedLaunchDecision(
+                suspended = suspended,
+                hasSuspendedPackageExited = true,
+                targetGameId = 20L,
+                targetProfileId = "ra64_snes9x",
+                confirmGameSwitchEnabled = true
+            )
+        )
+        assertEquals(
+            SuspendedLaunchDecision.RESUME_SAME_GAME,
+            resolveSuspendedLaunchDecision(
+                suspended = suspended,
+                hasSuspendedPackageExited = false,
+                targetGameId = 10L,
+                targetProfileId = "ra64_snes9x",
+                confirmGameSwitchEnabled = true
+            )
+        )
+        assertEquals(
+            SuspendedLaunchDecision.PROMPT_BEFORE_SWITCH,
+            resolveSuspendedLaunchDecision(
+                suspended = suspended,
+                hasSuspendedPackageExited = false,
+                targetGameId = 10L,
+                targetProfileId = "ra64_bsnes",
+                confirmGameSwitchEnabled = true
+            )
+        )
+        assertEquals(
+            SuspendedLaunchDecision.PROMPT_BEFORE_SWITCH,
+            resolveSuspendedLaunchDecision(
+                suspended = suspended,
+                hasSuspendedPackageExited = false,
+                targetGameId = 20L,
+                targetProfileId = "ra64_snes9x",
+                confirmGameSwitchEnabled = true
+            )
+        )
+        assertEquals(
+            SuspendedLaunchDecision.IMMEDIATE_SWITCH,
+            resolveSuspendedLaunchDecision(
+                suspended = suspended,
+                hasSuspendedPackageExited = false,
+                targetGameId = 20L,
+                targetProfileId = "ra64_snes9x",
+                confirmGameSwitchEnabled = false
+            )
+        )
+    }
+
+    @Test
+    fun gameSwitchPromptDefaultsToCancelWrapsFocusAndHomeResetKeepsSuspendedSession() {
+        val coordinator = DualScreenCoordinator()
+        val suspended = SuspendedEmulatorSession(
+            gameId = 10L,
+            gameTitle = "Super Mario World",
+            platformId = "snes",
+            platformName = "Super Nintendo",
+            profileId = "ra64_snes9x",
+            emulatorName = "RetroArch (Snes9x)",
+            packageName = "com.retroarch.aarch64",
+            isRetroArch = true
+        )
+        coordinator.setSuspendedSession(suspended)
+        coordinator.openGameSwitchPrompt(
+            GameSwitchPromptState(
+                suspendedSession = suspended,
+                nextGameId = 20L,
+                nextGameTitle = "Chrono Trigger",
+                nextPlatformId = "snes",
+                nextPlatformName = "Super Nintendo",
+                nextEmulatorName = "RetroArch (Snes9x)"
+            )
+        )
+
+        assertEquals(2, coordinator.state.value.gameSwitchPromptFocusIndex)
+        assertNotNull(coordinator.state.value.gameSwitchPrompt)
+
+        coordinator.moveGameSwitchPromptFocus(1, 3)
+        assertEquals(0, coordinator.state.value.gameSwitchPromptFocusIndex)
+        coordinator.moveGameSwitchPromptFocus(-1, 3)
+        assertEquals(2, coordinator.state.value.gameSwitchPromptFocusIndex)
+        coordinator.moveGameSwitchPromptFocus(-1, 3)
+        assertEquals(1, coordinator.state.value.gameSwitchPromptFocusIndex)
+
+        coordinator.handleHomeIntentReset()
+        assertNull(coordinator.state.value.gameSwitchPrompt)
+        assertEquals(2, coordinator.state.value.gameSwitchPromptFocusIndex)
+        assertEquals(suspended, coordinator.state.value.suspendedSession)
+    }
+
+    @Test
+    fun consoleAndGameBrowseLayoutModesFavoriteOverlayResetAndViewPrompts() {
+        val coordinator = DualScreenCoordinator()
+        assertEquals(GameBrowseLayoutMode.COVERFLOW_3D, coordinator.state.value.consoleBrowseLayoutMode)
+        assertEquals(GameBrowseLayoutMode.COVERFLOW_3D, coordinator.state.value.gameBrowseLayoutMode)
+
+        // Console shelf cycles List -> 3D Stage -> Grid independently from game browse layout mode
+        coordinator.cycleConsoleBrowseLayoutMode(+1)
+        assertEquals(GameBrowseLayoutMode.POSTER_GRID, coordinator.state.value.consoleBrowseLayoutMode)
+        assertEquals(GameBrowseLayoutMode.COVERFLOW_3D, coordinator.state.value.gameBrowseLayoutMode)
+
+        coordinator.cycleConsoleBrowseLayoutMode(+1)
+        assertEquals(GameBrowseLayoutMode.COMPACT_LIST, coordinator.state.value.consoleBrowseLayoutMode)
+        coordinator.cycleConsoleBrowseLayoutMode(+1)
+        assertEquals(GameBrowseLayoutMode.COVERFLOW_3D, coordinator.state.value.consoleBrowseLayoutMode)
+        coordinator.setConsoleBrowseLayoutMode(GameBrowseLayoutMode.COMPACT_LIST)
+        assertEquals(GameBrowseLayoutMode.COMPACT_LIST, coordinator.state.value.consoleBrowseLayoutMode)
+
+        // Context prompts show [X] View on root Local Library & RomM shelves and View / Hold Fav in Local game lists
+        val localRootPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertTrue(localRootPrompts.any { it.key == "X" && it.label == "View" })
+
+        coordinator.openConsole("snes")
+        val localGamesPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
+        assertTrue(localGamesPrompts.any { it.key == "X" && it.label == "View / Hold Fav" })
+
+        coordinator.selectSection(FrontendSection.ROMM_SERVER)
+        val rommRootPrompts = contextButtonPromptsFor(
+            InfinityUiState(
+                coordinator = coordinator.state.value,
+                rommState = RommUiState(isConnected = true)
+            )
+        )
+        assertTrue(rommRootPrompts.any { it.key == "X" && it.label == "View" })
+
+        // Favorite hold overlay & hold progress reset cleanly on handleHomeIntentReset
+        coordinator.setYHoldProgress(0.75f)
+        coordinator.setFavoriteHoldOverlay(
+            FavoriteHoldOverlayState(
+                gameId = 42L,
+                gameTitle = "Super Metroid",
+                isFavoriting = true,
+                phase = FavoriteHoldPhase.HOLDING,
+                progress = 0.45f
+            )
+        )
+        coordinator.handleHomeIntentReset()
+        assertEquals(0f, coordinator.state.value.yHoldProgress, 0.0001f)
+        assertNull(coordinator.state.value.favoriteHoldOverlay)
+    }
 }
+

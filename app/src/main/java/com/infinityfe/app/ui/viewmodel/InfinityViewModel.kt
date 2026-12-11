@@ -2,6 +2,7 @@ package com.infinityfe.app.ui.viewmodel
 
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -38,10 +39,13 @@ import com.infinityfe.app.display.DisplayTopology
 import com.infinityfe.app.display.DownloadsFilterTab
 import com.infinityfe.app.display.DualScreenUiState
 import com.infinityfe.app.display.FAVORITES_FOLDER_ID
+import com.infinityfe.app.display.FavoriteHoldOverlayState
+import com.infinityfe.app.display.FavoriteHoldPhase
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.GameSortOrder
+import com.infinityfe.app.display.GameSwitchPromptState
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.ModalGamepadCommand
@@ -49,6 +53,8 @@ import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
+import com.infinityfe.app.display.SuspendedEmulatorSession
+import com.infinityfe.app.display.SuspendedLaunchDecision
 import com.infinityfe.app.display.SystemPermissionsStatus
 import com.infinityfe.app.display.buildRommConsoleTiles
 import com.infinityfe.app.display.classifyBrandTier
@@ -59,6 +65,7 @@ import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.display.parseRommPlatformTileId
 import com.infinityfe.app.display.resolveActiveUiDisplayId
 import com.infinityfe.app.display.resolveHorizontalTierMove
+import com.infinityfe.app.display.resolveSuspendedLaunchDecision
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.display.resolveVerticalTierMove
 import com.infinityfe.app.display.resolveWrappedTierJump
@@ -66,7 +73,9 @@ import com.infinityfe.app.display.rommPlatformTileId
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.emulator.EmulatorCatalog
+import com.infinityfe.app.emulator.EmulatorLauncher
 import com.infinityfe.app.emulator.LaunchResult
+import com.infinityfe.app.emulator.LaunchUriMode
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.retroachievements.AchievementPlanner
 import com.infinityfe.app.retroachievements.RaAchievement
@@ -101,6 +110,7 @@ import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -169,6 +179,16 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     internal val rommRepo = container.rommRepository
     internal val downloadManager = container.romDownloadManager
     internal val raRepo = container.raRepository
+
+    private data class PendingRetroArchSwitchRetry(
+        val gameId: Long,
+        val explicitProfileOverrideId: String?,
+        val launchedAtElapsedMs: Long
+    )
+
+    private var pendingRetroArchSwitchRetry: PendingRetroArchSwitchRetry? = null
+    private var favoriteCompletionClearJob: Job? = null
+    private var favoriteCompletionSeq: Int = 0
 
     private val collectionGamesFlow: StateFlow<List<GameEntity>> = coordinator.state
         .map { it.selectedCollectionId }
@@ -1097,6 +1117,14 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun setConsoleBrowseLayoutMode(mode: GameBrowseLayoutMode) {
+        coordinator.setConsoleBrowseLayoutMode(mode)
+    }
+
+    fun cycleConsoleBrowseLayoutMode(delta: Int = 1) {
+        coordinator.cycleConsoleBrowseLayoutMode(delta)
+    }
+
     fun setGameBrowseLayoutMode(mode: GameBrowseLayoutMode) {
         coordinator.setGameBrowseLayoutMode(mode)
     }
@@ -1125,6 +1153,27 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         cycleConsoleBrandFilter(deltaTier)
     }
 
+    fun moveLocalLibraryConsoleGridVertical(deltaRow: Int, columns: Int) {
+        val state = uiState.value
+        val tiles = com.infinityfe.app.ui.components.orderFlatCoverflowTiles(
+            tiers = state.consoleTiers,
+            activeBrandFilterId = state.coordinator.consoleBrandFilterId
+        )
+        if (tiles.isEmpty()) {
+            if (deltaRow < 0) coordinator.setPageSearchBarFocused(true)
+            return
+        }
+        val safeCols = columns.coerceAtLeast(1)
+        val curIdx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
+        if (deltaRow < 0 && curIdx < safeCols) {
+            coordinator.setPageSearchBarFocused(true)
+            return
+        }
+        val nextIdx = (curIdx + deltaRow * safeCols).coerceIn(0, tiles.lastIndex)
+        val next = tiles[nextIdx]
+        coordinator.highlightConsole(next.id, classifyBrandTier(next).id)
+    }
+
     fun moveRommCarouselHorizontal(deltaX: Int) {
         val state = uiState.value
         val tiles = com.infinityfe.app.ui.components.orderFlatCoverflowTiles(
@@ -1142,6 +1191,30 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun moveRommCarouselTier(deltaTier: Int) {
         cycleRommBrandFilter(deltaTier)
+    }
+
+    fun moveRommConsoleGridVertical(deltaRow: Int, columns: Int) {
+        val state = uiState.value
+        val tiles = com.infinityfe.app.ui.components.orderFlatCoverflowTiles(
+            tiers = state.rommConsoleTiers,
+            activeBrandFilterId = state.coordinator.rommBrandFilterId
+        )
+        if (tiles.isEmpty()) {
+            if (deltaRow < 0) coordinator.setPageSearchBarFocused(true)
+            return
+        }
+        val safeCols = columns.coerceAtLeast(1)
+        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
+        val curIdx = tiles.indexOfFirst { it.id == currentTileId }.coerceAtLeast(0)
+        if (deltaRow < 0 && curIdx < safeCols) {
+            coordinator.setPageSearchBarFocused(true)
+            return
+        }
+        val nextIdx = (curIdx + deltaRow * safeCols).coerceIn(0, tiles.lastIndex)
+        val next = tiles[nextIdx]
+        parseRommPlatformTileId(next.id)?.let { platformId ->
+            rommRepo.highlightPlatform(platformId, classifyBrandTier(next).id)
+        }
     }
 
     fun jumpRommCarouselTier(deltaTier: Int) {
@@ -1363,7 +1436,289 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         )
     }
 
+    private fun resolveTargetEmulator(
+        state: InfinityUiState,
+        game: GameEntity,
+        platform: PlatformEntity,
+        explicitProfileOverride: EmulatorProfile?
+    ): ResolvedEmulator? {
+        return explicitProfileOverride?.let { overrideProfile ->
+            val matchedPkg = overrideProfile.allCandidatePackages().firstOrNull { it in state.installedPackages }
+            ResolvedEmulator(
+                profile = overrideProfile,
+                installedPackageName = matchedPkg,
+                isInstalled = matchedPkg != null
+            )
+        } ?: container.emulatorLauncher.resolveEmulatorForGame(
+            game = game,
+            platform = platform,
+            customEmulators = state.customEmulators,
+            installedPackages = state.installedPackages,
+            detectedCoreProfileIds = state.emulatorScanResult.detectedCoreProfileIds
+        )
+    }
+
+    fun dismissGameSwitchPrompt() {
+        coordinator.closeGameSwitchPrompt()
+    }
+
+    fun executeGameSwitchPromptAction(index: Int = uiState.value.coordinator.gameSwitchPromptFocusIndex) {
+        val prompt = uiState.value.coordinator.gameSwitchPrompt ?: return
+        when (index) {
+            0 -> {
+                coordinator.closeGameSwitchPrompt()
+                val overrideProfile = prompt.explicitProfileOverrideId?.let { id ->
+                    EmulatorCatalog.findById(id, uiState.value.customEmulators)
+                }
+                val nextGame = uiState.value.allGames.firstOrNull { it.id == prompt.nextGameId }
+                if (nextGame != null) {
+                    switchAndLaunchNewGame(
+                        previous = prompt.suspendedSession,
+                        nextGame = nextGame,
+                        explicitProfileOverride = overrideProfile
+                    )
+                } else {
+                    viewModelScope.launch {
+                        val loaded = libraryRepo.getGameById(prompt.nextGameId) ?: return@launch
+                        switchAndLaunchNewGame(
+                            previous = prompt.suspendedSession,
+                            nextGame = loaded,
+                            explicitProfileOverride = overrideProfile
+                        )
+                    }
+                }
+            }
+            1 -> {
+                coordinator.closeGameSwitchPrompt()
+                resumeSuspendedGameSession(prompt.suspendedSession)
+            }
+            else -> {
+                coordinator.closeGameSwitchPrompt()
+            }
+        }
+    }
+
     fun launchGame(game: GameEntity, explicitProfileOverride: EmulatorProfile? = null) {
+        val state = uiState.value
+        val platform = state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform ?: return
+        val resolved = resolveTargetEmulator(state, game, platform, explicitProfileOverride)
+        val targetPackage = resolved?.installedPackageName
+        if (resolved == null || !resolved.isInstalled || targetPackage == null ||
+            (game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank())
+        ) {
+            performDirectGameLaunch(
+                game = game,
+                explicitProfileOverride = explicitProfileOverride,
+                resumeExistingSession = false
+            )
+            return
+        }
+
+        val suspended = coordinator.state.value.suspendedSession
+        val exited = suspended != null && (
+            suspended.packageName !in state.installedPackages ||
+                container.emulatorLauncher.hasPackageExitedSince(
+                    context = container.appContext,
+                    packageName = suspended.packageName,
+                    sinceWallMs = suspended.launchedAtWallMs,
+                    hasUsageStatsPermission = state.systemPermissions.usageStatsAccess
+                )
+            )
+        if (exited) {
+            coordinator.setSuspendedSession(null)
+        }
+
+        when (
+            resolveSuspendedLaunchDecision(
+                suspended = suspended,
+                hasSuspendedPackageExited = exited,
+                targetGameId = game.id,
+                targetProfileId = resolved.profile.id,
+                confirmGameSwitchEnabled = state.settings.confirmGameSwitch
+            )
+        ) {
+            SuspendedLaunchDecision.COLD_LAUNCH -> {
+                performDirectGameLaunch(
+                    game = game,
+                    explicitProfileOverride = explicitProfileOverride,
+                    resumeExistingSession = false
+                )
+            }
+            SuspendedLaunchDecision.RESUME_SAME_GAME -> {
+                resumeSuspendedGameSession(
+                    suspended = suspended!!,
+                    fallbackGame = game,
+                    explicitProfileOverride = explicitProfileOverride
+                )
+            }
+            SuspendedLaunchDecision.PROMPT_BEFORE_SWITCH -> {
+                coordinator.openGameSwitchPrompt(
+                    GameSwitchPromptState(
+                        suspendedSession = suspended!!,
+                        nextGameId = game.id,
+                        nextGameTitle = game.title,
+                        nextPlatformId = platform.id,
+                        nextPlatformName = platform.displayName,
+                        nextEmulatorName = resolved.profile.name,
+                        explicitProfileOverrideId = explicitProfileOverride?.id
+                    )
+                )
+            }
+            SuspendedLaunchDecision.IMMEDIATE_SWITCH -> {
+                switchAndLaunchNewGame(
+                    previous = suspended!!,
+                    nextGame = game,
+                    explicitProfileOverride = explicitProfileOverride
+                )
+            }
+        }
+    }
+
+    private fun switchAndLaunchNewGame(
+        previous: SuspendedEmulatorSession,
+        nextGame: GameEntity,
+        explicitProfileOverride: EmulatorProfile?
+    ) {
+        val state = uiState.value
+        val platform = state.platforms.firstOrNull { it.platform.id == nextGame.platformId }?.platform ?: return
+        val nextResolved = resolveTargetEmulator(state, nextGame, platform, explicitProfileOverride)
+        val nextIsRetroArch = nextResolved?.profile?.uriMode == LaunchUriMode.RETROARCH_CORE
+        val packagesToKill = buildSet {
+            if (previous.packageName.isNotBlank()) add(previous.packageName)
+            if (previous.isRetroArch || nextIsRetroArch) {
+                addAll(EmulatorLauncher.RETROARCH_PACKAGES)
+            }
+        }
+        coordinator.setSuspendedSession(null)
+        viewModelScope.launch {
+            if (packagesToKill.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    container.emulatorLauncher.killBackgroundEmulatorPackages(
+                        context = container.appContext,
+                        packageNames = packagesToKill
+                    )
+                    delay(140L)
+                }
+            }
+            if (previous.isRetroArch && nextIsRetroArch) {
+                pendingRetroArchSwitchRetry = PendingRetroArchSwitchRetry(
+                    gameId = nextGame.id,
+                    explicitProfileOverrideId = explicitProfileOverride?.id,
+                    launchedAtElapsedMs = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+                )
+            } else {
+                pendingRetroArchSwitchRetry = null
+            }
+            performDirectGameLaunch(
+                game = nextGame,
+                explicitProfileOverride = explicitProfileOverride,
+                resumeExistingSession = false
+            )
+        }
+    }
+
+    private fun resumeSuspendedGameSession(
+        suspended: SuspendedEmulatorSession,
+        fallbackGame: GameEntity? = null,
+        explicitProfileOverride: EmulatorProfile? = null
+    ) {
+        val state = uiState.value
+        val resolvedOverride = explicitProfileOverride
+            ?: suspended.profileId.takeIf { it.isNotBlank() }?.let { id ->
+                EmulatorCatalog.findById(id, state.customEmulators)
+            }
+        val game = fallbackGame ?: state.allGames.firstOrNull { it.id == suspended.gameId }
+        if (game == null) {
+            viewModelScope.launch {
+                val loaded = libraryRepo.getGameById(suspended.gameId) ?: return@launch
+                resumeSuspendedGameSession(
+                    suspended = suspended,
+                    fallbackGame = loaded,
+                    explicitProfileOverride = resolvedOverride
+                )
+            }
+            return
+        }
+        val platform = state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform
+        if (!suspended.isRetroArch && suspended.packageName.isNotBlank() && platform != null) {
+            val primaryDisplayId = state.topology.primaryDisplay?.id
+            val (launchCtx, hostDisplayId) = container.resolveLaunchContext(preferredDisplayId = primaryDisplayId)
+            val broughtToFront = container.emulatorLauncher.bringRunningPackageToFront(
+                context = launchCtx,
+                packageName = suspended.packageName,
+                targetDisplayId = if (state.isDualScreenActive) primaryDisplayId else null,
+                hostDisplayId = hostDisplayId
+            )
+            if (broughtToFront) {
+                coordinator.closeLaunchFallback()
+                val nowWall = System.currentTimeMillis()
+                val nowElapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(nowWall)
+                coordinator.setSuspendedSession(
+                    suspended.copy(
+                        launchedAtWallMs = nowWall,
+                        launchedAtElapsedMs = nowElapsed
+                    )
+                )
+                viewModelScope.launch(Dispatchers.IO) {
+                    container.playtimeSessionTracker.startSession(
+                        gameId = game.id,
+                        title = game.title,
+                        platformId = platform.id,
+                        emulatorName = suspended.emulatorName
+                    )
+                }
+                coordinator.startGameSession(
+                    gameId = game.id,
+                    title = game.title,
+                    platformId = platform.id,
+                    platformName = platform.displayName,
+                    coverArtPath = game.coverArtPath,
+                    heroArtPath = game.heroArtPath,
+                    notes = game.notes,
+                    emulatorName = suspended.emulatorName,
+                    emulatorUsesDualScreen = suspended.emulatorUsesDualScreen,
+                    companionEnabled = state.settings.companionEnabled,
+                    autoYieldDualScreenEmulators = state.settings.autoYieldDualScreenEmulators,
+                    initialBlackout = state.settings.companionDimOled
+                )
+                return
+            }
+        }
+        performDirectGameLaunch(
+            game = game,
+            explicitProfileOverride = resolvedOverride,
+            resumeExistingSession = true
+        )
+    }
+
+    fun onHostResumedCheckRetroArchSwitchBounce() {
+        val pending = pendingRetroArchSwitchRetry ?: return
+        pendingRetroArchSwitchRetry = null
+        val elapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L) - pending.launchedAtElapsedMs
+        if (elapsed !in 40L..1600L) return
+        viewModelScope.launch {
+            delay(160L)
+            val latestState = uiState.value
+            if (coordinator.state.value.activeSession != null) return@launch
+            val game = latestState.allGames.firstOrNull { it.id == pending.gameId }
+                ?: libraryRepo.getGameById(pending.gameId)
+                ?: return@launch
+            val overrideProfile = pending.explicitProfileOverrideId?.let { id ->
+                EmulatorCatalog.findById(id, latestState.customEmulators)
+            }
+            performDirectGameLaunch(
+                game = game,
+                explicitProfileOverride = overrideProfile,
+                resumeExistingSession = false
+            )
+        }
+    }
+
+    private fun performDirectGameLaunch(
+        game: GameEntity,
+        explicitProfileOverride: EmulatorProfile?,
+        resumeExistingSession: Boolean
+    ) {
         val state = uiState.value
         val platform = state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform ?: return
         val primaryDisplayId = state.topology.primaryDisplay?.id
@@ -1377,12 +1732,34 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             targetDisplayId = if (state.isDualScreenActive) primaryDisplayId else null,
             hostDisplayId = hostDisplayId,
             explicitProfileOverride = explicitProfileOverride,
-            detectedCoreProfileIds = state.emulatorScanResult.detectedCoreProfileIds
+            detectedCoreProfileIds = state.emulatorScanResult.detectedCoreProfileIds,
+            resumeExistingSession = resumeExistingSession
         )
 
         when (result) {
             is LaunchResult.Success -> {
                 coordinator.closeLaunchFallback()
+                val pkg = result.packageName.orEmpty()
+                if (pkg.isNotBlank()) {
+                    val nowWall = System.currentTimeMillis()
+                    val nowElapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(nowWall)
+                    coordinator.setSuspendedSession(
+                        SuspendedEmulatorSession(
+                            gameId = game.id,
+                            gameTitle = game.title,
+                            platformId = platform.id,
+                            platformName = platform.displayName,
+                            profileId = result.profileId,
+                            emulatorName = result.emulatorName,
+                            packageName = pkg,
+                            isRetroArch = result.isRetroArch,
+                            corePath = result.corePath,
+                            emulatorUsesDualScreen = result.emulatorUsesDualScreen,
+                            launchedAtWallMs = nowWall,
+                            launchedAtElapsedMs = nowElapsed
+                        )
+                    )
+                }
                 viewModelScope.launch {
                     libraryRepo.recordGameLaunch(game.id)
                 }
@@ -1410,6 +1787,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 )
             }
             is LaunchResult.Failure -> {
+                pendingRetroArchSwitchRetry = null
                 val fallbackCandidates = container.emulatorLauncher.buildFallbackCandidates(
                     platform = platform,
                     customEmulators = state.customEmulators,
@@ -1796,7 +2174,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun onHomeButtonPressed() {
+        pendingRetroArchSwitchRetry = null
         container.displayTopologyManager.refresh()
+        endActiveSession()
         coordinator.handleHomeIntentReset()
     }
 
@@ -2168,6 +2548,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                     if (state.coordinator.filterOnlyFavorites) toggleFilterFavorites()
                     setFilterRegion(null)
                 }
+                "toggle_selected_favorite" -> state.selectedGame?.let { toggleFavorite(it.id) }
                 "search" -> {
                     coordinator.setPageSearchBarFocused(true)
                     coordinator.beginTextEdit("library_search")
@@ -2339,6 +2720,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun setScreenMode(mode: ScreenMode) {
+        container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
         if (mode == ScreenMode.FORCE_SINGLE) {
             coordinator.endTextEdit()
             coordinator.closeAppDrawer()
@@ -2353,6 +2735,80 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setYHoldProgress(progress: Float) {
         coordinator.setYHoldProgress(progress)
+    }
+
+    fun canHoldXToToggleFavorite(state: InfinityUiState = uiState.value): GameEntity? {
+        if (!state.isHydrated || !state.settings.onboardingComplete) return null
+        val coord = state.coordinator
+        val inModalOrEdit = coord.activeTextEditId != null ||
+            coord.activeOverlayModalKey != null ||
+            coord.gameSwitchPrompt != null ||
+            coord.launchFallback != null ||
+            coord.activePageOptionsMenu != null ||
+            coord.emulatorPickerTarget != null ||
+            state.detailGame != null ||
+            (coord.isAppDrawerOpen && (coord.appDrawerOnPrimaryTop || (!state.isDualSimulatedOrActive && coord.appDrawerControllerFocused)))
+        if (inModalOrEdit || coord.pageSearchBarFocused) return null
+        if (coord.activeSection != FrontendSection.LOCAL_LIBRARY || coord.openedConsoleId == null) return null
+        if (coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID || parseCustomFolderId(coord.openedConsoleId) != null) {
+            return null
+        }
+        return state.selectedGame
+    }
+
+    fun updateFavoriteHoldProgress(
+        gameId: Long,
+        gameTitle: String,
+        isFavoriting: Boolean,
+        progress: Float
+    ) {
+        favoriteCompletionClearJob?.cancel()
+        coordinator.setFavoriteHoldOverlay(
+            FavoriteHoldOverlayState(
+                gameId = gameId,
+                gameTitle = gameTitle,
+                isFavoriting = isFavoriting,
+                phase = FavoriteHoldPhase.HOLDING,
+                progress = progress.coerceIn(0f, 1f)
+            )
+        )
+    }
+
+    fun cancelFavoriteHoldOverlay() {
+        if (coordinator.state.value.favoriteHoldOverlay?.phase == FavoriteHoldPhase.HOLDING) {
+            coordinator.setFavoriteHoldOverlay(null)
+        }
+    }
+
+    fun completeFavoriteHold(
+        gameId: Long,
+        gameTitle: String,
+        targetIsFavorite: Boolean
+    ) {
+        val current = uiState.value.allGames.firstOrNull { it.id == gameId }
+            ?: uiState.value.selectedGame?.takeIf { it.id == gameId }
+        if (current != null && current.isFavorite != targetIsFavorite) {
+            toggleFavorite(gameId)
+        }
+        val seq = ++favoriteCompletionSeq
+        favoriteCompletionClearJob?.cancel()
+        coordinator.setFavoriteHoldOverlay(
+            FavoriteHoldOverlayState(
+                gameId = gameId,
+                gameTitle = gameTitle,
+                isFavoriting = targetIsFavorite,
+                phase = FavoriteHoldPhase.COMPLETED,
+                progress = 1f,
+                completionNonce = seq
+            )
+        )
+        favoriteCompletionClearJob = viewModelScope.launch {
+            delay(720L)
+            val currentOverlay = coordinator.state.value.favoriteHoldOverlay
+            if (currentOverlay?.phase == FavoriteHoldPhase.COMPLETED && currentOverlay.completionNonce == seq) {
+                coordinator.setFavoriteHoldOverlay(null)
+            }
+        }
     }
 
     fun toggleScreenSwap() {
@@ -2376,6 +2832,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setAutoYieldDualScreenEmulators(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setAutoYieldDualScreenEmulators(enabled) }
+    }
+
+    fun setConfirmGameSwitch(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setConfirmGameSwitch(enabled) }
     }
 
     fun setCompanionDimOled(dim: Boolean) {

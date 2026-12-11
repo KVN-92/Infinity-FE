@@ -98,29 +98,91 @@ class EmulatorLauncherTest {
     }
 
     @Test
-    fun retroArchLaunchSetsClearTaskConfigFileImeAndDropsClearTop() {
+    fun retroArchLaunchUsesClearTopConfigFileImeAndOptionalSingleTopResume() {
         val mgba = EmulatorCatalog.findById("ra64_mgba", emptyList())!!
-        val spec = launcher.buildLaunchSpec(
+        val switchSpec = launcher.buildLaunchSpec(
             romPath = "/storage/emulated/0/ROMs/gba/Advance Wars (USA).gba",
             romUri = null,
             profile = mgba,
             resolvedPackageName = "com.retroarch.aarch64",
             targetDisplayId = null,
             retroArchConfigResolver = { "/storage/emulated/0/Android/data/$it/files/retroarch.cfg" },
-            imeResolver = { EmulatorLauncher.DEFAULT_RETROARCH_IME }
+            imeResolver = { EmulatorLauncher.DEFAULT_RETROARCH_IME },
+            resumeExistingSession = false
         )
 
-        assertTrue(spec.clearTask)
+        assertFalse(switchSpec.clearTask)
+        assertFalse(switchSpec.singleTop)
         assertEquals(
             "/storage/emulated/0/Android/data/com.retroarch.aarch64/files/retroarch.cfg",
-            spec.extras["CONFIGFILE"]
+            switchSpec.extras["CONFIGFILE"]
         )
-        assertEquals(EmulatorLauncher.DEFAULT_RETROARCH_IME, spec.extras["IME"])
+        assertEquals(EmulatorLauncher.DEFAULT_RETROARCH_IME, switchSpec.extras["IME"])
 
-        val flags = launcher.resolveIntentFlags(spec)
-        assertTrue((flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
-        assertTrue((flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0)
-        assertFalse((flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+        val switchFlags = launcher.resolveIntentFlags(switchSpec)
+        assertTrue((switchFlags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue((switchFlags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+        assertFalse((switchFlags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0)
+        assertFalse((switchFlags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
+
+        val resumeSpec = launcher.buildLaunchSpec(
+            romPath = "/storage/emulated/0/ROMs/gba/Advance Wars (USA).gba",
+            romUri = null,
+            profile = mgba,
+            resolvedPackageName = "com.retroarch.aarch64",
+            targetDisplayId = null,
+            retroArchConfigResolver = { "/storage/emulated/0/Android/data/$it/files/retroarch.cfg" },
+            imeResolver = { EmulatorLauncher.DEFAULT_RETROARCH_IME },
+            resumeExistingSession = true
+        )
+        assertTrue(resumeSpec.singleTop)
+        val resumeFlags = launcher.resolveIntentFlags(resumeSpec)
+        assertTrue((resumeFlags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue((resumeFlags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+        assertTrue((resumeFlags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
+        assertFalse((resumeFlags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0)
+    }
+
+    @Test
+    fun normalizesLegacyDataDataRetroArchCorePathToUser0() {
+        val base = EmulatorCatalog.findById("ra64_snes9x", emptyList())!!
+        val legacyProfile = base.copy(
+            corePath = "/data/data/com.retroarch.aarch64/cores/snes9x_libretro_android.so"
+        )
+        val spec = launcher.buildLaunchSpec(
+            romPath = "/storage/emulated/0/ROMs/snes/Chrono Trigger.sfc",
+            romUri = null,
+            profile = legacyProfile,
+            resolvedPackageName = "com.retroarch"
+        )
+        assertEquals(
+            "/data/user/0/com.retroarch/cores/snes9x_libretro_android.so",
+            spec.extras["LIBRETRO"]
+        )
+    }
+
+    @Test
+    fun usageEventsExitDetectionTracksResumedVsDestroyedTimestamps() {
+        val pausedOnly = listOf(
+            android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED to 1000L,
+            android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED to 2000L,
+            android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED to 2100L
+        )
+        assertFalse(didPackageExitFromUsageEvents(pausedOnly))
+
+        val exitedProperly = listOf(
+            android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED to 1000L,
+            android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED to 2000L,
+            USAGE_EVENT_ACTIVITY_DESTROYED to 2500L
+        )
+        assertTrue(didPackageExitFromUsageEvents(exitedProperly))
+
+        val reopenedAfterDestroy = listOf(
+            USAGE_EVENT_ACTIVITY_DESTROYED to 1500L,
+            android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED to 3000L,
+            android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED to 4000L
+        )
+        assertFalse(didPackageExitFromUsageEvents(reopenedAfterDestroy))
     }
 
     @Test

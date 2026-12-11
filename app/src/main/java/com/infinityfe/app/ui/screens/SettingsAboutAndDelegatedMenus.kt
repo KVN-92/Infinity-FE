@@ -271,7 +271,7 @@ internal fun ScreenSwapMenu(
         meta = FocusedSettingsItemMeta(
             key = "disp_swap_screens",
             title = "Swap Top & Bottom Screens",
-            description = "Flips which screen runs the main controller view and which runs the touch companion. Tip: Hold ${glyphs.search} for 2 seconds anytime.",
+            description = "Flips which screen runs the main controller view and which runs the touch companion. Tip: Hold ${glyphs.select} for 2 seconds anytime.",
             currentValue = if (uiState.settings.isScreenSwapped) "Swapped" else "Standard",
             kind = SettingsControlKind.TOGGLE,
             confirmLabel = "Swap"
@@ -279,7 +279,7 @@ internal fun ScreenSwapMenu(
     ) { actions.onToggleScreenSwap() }
     ConsoleToggleRow(
         title = "Swap Top & Bottom Screens",
-        subtitle = "Shortcut: Hold [${glyphs.search}] for 2 seconds from any screen to flip immediately",
+        subtitle = "Shortcut: Hold [${glyphs.select}] for 2 seconds from any screen to flip immediately",
         checked = uiState.settings.isScreenSwapped,
         onCheckedChange = {
             actions.onTouchInput()

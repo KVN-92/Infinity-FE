@@ -168,7 +168,7 @@ enum class SettingsSubcategory(
     SCREEN_SWAP(
         label = "Swap Screens",
         description = "Flip which screen shows the main game showcase and which shows details",
-        searchKeywords = "swap flip top bottom screens hold y"
+        searchKeywords = "swap flip top bottom screens hold select"
     ),
     IN_GAME_COMPANION(
         label = "Play Companion",
@@ -226,8 +226,8 @@ enum class SettingsSubcategory(
     // ── 4. Players & Android (6) ─────────────────────────────────────────────
     EMULATOR_AUTO_SETUP(
         label = "Auto-Pick Players",
-        description = "Auto-match installed game player apps, set two-screen handoff, or reset manual picks",
-        searchKeywords = "emulator retroarch core standalone auto setup dual screen handoff reset"
+        description = "Auto-match installed game player apps, warn before switching paused games, set two-screen handoff, or reset manual picks",
+        searchKeywords = "emulator retroarch core standalone auto setup dual screen handoff reset confirm switch running game unsaved progress resume"
     ),
     MANAGE_ALL_EMULATORS(
         label = "Console Players",

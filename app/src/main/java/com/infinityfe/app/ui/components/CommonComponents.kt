@@ -61,15 +61,18 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderSpecial
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
@@ -146,6 +149,7 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.SettingsControlKind
@@ -236,7 +240,7 @@ fun formatBytes(bytes: Long): String {
 
 /**
  * Unified single-row Console OS top bar combining:
- * - Left: Compact Infinity emblem (+ inline Hold Y swap progress when held)
+ * - Left: Compact Infinity emblem (+ inline Hold Select swap progress when held)
  * - Center: LT + 5-page tabs (icon-only inactive, spring-expanding icon+title active) + RT
  * - Right: Live Wi-Fi, battery %, and JetBrains Mono clock (+ touch Apps button)
  */
@@ -290,15 +294,14 @@ fun ConsoleCornerHud(
             contentAlignment = Alignment.Center
         ) {
             val containerMaxWidth = maxWidth
-            val useFullTabLabels = containerMaxWidth >= 740.dp && !ultraCompact
-            val estimatedCenterWidthDp = if (useFullTabLabels) 460.dp else if (ultraCompact) 275.dp else 355.dp
+            val estimatedCenterWidthDp = if (ultraCompact) 185.dp else 265.dp
             val availableLeftWidth = ((containerMaxWidth - estimatedCenterWidthDp) / 2f - UiTokens.TopHeaderSlotSpacing)
                 .coerceAtLeast(logoWidth)
             val glyphStyle = LocalButtonGlyphStyle.current
             val glyphGeneration = LocalButtonGlyphGeneration.current
             val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
 
-            // Center: 5 always-labeled holographic navigation tabs (no outer dark stadium rail)
+            // Center: condensed holographic navigation tabs (icon-only inactive, icon + title active)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 3.dp else 6.dp, Alignment.CenterHorizontally),
@@ -370,10 +373,10 @@ fun ConsoleCornerHud(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (ultraCompact) 3.dp else 5.dp, Alignment.CenterHorizontally),
                             modifier = Modifier.padding(
-                                horizontal = when {
-                                    ultraCompact -> 6.dp
-                                    useFullTabLabels -> 10.dp
-                                    else -> 8.dp
+                                horizontal = if (isTabSelected) {
+                                    if (ultraCompact) 7.dp else 10.dp
+                                } else {
+                                    if (ultraCompact) 6.dp else 7.dp
                                 },
                                 vertical = if (ultraCompact) 4.dp else 6.dp
                             )
@@ -391,16 +394,22 @@ fun ConsoleCornerHud(
                                     }
                             )
 
-                            Text(
-                                text = if (useFullTabLabels) section.label else section.shortLabel,
-                                style = (if (ultraCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
-                                    letterSpacing = 0.15.sp
-                                ),
-                                fontWeight = if (isTabSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = contentTint,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            AnimatedVisibility(
+                                visible = isTabSelected,
+                                enter = expandHorizontally(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(tween(110)),
+                                exit = shrinkHorizontally(animationSpec = tween(90)) + fadeOut(tween(90))
+                            ) {
+                                Text(
+                                    text = section.shortLabel,
+                                    style = (if (ultraCompact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(
+                                        letterSpacing = 0.15.sp
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = contentTint,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
 
                             if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
                                 Surface(
@@ -412,7 +421,7 @@ fun ConsoleCornerHud(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontFamily = InfinityMonoFont,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isTabSelected) InfinityColors.ObsidianBase else InfinityColors.ObsidianBase,
+                                        color = InfinityColors.ObsidianBase,
                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
                                     )
                                 }
@@ -1209,4 +1218,135 @@ fun ConsoleScrollIndicatorsBox(
         content = content
     )
 }
+
+fun browseLayoutModeIcon(mode: GameBrowseLayoutMode): ImageVector = when (mode) {
+    GameBrowseLayoutMode.COMPACT_LIST -> Icons.AutoMirrored.Rounded.ViewList
+    GameBrowseLayoutMode.COVERFLOW_3D -> Icons.Rounded.ViewCarousel
+    GameBrowseLayoutMode.POSTER_GRID -> Icons.Rounded.GridView
+}
+
+@Composable
+fun HeaderShortcutIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    shortcutGlyph: String,
+    glyphGeneration: ButtonGlyphGeneration,
+    onClick: () -> Unit,
+    accentColor: Color = LocalAccentColor.current,
+    isActive: Boolean = false,
+    buttonTestTag: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val trimmedGlyph = shortcutGlyph.trim()
+    val visualSpec = remember(trimmedGlyph, glyphGeneration, accentColor) {
+        buttonGlyphVisualSpec(
+            key = trimmedGlyph,
+            generation = glyphGeneration,
+            fallbackAccent = accentColor,
+            highlighted = false
+        )
+    }
+    val usePillBadge = visualSpec.psSymbol == null && trimmedGlyph.length > 1
+
+    Box(
+        modifier = modifier
+            .size(width = if (usePillBadge) 41.dp else 38.dp, height = 38.dp)
+            .focusProperties { canFocus = false }
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (isActive) {
+                accentColor.copy(alpha = 0.22f)
+            } else {
+                InfinityColors.ObsidianContainer.copy(alpha = 0.80f)
+            },
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isActive) {
+                    accentColor
+                } else {
+                    InfinityColors.HairlineBorderFocus.copy(alpha = 0.78f)
+                }
+            ),
+            modifier = Modifier
+                .size(34.dp)
+                .align(Alignment.BottomStart)
+                .let { if (buttonTestTag != null) it.testTag(buttonTestTag) else it }
+                .clip(CircleShape)
+                .clickable(onClick = onClick)
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = if (isActive) accentColor else InfinityColors.TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        if (trimmedGlyph.isNotEmpty()) {
+            val badgeBg = if (glyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL) {
+                InfinityColors.ObsidianBase.copy(alpha = 0.94f)
+            } else {
+                visualSpec.capContainerColor
+            }
+            val badgeBorder = if (glyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL) {
+                visualSpec.accentColor.copy(alpha = 0.85f)
+            } else {
+                visualSpec.capBorderColor
+            }
+            val badgeTint = if (glyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL) {
+                InfinityColors.TextPrimary
+            } else {
+                visualSpec.contentColor
+            }
+            val badgeShape = if (usePillBadge) RoundedCornerShape(999.dp) else CircleShape
+            Surface(
+                shape = badgeShape,
+                color = badgeBg,
+                border = BorderStroke(1.dp, badgeBorder),
+                shadowElevation = 0.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .background(InfinityColors.ObsidianBase, badgeShape)
+                    .padding(0.8.dp)
+                    .let { if (usePillBadge) it.height(15.dp) else it.size(15.dp) }
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = if (usePillBadge) {
+                        Modifier.padding(horizontal = 4.dp)
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                ) {
+                    val psSymbol = visualSpec.psSymbol
+                    if (psSymbol != null) {
+                        ButtonGlyphSymbolCanvas(
+                            symbol = psSymbol,
+                            color = badgeTint,
+                            strokeWidthDp = 1.35.dp,
+                            modifier = Modifier.size(9.dp)
+                        )
+                    } else {
+                        Text(
+                            text = trimmedGlyph,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = if (trimmedGlyph.length > 1) 7.sp else 8.5.sp,
+                                lineHeight = 9.sp
+                            ),
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = badgeTint,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 

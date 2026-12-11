@@ -8,6 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -108,6 +109,19 @@
             android:screenOrientation="sensorLandscape"
             android:taskAffinity="${applicationId}.secondary"
             android:theme="@style/Theme.InfinityFE" />
+
+        <activity-alias
+            android:name=".SecondaryHomeLauncherAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/secondary_display_title"
+            android:targetActivity=".SecondaryDisplayActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.SECONDARY_HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name=".CrashRecoveryActivity"

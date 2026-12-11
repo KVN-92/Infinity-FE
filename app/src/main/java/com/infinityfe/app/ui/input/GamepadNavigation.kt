@@ -1463,6 +1463,147 @@ class ControllerButtonYHoldTracker(
     }
 }
 
+enum class ButtonSelectReleaseOutcome {
+    NONE,
+    SHORT_PRESS_APP_DRAWER,
+    SWAPPED_ALREADY
+}
+
+class ControllerButtonSelectHoldTracker(
+    val holdDurationMs: Long = 2000L
+) {
+    private var pressedAtMs: Long? = null
+    private var swapTriggered: Boolean = false
+
+    fun isHolding(): Boolean = pressedAtMs != null
+
+    fun onDown(nowMs: Long): Boolean {
+        if (pressedAtMs != null) return false
+        pressedAtMs = nowMs
+        swapTriggered = false
+        return true
+    }
+
+    fun progress(nowMs: Long): Float {
+        val start = pressedAtMs ?: return 0f
+        if (holdDurationMs <= 0L) return 1f
+        return ((nowMs - start).coerceAtLeast(0L).toFloat() / holdDurationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun pollSwapReady(nowMs: Long): Boolean {
+        val start = pressedAtMs ?: return false
+        if (swapTriggered) return false
+        if ((nowMs - start) >= holdDurationMs) {
+            swapTriggered = true
+            return true
+        }
+        return false
+    }
+
+    fun onUp(): ButtonSelectReleaseOutcome {
+        if (pressedAtMs == null) return ButtonSelectReleaseOutcome.NONE
+        val outcome = if (swapTriggered) {
+            ButtonSelectReleaseOutcome.SWAPPED_ALREADY
+        } else {
+            ButtonSelectReleaseOutcome.SHORT_PRESS_APP_DRAWER
+        }
+        pressedAtMs = null
+        swapTriggered = false
+        return outcome
+    }
+
+    fun cancel() {
+        pressedAtMs = null
+        swapTriggered = false
+    }
+}
+
+enum class FavoriteHoldReleaseOutcome {
+    NONE,
+    SHORT_PRESS_VIEW_SWITCH,
+    CANCELLED_DURING_COUNTDOWN,
+    COMPLETED_ALREADY
+}
+
+class ControllerFavoriteHoldTracker(
+    val graceDelayMs: Long = 300L,
+    val countdownDurationMs: Long = 3000L
+) {
+    private var pressedAtMs: Long? = null
+    private var trackedGameId: Long? = null
+    private var trackedGameTitle: String = ""
+    private var targetFavoriting: Boolean = true
+    private var completed: Boolean = false
+
+    fun isHolding(): Boolean = pressedAtMs != null
+    fun gameId(): Long? = trackedGameId
+    fun gameTitle(): String = trackedGameTitle
+    fun isFavoriting(): Boolean = targetFavoriting
+
+    fun onDown(
+        nowMs: Long,
+        gameId: Long,
+        gameTitle: String,
+        isFavoriting: Boolean
+    ): Boolean {
+        if (pressedAtMs != null) return false
+        pressedAtMs = nowMs
+        trackedGameId = gameId
+        trackedGameTitle = gameTitle
+        targetFavoriting = isFavoriting
+        completed = false
+        return true
+    }
+
+    fun isInCountdown(nowMs: Long): Boolean {
+        val start = pressedAtMs ?: return false
+        if (completed) return false
+        return (nowMs - start) >= graceDelayMs
+    }
+
+    fun countdownProgress(nowMs: Long): Float {
+        val start = pressedAtMs ?: return 0f
+        val elapsedAfterGrace = (nowMs - start) - graceDelayMs
+        if (elapsedAfterGrace <= 0L) return 0f
+        if (countdownDurationMs <= 0L) return 1f
+        return (elapsedAfterGrace.toFloat() / countdownDurationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    fun pollCompleted(nowMs: Long): Boolean {
+        val start = pressedAtMs ?: return false
+        if (completed) return false
+        if ((nowMs - start) >= (graceDelayMs + countdownDurationMs)) {
+            completed = true
+            return true
+        }
+        return false
+    }
+
+    fun onUp(nowMs: Long): FavoriteHoldReleaseOutcome {
+        val start = pressedAtMs ?: return FavoriteHoldReleaseOutcome.NONE
+        val wasCompleted = completed
+        val elapsed = (nowMs - start).coerceAtLeast(0L)
+        reset()
+        return when {
+            wasCompleted -> FavoriteHoldReleaseOutcome.COMPLETED_ALREADY
+            elapsed < graceDelayMs -> FavoriteHoldReleaseOutcome.SHORT_PRESS_VIEW_SWITCH
+            else -> FavoriteHoldReleaseOutcome.CANCELLED_DURING_COUNTDOWN
+        }
+    }
+
+    fun cancel() {
+        reset()
+    }
+
+    private fun reset() {
+        pressedAtMs = null
+        trackedGameId = null
+        trackedGameTitle = ""
+        targetFavoriting = true
+        completed = false
+    }
+}
+
 object ControllerFeedback {
     private const val STEP_FEEDBACK_MIN_INTERVAL_MS = 46L
     private var lastStepFeedbackMs = 0L

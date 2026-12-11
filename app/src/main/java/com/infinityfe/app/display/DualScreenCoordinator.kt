@@ -47,6 +47,31 @@ data class LaunchFallbackState(
     val romVerification: RomVerificationReport? = null
 )
 
+data class SuspendedEmulatorSession(
+    val gameId: Long,
+    val gameTitle: String,
+    val platformId: String,
+    val platformName: String,
+    val profileId: String,
+    val emulatorName: String,
+    val packageName: String,
+    val isRetroArch: Boolean,
+    val corePath: String? = null,
+    val emulatorUsesDualScreen: Boolean = false,
+    val launchedAtWallMs: Long = 0L,
+    val launchedAtElapsedMs: Long = 0L
+)
+
+data class GameSwitchPromptState(
+    val suspendedSession: SuspendedEmulatorSession,
+    val nextGameId: Long,
+    val nextGameTitle: String,
+    val nextPlatformId: String,
+    val nextPlatformName: String,
+    val nextEmulatorName: String,
+    val explicitProfileOverrideId: String? = null
+)
+
 data class ActiveGameSession(
     val gameId: Long,
     val title: String,
@@ -135,6 +160,20 @@ enum class ModalGamepadCommand {
     NEXT_TAB
 }
 
+enum class FavoriteHoldPhase {
+    HOLDING,
+    COMPLETED
+}
+
+data class FavoriteHoldOverlayState(
+    val gameId: Long,
+    val gameTitle: String,
+    val isFavoriting: Boolean,
+    val phase: FavoriteHoldPhase,
+    val progress: Float,
+    val completionNonce: Int = 0
+)
+
 sealed interface EmulatorPickerTarget {
     data class Platform(val platformId: String) : EmulatorPickerTarget
     data class Game(val gameId: Long) : EmulatorPickerTarget
@@ -151,6 +190,7 @@ data class DualScreenUiState(
     val rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
     val consoleBrandFilterId: String? = null,
     val rommBrandFilterId: String? = null,
+    val consoleBrowseLayoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     val gameBrowseLayoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     val selectedPlatformId: String? = null,
     val selectedGameId: Long? = null,
@@ -210,10 +250,14 @@ data class DualScreenUiState(
     val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
     val selectedDownloadId: Long? = null,
     val activeSession: ActiveGameSession? = null,
+    val suspendedSession: SuspendedEmulatorSession? = null,
     val launchFallback: LaunchFallbackState? = null,
     val launchFallbackFocusIndex: Int = 0,
+    val gameSwitchPrompt: GameSwitchPromptState? = null,
+    val gameSwitchPromptFocusIndex: Int = 2,
     val isCompanionBlackout: Boolean = false,
     val secondaryActivityAlive: Boolean = false,
+    val secondaryActivityResumed: Boolean = false,
     val secondarySuppressedForSession: Boolean = false,
     val userDismissedSecondary: Boolean = false,
     val secondaryExternalActivityOpen: Boolean = false,
@@ -235,6 +279,7 @@ data class DualScreenUiState(
     val secondaryAccentColorArgb: Long = 0xFFA855F7L,
     val dynamicAccentColorArgb: Long = 0xFF22D3EEL,
     val yHoldProgress: Float = 0f,
+    val favoriteHoldOverlay: FavoriteHoldOverlayState? = null,
     val isPortraitTestMode: Boolean = false,
     val focusedEmulatorPickerTitle: String? = null,
     val focusedEmulatorPickerSubtitle: String? = null,
@@ -344,6 +389,19 @@ class DualScreenCoordinator(
             current.copy(rommBrandFilterId = chosen)
         }
         return chosen
+    }
+
+    fun setConsoleBrowseLayoutMode(mode: GameBrowseLayoutMode) {
+        _state.update { it.copy(consoleBrowseLayoutMode = mode) }
+    }
+
+    fun cycleConsoleBrowseLayoutMode(delta: Int = 1) {
+        val modes = GameBrowseLayoutMode.entries
+        _state.update { current ->
+            val idx = modes.indexOf(current.consoleBrowseLayoutMode).coerceAtLeast(0)
+            val next = modes[(idx + delta).mod(modes.size)]
+            current.copy(consoleBrowseLayoutMode = next)
+        }
     }
 
     fun setGameBrowseLayoutMode(mode: GameBrowseLayoutMode) {
@@ -579,6 +637,40 @@ class DualScreenCoordinator(
         _state.update { current ->
             val next = (current.launchFallbackFocusIndex + delta).mod(itemCount)
             current.copy(launchFallbackFocusIndex = next)
+        }
+    }
+
+    fun setSuspendedSession(session: SuspendedEmulatorSession?) {
+        _state.update { current ->
+            if (current.suspendedSession == session) current
+            else current.copy(suspendedSession = session)
+        }
+    }
+
+    fun openGameSwitchPrompt(prompt: GameSwitchPromptState) {
+        _state.update { current ->
+            current.copy(
+                gameSwitchPrompt = prompt,
+                gameSwitchPromptFocusIndex = 2,
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
+                activePageOptionsMenu = null
+            )
+        }
+    }
+
+    fun closeGameSwitchPrompt() {
+        _state.update { current ->
+            if (current.gameSwitchPrompt == null) current
+            else current.copy(gameSwitchPrompt = null, gameSwitchPromptFocusIndex = 2)
+        }
+    }
+
+    fun moveGameSwitchPromptFocus(delta: Int, itemCount: Int = 3) {
+        if (itemCount <= 0) return
+        _state.update { current ->
+            val next = (current.gameSwitchPromptFocusIndex + delta).mod(itemCount)
+            current.copy(gameSwitchPromptFocusIndex = next)
         }
     }
 
@@ -1454,6 +1546,8 @@ class DualScreenCoordinator(
                 ),
                 launchFallback = null,
                 launchFallbackFocusIndex = 0,
+                gameSwitchPrompt = null,
+                gameSwitchPromptFocusIndex = 2,
                 secondarySuppressedForSession = shouldYield,
                 isCompanionBlackout = initialBlackout,
                 lastExternalLaunchElapsedMs = elapsed,
@@ -1595,6 +1689,10 @@ class DualScreenCoordinator(
         _state.update { it.copy(secondaryActivityAlive = alive) }
     }
 
+    fun setSecondaryResumed(resumed: Boolean) {
+        _state.update { it.copy(secondaryActivityResumed = resumed) }
+    }
+
     fun markUserDismissedSecondary(dismissed: Boolean) {
         _state.update { it.copy(userDismissedSecondary = dismissed) }
     }
@@ -1722,13 +1820,38 @@ class DualScreenCoordinator(
                 activeTextEditId = null,
                 textEditCloseNonce = if (it.activeTextEditId != null) it.textEditCloseNonce + 1 else it.textEditCloseNonce,
                 pageSearchBarFocused = false,
+                detailModalGameId = null,
+                activePageOptionsMenu = null,
+                launchFallback = null,
+                gameSwitchPrompt = null,
+                gameSwitchPromptFocusIndex = 2,
+                emulatorPickerTarget = null,
+                activeOverlayModalKey = null,
+                isSettingsSearchOpen = false,
+                settingsSearchQuery = "",
+                settingsSearchFocusIndex = 0,
+                isAppDrawerOpen = false,
                 appDrawerControllerFocused = false,
+                appDrawerOnPrimaryTop = false,
+                appDrawerSearchQuery = "",
+                appDrawerActionMenuPackage = null,
+                appDrawerActionMenuSlotIndex = null,
+                appDrawerActionMenuFocusIndex = 0,
+                appDrawerAssigningDockSlot = null,
                 isBottomDockEditMode = false,
+                yHoldProgress = 0f,
+                favoriteHoldOverlay = null,
+                isCompanionBlackout = false,
+                secondarySuppressedForSession = false,
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
                 secondaryExternalActivityOpen = false,
                 externalLaunchGraceUntilElapsedMs = 0L,
-                reopenSecondaryNonce = it.reopenSecondaryNonce + 1
+                reopenSecondaryNonce = it.reopenSecondaryNonce + 1,
+                setupWizard = it.setupWizard.copy(
+                    editingPlatformId = null,
+                    editingOnlineService = null
+                )
             )
         }
     }
@@ -1774,6 +1897,12 @@ class DualScreenCoordinator(
         val clamped = progress.coerceIn(0f, 1f)
         if (_state.value.yHoldProgress != clamped) {
             _state.update { it.copy(yHoldProgress = clamped) }
+        }
+    }
+
+    fun setFavoriteHoldOverlay(overlay: FavoriteHoldOverlayState?) {
+        if (_state.value.favoriteHoldOverlay != overlay) {
+            _state.update { it.copy(favoriteHoldOverlay = overlay) }
         }
     }
 
@@ -2021,9 +2150,25 @@ fun shouldRestoreSecondaryOnPrimaryForeground(
         !coord.secondaryExternalActivityOpen
 }
 
-fun shouldSecondaryMoveToBackground(coord: DualScreenUiState): Boolean {
-    return coord.secondarySuppressedForSession ||
-        (coord.secondaryHiddenForBackground && coord.activeSession == null)
+fun shouldSecondaryMoveToBackground(
+    coord: DualScreenUiState,
+    isDefaultHomeLauncher: Boolean = false
+): Boolean {
+    if (coord.secondarySuppressedForSession) return true
+    if (isDefaultHomeLauncher) return false
+    return coord.secondaryHiddenForBackground && coord.activeSession == null
+}
+
+fun shouldRelocateMainToPrimaryDisplay(
+    hasDualDisplays: Boolean,
+    currentDisplayId: Int,
+    primaryDisplayId: Int,
+    secondaryDisplayId: Int?
+): Boolean {
+    return hasDualDisplays &&
+        secondaryDisplayId != null &&
+        primaryDisplayId != secondaryDisplayId &&
+        currentDisplayId == secondaryDisplayId
 }
 
 fun shouldSecondaryActivityFinish(
@@ -2087,4 +2232,31 @@ fun shouldSkipSecondaryRestoreOnMainResume(
     if (suppressRestore) return true
     if (!secondaryActivityAlive) return false
     return returningFromInternalExternalIntent || (!isScreenSwapped && secondaryExternalActivityOpen)
+}
+
+enum class SuspendedLaunchDecision {
+    COLD_LAUNCH,
+    RESUME_SAME_GAME,
+    PROMPT_BEFORE_SWITCH,
+    IMMEDIATE_SWITCH
+}
+
+fun resolveSuspendedLaunchDecision(
+    suspended: SuspendedEmulatorSession?,
+    hasSuspendedPackageExited: Boolean,
+    targetGameId: Long,
+    targetProfileId: String,
+    confirmGameSwitchEnabled: Boolean
+): SuspendedLaunchDecision {
+    if (suspended == null || hasSuspendedPackageExited) {
+        return SuspendedLaunchDecision.COLD_LAUNCH
+    }
+    if (suspended.gameId == targetGameId && suspended.profileId == targetProfileId) {
+        return SuspendedLaunchDecision.RESUME_SAME_GAME
+    }
+    return if (confirmGameSwitchEnabled) {
+        SuspendedLaunchDecision.PROMPT_BEFORE_SWITCH
+    } else {
+        SuspendedLaunchDecision.IMMEDIATE_SWITCH
+    }
 }

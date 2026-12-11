@@ -86,6 +86,7 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
+import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.ui.components.ButtonGlyphCap
@@ -93,9 +94,11 @@ import com.infinityfe.app.ui.components.ConsoleCard
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
+import com.infinityfe.app.ui.components.HeaderShortcutIconButton
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
+import com.infinityfe.app.ui.components.browseLayoutModeIcon
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
@@ -223,6 +226,8 @@ fun LocalLibraryHeaderBar(
     searchPlaceholder: String = "Search games...",
     accentColor: Color = LocalAccentColor.current,
     overlayFloatingSearch: Boolean = false,
+    browseLayoutMode: GameBrowseLayoutMode? = null,
+    onCycleBrowseLayoutMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
@@ -255,30 +260,37 @@ fun LocalLibraryHeaderBar(
                 .testTag("local_library_header_bar"),
             contentAlignment = Alignment.TopEnd
         ) {
-            Surface(
-                shape = CircleShape,
-                color = if (isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.78f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isQueryActive) accentColor else InfinityColors.HairlineBorderFocus.copy(alpha = 0.75f)
-                ),
-                modifier = Modifier
-                    .size(34.dp)
-                    .testTag("library_search_trigger")
-                    .clip(CircleShape)
-                    .clickable {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
+                    HeaderShortcutIconButton(
+                        icon = browseLayoutModeIcon(browseLayoutMode),
+                        contentDescription = "Switch View (${browseLayoutMode.label})",
+                        shortcutGlyph = glyphs.favorite,
+                        glyphGeneration = glyphGeneration,
+                        accentColor = accentColor,
+                        buttonTestTag = "header_view_mode_trigger",
+                        onClick = {
+                            onTouchInput()
+                            onCycleBrowseLayoutMode()
+                        }
+                    )
+                }
+                HeaderShortcutIconButton(
+                    icon = Icons.Rounded.Search,
+                    contentDescription = "Search",
+                    shortcutGlyph = glyphs.search,
+                    glyphGeneration = glyphGeneration,
+                    accentColor = accentColor,
+                    isActive = isQueryActive,
+                    buttonTestTag = "library_search_trigger",
+                    onClick = {
                         onTouchInput()
                         onOpenSearch()
                     }
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = if (isQueryActive) accentColor else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                )
             }
         }
         return
@@ -367,31 +379,38 @@ fun LocalLibraryHeaderBar(
                 }
             }
 
-            // Far-Right: Clean circular magnifying glass button directly below HUD clock
-            Surface(
-                shape = CircleShape,
-                color = if (isSearchOpen || isQueryActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.78f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isSearchOpen || isQueryActive) accentColor else InfinityColors.HairlineBorderFocus.copy(alpha = 0.75f)
-                ),
-                modifier = Modifier
-                    .size(34.dp)
-                    .testTag("library_search_trigger")
-                    .clip(CircleShape)
-                    .clickable {
+            // Far-Right: View-Switch [X] (when available) directly left of Search [Y]
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
+                    HeaderShortcutIconButton(
+                        icon = browseLayoutModeIcon(browseLayoutMode),
+                        contentDescription = "Switch View (${browseLayoutMode.label})",
+                        shortcutGlyph = glyphs.favorite,
+                        glyphGeneration = glyphGeneration,
+                        accentColor = accentColor,
+                        buttonTestTag = "header_view_mode_trigger",
+                        onClick = {
+                            onTouchInput()
+                            onCycleBrowseLayoutMode()
+                        }
+                    )
+                }
+                HeaderShortcutIconButton(
+                    icon = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
+                    contentDescription = if (isSearchOpen) "Close Search" else "Search",
+                    shortcutGlyph = glyphs.search,
+                    glyphGeneration = glyphGeneration,
+                    accentColor = accentColor,
+                    isActive = isSearchOpen || isQueryActive,
+                    buttonTestTag = "library_search_trigger",
+                    onClick = {
                         onTouchInput()
                         if (isSearchOpen) onCloseSearch() else onOpenSearch()
                     }
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Icon(
-                        imageVector = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                        contentDescription = if (isSearchOpen) "Close Search" else "Search",
-                        tint = if (isSearchOpen || isQueryActive) accentColor else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                )
             }
         }
 
@@ -463,6 +482,8 @@ fun ConsoleDetailHeaderBar(
     searchFieldId: String = "library_search",
     searchPlaceholder: String = "Search games...",
     showInlineTitle: Boolean = false,
+    browseLayoutMode: GameBrowseLayoutMode? = null,
+    onCycleBrowseLayoutMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
@@ -491,6 +512,8 @@ fun ConsoleDetailHeaderBar(
         searchFieldId = searchFieldId,
         searchPlaceholder = searchPlaceholder,
         accentColor = platColor,
+        browseLayoutMode = browseLayoutMode,
+        onCycleBrowseLayoutMode = onCycleBrowseLayoutMode,
         filterContent = filterContent,
         modifier = modifier
     )
@@ -504,6 +527,7 @@ fun ConsolesCarouselView(
     rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
+    layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     allGamesCount: Int,
     isControllerMode: Boolean,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
@@ -581,6 +605,7 @@ fun ConsolesCarouselView(
             tiers = consoleTiers,
             highlightedTileId = highlightedConsoleId,
             rememberedTileIdByTier = rememberedConsoleIdByTier,
+            layoutMode = layoutMode,
             isControllerMode = isControllerMode,
             buttonGlyphStyle = buttonGlyphStyle,
             onHighlightTile = onHighlightConsole,
