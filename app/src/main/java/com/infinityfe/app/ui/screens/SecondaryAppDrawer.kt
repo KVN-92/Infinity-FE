@@ -431,8 +431,17 @@ fun SecondaryBottomDock(
                 shape = dockShape,
                 color = Color.Transparent,
                 border = BorderStroke(
-                    width = if (isEditMode) 1.5.dp else 1.dp,
-                    color = if (isEditMode) accent else InfinityColors.HairlineBorder
+                    width = if (isEditMode) 1.5.dp else 1.1.dp,
+                    brush = Brush.linearGradient(
+                        if (isEditMode) {
+                            listOf(accent, InfinityColors.HolographicViolet)
+                        } else {
+                            listOf(
+                                accent.copy(alpha = 0.50f),
+                                InfinityColors.HolographicViolet.copy(alpha = 0.34f)
+                            )
+                        }
+                    )
                 ),
                 shadowElevation = 0.dp,
                 modifier = Modifier
@@ -469,7 +478,16 @@ fun SecondaryBottomDock(
                         color = Color.Transparent,
                         border = BorderStroke(
                             width = if (isDrawerOpen) 1.5.dp else 1.dp,
-                            color = if (isDrawerOpen) accent else InfinityColors.HairlineBorderFocus
+                            brush = Brush.linearGradient(
+                                if (isDrawerOpen) {
+                                    listOf(accent, InfinityColors.HolographicViolet)
+                                } else {
+                                    listOf(
+                                        accent.copy(alpha = 0.54f),
+                                        InfinityColors.HolographicViolet.copy(alpha = 0.34f)
+                                    )
+                                }
+                            )
                         ),
                         modifier = Modifier
                             .size(iconSize)
@@ -1034,7 +1052,15 @@ fun AppDrawerSheetContent(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = InfinityColors.SurfaceObsidian,
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    brush = Brush.linearGradient(
+                                        listOf(
+                                            accent.copy(alpha = 0.54f),
+                                            InfinityColors.HolographicViolet.copy(alpha = 0.34f)
+                                        )
+                                    )
+                                ),
                                 modifier = Modifier
                                     .widthIn(min = 96.dp, max = 140.dp)
                                     .clip(RoundedCornerShape(10.dp))

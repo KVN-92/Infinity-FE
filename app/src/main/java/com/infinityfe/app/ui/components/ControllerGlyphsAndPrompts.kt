@@ -697,8 +697,8 @@ fun ButtonPromptBar(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.tintedGlassTop(accent, false).copy(alpha = 0.94f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.98f)
+                        InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.96f)
                     )
                 )
             )
@@ -711,7 +711,8 @@ fun ButtonPromptBar(
                     Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            InfinityColors.HairlineBorderFocus.copy(alpha = 0.72f),
+                            accent.copy(alpha = 0.72f),
+                            secondaryAccent.copy(alpha = 0.55f),
                             Color.Transparent
                         )
                     )

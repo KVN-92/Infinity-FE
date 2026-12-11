@@ -101,13 +101,9 @@ internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
                     true
                 }
                 else -> {
-                    val console = state.highlightedConsole ?: state.consoleTiles.firstOrNull()
-                    if (console != null) {
-                        openConsole(console.id)
-                        coordinator.setPageSearchBarFocused(true)
-                        coordinator.beginTextEdit("library_search")
-                        true
-                    } else false
+                    coordinator.setPageSearchBarFocused(true)
+                    coordinator.beginTextEdit("library_search")
+                    true
                 }
             }
         }
@@ -562,6 +558,29 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         }
     }
 
+    if (coord.pageSearchBarFocused) {
+        return when (action) {
+            GamepadAction.CONFIRM -> {
+                val targetId = if (coord.openedConsoleId == null) "library_search" else "library_search"
+                coordinator.beginTextEdit(targetId)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.setPageSearchBarFocused(false)
+                true
+            }
+            GamepadAction.BACK -> {
+                if (coord.searchQuery.isNotEmpty()) {
+                    setSearchQuery("")
+                } else {
+                    coordinator.setPageSearchBarFocused(false)
+                }
+                true
+            }
+            else -> true
+        }
+    }
+
     val onConsoleLevel1 = coord.openedConsoleId == null
 
     if (onConsoleLevel1) {
@@ -582,42 +601,42 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         }
     }
 
-    if (coord.pageSearchBarFocused) {
-        return when (action) {
-            GamepadAction.CONFIRM -> {
-                coordinator.beginTextEdit("library_search")
-                true
-            }
-            GamepadAction.DOWN -> {
-                coordinator.setPageSearchBarFocused(false)
-                true
-            }
-            GamepadAction.BACK -> {
-                if (coord.searchQuery.isNotEmpty()) {
-                    setSearchQuery("")
-                } else {
-                    coordinator.setPageSearchBarFocused(false)
-                }
-                true
-            }
-            else -> true
-        }
-    }
-
+    val layoutMode = coord.gameBrowseLayoutMode
     return when (action) {
         GamepadAction.LEFT -> { moveGameSelection(-1, 0, 1); true }
         GamepadAction.RIGHT -> { moveGameSelection(1, 0, 1); true }
         GamepadAction.UP -> {
             val games = state.displayedGames
             val currentIdx = games.indexOfFirst { it.id == state.selectedGame?.id }.coerceAtLeast(0)
-            if (games.isEmpty() || currentIdx == 0) {
-                coordinator.setPageSearchBarFocused(true)
-            } else {
-                moveGameSelection(0, -1, 1)
+            when {
+                layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D -> {
+                    coordinator.setPageSearchBarFocused(true)
+                }
+                layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID -> {
+                    if (games.isEmpty() || currentIdx < 4) {
+                        coordinator.setPageSearchBarFocused(true)
+                    } else {
+                        moveGameSelection(0, -1, 4)
+                    }
+                }
+                else -> {
+                    if (games.isEmpty() || currentIdx == 0) {
+                        coordinator.setPageSearchBarFocused(true)
+                    } else {
+                        moveGameSelection(0, -1, 1)
+                    }
+                }
             }
             true
         }
-        GamepadAction.DOWN -> { moveGameSelection(0, 1, 1); true }
+        GamepadAction.DOWN -> {
+            when (layoutMode) {
+                com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D -> cycleGameBrowseLayoutMode(1)
+                com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(0, 1, 4)
+                com.infinityfe.app.display.GameBrowseLayoutMode.COMPACT_LIST -> moveGameSelection(0, 1, 1)
+            }
+            true
+        }
         GamepadAction.CONFIRM -> state.selectedGame?.let { launchGame(it); true } ?: false
         GamepadAction.FAVORITE -> state.selectedGame?.let { toggleFavorite(it.id); true } ?: false
         GamepadAction.PREV_PLATFORM -> {
@@ -708,12 +727,19 @@ private fun InfinityViewModel.handleRommGamepad(
     val roms = state.displayedRommRoms
     val currentRom = romm.selectedRom
     val romIdx = roms.indexOfFirst { it.id == currentRom?.id }.coerceAtLeast(0)
+    val layoutMode = state.coordinator.gameBrowseLayoutMode
     return when (action) {
         GamepadAction.UP -> {
-            if (roms.isEmpty() || romIdx == 0) {
+            val topEdge = when (layoutMode) {
+                com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D -> true
+                com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID -> romIdx < 4
+                com.infinityfe.app.display.GameBrowseLayoutMode.COMPACT_LIST -> romIdx == 0
+            }
+            if (roms.isEmpty() || topEdge) {
                 coordinator.setPageSearchBarFocused(true)
             } else {
-                selectRommRom(roms[romIdx - 1].id)
+                val step = if (layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID) 4 else 1
+                selectRommRom(roms[(romIdx - step).coerceAtLeast(0)].id)
             }
             true
         }
@@ -724,12 +750,27 @@ private fun InfinityViewModel.handleRommGamepad(
                 true
             }
         }
-        GamepadAction.DOWN, GamepadAction.RIGHT -> {
+        GamepadAction.RIGHT -> {
             if (roms.isEmpty()) false
             else {
                 val nextIdx = (romIdx + 1).coerceAtMost(roms.lastIndex)
                 selectRommRom(roms[nextIdx].id)
                 if (nextIdx == roms.lastIndex && romm.canLoadMore) {
+                    loadMoreRommRoms()
+                }
+                true
+            }
+        }
+        GamepadAction.DOWN -> {
+            if (roms.isEmpty()) false
+            else if (layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.COVERFLOW_3D) {
+                cycleGameBrowseLayoutMode(1)
+                true
+            } else {
+                val step = if (layoutMode == com.infinityfe.app.display.GameBrowseLayoutMode.POSTER_GRID) 4 else 1
+                val nextIdx = (romIdx + step).coerceAtMost(roms.lastIndex)
+                selectRommRom(roms[nextIdx].id)
+                if (nextIdx >= roms.lastIndex - 2 && romm.canLoadMore) {
                     loadMoreRommRoms()
                 }
                 true

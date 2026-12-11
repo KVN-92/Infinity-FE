@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,10 +58,12 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.parseCustomFolderId
@@ -75,6 +78,8 @@ import com.infinityfe.app.ui.components.ConsoleCornerHud
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.HolographicGameCoverflowStage
+import com.infinityfe.app.ui.components.HolographicGamePosterGrid
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.components.formatBytes
@@ -123,6 +128,8 @@ fun SingleScreenHomeScreen(
     onSelectRommCollection: (Int) -> Unit = {},
     onDownloadRommRom: (RommRom) -> Unit = {},
     onLaunchLocalGameById: (Long) -> Unit = {},
+    onSelectConsoleBrandFilter: (String?) -> Unit = {},
+    onCycleGameBrowseLayoutMode: () -> Unit = {},
     onDismissStatus: () -> Unit,
     androidAppsContent: @Composable () -> Unit,
     rommContent: @Composable () -> Unit,
@@ -196,20 +203,13 @@ fun SingleScreenHomeScreen(
                         }
                         Triple("RomM Search", "$count ${if (count == 1) "game" else "games"}", accent)
                     }
-                    else -> {
-                        val totalGames = romm.platforms.sumOf { it.romCount }
-                        val sub = if (totalGames > 0) {
-                            "$totalGames ${if (totalGames == 1) "game" else "games"}"
-                        } else {
-                            "${romm.platforms.size} ${if (romm.platforms.size == 1) "console" else "consoles"}"
-                        }
-                        Triple("RomM Library", sub, accent)
-                    }
+                    else -> Triple(null, null, null)
                 }
             }
         }
         else -> Triple(null, null, null)
     }
+    val primaryRefreshHz = uiState.topology.primaryDisplay?.refreshRateHz?.toInt()?.takeIf { it > 0 } ?: 120
 
     Column(
         modifier = modifier
@@ -228,7 +228,8 @@ fun SingleScreenHomeScreen(
             onOpenAppDrawer = onOpenAppDrawer,
             headerTitle = hudHeaderMeta.first,
             headerSubtitle = hudHeaderMeta.second,
-            headerAccentColor = hudHeaderMeta.third
+            headerAccentColor = hudHeaderMeta.third,
+            refreshRateHz = primaryRefreshHz
         )
 
         AnimatedContent(
@@ -345,7 +346,7 @@ fun SingleScreenHomeScreen(
                                     }
 
                                     when {
-                                        isDualScreenPrimary -> {
+                                        isDualScreenPrimary || coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D -> {
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -624,6 +625,8 @@ fun SingleScreenHomeScreen(
                                         consoleTiers = uiState.consoleTiers,
                                         highlightedConsoleId = uiState.highlightedConsole?.id,
                                         rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
+                                        activeBrandFilterId = coord.consoleBrandFilterId,
+                                        onSelectBrandFilter = onSelectConsoleBrandFilter,
                                         allGamesCount = uiState.allGamesCount,
                                         isControllerMode = isControllerMode,
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
@@ -649,10 +652,6 @@ fun SingleScreenHomeScreen(
                                         isSearchOpen = isSearchOpen,
                                         onOpenSearch = {
                                             onTouchInput()
-                                            val firstConsole = uiState.highlightedConsole ?: uiState.consoleTiles.firstOrNull()
-                                            if (firstConsole != null) {
-                                                onOpenConsole(firstConsole.id)
-                                            }
                                             onBeginTextEdit("library_search")
                                         },
                                         onCloseSearch = {
@@ -665,6 +664,7 @@ fun SingleScreenHomeScreen(
                                         onEndTextEdit = onEndTextEdit,
                                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                         onTouchInput = onTouchInput,
+                                        searchPlaceholder = "Search library...",
                                         accentColor = accent,
                                         overlayFloatingSearch = true,
                                         modifier = Modifier
@@ -756,10 +756,9 @@ fun SingleScreenHomeScreen(
                                     )
                                 }
 
-                                // Strictly ONE authoritative GameListView mounted per layout mode
+                                // Strictly ONE authoritative browse view mounted per layout mode
                                 when {
-                                    isDualScreenPrimary -> {
-                                        // Full-width Primary navigator in Dual-Screen mode (Secondary renders artwork & metadata)
+                                    isDualScreenPrimary || coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D -> {
                                         LocalLibraryGameListPane(
                                             games = uiState.displayedGames,
                                             allGamesCount = uiState.allGamesCount,
@@ -769,15 +768,18 @@ fun SingleScreenHomeScreen(
                                             filterOnlyFavorites = coord.filterOnlyFavorites,
                                             filterRegion = coord.filterRegion,
                                             availableRegions = uiState.availableRegions,
+                                            layoutMode = coord.gameBrowseLayoutMode,
                                             isControllerMode = isControllerMode,
                                             accent = accent,
                                             showSortIcon = false,
                                             filterHorizontalPadding = 14.dp,
+                                            onCycleLayoutMode = onCycleGameBrowseLayoutMode,
                                             onCycleSortOrder = onCycleSortOrder,
                                             onToggleFilterFavorites = onToggleFilterFavorites,
                                             onSelectRegionFilter = onSelectRegionFilter,
                                             onSelectGame = onSelectGame,
                                             onLaunchGame = onLaunchGame,
+                                            onToggleFavorite = onToggleFavorite,
                                             onOpenDetails = onOpenDetails,
                                             onOpenSettings = onOpenSettings,
                                             modifier = Modifier
@@ -792,7 +794,6 @@ fun SingleScreenHomeScreen(
                                                 .weight(1f)
                                                 .fillMaxWidth()
                                         ) {
-                                            // Left pane: Filter pills + single GameListView
                                             LocalLibraryGameListPane(
                                                 games = uiState.displayedGames,
                                                 allGamesCount = uiState.allGamesCount,
@@ -802,15 +803,18 @@ fun SingleScreenHomeScreen(
                                                 filterOnlyFavorites = coord.filterOnlyFavorites,
                                                 filterRegion = coord.filterRegion,
                                                 availableRegions = uiState.availableRegions,
+                                                layoutMode = coord.gameBrowseLayoutMode,
                                                 isControllerMode = isControllerMode,
                                                 accent = accent,
                                                 showSortIcon = false,
                                                 filterHorizontalPadding = 10.dp,
+                                                onCycleLayoutMode = onCycleGameBrowseLayoutMode,
                                                 onCycleSortOrder = onCycleSortOrder,
                                                 onToggleFilterFavorites = onToggleFilterFavorites,
                                                 onSelectRegionFilter = onSelectRegionFilter,
                                                 onSelectGame = onSelectGame,
                                                 onLaunchGame = onLaunchGame,
+                                                onToggleFavorite = onToggleFavorite,
                                                 onOpenDetails = onOpenDetails,
                                                 onOpenSettings = onOpenSettings,
                                                 modifier = Modifier
@@ -826,7 +830,6 @@ fun SingleScreenHomeScreen(
                                                     .width(1.dp)
                                             )
 
-                                            // Right pane: Selected Game Showcase Card
                                             Box(
                                                 modifier = Modifier
                                                     .weight(0.44f)
@@ -848,7 +851,6 @@ fun SingleScreenHomeScreen(
                                     }
 
                                     else -> {
-                                        // Compact single-column fallback (e.g. 3.92" bottom screen in single-screen mode)
                                         Column(
                                             modifier = Modifier
                                                 .weight(1f)
@@ -976,15 +978,18 @@ fun SingleScreenHomeScreen(
                                                 filterOnlyFavorites = coord.filterOnlyFavorites,
                                                 filterRegion = coord.filterRegion,
                                                 availableRegions = uiState.availableRegions,
+                                                layoutMode = coord.gameBrowseLayoutMode,
                                                 isControllerMode = isControllerMode,
                                                 accent = accent,
                                                 showSortIcon = true,
                                                 filterHorizontalPadding = 14.dp,
+                                                onCycleLayoutMode = onCycleGameBrowseLayoutMode,
                                                 onCycleSortOrder = onCycleSortOrder,
                                                 onToggleFilterFavorites = onToggleFilterFavorites,
                                                 onSelectRegionFilter = onSelectRegionFilter,
                                                 onSelectGame = onSelectGame,
                                                 onLaunchGame = onLaunchGame,
+                                                onToggleFavorite = onToggleFavorite,
                                                 onOpenDetails = onOpenDetails,
                                                 onOpenSettings = onOpenSettings,
                                                 modifier = Modifier
@@ -1001,9 +1006,28 @@ fun SingleScreenHomeScreen(
             }
         }
 
-        ButtonPromptBar(
-            prompts = contextButtonPromptsFor(uiState)
-        )
+        val isRommRootCoverflow = coord.activeSection == FrontendSection.ROMM_SERVER &&
+            uiState.rommState.isConnected &&
+            uiState.rommState.openedPlatformId == null &&
+            uiState.rommState.searchQuery.isBlank()
+        val isRommGameCoverflow = coord.activeSection == FrontendSection.ROMM_SERVER &&
+            uiState.rommState.isConnected &&
+            (uiState.rommState.openedPlatformId != null || uiState.rommState.searchQuery.isNotBlank()) &&
+            coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
+        val isLocalConsoleRoot = coord.activeSection == FrontendSection.LOCAL_LIBRARY && coord.openedConsoleId == null
+        val isLocalAndroidOrCustom = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+            parseCustomFolderId(coord.openedConsoleId) != null
+        val isLocalGameCoverflow = coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            coord.openedConsoleId != null &&
+            !isLocalAndroidOrCustom &&
+            coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
+        val hideBottomPrompts = isLocalConsoleRoot || isLocalGameCoverflow || isRommRootCoverflow || isRommGameCoverflow
+
+        if (!hideBottomPrompts) {
+            ButtonPromptBar(
+                prompts = contextButtonPromptsFor(uiState)
+            )
+        }
     }
 }
 
@@ -1190,15 +1214,18 @@ private fun LocalLibraryGameListPane(
     filterOnlyFavorites: Boolean,
     filterRegion: String?,
     availableRegions: List<String>,
+    layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     isControllerMode: Boolean,
     accent: Color,
     showSortIcon: Boolean,
     filterHorizontalPadding: Dp,
+    onCycleLayoutMode: () -> Unit = {},
     onCycleSortOrder: () -> Unit,
     onToggleFilterFavorites: () -> Unit,
     onSelectRegionFilter: (String?) -> Unit,
     onSelectGame: (Long) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
+    onToggleFavorite: (Long) -> Unit = {},
     onOpenDetails: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -1212,6 +1239,14 @@ private fun LocalLibraryGameListPane(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            ConsoleOsPill(
+                label = layoutMode.label,
+                selected = true,
+                onClick = onCycleLayoutMode,
+                accent = accent,
+                leadingIcon = Icons.Rounded.ViewCarousel,
+                modifier = Modifier.testTag("local_library_view_mode_pill")
+            )
             ConsoleOsPill(
                 label = sortOrderLabel,
                 selected = true,
@@ -1243,15 +1278,36 @@ private fun LocalLibraryGameListPane(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            if (games.isEmpty()) {
-                SingleScreenEmptyGamesState(
+            when {
+                games.isEmpty() -> SingleScreenEmptyGamesState(
                     allGamesCount = allGamesCount,
                     isControllerMode = isControllerMode,
                     accent = accent,
                     onOpenSettings = onOpenSettings
                 )
-            } else {
-                GameListView(
+                layoutMode == GameBrowseLayoutMode.COVERFLOW_3D -> HolographicGameCoverflowStage(
+                    games = games,
+                    platformsById = platformsById,
+                    selectedGameId = selectedGameId,
+                    isControllerMode = isControllerMode,
+                    accent = accent,
+                    onSelectGame = onSelectGame,
+                    onLaunchGame = onLaunchGame,
+                    onToggleFavorite = onToggleFavorite,
+                    onOpenDetails = onOpenDetails,
+                    modifier = Modifier.fillMaxSize()
+                )
+                layoutMode == GameBrowseLayoutMode.POSTER_GRID -> HolographicGamePosterGrid(
+                    games = games,
+                    platformsById = platformsById,
+                    selectedGameId = selectedGameId,
+                    accent = accent,
+                    onSelectGame = onSelectGame,
+                    onLaunchGame = onLaunchGame,
+                    onOpenDetails = onOpenDetails,
+                    modifier = Modifier.fillMaxSize()
+                )
+                else -> GameListView(
                     games = games,
                     platformsById = platformsById,
                     selectedGameId = selectedGameId,

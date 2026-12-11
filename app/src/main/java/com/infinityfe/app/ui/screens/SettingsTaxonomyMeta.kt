@@ -143,7 +143,7 @@ internal fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityU
     val slotCount = s.bottomDockSlotCount.coerceIn(UiTokens.MIN_DOCK_SLOTS, UiTokens.MAX_DOCK_SLOTS)
     val dockPinned = s.bottomDockPackages.take(slotCount).count { it.isNotBlank() }
     val presetName = if (InfinityColors.isPerPageAuto(s.fixedAccentHex)) {
-        "Per-Page 5-Color"
+        "Cyan-Violet Hologram"
     } else {
         CYBERPUNK_THEME_SWATCHES.firstOrNull { (hex, _) ->
             s.fixedAccentHex.equals(hex, ignoreCase = true)

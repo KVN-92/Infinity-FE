@@ -40,6 +40,7 @@ import com.infinityfe.app.display.DualScreenUiState
 import com.infinityfe.app.display.FAVORITES_FOLDER_ID
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LocalLibraryViewMode
@@ -56,6 +57,7 @@ import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.display.isSmartLibraryFolderId
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.display.parseRommPlatformTileId
+import com.infinityfe.app.display.resolveActiveUiDisplayId
 import com.infinityfe.app.display.resolveHorizontalTierMove
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.display.resolveVerticalTierMove
@@ -1029,83 +1031,121 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         coordinator.setLocalLibraryViewMode(next)
     }
 
-    fun jumpLocalLibraryCarouselGroup(delta: Int) {
+    fun setConsoleBrandFilter(filterId: String?) {
+        coordinator.setConsoleBrandFilter(filterId)
         val state = uiState.value
-        val target = resolveWrappedTierJump(
-            tiers = state.consoleTiers,
-            currentTileId = state.highlightedConsole?.id,
-            rememberedTileIdByTier = state.coordinator.rememberedConsoleIdByTier,
-            deltaTier = delta
-        ) ?: return
-        coordinator.highlightConsole(target.first, target.second)
+        val filteredTiles = if (filterId == null) {
+            state.consoleTiles
+        } else {
+            state.consoleTiers.firstOrNull { it.tier.id == filterId }?.tiles.orEmpty()
+        }
+        val highlighted = state.highlightedConsole
+        if (filteredTiles.isNotEmpty() && (highlighted == null || filteredTiles.none { it.id == highlighted.id })) {
+            val target = filteredTiles.first()
+            coordinator.highlightConsole(target.id, classifyBrandTier(target).id)
+        }
+    }
+
+    fun cycleConsoleBrandFilter(delta: Int) {
+        val state = uiState.value
+        val filterIds = state.consoleTiers.filter { it.tiles.isNotEmpty() }.map { it.tier.id }
+        val nextFilter = coordinator.cycleConsoleBrandFilter(filterIds, delta)
+        val filteredTiles = if (nextFilter == null) {
+            state.consoleTiles
+        } else {
+            state.consoleTiers.firstOrNull { it.tier.id == nextFilter }?.tiles.orEmpty()
+        }
+        val highlighted = state.highlightedConsole
+        if (filteredTiles.isNotEmpty() && (highlighted == null || filteredTiles.none { it.id == highlighted.id })) {
+            val target = filteredTiles.first()
+            coordinator.highlightConsole(target.id, classifyBrandTier(target).id)
+        }
+    }
+
+    fun setRommBrandFilter(filterId: String?) {
+        coordinator.setRommBrandFilter(filterId)
+        val state = uiState.value
+        val filteredTiles = if (filterId == null) {
+            state.rommConsoleTiers.flatMap { it.tiles }
+        } else {
+            state.rommConsoleTiers.firstOrNull { it.tier.id == filterId }?.tiles.orEmpty()
+        }
+        val curTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
+        if (filteredTiles.isNotEmpty() && (curTileId == null || filteredTiles.none { it.id == curTileId })) {
+            val firstTile = filteredTiles.first()
+            parseRommPlatformTileId(firstTile.id)?.let { pid ->
+                rommRepo.highlightPlatform(pid, classifyBrandTier(firstTile).id)
+            }
+        }
+    }
+
+    fun cycleRommBrandFilter(delta: Int) {
+        val state = uiState.value
+        val filterIds = state.rommConsoleTiers.filter { it.tiles.isNotEmpty() }.map { it.tier.id }
+        val nextFilter = coordinator.cycleRommBrandFilter(filterIds, delta)
+        val filteredTiles = if (nextFilter == null) {
+            state.rommConsoleTiers.flatMap { it.tiles }
+        } else {
+            state.rommConsoleTiers.firstOrNull { it.tier.id == nextFilter }?.tiles.orEmpty()
+        }
+        val curTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
+        if (filteredTiles.isNotEmpty() && (curTileId == null || filteredTiles.none { it.id == curTileId })) {
+            val firstTile = filteredTiles.first()
+            parseRommPlatformTileId(firstTile.id)?.let { pid ->
+                rommRepo.highlightPlatform(pid, classifyBrandTier(firstTile).id)
+            }
+        }
+    }
+
+    fun setGameBrowseLayoutMode(mode: GameBrowseLayoutMode) {
+        coordinator.setGameBrowseLayoutMode(mode)
+    }
+
+    fun cycleGameBrowseLayoutMode(delta: Int = 1) {
+        coordinator.cycleGameBrowseLayoutMode(delta)
+    }
+
+    fun jumpLocalLibraryCarouselGroup(delta: Int) {
+        cycleConsoleBrandFilter(delta)
     }
 
     fun moveLocalLibraryCarouselHorizontal(deltaX: Int) {
         val state = uiState.value
-        val target = resolveHorizontalTierMove(
+        val tiles = com.infinityfe.app.ui.components.orderFlatCoverflowTiles(
             tiers = state.consoleTiers,
-            currentTileId = state.highlightedConsole?.id,
-            deltaX = deltaX
-        ) ?: return
-        coordinator.highlightConsole(target.first, target.second)
+            activeBrandFilterId = state.coordinator.consoleBrandFilterId
+        )
+        if (tiles.isEmpty()) return
+        val curIdx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
+        val next = tiles[(curIdx + deltaX).mod(tiles.size)]
+        coordinator.highlightConsole(next.id, classifyBrandTier(next).id)
     }
 
     fun moveLocalLibraryCarouselTier(deltaTier: Int) {
-        val state = uiState.value
-        val target = resolveVerticalTierMove(
-            tiers = state.consoleTiers,
-            currentTileId = state.highlightedConsole?.id,
-            rememberedTileIdByTier = state.coordinator.rememberedConsoleIdByTier,
-            deltaTier = deltaTier
-        ) ?: return
-        coordinator.highlightConsole(target.first, target.second)
+        cycleConsoleBrandFilter(deltaTier)
     }
 
     fun moveRommCarouselHorizontal(deltaX: Int) {
         val state = uiState.value
-        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
-        val target = resolveHorizontalTierMove(
+        val tiles = com.infinityfe.app.ui.components.orderFlatCoverflowTiles(
             tiers = state.rommConsoleTiers,
-            currentTileId = currentTileId,
-            deltaX = deltaX
-        ) ?: return
-        parseRommPlatformTileId(target.first)?.let { platformId ->
-            rommRepo.highlightPlatform(platformId, target.second)
+            activeBrandFilterId = state.coordinator.rommBrandFilterId
+        )
+        if (tiles.isEmpty()) return
+        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
+        val curIdx = tiles.indexOfFirst { it.id == currentTileId }.coerceAtLeast(0)
+        val next = tiles[(curIdx + deltaX).mod(tiles.size)]
+        parseRommPlatformTileId(next.id)?.let { platformId ->
+            rommRepo.highlightPlatform(platformId, classifyBrandTier(next).id)
         }
     }
 
     fun moveRommCarouselTier(deltaTier: Int) {
-        val state = uiState.value
-        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
-        val rememberedTileIds = state.rommState.rememberedPlatformIdByTier.mapValues { (_, pid) ->
-            rommPlatformTileId(pid)
-        }
-        val target = resolveVerticalTierMove(
-            tiers = state.rommConsoleTiers,
-            currentTileId = currentTileId,
-            rememberedTileIdByTier = rememberedTileIds,
-            deltaTier = deltaTier
-        ) ?: return
-        parseRommPlatformTileId(target.first)?.let { platformId ->
-            rommRepo.highlightPlatform(platformId, target.second)
-        }
+        cycleRommBrandFilter(deltaTier)
     }
 
     fun jumpRommCarouselTier(deltaTier: Int) {
-        val state = uiState.value
-        val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
-        val rememberedTileIds = state.rommState.rememberedPlatformIdByTier.mapValues { (_, pid) ->
-            rommPlatformTileId(pid)
-        }
-        val target = resolveWrappedTierJump(
-            tiers = state.rommConsoleTiers,
-            currentTileId = currentTileId,
-            rememberedTileIdByTier = rememberedTileIds,
-            deltaTier = deltaTier
-        ) ?: return
-        parseRommPlatformTileId(target.first)?.let { platformId ->
-            rommRepo.highlightPlatform(platformId, target.second)
-        }
+        cycleRommBrandFilter(deltaTier)
     }
 
     fun cycleOpenedLibraryFolder(delta: Int) {
@@ -1203,7 +1243,16 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun handleGamepadAction(action: GamepadAction, gridColumns: Int = 4): Boolean =
         handleGamepadActionImpl(action)
 
-    fun setSearchQuery(query: String) = coordinator.setSearchQuery(query)
+    fun setSearchQuery(query: String) {
+        val coord = uiState.value.coordinator
+        if (query.isNotBlank() &&
+            coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
+            coord.openedConsoleId == null
+        ) {
+            openConsole(ALL_GAMES_FOLDER_ID)
+        }
+        coordinator.setSearchQuery(query)
+    }
     fun setSortOrder(order: GameSortOrder) = coordinator.setSortOrder(order)
     fun cycleSortOrder() = coordinator.cycleSortOrder()
     fun setFilterRegion(region: String?) = coordinator.setFilterRegion(region)
@@ -1275,11 +1324,17 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 }
             }
             is OpenStoreForPackageAction -> {
+                val state = uiState.value
+                val targetDisplayId = activeUiDisplayId(state)
+                val (launchCtx, _) = container.resolveLaunchContext(preferredDisplayId = targetDisplayId)
+                coordinator.setSecondaryExternalActivityOpen(true)
                 val opened = container.emulatorLauncher.openStoreOrWebForPackage(
-                    context = container.appContext,
-                    packageName = action.packageName
+                    context = launchCtx,
+                    packageName = action.packageName,
+                    targetDisplayId = if (state.isDualScreenActive) targetDisplayId else null
                 )
                 if (!opened) {
+                    coordinator.setSecondaryExternalActivityOpen(false)
                     coordinator.postStatus("Unable to open store listing for ${action.packageName}")
                 }
             }
@@ -2557,8 +2612,25 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         refreshSystemPermissions()
     }
 
+    private fun activeUiDisplayId(state: InfinityUiState): Int = resolveActiveUiDisplayId(
+        isDualScreenActive = state.isDualScreenActive,
+        isScreenSwapped = state.settings.isScreenSwapped,
+        primaryDisplayId = state.topology.primaryDisplay?.id,
+        secondaryDisplayId = state.topology.secondaryDisplay?.id
+    )
+
     fun openSystemHomeSettings() {
-        container.homeLauncherManager.openSystemHomeSettings()
+        val state = uiState.value
+        val targetDisplayId = activeUiDisplayId(state)
+        val (launchCtx, _) = container.resolveLaunchContext(preferredDisplayId = targetDisplayId)
+        coordinator.setSecondaryExternalActivityOpen(true)
+        val opened = container.homeLauncherManager.openSystemHomeSettings(
+            launchContext = launchCtx,
+            targetDisplayId = if (state.isDualScreenActive) targetDisplayId else null
+        )
+        if (!opened) {
+            coordinator.setSecondaryExternalActivityOpen(false)
+        }
     }
 
     fun requestReopenSecondaryScreen() {

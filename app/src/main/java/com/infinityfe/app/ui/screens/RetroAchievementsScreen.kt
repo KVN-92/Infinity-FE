@@ -647,10 +647,11 @@ fun RaTopDetailPane(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val secondary = com.infinityfe.app.ui.theme.LocalSecondaryAccentColor.current
                         RaMetricCard("Hardcore Points", "${ra.profile?.totalPoints ?: 0}", accent, Modifier.weight(1f))
-                        RaMetricCard("Bonus Points", "${ra.profile?.totalTruePoints ?: 0}", InfinityColors.TextPrimary, Modifier.weight(1f))
-                        RaMetricCard("Mastered", "${ra.masteredCount}", InfinityColors.Success, Modifier.weight(1f))
-                        RaMetricCard("Beaten", "${ra.beatenCount}", InfinityColors.Warning, Modifier.weight(1f))
+                        RaMetricCard("Bonus Points", "${ra.profile?.totalTruePoints ?: 0}", secondary, Modifier.weight(1f))
+                        RaMetricCard("Mastered", "${ra.masteredCount}", InfinityColors.TrophyGold, Modifier.weight(1f))
+                        RaMetricCard("Beaten", "${ra.beatenCount}", InfinityColors.Success, Modifier.weight(1f))
                     }
 
                     InfinityCard(
@@ -1481,11 +1482,12 @@ private fun RaMetricCard(label: String, value: String, valueColor: Color, modifi
 @Composable
 private fun RaAwardBadge(kind: String) {
     val accent = LocalAccentColor.current
+    val secondary = com.infinityfe.app.ui.theme.LocalSecondaryAccentColor.current
     val (label, color) = when (kind.lowercase()) {
-        "mastered" -> "MASTERED" to InfinityColors.Warning
+        "mastered" -> "MASTERED" to InfinityColors.TrophyGold
         "completed" -> "COMPLETED" to InfinityColors.Success
         "beaten-hardcore" -> "BEATEN HC" to accent
-        "beaten-softcore" -> "BEATEN" to InfinityColors.TextSecondary
+        "beaten-softcore" -> "BEATEN" to secondary
         else -> kind.uppercase() to InfinityColors.TextSecondary
     }
     RaTypeBadge(label, color)

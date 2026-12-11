@@ -77,8 +77,14 @@ class SystemPermissionsManager(
         }
     }.getOrNull()
 
-    fun openSystemHomeSettings() {
-        homeLauncherManager.openSystemHomeSettings()
+    fun openSystemHomeSettings(
+        launchContext: Context = context,
+        targetDisplayId: Int? = null
+    ): Boolean {
+        return homeLauncherManager.openSystemHomeSettings(
+            launchContext = launchContext,
+            targetDisplayId = targetDisplayId
+        )
     }
 
     fun isAllFilesAccessGranted(): Boolean = runCatching {
@@ -92,42 +98,41 @@ class SystemPermissionsManager(
         }
     }.getOrDefault(false)
 
-    fun openAllFilesAccessSettings() {
+    fun openAllFilesAccessSettings(
+        launchContext: Context = context,
+        targetDisplayId: Int? = null
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val primary = Intent(
                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                 Uri.parse("package:${context.packageName}")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            if (startExternalActivityOnDisplay(launchContext, primary, targetDisplayId = targetDisplayId)) {
+                return true
             }
-            runCatching { context.startActivity(primary) }.onFailure {
-                val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                runCatching { context.startActivity(fallback) }
-            }
-        } else {
-            openAppDetailsSettings()
+            val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            return startExternalActivityOnDisplay(launchContext, fallback, targetDisplayId = targetDisplayId)
         }
+        return openAppDetailsSettings(launchContext, targetDisplayId)
     }
 
     fun isDisplayOverOtherAppsGranted(): Boolean = runCatching {
         Settings.canDrawOverlays(context)
     }.getOrDefault(false)
 
-    fun openOverlayPermissionSettings() {
+    fun openOverlayPermissionSettings(
+        launchContext: Context = context,
+        targetDisplayId: Int? = null
+    ): Boolean {
         val primary = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:${context.packageName}")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        if (startExternalActivityOnDisplay(launchContext, primary, targetDisplayId = targetDisplayId)) {
+            return true
         }
-        runCatching { context.startActivity(primary) }.onFailure {
-            val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { context.startActivity(fallback) }
-        }
+        val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+        return startExternalActivityOnDisplay(launchContext, fallback, targetDisplayId = targetDisplayId)
     }
 
     fun isUsageStatsAccessGranted(): Boolean = runCatching {
@@ -148,19 +153,19 @@ class SystemPermissionsManager(
         }
     }.getOrDefault(false)
 
-    fun openUsageStatsSettings() {
+    fun openUsageStatsSettings(
+        launchContext: Context = context,
+        targetDisplayId: Int? = null
+    ): Boolean {
         val primary = Intent(
             Settings.ACTION_USAGE_ACCESS_SETTINGS,
             Uri.parse("package:${context.packageName}")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        if (startExternalActivityOnDisplay(launchContext, primary, targetDisplayId = targetDisplayId)) {
+            return true
         }
-        runCatching { context.startActivity(primary) }.onFailure {
-            val fallback = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            runCatching { context.startActivity(fallback) }
-        }
+        val fallback = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        return startExternalActivityOnDisplay(launchContext, fallback, targetDisplayId = targetDisplayId)
     }
 
     fun isNotificationsGranted(): Boolean = runCatching {
@@ -175,14 +180,17 @@ class SystemPermissionsManager(
         runtimeGranted && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }.getOrDefault(false)
 
-    fun openNotificationSettings() {
+    fun openNotificationSettings(
+        launchContext: Context = context,
+        targetDisplayId: Int? = null
+    ): Boolean {
         val primary = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(primary) }.onFailure {
-            openAppDetailsSettings()
+        if (startExternalActivityOnDisplay(launchContext, primary, targetDisplayId = targetDisplayId)) {
+            return true
         }
+        return openAppDetailsSettings(launchContext, targetDisplayId)
     }
 
     fun isUnrestrictedBatteryGranted(): Boolean = runCatching {
@@ -191,38 +199,42 @@ class SystemPermissionsManager(
     }.getOrDefault(false)
 
     @SuppressLint("BatteryLife")
-    fun openUnrestrictedBatterySettings() {
+    fun openUnrestrictedBatterySettings(
+        launchContext: Context = context,
+        targetDisplayId: Int? = null
+    ): Boolean {
         if (!isUnrestrictedBatteryGranted()) {
             val primary = Intent(
                 Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                 Uri.parse("package:${context.packageName}")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            if (startExternalActivityOnDisplay(launchContext, primary, targetDisplayId = targetDisplayId)) {
+                return true
             }
-            runCatching { context.startActivity(primary) }.onFailure {
-                openBatteryOptimizationListFallback()
-            }
-        } else {
-            openBatteryOptimizationListFallback()
+            return openBatteryOptimizationListFallback(launchContext, targetDisplayId)
         }
+        return openBatteryOptimizationListFallback(launchContext, targetDisplayId)
     }
 
-    private fun openBatteryOptimizationListFallback() {
-        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun openBatteryOptimizationListFallback(
+        launchContext: Context,
+        targetDisplayId: Int?
+    ): Boolean {
+        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        if (startExternalActivityOnDisplay(launchContext, fallback, targetDisplayId = targetDisplayId)) {
+            return true
         }
-        runCatching { context.startActivity(fallback) }.onFailure {
-            openAppDetailsSettings()
-        }
+        return openAppDetailsSettings(launchContext, targetDisplayId)
     }
 
-    private fun openAppDetailsSettings() {
+    private fun openAppDetailsSettings(
+        launchContext: Context,
+        targetDisplayId: Int?
+    ): Boolean {
         val details = Intent(
             Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.parse("package:${context.packageName}")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(details) }
+        )
+        return startExternalActivityOnDisplay(launchContext, details, targetDisplayId = targetDisplayId)
     }
 }

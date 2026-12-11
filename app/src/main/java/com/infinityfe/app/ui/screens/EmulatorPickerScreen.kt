@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -108,6 +110,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
@@ -184,6 +187,7 @@ fun EmulatorPickerScreen(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
     val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
         LocalButtonGlyphGeneration.current
@@ -729,7 +733,12 @@ fun EmulatorPickerScreen(
                         Surface(
                             shape = backShape,
                             color = InfinityColors.SurfaceElevated,
-                            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    listOf(accent.copy(alpha = 0.48f), secondaryAccent.copy(alpha = 0.30f))
+                                )
+                            ),
                             modifier = Modifier
                                 .heightIn(min = 30.dp)
                                 .clip(backShape)
@@ -796,7 +805,12 @@ fun EmulatorPickerScreen(
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = accent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                brush = Brush.linearGradient(
+                                    listOf(accent.copy(alpha = 0.65f), secondaryAccent.copy(alpha = 0.45f))
+                                )
+                            ),
                             modifier = Modifier
                                 .widthIn(max = if (narrowLayout) 128.dp else 210.dp)
                                 .testTag("emulator_picker_active_pill")
@@ -821,8 +835,14 @@ fun EmulatorPickerScreen(
                                 InfinityColors.ObsidianContainer.copy(alpha = 0.88f)
                             },
                             border = BorderStroke(
-                                1.dp,
-                                if (isSearchOpen || isQueryActive) accent else InfinityColors.HairlineBorder
+                                width = 1.dp,
+                                brush = if (isSearchOpen || isQueryActive) {
+                                    Brush.linearGradient(listOf(accent, secondaryAccent))
+                                } else {
+                                    Brush.linearGradient(
+                                        listOf(accent.copy(alpha = 0.48f), secondaryAccent.copy(alpha = 0.28f))
+                                    )
+                                }
                             ),
                             modifier = Modifier
                                 .testTag("emulator_picker_search_trigger")
@@ -923,7 +943,20 @@ fun EmulatorPickerScreen(
                         }
                     }
 
-                    HorizontalDivider(thickness = 1.dp, color = InfinityColors.HairlineBorder)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        accent.copy(alpha = 0.72f),
+                                        secondaryAccent.copy(alpha = 0.42f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
                 }
             }
 
@@ -974,12 +1007,22 @@ fun EmulatorPickerScreen(
                         animationSpec = ConsoleMotion.MicroColorSpec,
                         label = "pickerTabBorder"
                     )
+                    val tabBorderBrush = if (isFocusedTab || isSelectedTab) {
+                        Brush.linearGradient(
+                            listOf(
+                                tabBorderColor,
+                                secondaryAccent.copy(alpha = if (isFocusedTab) 0.90f else 0.56f)
+                            )
+                        )
+                    } else {
+                        Brush.linearGradient(listOf(tabBorderColor, tabBorderColor))
+                    }
                     Surface(
                         shape = shape,
                         color = tabBg,
                         border = BorderStroke(
                             width = if (isFocusedTab) 2.dp else if (isSelectedTab) 1.5.dp else 1.dp,
-                            color = tabBorderColor
+                            brush = tabBorderBrush
                         ),
                         modifier = Modifier
                             .weight(1f)

@@ -128,6 +128,7 @@ import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.retroachievements.raBadgeUrl
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.InfinityBrandMark
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
@@ -145,6 +146,7 @@ import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppQuickActionItem
@@ -471,6 +473,92 @@ fun SecondaryCompanionHost(
 }
 
 @Composable
+private fun CompanionHudSectionHeader(
+    activeSection: FrontendSection,
+    openedConsoleId: String?,
+    accent: Color,
+    secondaryAccent: Color,
+    compact: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val sectionLabel = when (activeSection) {
+        FrontendSection.LOCAL_LIBRARY -> if (openedConsoleId == null) "CONSOLES" else "GAMES"
+        FrontendSection.ROMM_SERVER -> "ROM SERVER"
+        FrontendSection.RETRO_ACHIEVEMENTS -> "ACHIEVEMENTS"
+        FrontendSection.DOWNLOADS -> "DOWNLOADS"
+        FrontendSection.SETTINGS -> "SETTINGS"
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .focusProperties { canFocus = false }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = if (compact) 4.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                InfinityBrandMark(
+                    width = 22.dp,
+                    height = 12.dp,
+                    accent = accent
+                )
+                Text(
+                    text = "COMPANION HUD",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = accent
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = accent.copy(alpha = 0.12f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(accent.copy(alpha = 0.65f), secondaryAccent.copy(alpha = 0.45f))
+                    )
+                )
+            ) {
+                Text(
+                    text = sectionLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = InfinityColors.TextPrimary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            accent.copy(alpha = 0.72f),
+                            secondaryAccent.copy(alpha = 0.42f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+    }
+}
+
+@Composable
 private fun SecondaryPageCompanionContent(
     uiState: InfinityUiState,
     resolvedEmulator: ResolvedEmulator?,
@@ -486,16 +574,36 @@ private fun SecondaryPageCompanionContent(
     modifier: Modifier = Modifier
 ) {
     val coord = uiState.coordinator
-    AnimatedContent(
-        targetState = coord.activeSection,
-        transitionSpec = {
-            ConsoleMotion.directionalPageTransition(
-                forward = targetState.ordinal >= initialState.ordinal
+    val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
+    val isCompactHud = LocalThorDisplayMetrics.current.heightDp < 380
+    val isSwappedNavigator = (coord.activeSection == FrontendSection.ROMM_SERVER && rommNavigatorContent != null) ||
+        (coord.activeSection == FrontendSection.RETRO_ACHIEVEMENTS && raNavigatorContent != null) ||
+        (coord.activeSection == FrontendSection.DOWNLOADS && downloadsNavigatorContent != null) ||
+        (coord.activeSection == FrontendSection.SETTINGS && settingsNavigatorContent != null)
+
+    Column(modifier = modifier.fillMaxSize()) {
+        if (!isSwappedNavigator) {
+            CompanionHudSectionHeader(
+                activeSection = coord.activeSection,
+                openedConsoleId = coord.openedConsoleId,
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                compact = isCompactHud
             )
-        },
-        modifier = modifier.fillMaxSize(),
-        label = "companionPageSectionTransition"
-    ) { section ->
+        }
+        AnimatedContent(
+            targetState = coord.activeSection,
+            transitionSpec = {
+                ConsoleMotion.directionalPageTransition(
+                    forward = targetState.ordinal >= initialState.ordinal
+                )
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            label = "companionPageSectionTransition"
+        ) { section ->
         when (section) {
             FrontendSection.LOCAL_LIBRARY -> {
                 val isAtConsoleCarousel = coord.openedConsoleId == null
@@ -577,6 +685,7 @@ private fun SecondaryPageCompanionContent(
                     SettingsTopShowcasePane(uiState = uiState, modifier = Modifier.fillMaxSize())
                 }
             }
+        }
         }
     }
 }
@@ -986,9 +1095,9 @@ internal fun CompanionTelemetryPill(
             width = 1.dp,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    InfinityColors.GlassRimHighlight,
-                    iconTint.copy(alpha = 0.35f),
-                    InfinityColors.GlassRimShadow
+                    iconTint.copy(alpha = 0.62f),
+                    InfinityColors.HolographicViolet.copy(alpha = 0.38f),
+                    iconTint.copy(alpha = 0.22f)
                 )
             )
         ),
@@ -1047,9 +1156,9 @@ internal fun CompanionStatCard(
             width = 1.2.dp,
             brush = Brush.linearGradient(
                 colors = listOf(
-                    InfinityColors.GlassRimHighlight,
-                    color.copy(alpha = 0.34f),
-                    InfinityColors.GlassRimShadow
+                    color.copy(alpha = 0.64f),
+                    InfinityColors.HolographicViolet.copy(alpha = 0.42f),
+                    color.copy(alpha = 0.24f)
                 )
             )
         ),

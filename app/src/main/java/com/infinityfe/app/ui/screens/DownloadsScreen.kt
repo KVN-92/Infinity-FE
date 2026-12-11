@@ -400,7 +400,7 @@ fun DownloadsTopShowcasePane(
             DownloadStatCard(
                 label = "Artwork",
                 value = if (scrape.isScraping) "${scrape.completed}/${scrape.total}" else "Ready",
-                color = if (scrape.isScraping) InfinityColors.RaAccent else InfinityColors.LocalLibrarySecondary,
+                color = if (scrape.isScraping) InfinityColors.TrophyGold else secondary,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -630,7 +630,10 @@ private fun DownloadRowCard(
                     progress = { entry.fraction },
                     color = accent,
                     trackColor = InfinityColors.TrackGraphite,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
                 )
             }
         }

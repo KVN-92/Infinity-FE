@@ -25,6 +25,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
@@ -55,6 +56,7 @@ import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
+import com.infinityfe.app.display.launchDisplayActivityOptionsCompat
 import com.infinityfe.app.display.shouldSecondaryActivityFinish
 import com.infinityfe.app.display.shouldSecondaryConsumeControllerKey
 import com.infinityfe.app.display.shouldSecondaryMoveToBackground
@@ -201,8 +203,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
         viewModel.refreshSystemPermissions()
         if (!granted && shouldFallback && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                appContainer.systemPermissionsManager.openNotificationSettings()
+                launchExternalSystemScreen { ctx, displayId ->
+                    appContainer.systemPermissionsManager.openNotificationSettings(ctx, displayId)
+                }
             }
         }
     }
@@ -222,6 +225,34 @@ class SecondaryDisplayActivity : ComponentActivity() {
             windowManager.defaultDisplay?.displayId
         }
     }.getOrNull()
+
+    private fun launchExternalSystemScreen(launch: (Context, Int) -> Boolean) {
+        val displayId = currentDisplayId() ?: Display.DEFAULT_DISPLAY
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+        val launched = runCatching {
+            launch(this, displayId)
+        }.getOrDefault(false)
+        if (!launched) {
+            appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        }
+    }
+
+    private fun <I> launchExternalActivityResult(
+        launcher: ActivityResultLauncher<I>,
+        input: I,
+        onFailureFallback: (() -> Unit)? = null
+    ) {
+        val displayId = currentDisplayId() ?: Display.DEFAULT_DISPLAY
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
+        val launched = runCatching {
+            launcher.launch(input, launchDisplayActivityOptionsCompat(displayId))
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+            onFailureFallback?.invoke()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -277,66 +308,59 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
         val callbacks = ActivityCallbacks(
             onPickRomRootTree = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                pickRomRootLauncher.launch(null)
+                launchExternalActivityResult(pickRomRootLauncher, null)
             },
             onPickRomRootForVolume = { initialUri ->
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                pickRomRootLauncher.launch(initialUri)
+                launchExternalActivityResult(pickRomRootLauncher, initialUri)
             },
             onPickMediaRootTree = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                pickMediaRootLauncher.launch(null)
+                launchExternalActivityResult(pickMediaRootLauncher, null)
             },
             onPickMediaRootForVolume = { initialUri ->
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                pickMediaRootLauncher.launch(initialUri)
+                launchExternalActivityResult(pickMediaRootLauncher, initialUri)
             },
             onPickPlatformFolder = { platformId ->
                 pendingPlatformFolderTarget = platformId
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                pickPlatformFolderLauncher.launch(null)
+                launchExternalActivityResult(pickPlatformFolderLauncher, null)
             },
             onPickCustomArtwork = { gameId, kind ->
                 pendingArtworkTarget = gameId to kind
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                pickCustomArtworkLauncher.launch(arrayOf("image/*"))
+                launchExternalActivityResult(pickCustomArtworkLauncher, arrayOf("image/*"))
             },
             onRequestDefaultHomeRole = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 requestDefaultHomeRoleOrSettings()
             },
             onRequestAllFilesAccess = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                appContainer.systemPermissionsManager.openAllFilesAccessSettings()
+                launchExternalSystemScreen { ctx, displayId ->
+                    appContainer.systemPermissionsManager.openAllFilesAccessSettings(ctx, displayId)
+                }
             },
             onRequestOverlayPermission = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                appContainer.systemPermissionsManager.openOverlayPermissionSettings()
+                launchExternalSystemScreen { ctx, displayId ->
+                    appContainer.systemPermissionsManager.openOverlayPermissionSettings(ctx, displayId)
+                }
             },
             onRequestUsageStatsPermission = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                appContainer.systemPermissionsManager.openUsageStatsSettings()
+                launchExternalSystemScreen { ctx, displayId ->
+                    appContainer.systemPermissionsManager.openUsageStatsSettings(ctx, displayId)
+                }
             },
             onRequestNotificationPermission = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
                 requestNotificationsFromPermissionsScreen()
             },
             onRequestUnrestrictedBattery = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                appContainer.systemPermissionsManager.openUnrestrictedBatterySettings()
+                launchExternalSystemScreen { ctx, displayId ->
+                    appContainer.systemPermissionsManager.openUnrestrictedBatterySettings(ctx, displayId)
+                }
             },
             onExportBackup = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                exportBackupLauncher.launch("infinity-fe-backup.json")
+                launchExternalActivityResult(exportBackupLauncher, "infinity-fe-backup.json")
             },
             onImportBackup = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                launchExternalActivityResult(importBackupLauncher, arrayOf("application/json", "text/plain", "*/*"))
             },
             onExportDiagnosticsLog = {
-                appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(true)
-                exportDiagnosticsLauncher.launch("infinity-fe-diagnostics.txt")
+                launchExternalActivityResult(exportDiagnosticsLauncher, "infinity-fe-diagnostics.txt")
             }
         )
 
@@ -854,11 +878,19 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private fun requestDefaultHomeRoleOrSettings() {
         val roleIntent = appContainer.systemPermissionsManager.createHomeRoleRequestIntent()
         if (roleIntent != null) {
-            runCatching { requestHomeRoleLauncher.launch(roleIntent) }.onFailure {
-                appContainer.systemPermissionsManager.openSystemHomeSettings()
-            }
+            launchExternalActivityResult(
+                launcher = requestHomeRoleLauncher,
+                input = roleIntent,
+                onFailureFallback = {
+                    launchExternalSystemScreen { ctx, displayId ->
+                        appContainer.systemPermissionsManager.openSystemHomeSettings(ctx, displayId)
+                    }
+                }
+            )
         } else {
-            appContainer.systemPermissionsManager.openSystemHomeSettings()
+            launchExternalSystemScreen { ctx, displayId ->
+                appContainer.systemPermissionsManager.openSystemHomeSettings(ctx, displayId)
+            }
         }
     }
 
@@ -871,11 +903,22 @@ class SecondaryDisplayActivity : ComponentActivity() {
             ) == PackageManager.PERMISSION_GRANTED
             if (!runtimeGranted) {
                 openNotificationSettingsOnDenied = true
-                requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                launchExternalActivityResult(
+                    launcher = requestNotificationsLauncher,
+                    input = Manifest.permission.POST_NOTIFICATIONS,
+                    onFailureFallback = {
+                        openNotificationSettingsOnDenied = false
+                        launchExternalSystemScreen { ctx, displayId ->
+                            appContainer.systemPermissionsManager.openNotificationSettings(ctx, displayId)
+                        }
+                    }
+                )
                 return
             }
         }
-        appContainer.systemPermissionsManager.openNotificationSettings()
+        launchExternalSystemScreen { ctx, displayId ->
+            appContainer.systemPermissionsManager.openNotificationSettings(ctx, displayId)
+        }
     }
 
     companion object {

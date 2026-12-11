@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -172,7 +174,7 @@ fun InGameCompanionScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(InfinityColors.ObsidianBase)
+            .neonAmbientBackdrop(accent)
             .padding(if (isCompact) 8.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)
     ) {
@@ -223,10 +225,13 @@ fun InGameCompanionScreen(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "IN-GAME COMPANION",
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = InfinityColors.TextSecondary
+                    text = "COMPANION HUD • IN-GAME",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        letterSpacing = 1.2.sp
+                    ),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent
                 )
             }
 
@@ -261,10 +266,19 @@ fun InGameCompanionScreen(
         }
 
         // Active Game Card
+        val activeCardShape = RoundedCornerShape(12.dp)
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = activeCardShape,
             color = InfinityColors.GlassSurfaceTop,
-            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+            border = BorderStroke(
+                width = 1.2.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = 0.72f),
+                        InfinityColors.HolographicViolet.copy(alpha = 0.56f)
+                    )
+                )
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -420,7 +434,15 @@ private fun TelemetryTile(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = InfinityColors.GlassSurfaceTop,
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.linearGradient(
+                listOf(
+                    accent.copy(alpha = 0.44f),
+                    InfinityColors.HolographicViolet.copy(alpha = 0.28f)
+                )
+            )
+        ),
         modifier = modifier
     ) {
         Row(

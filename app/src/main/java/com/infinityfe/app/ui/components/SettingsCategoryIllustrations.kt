@@ -38,12 +38,12 @@ internal data class CategoryArtPalette(
 )
 
 internal fun categoryColorTriad(category: SettingsCategory): Triple<Color, Color, Color> = when (category) {
-    SettingsCategory.LIBRARY -> Triple(InfinityColors.LocalLibraryAccent, InfinityColors.LocalLibrarySecondary, InfinityColors.DownloadsAccent)
-    SettingsCategory.DISPLAY -> Triple(InfinityColors.DownloadsAccent, InfinityColors.DownloadsSecondary, InfinityColors.LocalLibraryAccent)
-    SettingsCategory.ACCOUNTS -> Triple(InfinityColors.RommAccent, InfinityColors.RommSecondary, InfinityColors.DownloadsAccent)
-    SettingsCategory.EMULATORS -> Triple(InfinityColors.RaAccent, InfinityColors.RaSecondary, InfinityColors.SettingsAccent)
-    SettingsCategory.CONTROLS -> Triple(InfinityColors.LocalLibrarySecondary, InfinityColors.LocalLibraryAccent, InfinityColors.DownloadsAccent)
-    SettingsCategory.ABOUT -> Triple(InfinityColors.SettingsAccent, InfinityColors.DownloadsAccent, InfinityColors.LocalLibraryAccent)
+    SettingsCategory.LIBRARY -> Triple(Color(0xFF22D3EE), Color(0xFFA855F7), Color(0xFF38BDF8))
+    SettingsCategory.DISPLAY -> Triple(Color(0xFF38BDF8), Color(0xFF22D3EE), Color(0xFF818CF8))
+    SettingsCategory.ACCOUNTS -> Triple(Color(0xFFA855F7), Color(0xFF22D3EE), Color(0xFFEC4899))
+    SettingsCategory.EMULATORS -> Triple(Color(0xFF22D3EE), Color(0xFF10B981), Color(0xFFA855F7))
+    SettingsCategory.CONTROLS -> Triple(Color(0xFFC084FC), Color(0xFF22D3EE), Color(0xFF38BDF8))
+    SettingsCategory.ABOUT -> Triple(Color(0xFF10B981), Color(0xFF22D3EE), Color(0xFFA855F7))
 }
 
 /**

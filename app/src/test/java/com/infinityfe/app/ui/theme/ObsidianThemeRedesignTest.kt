@@ -13,27 +13,28 @@ import org.junit.Test
 class ObsidianThemeRedesignTest {
 
     @Test
-    fun defaultAccentUsesCalibratedVioletAndPerPageAutoMode() {
-        assertEquals("#9366E8", InfinityColors.DefaultAccentHex)
-        assertEquals(0xFF9366E8L, InfinityColors.DefaultAccentArgb)
+    fun defaultAccentUsesHolographicCyanVioletAndAutoMode() {
+        assertEquals("#22D3EE", InfinityColors.DefaultAccentHex)
+        assertEquals(0xFF22D3EEL, InfinityColors.DefaultAccentArgb)
+        assertEquals(0xFFA855F7L, InfinityColors.DefaultSecondaryAccentArgb)
         assertEquals(InfinityColors.AUTO_PER_PAGE_ACCENT_HEX, AppSettings().fixedAccentHex)
         assertTrue(InfinityColors.isPerPageAuto(AppSettings().fixedAccentHex))
     }
 
     @Test
-    fun calibratedThemeSwatchesExposeSevenPresetsIncludingAuto() {
+    fun calibratedThemeSwatchesExposeSevenPresetsIncludingHologramAuto() {
         assertEquals(7, CYBERPUNK_THEME_SWATCHES.size)
-        assertEquals("AUTO" to "Per-Page 5-Color", CYBERPUNK_THEME_SWATCHES.first())
+        assertEquals("AUTO" to "Cyan-Violet Hologram", CYBERPUNK_THEME_SWATCHES.first())
         val labels = CYBERPUNK_THEME_SWATCHES.map { it.second }
         assertEquals(
             listOf(
-                "Per-Page 5-Color",
-                "Calibrated Violet",
-                "Calibrated Coral",
-                "Trophy Gold",
-                "Calibrated Cyan",
-                "Calibrated Emerald",
-                "Orchid Lavender"
+                "Cyan-Violet Hologram",
+                "Holographic Cyan",
+                "Neon Violet",
+                "Cyber Sky",
+                "Plasma Magenta",
+                "Phosphor Emerald",
+                "Solar Gold"
             ),
             labels
         )
@@ -43,17 +44,19 @@ class ObsidianThemeRedesignTest {
     }
 
     @Test
-    fun fiveFrontendPagesHaveUniqueCalibratedPrimaryAndSecondaryPalettes() {
-        val primaries = FrontendSection.entries.map { InfinityColors.sectionSignatureArgb(it) }.toSet()
-        val secondaries = FrontendSection.entries.map { InfinityColors.sectionSecondaryArgb(it) }.toSet()
-        assertEquals(5, primaries.size)
-        assertEquals(5, secondaries.size)
-        assertEquals(0xFF9366E8L, InfinityColors.sectionSignatureArgb(FrontendSection.LOCAL_LIBRARY))
-        assertEquals(0xFFEC7442L, InfinityColors.sectionSignatureArgb(FrontendSection.ROMM_SERVER))
-        assertEquals(0xFFEAB308L, InfinityColors.sectionSignatureArgb(FrontendSection.RETRO_ACHIEVEMENTS))
-        assertEquals(0xFF22C3E6L, InfinityColors.sectionSignatureArgb(FrontendSection.DOWNLOADS))
-        assertEquals(0xFF10B981L, InfinityColors.sectionSignatureArgb(FrontendSection.SETTINGS))
+    fun fiveFrontendPagesShareUnifiedCyanVioletOsChromeAndPlatformGlassIsDistinct() {
+        FrontendSection.entries.forEach { section ->
+            val palette = InfinityColors.sectionPalette(section)
+            assertEquals("Cyan-Violet Hologram", palette.label)
+            assertEquals(0xFF22D3EEL, InfinityColors.sectionSignatureArgb(section))
+            assertEquals(0xFFA855F7L, InfinityColors.sectionSecondaryArgb(section))
+        }
         assertEquals(5, InfinityColors.PrismaticRibbonColors.size)
+        val glassTopColors = listOf("ps2", "gc", "3ds", "psp", "switch", "n64")
+            .map { platformGlassPalette(it).topColor }
+            .toSet()
+        assertEquals(6, glassTopColors.size)
+        assertEquals(InfinityColors.HolographicCyan, InfinityColors.parseHexColorOrNull("#22D3EE"))
     }
 
     @Test

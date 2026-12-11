@@ -207,6 +207,8 @@ fun TopRoleContent(
                     onSelectRommCollection = viewModel::selectRommCollection,
                     onDownloadRommRom = viewModel::downloadRommRom,
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
+                    onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
+                    onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
                     onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
                     rommContent = {
@@ -422,6 +424,8 @@ fun SingleScreenRootHost(
                     onSelectRommCollection = viewModel::selectRommCollection,
                     onDownloadRommRom = viewModel::downloadRommRom,
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
+                    onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
+                    onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
                     onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
                     rommContent = {

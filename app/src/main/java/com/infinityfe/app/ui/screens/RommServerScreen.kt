@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -89,6 +90,7 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
+import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.parseRommPlatformTileId
 import com.infinityfe.app.display.rommPlatformTileId
@@ -112,6 +114,8 @@ import com.infinityfe.app.ui.components.ConsoleSilhouette
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.components.HolographicRommCoverflowStage
+import com.infinityfe.app.ui.components.HolographicRommPosterGrid
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -175,6 +179,8 @@ fun RommNavigatorPane(
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
+    onSelectBrandFilter: (String?) -> Unit = {},
+    onCycleBrowseLayoutMode: () -> Unit = {},
     showInlineSearchBar: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -282,7 +288,7 @@ fun RommNavigatorPane(
                     label = "rommDrillLevel"
                 ) { inRomsList ->
                     if (!inRomsList) {
-                        // Level 1: Single-row locked brand-tiered RomM consoles carousel
+                        // Level 1: 3D Coverflow RomM consoles stage
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (romm.isLoadingPlatforms && romm.platforms.isEmpty()) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -308,7 +314,9 @@ fun RommNavigatorPane(
                                     isControllerMode = isControllerMode,
                                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                     accentOverride = accent,
-                                    secondaryAccentOverride = accent,
+                                    secondaryAccentOverride = InfinityColors.HolographicViolet,
+                                    activeBrandFilterId = coord.rommBrandFilterId,
+                                    onSelectBrandFilter = onSelectBrandFilter,
                                     onHighlightTile = { tileId ->
                                         parseRommPlatformTileId(tileId)?.let(onHighlightPlatform)
                                     },
@@ -402,6 +410,17 @@ fun RommNavigatorPane(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                ConsoleOsPill(
+                                    label = coord.gameBrowseLayoutMode.label,
+                                    selected = true,
+                                    onClick = {
+                                        onTouchInput()
+                                        onCycleBrowseLayoutMode()
+                                    },
+                                    accent = accent,
+                                    leadingIcon = Icons.Rounded.ViewCarousel,
+                                    modifier = Modifier.testTag("romm_view_mode_pill")
+                                )
                                 ConsoleOsPill(
                                     label = coord.rommSortOrder.label,
                                     selected = true,
@@ -509,6 +528,37 @@ fun RommNavigatorPane(
                                                 )
                                             }
                                         }
+                                    }
+                                    coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D -> {
+                                        HolographicRommCoverflowStage(
+                                            roms = displayedRoms,
+                                            authHeader = romm.authHeader,
+                                            selectedRomId = romm.selectedRom?.id,
+                                            matchedLocalGameByRomId = uiState.matchedLocalGameByRomId,
+                                            downloadsByRomId = downloadsByRomId,
+                                            canLoadMore = romm.canLoadMore,
+                                            isLoadingMore = romm.isLoadingMore,
+                                            accent = accent,
+                                            onSelectRom = onSelectRom,
+                                            onDownloadRom = onDownloadRom,
+                                            onLaunchLocalGame = onLaunchLocalGame,
+                                            onLoadMoreRoms = onLoadMoreRoms,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                    coord.gameBrowseLayoutMode == GameBrowseLayoutMode.POSTER_GRID -> {
+                                        HolographicRommPosterGrid(
+                                            roms = displayedRoms,
+                                            authHeader = romm.authHeader,
+                                            selectedRomId = romm.selectedRom?.id,
+                                            matchedLocalGameByRomId = uiState.matchedLocalGameByRomId,
+                                            downloadsByRomId = downloadsByRomId,
+                                            accent = accent,
+                                            onSelectRom = onSelectRom,
+                                            onDownloadRom = onDownloadRom,
+                                            onLaunchLocalGame = onLaunchLocalGame,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
                                     }
                                     else -> {
                                         ConsoleScrollIndicatorsBox(
