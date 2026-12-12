@@ -196,22 +196,20 @@ class CrashRecoveryActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            if (event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
-                when {
-                    showResetConfirm -> {
-                        showResetConfirm = false
-                        return true
-                    }
-                    showStackTrace -> {
-                        showStackTrace = false
-                        return true
-                    }
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if ((event?.repeatCount ?: 0) == 0 && keyCode == KeyEvent.KEYCODE_BUTTON_B) {
+            when {
+                showResetConfirm -> {
+                    showResetConfirm = false
+                    return true
+                }
+                showStackTrace -> {
+                    showStackTrace = false
+                    return true
                 }
             }
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun copyReportToClipboard(snapshot: CrashSnapshot) {

@@ -166,6 +166,9 @@ fun EmulatorPickerScreen(
     selectedEmulatorId: String?,
     isControllerMode: Boolean,
     buttonGlyphStyle: ButtonGlyphStyle,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     scanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
     installedAndroidApps: List<AndroidAppInfo> = emptyList(),
     customEmulators: List<CustomEmulatorEntity> = emptyList(),
@@ -179,12 +182,10 @@ fun EmulatorPickerScreen(
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
-    onSelect: (String?) -> Unit,
     onSelectManualCore: ((corePath: String, coreLabel: String?) -> Unit)? = null,
     onSelectManualApp: ((AndroidAppInfo) -> Unit)? = null,
     onFocusedItemChanged: (title: String, subtitle: String) -> Unit = { _, _ -> },
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    biosReadiness: com.infinityfe.app.emulator.PlatformBiosReadiness? = null
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
@@ -292,9 +293,21 @@ fun EmulatorPickerScreen(
         compatibleCores,
         filteredApps,
         capableAppsCount,
-        scanResult.hasRetroArchInstalled
+        scanResult.hasRetroArchInstalled,
+        biosReadiness
     ) {
         buildList<PickerGridItem> {
+            if (biosReadiness != null &&
+                biosReadiness.state == com.infinityfe.app.emulator.BiosReadinessState.MISSING &&
+                biosReadiness.missingGroupLabels.isNotEmpty()
+            ) {
+                add(
+                    PickerGridItem.InfoBanner(
+                        id = "missing_bios",
+                        message = "Missing BIOS: ${biosReadiness.missingGroupLabels.joinToString(", ")}. ${biosReadiness.hintText}"
+                    )
+                )
+            }
             when (activeTab) {
                 EmulatorPickerTab.CORE_SELECTOR -> {
                     val detectedCount = compatibleCores.count { it.isDetectedOnDisk }
@@ -373,7 +386,7 @@ fun EmulatorPickerScreen(
                     }
                 }
             }
-        }
+        }.distinctBy { it.key }
     }
 
     // Build 2D visual rows of selectable grid indices for smooth Left/Right/Up/Down navigation
@@ -560,8 +573,16 @@ fun EmulatorPickerScreen(
 
     fun cycleTab(delta: Int, keepTabBarFocus: Boolean = false) {
         val tabs = EmulatorPickerTab.entries
-        val next = (tabs.indexOf(activeTab) + delta).mod(tabs.size)
-        switchTab(tabs[next], keepTabBarFocus = keepTabBarFocus)
+        val step = com.infinityfe.app.ui.input.stepClampedIndex(
+            currentIndex = tabs.indexOf(activeTab).coerceAtLeast(0),
+            itemCount = tabs.size,
+            delta = delta
+        )
+        if (step.didMove) {
+            switchTab(tabs[step.nextIndex], keepTabBarFocus = keepTabBarFocus)
+        } else {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+        }
     }
 
     BackHandler(enabled = activeTextEditId == null) {
@@ -799,6 +820,23 @@ fun EmulatorPickerScreen(
                                 color = InfinityColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (biosReadiness != null &&
+                            biosReadiness.state != com.infinityfe.app.emulator.BiosReadinessState.NOT_REQUIRED
+                        ) {
+                            val biosColor = if (biosReadiness.state == com.infinityfe.app.emulator.BiosReadinessState.READY) {
+                                InfinityColors.Success
+                            } else {
+                                InfinityColors.Warning
+                            }
+                            InfinityPillBadge(
+                                text = biosReadiness.state.badgeLabel,
+                                accent = biosColor,
+                                filled = false,
+                                compact = true,
+                                modifier = Modifier.testTag("emulator_picker_bios_pill")
                             )
                         }
 

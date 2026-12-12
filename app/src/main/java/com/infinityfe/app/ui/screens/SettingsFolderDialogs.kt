@@ -394,7 +394,7 @@ internal fun FolderAppPickerDialog(
                 ) {
                     itemsIndexed(
                         items = deduplicatedFiltered,
-                        key = { _, app -> app.packageName },
+                        key = { _, app -> com.infinityfe.app.ui.components.LazyLayoutKeys.folderMemberAppRow(app.packageName) },
                         contentType = { _, _ -> "folder_app_item" }
                     ) { idx, app ->
                         val isMember = folderInfo.entity.id in app.folderIds

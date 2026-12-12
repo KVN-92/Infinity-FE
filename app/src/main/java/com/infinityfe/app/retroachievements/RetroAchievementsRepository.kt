@@ -225,6 +225,11 @@ class RetroAchievementsRepository(
         networkState.update { it.copy(selectedGameId = null, selectedGameDetail = null) }
     }
 
+    suspend fun fetchGameDetailOrNull(gameId: Int): RaGameDetail? {
+        if (activeUsername.isBlank() || activeApiKey.isBlank()) return null
+        return client.fetchGameInfoAndUserProgress(gameId, activeUsername, activeApiKey).getOrNull()
+    }
+
     private suspend fun loadGameDetail(gameId: Int) {
         if (activeUsername.isBlank() || activeApiKey.isBlank()) return
         networkState.update { it.copy(isLoadingGameDetail = true, errorMessage = null) }

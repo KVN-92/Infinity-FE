@@ -69,6 +69,7 @@ import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -138,7 +139,9 @@ fun DownloadsNavigatorPane(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Filter Tabs
+        // Filter Tabs (LB / RB)
+        val downloadTabs = DownloadsFilterTab.entries
+        val activeTabIdx = downloadTabs.indexOf(activeTab).coerceAtLeast(0)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -146,7 +149,19 @@ fun DownloadsNavigatorPane(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DownloadsFilterTab.entries.forEach { tab ->
+            ShoulderBumperStepCap(
+                isLeft = true,
+                canStep = activeTabIdx > 0,
+                accent = accent,
+                glyphStyle = uiState.settings.buttonGlyphStyle,
+                onStep = {
+                    if (activeTabIdx > 0) {
+                        onSelectTab(downloadTabs[activeTabIdx - 1])
+                    }
+                },
+                testTag = "downloads_tab_lb"
+            )
+            downloadTabs.forEach { tab ->
                 ConsoleOsPill(
                     label = tab.label,
                     selected = activeTab == tab,
@@ -154,6 +169,18 @@ fun DownloadsNavigatorPane(
                     onClick = { onSelectTab(tab) }
                 )
             }
+            ShoulderBumperStepCap(
+                isLeft = false,
+                canStep = activeTabIdx < downloadTabs.lastIndex,
+                accent = accent,
+                glyphStyle = uiState.settings.buttonGlyphStyle,
+                onStep = {
+                    if (activeTabIdx < downloadTabs.lastIndex) {
+                        onSelectTab(downloadTabs[activeTabIdx + 1])
+                    }
+                },
+                testTag = "downloads_tab_rb"
+            )
         }
 
         // Always-Visible Quick Action Bar (both controller and touch)
@@ -238,16 +265,16 @@ fun DownloadsNavigatorPane(
                     }
                 }
             } else {
-                val selectedDlId = uiState.coordinator.selectedDownloadId ?: downloads.firstOrNull()?.entity?.id
+                val deduplicatedDownloads = remember(downloads) { downloads.distinctBy { it.entity.id } }
+                val deduplicatedScrape = remember(scrape.items) { scrape.items.distinctBy { it.gameId } }
+                val selectedDlId = uiState.coordinator.selectedDownloadId ?: deduplicatedDownloads.firstOrNull()?.entity?.id
                 val listState = rememberLazyListState()
-                LaunchedEffect(selectedDlId, downloads.size) {
+                LaunchedEffect(selectedDlId, deduplicatedDownloads.size) {
                     if (tabShowDownloads) {
-                        val idx = downloads.indexOfFirst { it.entity.id == selectedDlId }
+                        val idx = deduplicatedDownloads.indexOfFirst { it.entity.id == selectedDlId }
                         if (idx >= 0) listState.smartCenterScrollToItem(idx + 1)
                     }
                 }
-                val deduplicatedDownloads = remember(downloads) { downloads.distinctBy { it.entity.id } }
-                val deduplicatedScrape = remember(scrape.items) { scrape.items.distinctBy { it.gameId } }
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(top = 4.dp, bottom = 26.dp),
@@ -255,7 +282,7 @@ fun DownloadsNavigatorPane(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) {
-                        item(key = "header_dl") {
+                        item(key = com.infinityfe.app.ui.components.LazyLayoutKeys.DOWNLOADS_HEADER_KEY) {
                             Text(
                                 text = "Queue & History (${deduplicatedDownloads.size})",
                                 style = MaterialTheme.typography.titleMedium,
@@ -265,7 +292,7 @@ fun DownloadsNavigatorPane(
                         }
                         items(
                             items = deduplicatedDownloads,
-                            key = { it.entity.id },
+                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.downloadItem(it.entity.id) },
                             contentType = { "download_item" }
                         ) { entry ->
                             DownloadRowCard(
@@ -282,8 +309,8 @@ fun DownloadsNavigatorPane(
                         }
                     }
 
-                    if (tabShowScraping && (scrape.isScraping || scrape.items.isNotEmpty() || !scrape.lastMessage.isNullOrBlank())) {
-                        item(key = "header_scrape") {
+                    if (tabShowScraping && (scrape.isScraping || deduplicatedScrape.isNotEmpty() || !scrape.lastMessage.isNullOrBlank())) {
+                        item(key = com.infinityfe.app.ui.components.LazyLayoutKeys.SCRAPE_HEADER_KEY) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
                                 Text(
                                     text = "Artwork Search",
@@ -325,7 +352,7 @@ fun DownloadsNavigatorPane(
 
                         items(
                             items = deduplicatedScrape,
-                            key = { it.gameId },
+                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.scrapeItem(it.gameId) },
                             contentType = { "scrape_item" }
                         ) { item ->
                             ScrapeItemCard(item)
@@ -475,7 +502,9 @@ fun DownloadsTopShowcasePane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val coverReq = rommImageRequest(context, e.coverUrl, uiState.rommState.authHeader)
+                            val coverReq = remember(e.coverUrl, uiState.rommState.authHeader) {
+                                rommImageRequest(context, e.coverUrl, uiState.rommState.authHeader, 160, 160)
+                            }
                             if (coverReq != null) {
                                 AsyncImage(
                                     model = coverReq,

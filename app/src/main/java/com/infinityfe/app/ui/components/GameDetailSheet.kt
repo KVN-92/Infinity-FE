@@ -124,7 +124,9 @@ fun GameDetailDialog(
     modalLastAction: ModalGamepadCommand? = null,
     onSetActiveOverlayModal: (String?) -> Unit = {},
     onBeginTextEdit: (String) -> Unit = {},
-    onEndTextEdit: (String?) -> Unit = {}
+    onEndTextEdit: (String?) -> Unit = {},
+    isDestructiveLocked: Boolean = false,
+    powerContent: (@Composable () -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
     val isControllerMode = inputMode == InputMode.CONTROLLER
@@ -285,7 +287,9 @@ fun GameDetailDialog(
                                     activeTextEditId = activeTextEditId,
                                     onBeginTextEdit = onBeginTextEdit,
                                     onEndTextEdit = onEndTextEdit,
-                                    onTouchInput = onTouchInput
+                                    onTouchInput = onTouchInput,
+                                    isDestructiveLocked = isDestructiveLocked,
+                                    powerContent = powerContent
                                 )
                             }
                         }
@@ -354,7 +358,9 @@ fun GameDetailDialog(
                                     activeTextEditId = activeTextEditId,
                                     onBeginTextEdit = onBeginTextEdit,
                                     onEndTextEdit = onEndTextEdit,
-                                    onTouchInput = onTouchInput
+                                    onTouchInput = onTouchInput,
+                                    isDestructiveLocked = isDestructiveLocked,
+                                    powerContent = powerContent
                                 )
                             }
                         }
@@ -781,7 +787,9 @@ private fun DetailConfigBody(
     activeTextEditId: String? = null,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
-    onTouchInput: () -> Unit = {}
+    onTouchInput: () -> Unit = {},
+    isDestructiveLocked: Boolean = false,
+    powerContent: (@Composable () -> Unit)? = null
 ) {
     val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
         LocalButtonGlyphGeneration.current
@@ -920,6 +928,8 @@ private fun DetailConfigBody(
         modifier = Modifier.bringIntoViewRequester(verifyBringIntoView)
     )
 
+    powerContent?.invoke()
+
     // Collections
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
@@ -932,7 +942,7 @@ private fun DetailConfigBody(
                 style = MaterialTheme.typography.titleMedium,
                 color = InfinityColors.TextPrimary
             )
-            if (!isControllerMode) {
+            if (!isControllerMode && !isDestructiveLocked) {
                 Text(
                     text = "+ New Collection",
                     style = MaterialTheme.typography.labelLarge,

@@ -33,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -687,13 +686,15 @@ internal fun CompanionDownloadsOverview(
     val romRootTreeUri = uiState.settings.romRootTreeUri
     val secondaryRomRootPath = uiState.settings.secondaryRomRootPath
     val secondaryRomRootTreeUri = uiState.settings.secondaryRomRootTreeUri
-    val storageVolumes by produceState<List<StorageVolumeInfo>>(
-        initialValue = emptyList(),
-        key1 = "$romRootPath|$secondaryRomRootPath",
-        key2 = "$romRootTreeUri|$secondaryRomRootTreeUri",
-        key3 = completedCount
+    var storageVolumes by remember { mutableStateOf<List<StorageVolumeInfo>>(emptyList()) }
+    LaunchedEffect(
+        romRootPath,
+        secondaryRomRootPath,
+        romRootTreeUri,
+        secondaryRomRootTreeUri,
+        completedCount
     ) {
-        value = withContext(Dispatchers.IO) {
+        storageVolumes = withContext(Dispatchers.IO) {
             readAllStorageVolumes(
                 context = context,
                 romRootPath = romRootPath,

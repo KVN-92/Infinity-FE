@@ -10,6 +10,7 @@ import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
+import com.infinityfe.app.display.UserInteractionThrottle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -301,6 +302,9 @@ class RomScanner(
                             skippedUnchangedGames = skippedUnchanged
                         )
                     }
+                    if (totalFiles % 50 == 0) {
+                        UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
+                    }
                 }
 
                 if (pendingUpserts.isNotEmpty()) {
@@ -313,6 +317,7 @@ class RomScanner(
             // 1. Scan POSIX ROM root platform subfolders
             for ((platform, subDir) in rootPosixMatched) {
                 currentCoroutineContext().ensureActive()
+                UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                 val entries = collectFilesRecursivelyIfReadable(subDir) ?: continue
                 scannedPlatformIds += platform.id
                 scannedPlatformCount++
@@ -354,6 +359,7 @@ class RomScanner(
             // 2. Scan SAF ROM root platform subfolders (when POSIX root wasn't readable)
             for ((platform, subDoc) in rootSafMatched) {
                 currentCoroutineContext().ensureActive()
+                UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                 if (!subDoc.canRead()) continue
                 scannedPlatformIds += platform.id
                 scannedPlatformCount++
@@ -377,6 +383,11 @@ class RomScanner(
                     LocalMediaImporter.buildPosixMediaIndex(null, null, aliases, mediaRootFile)
                 } else null
 
+                val gamelist = if (autoImportLocalMedia) {
+                    loadGamelistForSafDirectory(subDoc)
+                } else {
+                    emptyMap()
+                }
                 processPlatformEntries(
                     platform = platform,
                     playable = playable,
@@ -384,13 +395,14 @@ class RomScanner(
                     romRootDir = null,
                     posixMediaIndex = posixMediaIndex,
                     safMediaIndex = safMediaIndex,
-                    gamelist = emptyMap()
+                    gamelist = gamelist
                 )
             }
 
             // 2b. Scan optional Secondary POSIX ROM root (Primary Folder 1 copy wins on duplicate filenames)
             for ((platform, subDir) in secondaryPosixMatched) {
                 currentCoroutineContext().ensureActive()
+                UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                 val entries = collectFilesRecursivelyIfReadable(subDir) ?: continue
                 scannedPlatformIds += platform.id
                 scannedPlatformCount++
@@ -434,6 +446,7 @@ class RomScanner(
             // 2c. Scan optional Secondary SAF ROM root (when Secondary POSIX wasn't readable)
             for ((platform, subDoc) in secondarySafMatched) {
                 currentCoroutineContext().ensureActive()
+                UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                 if (!subDoc.canRead()) continue
                 scannedPlatformIds += platform.id
                 scannedPlatformCount++
@@ -459,6 +472,11 @@ class RomScanner(
                     LocalMediaImporter.buildPosixMediaIndex(null, null, aliases, mediaRootFile)
                 } else null
 
+                val gamelist = if (autoImportLocalMedia) {
+                    loadGamelistForSafDirectory(subDoc)
+                } else {
+                    emptyMap()
+                }
                 processPlatformEntries(
                     platform = platform,
                     playable = playable,
@@ -466,13 +484,14 @@ class RomScanner(
                     romRootDir = null,
                     posixMediaIndex = posixMediaIndex,
                     safMediaIndex = safMediaIndex,
-                    gamelist = emptyMap()
+                    gamelist = gamelist
                 )
             }
 
             // 3. Scan per-platform custom POSIX folders
             for (platform in targetPlatforms) {
                 currentCoroutineContext().ensureActive()
+                UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                 val customDir = customPosixDirs[platform.id]
                 val customDoc = customSafDocs[platform.id]
                 if (customDir != null) {
@@ -682,6 +701,7 @@ class RomScanner(
             fileName = entry.name,
             region = parsed.region,
             revision = parsed.revision,
+            isFavorite = xmlMatch?.isFavorite ?: false,
             coverArtPath = xmlMatch?.coverPath ?: discoveredArt.coverPath ?: safMediaIndex?.covers?.get(stemKey),
             heroArtPath = xmlMatch?.heroPath ?: discoveredArt.heroPath ?: safMediaIndex?.heroes?.get(stemKey),
             logoPath = xmlMatch?.marqueePath ?: discoveredArt.logoPath ?: safMediaIndex?.logos?.get(stemKey),
@@ -732,6 +752,16 @@ class RomScanner(
             }
         }
         return emptyMap()
+    }
+
+    private fun loadGamelistForSafDirectory(dir: DocumentFile): Map<String, GamelistEntry> {
+        val doc = dir.findFile("gamelist.xml")?.takeIf { it.isFile && it.canRead() } ?: return emptyMap()
+        if (doc.length() > 4 * 1024 * 1024L) return emptyMap()
+        val xmlText = runCatching {
+            context.contentResolver.openInputStream(doc.uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull().orEmpty()
+        if (xmlText.isBlank()) return emptyMap()
+        return LocalMediaImporter.parseGamelistXml(xmlText, resolveDocumentUriToPosixPath(dir.uri))
     }
 
     private fun collectFilesRecursivelyIfReadable(dir: File, depth: Int = 0): List<ScannedFileEntry>? {

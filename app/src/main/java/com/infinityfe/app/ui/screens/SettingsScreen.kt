@@ -162,7 +162,29 @@ data class SettingsActions(
     val onSetSettingsSearchQuery: (String) -> Unit = {},
     val onSetSettingsSearchFocusIndex: (Int, Int) -> Unit = { _, _ -> },
     val onMoveSettingsSearchFocus: (Int, Int) -> Unit = { _, _ -> },
-    val onJumpToSettingsSearchSubcategory: (SettingsSubcategory) -> Unit = {}
+    val onJumpToSettingsSearchSubcategory: (SettingsSubcategory) -> Unit = {},
+    val onRunLibraryHealthAudit: () -> Unit = {},
+    val onCleanMissingRoms: () -> Unit = {},
+    val onPurgeOrphanedArtwork: () -> Unit = {},
+    val onExportEsdeGamelists: () -> Unit = {},
+    val onExportSaveVaultZip: () -> Unit = {},
+    val onRestoreSaveVaultZip: () -> Unit = {},
+    val onSetSaveVaultFoldersCsv: (String) -> Unit = {},
+    val onRefreshBiosReadiness: () -> Unit = {},
+    val onOpenChildModeHandoff: () -> Unit = {},
+    val onOpenChangeParentPin: () -> Unit = {},
+    val onOpenChildBatchAllowlist: () -> Unit = {},
+    val onUpdateChildProfileConfig: (Int, com.infinityfe.app.data.prefs.ChildProfileConfig) -> Unit = { _, _ -> },
+    val onSetGuestModeLocked: (Boolean) -> Unit = {},
+    val onSetHomeMusicSource: (com.infinityfe.app.data.prefs.HomeMusicSource) -> Unit = {},
+    val onPickCustomMusicFolder: () -> Unit = {},
+    val onClearCustomMusicFolder: () -> Unit = {},
+    val onSetLaunchZoomAnimationEnabled: (Boolean) -> Unit = {},
+    val onSetAmoledSaverTimeoutMinutes: (Int) -> Unit = {},
+    val onSetNightModeDimEnabled: (Boolean) -> Unit = {},
+    val onSetSessionBreakTimerMinutes: (Int) -> Unit = {},
+    val onOpenThorShortcutMap: () -> Unit = {},
+    val onOpenLibraryStatsModal: () -> Unit = {}
 )
 
 internal data class RowOptionsState(
@@ -558,9 +580,9 @@ fun SettingsCategoryNavigatorPane(
 fun SettingsSubcategoryDetailPane(
     uiState: InfinityUiState,
     actions: SettingsActions,
+    modifier: Modifier = Modifier,
     subcategoryOverride: SettingsSubcategory? = null,
-    isActivePane: Boolean = true,
-    modifier: Modifier = Modifier
+    isActivePane: Boolean = true
 ) {
     val targetSub = subcategoryOverride ?: uiState.coordinator.selectedSettingsSubcategory ?: return
     var showCreateFolder by remember { mutableStateOf(false) }

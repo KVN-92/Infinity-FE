@@ -2236,11 +2236,11 @@ fun ControllerSearchBar(
     activeTextEditId: String?,
     onBeginEdit: (String) -> Unit,
     onEndEdit: (String?) -> Unit,
+    modifier: Modifier = Modifier,
     isFocused: Boolean = false,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onTouchInput: () -> Unit = {},
-    onDone: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onDone: (() -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
     val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
@@ -2488,11 +2488,11 @@ fun ControllerSearchBar(
 @Composable
 fun ConsoleModalBackdrop(
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
     onTouchInput: () -> Unit = {},
     maxWidthDp: Int = 560,
     maxHeightFraction: Float = 0.90f,
     animateOnMount: Boolean = true,
-    modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val accent = LocalAccentColor.current
@@ -2577,16 +2577,16 @@ data class ConsoleOptionItem(
 @Composable
 fun ConsoleOptionsOverlay(
     title: String,
-    subtitle: String? = null,
     options: List<ConsoleOptionItem>,
     isControllerMode: Boolean,
     focusedIndex: Int,
     buttonGlyphStyle: ButtonGlyphStyle,
     onSelectOption: (ConsoleOptionItem) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
     onTouchInput: () -> Unit = {},
-    animateOnMount: Boolean = true,
-    modifier: Modifier = Modifier
+    animateOnMount: Boolean = true
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current

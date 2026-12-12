@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,6 +62,7 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.platformGlassPalette
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import kotlin.math.abs
@@ -140,32 +143,74 @@ fun TieredConsolesCarouselView(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (hasBrandFilterRow) {
+            val brandFilterOptions = remember(availableTiers) {
+                listOf<Pair<String?, String>>(null to "All Systems") +
+                    availableTiers.map { group -> group.tier.id to shortBrandFilterLabel(group.tier) }
+            }
+            val selectedBrandIndex = remember(brandFilterOptions, activeBrandFilterId) {
+                brandFilterOptions.indexOfFirst { it.first == activeBrandFilterId }.coerceAtLeast(0)
+            }
+            val brandPillListState = rememberLazyListState()
+            LaunchedEffect(selectedBrandIndex, brandFilterOptions.size) {
+                if (brandFilterOptions.isNotEmpty()) {
+                    brandPillListState.smartCenterScrollToItem(selectedBrandIndex)
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = headerEndInset, top = 4.dp, bottom = 4.dp),
+                    .padding(start = 20.dp, end = headerEndInset, top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BrandFilterChipPill(
-                    label = "All Systems",
-                    selected = activeBrandFilterId == null,
+                ShoulderBumperStepCap(
+                    isLeft = true,
+                    canStep = selectedBrandIndex > 0,
                     accent = unifiedAccent,
-                    secondaryAccent = secondaryAccent,
-                    onClick = { onSelectBrandFilter?.invoke(null) },
-                    modifier = Modifier.testTag("${testTagPrefix}_brand_filter_all")
+                    glyphStyle = buttonGlyphStyle,
+                    onStep = {
+                        if (selectedBrandIndex > 0) {
+                            onSelectBrandFilter?.invoke(brandFilterOptions[selectedBrandIndex - 1].first)
+                        }
+                    },
+                    testTag = "${testTagPrefix}_brand_filter_lb"
                 )
-                availableTiers.forEach { group ->
-                    BrandFilterChipPill(
-                        label = shortBrandFilterLabel(group.tier),
-                        selected = activeBrandFilterId == group.tier.id,
-                        accent = unifiedAccent,
-                        secondaryAccent = secondaryAccent,
-                        onClick = { onSelectBrandFilter?.invoke(group.tier.id) },
-                        modifier = Modifier.testTag("${testTagPrefix}_brand_filter_${group.tier.id.lowercase()}")
-                    )
+                LazyRow(
+                    state = brandPillListState,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .focusProperties { canFocus = false },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    itemsIndexed(
+                        items = brandFilterOptions,
+                        key = { _, (id, _) -> LazyLayoutKeys.brandFilterPill(testTagPrefix, id) },
+                        contentType = { _, _ -> "brand_filter_pill" }
+                    ) { _, (filterId, label) ->
+                        val tagSuffix = filterId?.lowercase() ?: "all"
+                        BrandFilterChipPill(
+                            label = label,
+                            selected = activeBrandFilterId == filterId,
+                            accent = unifiedAccent,
+                            secondaryAccent = secondaryAccent,
+                            onClick = { onSelectBrandFilter?.invoke(filterId) },
+                            modifier = Modifier.testTag("${testTagPrefix}_brand_filter_$tagSuffix")
+                        )
+                    }
                 }
+                ShoulderBumperStepCap(
+                    isLeft = false,
+                    canStep = selectedBrandIndex < brandFilterOptions.lastIndex,
+                    accent = unifiedAccent,
+                    glyphStyle = buttonGlyphStyle,
+                    onStep = {
+                        if (selectedBrandIndex < brandFilterOptions.lastIndex) {
+                            onSelectBrandFilter?.invoke(brandFilterOptions[selectedBrandIndex + 1].first)
+                        }
+                    },
+                    testTag = "${testTagPrefix}_brand_filter_rb"
+                )
             }
         }
 

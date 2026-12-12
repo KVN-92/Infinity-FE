@@ -11,6 +11,8 @@ import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.UserInteractionThrottle
+import com.infinityfe.app.romm.RommClient
+import com.infinityfe.app.romm.RommRepository
 import com.infinityfe.app.scanner.RomNameParser
 import com.infinityfe.app.scraper.ScrapeBackoffPolicy
 import com.infinityfe.app.workers.BackgroundWorkScheduler
@@ -33,7 +35,9 @@ class MetadataScraperManager(
     private val gameDao: GameDao,
     private val diagnostics: DiagnosticsLogStore? = null,
     private val workScheduler: BackgroundWorkScheduler? = null,
-    baseHttpClient: OkHttpClient? = null
+    baseHttpClient: OkHttpClient? = null,
+    rommClient: RommClient? = null,
+    rommRepository: RommRepository? = null
 ) {
     private val client = (baseHttpClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -43,6 +47,16 @@ class MetadataScraperManager(
     private val libretroScraper = LibretroThumbnailScraper(client)
     private val steamGridDbScraper = SteamGridDbScraper(client)
     private val screenScraperClient = ScreenScraperClient(client)
+    private val rommArtworkScraper = if (rommClient != null && rommRepository != null) {
+        RommArtworkScraper(rommClient, rommRepository)
+    } else {
+        null
+    }
+
+    private data class SingleScrapeOutcome(
+        val updated: Boolean,
+        val sourceLabel: String
+    )
 
     private val _progress = MutableStateFlow(ScrapeProgress())
     val progress: StateFlow<ScrapeProgress> = _progress.asStateFlow()
@@ -101,7 +115,25 @@ class MetadataScraperManager(
         settings: AppSettings,
         customQuery: String? = null,
         trackInProgress: Boolean = true
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Boolean = scrapeSingleGameInternal(
+        game = game,
+        platform = platform,
+        settings = settings,
+        allPlatforms = listOf(platform),
+        customQuery = customQuery,
+        trackInProgress = trackInProgress,
+        rommBatchSession = null
+    ).updated
+
+    private suspend fun scrapeSingleGameInternal(
+        game: GameEntity,
+        platform: PlatformEntity,
+        settings: AppSettings,
+        allPlatforms: Collection<PlatformEntity>,
+        customQuery: String? = null,
+        trackInProgress: Boolean = true,
+        rommBatchSession: RommArtworkScraper.BatchSession? = null
+    ): SingleScrapeOutcome = withContext(Dispatchers.IO) {
         if (trackInProgress) {
             upsertTrackItem(
                 ScrapeJobItem(
@@ -125,6 +157,7 @@ class MetadataScraperManager(
             val parsed = RomNameParser.parseFilename(game.fileName)
 
             var coverUrl: String? = null
+            var coverAuthHeader: String? = null
             var heroUrl: String? = null
             var logoUrl: String? = null
             var snapUrl: String? = null
@@ -174,7 +207,56 @@ class MetadataScraperManager(
                 }
             }
 
-            // 3. Always-available zero-auth Libretro Thumbnails fallback
+            // 3. Connected LAN RomM server fallback for cover artwork & game metadata
+            if (rommArtworkScraper != null &&
+                settings.rommServerUrl.isNotBlank() &&
+                (coverUrl == null || synopsis == null)
+            ) {
+                val rommMatch = runCatching {
+                    rommArtworkScraper.scrapeGame(
+                        game = game,
+                        platform = platform,
+                        settings = settings,
+                        allLocalPlatforms = allPlatforms,
+                        customQuery = customQuery,
+                        batchSession = rommBatchSession
+                    )
+                }.getOrNull()
+                if (rommMatch != null) {
+                    val rs = rommMatch.scrapeResult
+                    var usedRomm = false
+                    if (coverUrl == null && rs.coverUrl != null) {
+                        coverUrl = rs.coverUrl
+                        coverAuthHeader = rommMatch.authHeader
+                        usedRomm = true
+                    }
+                    if (synopsis == null && rs.synopsis != null) {
+                        synopsis = rs.synopsis
+                        usedRomm = true
+                    }
+                    if (developer == null && rs.developer != null) {
+                        developer = rs.developer
+                        usedRomm = true
+                    }
+                    if (publisher == null && rs.publisher != null) {
+                        publisher = rs.publisher
+                        usedRomm = true
+                    }
+                    if (releaseDate == null && rs.releaseDate != null) {
+                        releaseDate = rs.releaseDate
+                        usedRomm = true
+                    }
+                    if (genre == null && rs.genre != null) {
+                        genre = rs.genre
+                        usedRomm = true
+                    }
+                    if (usedRomm) {
+                        matchedSources += "RomM"
+                    }
+                }
+            }
+
+            // 4. Always-available zero-auth Libretro Thumbnails fallback
             if (coverUrl == null || snapUrl == null) {
                 val lr = libretroScraper.scrape(
                     libretroSystemName = platform.libretroSystemName,
@@ -182,9 +264,17 @@ class MetadataScraperManager(
                     cleanTitle = queryTitle
                 )
                 if (lr != null) {
-                    coverUrl = coverUrl ?: lr.coverUrl
-                    snapUrl = snapUrl ?: lr.screenshotUrl
-                    if (lr.coverUrl != null || lr.screenshotUrl != null) {
+                    var usedLibretro = false
+                    if (coverUrl == null && lr.coverUrl != null) {
+                        coverUrl = lr.coverUrl
+                        coverAuthHeader = null
+                        usedLibretro = true
+                    }
+                    if (snapUrl == null && lr.screenshotUrl != null) {
+                        snapUrl = lr.screenshotUrl
+                        usedLibretro = true
+                    }
+                    if (usedLibretro) {
                         matchedSources += "Libretro"
                     }
                 }
@@ -194,7 +284,16 @@ class MetadataScraperManager(
                 .ifBlank { "${game.id}" }
             val esdeFolder = platform.primaryEsdeFolder()
             val localCover = coverUrl?.let {
-                downloadAndSaveArtwork(it, esdeFolder, "covers", romStem, game.id, "cover", settings)
+                downloadAndSaveArtwork(
+                    url = it,
+                    platformId = esdeFolder,
+                    mediaBucket = "covers",
+                    romStem = romStem,
+                    gameId = game.id,
+                    fallbackKind = "cover",
+                    settings = settings,
+                    authHeader = coverAuthHeader
+                )
             }
             val localHero = heroUrl?.let {
                 downloadAndSaveArtwork(it, esdeFolder, "fanart", romStem, game.id, "hero", settings)
@@ -230,11 +329,15 @@ class MetadataScraperManager(
             }
 
             val ok = localCover != null || localHero != null || localSnap != null || synopsis != null
-            ok to matchedSources.joinToString(" + ")
+            SingleScrapeOutcome(
+                updated = ok,
+                sourceLabel = matchedSources.joinToString(" + ")
+            )
         }
 
-        val ok = resultOutcome.getOrNull()?.first == true
-        val sourceLabel = resultOutcome.getOrNull()?.second.orEmpty()
+        val outcome = resultOutcome.getOrNull() ?: SingleScrapeOutcome(updated = false, sourceLabel = "")
+        val ok = outcome.updated
+        val sourceLabel = outcome.sourceLabel
         val failedErr = resultOutcome.exceptionOrNull()
 
         if (trackInProgress) {
@@ -267,7 +370,7 @@ class MetadataScraperManager(
             }
         }
 
-        ok
+        outcome
     }
 
     suspend fun scrapeBatch(
@@ -316,6 +419,13 @@ class MetadataScraperManager(
 
         val usesCredentialedApi = settings.steamGridDbApiKey.isNotBlank() ||
             (settings.screenScraperUser.isNotBlank() && settings.screenScraperPassword.isNotBlank())
+        val rommSession = if (rommArtworkScraper != null && settings.rommServerUrl.isNotBlank()) {
+            runCatching {
+                rommArtworkScraper.openBatchSession(settings, platformsById.values)
+            }.getOrNull()
+        } else {
+            null
+        }
         var completed = 0
         var succeeded = 0
         try {
@@ -335,15 +445,19 @@ class MetadataScraperManager(
                 onProgress?.invoke(activeState)
 
                 val itemOutcome = runCatching {
-                    scrapeSingleGame(
+                    scrapeSingleGameInternal(
                         game = game,
                         platform = platform,
                         settings = settings,
-                        trackInProgress = false
+                        allPlatforms = platformsById.values,
+                        trackInProgress = false,
+                        rommBatchSession = rommSession
                     )
                 }
                 completed++
-                val ok = itemOutcome.getOrDefault(false)
+                val scrapeRes = itemOutcome.getOrNull()
+                val ok = scrapeRes?.updated == true
+                val sourceLabel = scrapeRes?.sourceLabel.orEmpty()
                 val itemError = itemOutcome.exceptionOrNull()
                 if (itemError is kotlinx.coroutines.CancellationException) {
                     throw itemError
@@ -363,9 +477,10 @@ class MetadataScraperManager(
                         ok -> ScrapeItemStatus.SUCCEEDED
                         else -> ScrapeItemStatus.NO_MATCH
                     },
+                    sourceLabel = sourceLabel,
                     detail = when {
                         itemError != null -> itemError.localizedMessage ?: "Provider error"
-                        ok -> "Artwork & metadata saved"
+                        ok -> if (sourceLabel.isNotBlank()) "Updated from $sourceLabel" else "Artwork & metadata saved"
                         else -> "No matching artwork found"
                     }
                 )

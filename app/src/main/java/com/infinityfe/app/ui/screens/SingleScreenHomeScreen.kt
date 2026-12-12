@@ -114,10 +114,7 @@ fun SingleScreenHomeScreen(
     onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onAndroidAppSearchQueryChange: (String) -> Unit = {},
     onCycleSortOrder: () -> Unit,
-    onCycleRommSortOrder: () -> Unit = {},
-    onToggleAndroidAppSortOrder: () -> Unit = {},
     onToggleFilterFavorites: () -> Unit,
     onSelectRegionFilter: (String?) -> Unit,
     onSelectCollection: (Long) -> Unit,
@@ -126,6 +123,16 @@ fun SingleScreenHomeScreen(
     onDeleteCollection: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRommServer: () -> Unit,
+    onDismissStatus: () -> Unit,
+    androidAppsContent: @Composable () -> Unit,
+    rommContent: @Composable () -> Unit,
+    raContent: @Composable () -> Unit,
+    downloadsContent: @Composable () -> Unit,
+    settingsContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    onAndroidAppSearchQueryChange: (String) -> Unit = {},
+    onCycleRommSortOrder: () -> Unit = {},
+    onToggleAndroidAppSortOrder: () -> Unit = {},
     onCloseRommPlatform: () -> Unit = {},
     onSearchRommRoms: (String) -> Unit = {},
     onSelectRommCollection: (Int) -> Unit = {},
@@ -134,12 +141,6 @@ fun SingleScreenHomeScreen(
     onSelectConsoleBrandFilter: (String?) -> Unit = {},
     onCycleConsoleBrowseLayoutMode: () -> Unit = {},
     onCycleGameBrowseLayoutMode: () -> Unit = {},
-    onDismissStatus: () -> Unit,
-    androidAppsContent: @Composable () -> Unit,
-    rommContent: @Composable () -> Unit,
-    raContent: @Composable () -> Unit,
-    downloadsContent: @Composable () -> Unit,
-    settingsContent: @Composable () -> Unit,
     rommDetailContent: (@Composable () -> Unit)? = null,
     raDetailContent: (@Composable () -> Unit)? = null,
     downloadsDetailContent: (@Composable () -> Unit)? = null,
@@ -150,7 +151,10 @@ fun SingleScreenHomeScreen(
     onEndTextEdit: (String?) -> Unit = {},
     onSetActiveOverlayModal: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onOpenAzQuickJump: () -> Unit = {},
+    onOpenSurpriseMe: () -> Unit = {},
+    onCycleCompletionStatusFilter: () -> Unit = {},
+    onRequestParentUnlockPin: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
@@ -233,7 +237,11 @@ fun SingleScreenHomeScreen(
             headerTitle = null,
             headerSubtitle = null,
             headerAccentColor = null,
-            refreshRateHz = primaryRefreshHz
+            refreshRateHz = primaryRefreshHz,
+            activeChildProfileName = uiState.settings.activeChildProfile?.name,
+            childRemainingTimeLabel = uiState.childPlaytimeStatus?.formattedRemaining(),
+            isGuestModeLocked = uiState.settings.guestModeLocked,
+            onRequestParentPinExit = onRequestParentUnlockPin
         )
 
         AnimatedContent(
@@ -352,7 +360,8 @@ fun SingleScreenHomeScreen(
                                         onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode,
                                         sortOrder = coord.rommSortOrder,
                                         isSortActive = coord.rommSortOrder != GameSortOrder.TITLE_ASC,
-                                        onCycleSortOrder = onCycleRommSortOrder
+                                        onCycleSortOrder = onCycleRommSortOrder,
+                                        onOpenAzQuickJump = onOpenAzQuickJump
                                     )
 
                                     if (romm.openedPlatformId == ROMM_COLLECTIONS_ID && romm.collections.isNotEmpty()) {
@@ -440,7 +449,7 @@ fun SingleScreenHomeScreen(
                                                     ) {
                                                         Box(modifier = Modifier.fillMaxSize()) {
                                                             val bgReq = remember(selectedRom.coverUrl, romm.authHeader) {
-                                                                rommImageRequest(context, selectedRom.coverUrl, romm.authHeader)
+                                                                rommImageRequest(context, selectedRom.coverUrl, romm.authHeader, 320, 180)
                                                             }
                                                             if (bgReq != null) {
                                                                 AsyncImage(
@@ -689,6 +698,7 @@ fun SingleScreenHomeScreen(
                                         overlayFloatingSearch = true,
                                         browseLayoutMode = coord.consoleBrowseLayoutMode,
                                         onCycleBrowseLayoutMode = onCycleConsoleBrowseLayoutMode,
+                                        onOpenSurpriseMe = if (uiState.allGamesCount > 0) onOpenSurpriseMe else null,
                                         modifier = Modifier
                                             .align(Alignment.TopCenter)
                                             .zIndex(4f)
@@ -768,7 +778,11 @@ fun SingleScreenHomeScreen(
                                         onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode,
                                         sortOrder = effectiveLocalSortOrder,
                                         isSortActive = isLocalSortHighlighted,
-                                        onCycleSortOrder = onCycleSortOrder
+                                        onCycleSortOrder = onCycleSortOrder,
+                                        onOpenAzQuickJump = if (uiState.displayedGames.size > 1) onOpenAzQuickJump else null,
+                                        onOpenSurpriseMe = if (uiState.displayedGames.isNotEmpty()) onOpenSurpriseMe else null,
+                                        activeCompletionFilterLabel = coord.filterCompletionStatus?.shortBadge,
+                                        onCycleCompletionFilter = if (!uiState.settings.isChildModeActive) onCycleCompletionStatusFilter else null
                                     )
                                 }
                                 if (tier.openedConsoleId == COLLECTIONS_FOLDER_ID ||
@@ -789,7 +803,8 @@ fun SingleScreenHomeScreen(
                                         onSetActiveOverlayModal = onSetActiveOverlayModal,
                                         onBeginTextEdit = onBeginTextEdit,
                                         onEndTextEdit = onEndTextEdit,
-                                        onTouchInput = onTouchInput
+                                        onTouchInput = onTouchInput,
+                                        isEditLocked = uiState.settings.isDestructiveActionsLocked
                                     )
                                 }
 
@@ -876,6 +891,7 @@ fun SingleScreenHomeScreen(
                                                     selectedPlatform = selectedPlatform,
                                                     resolvedEmulator = resolvedEmulator,
                                                     isControllerMode = isControllerMode,
+                                                    isChildMode = uiState.settings.isChildModeActive,
                                                     accent = accent,
                                                     onLaunchGame = onLaunchGame,
                                                     onToggleFavorite = onToggleFavorite,
@@ -981,14 +997,16 @@ fun SingleScreenHomeScreen(
                                                                         compact = true,
                                                                         onClick = { onToggleFavorite(selectedGame.id) }
                                                                     )
-                                                                    ConsoleOsActionButton(
-                                                                        label = "",
-                                                                        leadingIcon = Icons.Rounded.Info,
-                                                                        accent = accent,
-                                                                        primary = false,
-                                                                        compact = true,
-                                                                        onClick = { onOpenDetails(selectedGame.id) }
-                                                                    )
+                                                                    if (!uiState.settings.isChildModeActive) {
+                                                                        ConsoleOsActionButton(
+                                                                            label = "",
+                                                                            leadingIcon = Icons.Rounded.Info,
+                                                                            accent = accent,
+                                                                            primary = false,
+                                                                            compact = true,
+                                                                            onClick = { onOpenDetails(selectedGame.id) }
+                                                                        )
+                                                                    }
                                                                     ConsoleOsActionButton(
                                                                         label = "Play",
                                                                         leadingIcon = Icons.Rounded.PlayArrow,
@@ -1082,6 +1100,7 @@ private fun SingleScreenLandscapeShowcasePane(
     selectedPlatform: PlatformEntity?,
     resolvedEmulator: ResolvedEmulator?,
     isControllerMode: Boolean,
+    isChildMode: Boolean = false,
     accent: Color,
     onLaunchGame: (GameEntity) -> Unit,
     onToggleFavorite: (Long) -> Unit,
@@ -1226,13 +1245,15 @@ private fun SingleScreenLandscapeShowcasePane(
                             primary = false,
                             onClick = { onToggleFavorite(targetGame.id) }
                         )
-                        ConsoleOsActionButton(
-                            label = "",
-                            leadingIcon = Icons.Rounded.Info,
-                            accent = accent,
-                            primary = false,
-                            onClick = { onOpenDetails(targetGame.id) }
-                        )
+                        if (!isChildMode) {
+                            ConsoleOsActionButton(
+                                label = "",
+                                leadingIcon = Icons.Rounded.Info,
+                                accent = accent,
+                                primary = false,
+                                onClick = { onOpenDetails(targetGame.id) }
+                            )
+                        }
                     }
                 }
             }

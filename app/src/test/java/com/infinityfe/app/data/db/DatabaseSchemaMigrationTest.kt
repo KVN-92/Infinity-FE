@@ -24,9 +24,11 @@ class DatabaseSchemaMigrationTest {
     }
 
     @Test
-    fun `current schema v4 JSON is exported with fingerprint columns and preserves v3`() {
+    fun `current schema v5 JSON is exported with power and child sandbox columns and preserves v3 and v4`() {
         val v3File = locateSchemaFile(3)
         assertTrue("Expected preserved Room schema v3 at ${v3File.path}", v3File.exists())
+        val v4File = locateSchemaFile(4)
+        assertTrue("Expected preserved Room schema v4 at ${v4File.path}", v4File.exists())
 
         val schemaFile = locateSchemaFile(InfinityDatabase.CURRENT_SCHEMA_VERSION)
         assertTrue(
@@ -35,7 +37,7 @@ class DatabaseSchemaMigrationTest {
         )
         val root = Json.parseToJsonElement(schemaFile.readText()).jsonObject
         val db = root["database"]!!.jsonObject
-        assertEquals(4, db["version"]!!.jsonPrimitive.int)
+        assertEquals(5, db["version"]!!.jsonPrimitive.int)
 
         val entities = db["entities"]!!.jsonArray.map { it.jsonObject }
         val tableNames = entities
@@ -64,22 +66,31 @@ class DatabaseSchemaMigrationTest {
             .toSet()
         assertTrue("Expected fileSizeBytes column on games", "fileSizeBytes" in gameColumns)
         assertTrue("Expected fileLastModifiedMs column on games", "fileLastModifiedMs" in gameColumns)
+        assertTrue("Expected completionStatus column on games", "completionStatus" in gameColumns)
+        assertTrue("Expected isMetadataCustomized column on games", "isMetadataCustomized" in gameColumns)
+        assertTrue("Expected preferredDisplayTarget column on games", "preferredDisplayTarget" in gameColumns)
+        assertTrue("Expected retroArchConfigPath column on games", "retroArchConfigPath" in gameColumns)
+        assertTrue("Expected referenceImagePathsCsv column on games", "referenceImagePathsCsv" in gameColumns)
+        assertTrue("Expected childAllowedMask column on games", "childAllowedMask" in gameColumns)
+        assertTrue("Expected childFavoriteMask column on games", "childFavoriteMask" in gameColumns)
     }
 
     @Test
-    fun `migration registry covers contiguous chain from v1 to current v4`() {
+    fun `migration registry covers contiguous chain from v1 to current v5`() {
         val migrations = InfinityDatabase.allMigrations().sortedBy { it.startVersion }
-        assertEquals(3, migrations.size)
+        assertEquals(4, migrations.size)
         assertEquals(1, migrations[0].startVersion)
         assertEquals(2, migrations[0].endVersion)
         assertEquals(2, migrations[1].startVersion)
         assertEquals(3, migrations[1].endVersion)
         assertEquals(3, migrations[2].startVersion)
-        assertEquals(InfinityDatabase.CURRENT_SCHEMA_VERSION, migrations[2].endVersion)
+        assertEquals(4, migrations[2].endVersion)
+        assertEquals(4, migrations[3].startVersion)
+        assertEquals(InfinityDatabase.CURRENT_SCHEMA_VERSION, migrations[3].endVersion)
     }
 
     @Test
-    fun `migration 1 to 2, 2 to 3, and 3 to 4 issue expected DDL without errors`() {
+    fun `migration 1 to 2, 2 to 3, 3 to 4, and 4 to 5 issue expected DDL without errors`() {
         val executedSql = mutableListOf<String>()
         val fakeDb = Proxy.newProxyInstance(
             SupportSQLiteDatabase::class.java.classLoader,
@@ -119,5 +130,19 @@ class DatabaseSchemaMigrationTest {
         InfinityDatabase.MIGRATION_3_4.migrate(fakeDb)
         assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `fileSizeBytes` INTEGER NOT NULL DEFAULT 0") })
         assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `fileLastModifiedMs` INTEGER NOT NULL DEFAULT 0") })
+
+        executedSql.clear()
+        InfinityDatabase.MIGRATION_4_5.migrate(fakeDb)
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `platforms` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `collections` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `app_preferences` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `app_preferences` ADD COLUMN `childFavoriteMask` INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `completionStatus` TEXT NOT NULL DEFAULT 'UNPLAYED'") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `isMetadataCustomized` INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `preferredDisplayTarget` TEXT NOT NULL DEFAULT 'AUTO'") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `retroArchConfigPath` TEXT") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `referenceImagePathsCsv` TEXT NOT NULL DEFAULT ''") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `childFavoriteMask` INTEGER NOT NULL DEFAULT 0") })
     }
 }

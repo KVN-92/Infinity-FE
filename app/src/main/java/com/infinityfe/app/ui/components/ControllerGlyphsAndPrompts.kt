@@ -37,6 +37,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -74,8 +78,8 @@ import com.infinityfe.app.ui.viewmodel.InfinityUiState
 fun ButtonGlyphSymbolCanvas(
     symbol: PlayStationSymbol,
     color: Color,
-    strokeWidthDp: Dp = 1.65.dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    strokeWidthDp: Dp = 1.65.dp
 ) {
     Canvas(modifier = modifier) {
         val strokePx = strokeWidthDp.toPx()
@@ -134,6 +138,7 @@ fun ButtonGlyphSymbolCanvas(
 @Composable
 fun ButtonGlyphCap(
     key: String,
+    modifier: Modifier = Modifier,
     style: ButtonGlyphStyle = LocalButtonGlyphStyle.current,
     generation: ButtonGlyphGeneration = if (style == LocalButtonGlyphStyle.current) {
         LocalButtonGlyphGeneration.current
@@ -146,8 +151,7 @@ fun ButtonGlyphCap(
     compact: Boolean = false,
     contentTintOverride: Color? = null,
     containerColorOverride: Color? = null,
-    borderColorOverride: Color? = null,
-    modifier: Modifier = Modifier
+    borderColorOverride: Color? = null
 ) {
     val trimmed = key.trim()
     val spec = remember(trimmed, generation, accent, highlighted) {
@@ -458,6 +462,8 @@ fun contextButtonPromptsFor(
         FrontendSection.LOCAL_LIBRARY -> {
             val isAndroidOrCustomFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
                 parseCustomFolderId(coord.openedConsoleId) != null
+            val inCollectionsFolder = coord.openedConsoleId == com.infinityfe.app.display.COLLECTIONS_FOLDER_ID ||
+                coord.localLibraryViewMode == com.infinityfe.app.display.LocalLibraryViewMode.COLLECTIONS
             when {
                 isAndroidOrCustomFolderOpen -> if (coord.pageSearchBarFocused) {
                     listOf(
@@ -467,7 +473,7 @@ fun contextButtonPromptsFor(
                     )
                 } else {
                     listOf(
-                        ButtonPrompt(l1r1Key, "Folder"),
+                        ButtonPrompt(l1r1Key, "Tab"),
                         ButtonPrompt(selectKey, "Apps"),
                         ButtonPrompt(glyphs.search, "Search"),
                         ButtonPrompt(glyphs.favorite, "Favorite"),
@@ -476,7 +482,7 @@ fun contextButtonPromptsFor(
                     )
                 }
                 coord.openedConsoleId == null -> listOf(
-                    ButtonPrompt(l1r1Key, "Tier"),
+                    ButtonPrompt(l1r1Key, "Brand"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
@@ -488,7 +494,7 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 else -> listOf(
-                    ButtonPrompt(l1r1Key, "Folder"),
+                    ButtonPrompt(l1r1Key, if (inCollectionsFolder) "Collection" else "Page"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View / Hold Fav"),
@@ -507,6 +513,7 @@ fun contextButtonPromptsFor(
                     val isSignInRow = focusedLogin >= lastLoginIndex && coord.rommLoginItemCount > 0
                     val isAuthStepper = focusedLogin == 1
                     listOf(
+                        ButtonPrompt(l1r1Key, "Auth Mode"),
                         ButtonPrompt(selectKey, "Apps"),
                         ButtonPrompt(
                             glyphs.confirm,
@@ -525,14 +532,21 @@ fun contextButtonPromptsFor(
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
-                    ButtonPrompt(l1r1Key, "Tier"),
+                    ButtonPrompt(l1r1Key, "Brand"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true)
                 )
                 else -> listOf(
-                    ButtonPrompt(l1r1Key, "Console"),
+                    ButtonPrompt(
+                        l1r1Key,
+                        if (romm.openedPlatformId == com.infinityfe.app.romm.ROMM_COLLECTIONS_ID && romm.searchQuery.isBlank()) {
+                            "Collection"
+                        } else {
+                            "Page"
+                        }
+                    ),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
@@ -555,6 +569,7 @@ fun contextButtonPromptsFor(
                 )
                 ra.selectedGameId != null -> listOf(
                     ButtonPrompt(l1r1Key, "Filter"),
+                    ButtonPrompt("L3", "Sort"),
                     ButtonPrompt(selectKey, "Apps"),
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt(glyphs.confirm, "Plan", highlighted = true)
@@ -893,3 +908,61 @@ private fun GlyphHint(
         )
     }
 }
+
+/**
+ * Active controller-style shoulder bumper (`[LB]` / `[RB]` / `[L1]` / `[R1]` / `[L]` / `[R]`)
+ * badge flanking top-pill sub-page bars across Pages 1–4.
+ * Dims subtly when stopped at the first/last pill edge and plays the dull boundary bump on tap
+ * at an edge (or steps cleanly + plays tab switch pluck when available).
+ */
+@Composable
+fun ShoulderBumperStepCap(
+    isLeft: Boolean,
+    canStep: Boolean,
+    onStep: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current,
+    glyphStyle: ButtonGlyphStyle = LocalButtonGlyphStyle.current,
+    glyphGeneration: ButtonGlyphGeneration = if (glyphStyle == LocalButtonGlyphStyle.current) {
+        LocalButtonGlyphGeneration.current
+    } else {
+        ButtonGlyphGeneration.defaultFor(glyphStyle)
+    },
+    capSize: Dp = 15.dp,
+    testTag: String? = null
+) {
+    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
+    val keyLabel = if (isLeft) glyphs.leftBumper else glyphs.rightBumper
+    val view = LocalView.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .alpha(if (canStep) 1f else 0.36f)
+            .clip(RoundedCornerShape(6.dp))
+            .focusProperties { canFocus = false }
+            .clickable {
+                if (canStep) {
+                    com.infinityfe.app.audio.InfinityAudioBridge.playUiSound(
+                        if (isLeft) com.infinityfe.app.audio.UiSoundKind.TAB_PREV
+                        else com.infinityfe.app.audio.UiSoundKind.TAB_NEXT
+                    )
+                    onStep()
+                } else {
+                    com.infinityfe.app.ui.input.ControllerFeedback.dispatchBoundaryBump(view = view)
+                }
+            }
+            .padding(horizontal = 3.dp, vertical = 2.dp)
+    ) {
+        ButtonGlyphCap(
+            key = keyLabel,
+            style = glyphStyle,
+            generation = glyphGeneration,
+            accent = accent,
+            highlighted = canStep,
+            capSize = capSize,
+            compact = true
+        )
+    }
+}
+

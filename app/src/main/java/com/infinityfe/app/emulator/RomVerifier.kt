@@ -30,7 +30,8 @@ data class RomVerificationReport(
     val sizeBytes: Long,
     val lastModifiedMs: Long,
     val message: String,
-    val checksums: RomChecksums? = null
+    val checksums: RomChecksums? = null,
+    val raHashStatus: RaRomHashStatus? = null
 ) {
     val isAccessible: Boolean
         get() = status == RomAccessStatus.ACCESSIBLE

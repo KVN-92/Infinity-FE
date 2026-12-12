@@ -17,7 +17,9 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,13 +27,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +50,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -59,6 +65,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +80,9 @@ import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.domain.ParentalChildSandboxEngine
 import com.infinityfe.app.emulator.ResolvedEmulator
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.artworkImageRequest
@@ -102,11 +113,12 @@ fun SecondaryCompanionHost(
     onSelectAppDrawerPackage: (String?) -> Unit,
     onLaunchAppSmart: (String) -> Unit,
     onSetBottomDockSlot: (slotIndex: Int, packageName: String?) -> Unit,
-    onSwapBottomDockSlots: (fromSlotIndex: Int, toSlotIndex: Int) -> Unit = { _, _ -> },
-    onSetBottomDockEditMode: (Boolean) -> Unit = {},
     onOpenAppActionMenu: (packageName: String, slotIndex: Int?) -> Unit,
     onCloseAppActionMenu: () -> Unit,
     onExecuteAppQuickAction: (AndroidAppInfo, AppQuickActionItem) -> Unit,
+    modifier: Modifier = Modifier,
+    onSwapBottomDockSlots: (fromSlotIndex: Int, toSlotIndex: Int) -> Unit = { _, _ -> },
+    onSetBottomDockEditMode: (Boolean) -> Unit = {},
     onSelectSection: (FrontendSection) -> Unit = {},
     onOpenConsole: (String) -> Unit = {},
     onLaunchGame: (GameEntity) -> Unit = {},
@@ -121,12 +133,21 @@ fun SecondaryCompanionHost(
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onSelectCompanionTab: (Int) -> Unit = {},
+    onAttachReferenceImage: (Long, android.net.Uri) -> Unit = { _, _ -> },
+    onDismissBreakReminder: () -> Unit = {},
+    onSetOverviewShowStats: (Boolean) -> Unit = {},
+    onOpenLibraryStatsModal: () -> Unit = {},
+    onResumeLastGame: () -> Unit = {},
+    onOpenMatchedRaSet: (Int) -> Unit = {},
+    onRequestParentUnlockPin: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val context = LocalContext.current
     val coord = uiState.coordinator
     val activeSession = coord.activeSession
+    val activeChildProfile = uiState.settings.activeChildProfile
+    val isChildMode = activeChildProfile != null
     val inActiveCompanion = activeSession != null && !coord.secondarySuppressedForSession
     val isCompanionBlackout = inActiveCompanion && coord.isCompanionBlackout
     val isBottomDrawerVisible = coord.isAppDrawerOpen && !coord.appDrawerOnPrimaryTop && !isCompanionBlackout
@@ -139,11 +160,13 @@ fun SecondaryCompanionHost(
     var dockInteractionNonce by remember { mutableIntStateOf(0) }
     val keepDockOpen = !autoHideDock || coord.isBottomDockEditMode || isBottomDrawerVisible
 
-    // Poll enabled real hardware sensors every 1s ONLY when Display 1 is active, Dual-Screen, not in blackout,
-    // and the telemetry bar + at least one sensor are turned ON. Completely stops polling when turned OFF.
-    val hardwareMonitor = remember(context) {
-        com.infinityfe.app.display.DeviceTelemetryMonitor(context.applicationContext)
+    // Reuse shared application DeviceTelemetryMonitor and gate polling strictly on Lifecycle.State.RESUMED
+    // + Dual-Screen + enabled settings: 1s while active, slows to 3s when idle > 20s, 0 wakeups when hidden/paused.
+    val sharedMonitor = com.infinityfe.app.display.LocalDeviceTelemetryMonitor.current
+    val hardwareMonitor = remember(sharedMonitor, context) {
+        sharedMonitor ?: com.infinityfe.app.display.DeviceTelemetryMonitor(context.applicationContext)
     }
+    val lifecycleOwner = LocalLifecycleOwner.current
     val telemetryMask = remember(
         uiState.settings.companionTelemetryShowTemp,
         uiState.settings.companionTelemetryShowFan,
@@ -165,19 +188,21 @@ fun SecondaryCompanionHost(
         !isCompanionBlackout &&
         uiState.settings.companionTelemetryBarEnabled &&
         telemetryMask.hasAnyEnabled
-    val hardwareTelemetry by produceState(
-        initialValue = com.infinityfe.app.display.CompanionHardwareTelemetry(),
-        key1 = shouldPollTelemetry,
-        key2 = telemetryMask
-    ) {
+    var hardwareTelemetry by remember {
+        mutableStateOf(com.infinityfe.app.display.CompanionHardwareTelemetry())
+    }
+    LaunchedEffect(shouldPollTelemetry, telemetryMask, lifecycleOwner) {
         if (!shouldPollTelemetry) {
-            value = com.infinityfe.app.display.CompanionHardwareTelemetry()
+            hardwareTelemetry = com.infinityfe.app.display.CompanionHardwareTelemetry()
         } else {
-            hardwareMonitor.observeCompanionHardwareStrip(
-                intervalMs = 1_000L,
-                mask = telemetryMask
-            ).collect { sample ->
-                value = sample
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                hardwareMonitor.observeCompanionHardwareStrip(
+                    activeIntervalMs = com.infinityfe.app.display.ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS,
+                    idleIntervalMs = com.infinityfe.app.display.IDLE_COMPANION_TELEMETRY_INTERVAL_MS,
+                    mask = telemetryMask
+                ).collect { sample ->
+                    hardwareTelemetry = sample
+                }
             }
         }
     }
@@ -196,11 +221,11 @@ fun SecondaryCompanionHost(
             installedApps = uiState.androidApps,
             isDrawerOpen = isBottomDrawerVisible,
             isDualScreenActive = uiState.isDualScreenActive,
-            isEditMode = coord.isBottomDockEditMode,
-            onEnterEditMode = { onSetBottomDockEditMode(true) },
+            isEditMode = !isChildMode && coord.isBottomDockEditMode,
+            onEnterEditMode = { if (!isChildMode) onSetBottomDockEditMode(true) },
             onExitEditMode = { onSetBottomDockEditMode(false) },
-            onClearDockSlot = { slot -> onSetBottomDockSlot(slot, null) },
-            onSwapDockSlots = onSwapBottomDockSlots,
+            onClearDockSlot = { slot -> if (!isChildMode) onSetBottomDockSlot(slot, null) },
+            onSwapDockSlots = { a, b -> if (!isChildMode) onSwapBottomDockSlots(a, b) },
             onDockInteraction = { dockInteractionNonce++ },
             onHideDock = if (autoHideDock) { { isDockRevealed = false } } else null,
             onToggleAppDrawer = {
@@ -212,8 +237,8 @@ fun SecondaryCompanionHost(
             },
             onOpenAppDrawerSwipeUp = { onOpenAppDrawer(false, null) },
             onLaunchAppSmart = onLaunchAppSmart,
-            onOpenDockSlotAssign = { slot -> onOpenAppDrawer(false, slot) },
-            onOpenAppActionMenu = { pkg, slot -> onOpenAppActionMenu(pkg, slot) },
+            onOpenDockSlotAssign = { slot -> if (!isChildMode) onOpenAppDrawer(false, slot) },
+            onOpenAppActionMenu = { pkg, slot -> if (!isChildMode) onOpenAppActionMenu(pkg, slot) },
             modifier = dockModifier
         )
     }
@@ -251,6 +276,12 @@ fun SecondaryCompanionHost(
                     label = "companionActiveSessionSwitch"
                 ) { isCompanionMode ->
                     if (isCompanionMode && activeSession != null) {
+                        val sessionGame = remember(activeSession.gameId, uiState.allGames) {
+                            uiState.allGames.firstOrNull { it.id == activeSession.gameId }
+                        }
+                        val plannedRaIds = remember(uiState.raState.plannedAchievements) {
+                            uiState.raState.plannedAchievements.map { it.achievementId }.toSet()
+                        }
                         InGameCompanionScreen(
                             session = activeSession,
                             telemetry = uiState.telemetry,
@@ -266,14 +297,32 @@ fun SecondaryCompanionHost(
                             onBeginTextEdit = onBeginTextEdit,
                             onEndTextEdit = onEndTextEdit,
                             onTouchInput = onTouchInput,
+                            tabIndex = coord.inGameCompanionTabIndex,
+                            onSelectTab = onSelectCompanionTab,
+                            raDetail = uiState.activeSessionRaDetail,
+                            plannedAchievementIds = plannedRaIds,
+                            referenceImagePathsRaw = sessionGame?.referenceImagePathsCsv,
+                            matchedScreenshots = if (uiState.detailGame?.id == activeSession.gameId) uiState.detailGameplayScreenshots else emptyList(),
+                            onAttachReferenceImage = { uri -> onAttachReferenceImage(activeSession.gameId, uri) },
+                            sessionBreakReminderVisible = coord.sessionBreakReminderVisible,
+                            onDismissBreakReminder = onDismissBreakReminder,
+                            activeChildProfile = activeChildProfile,
+                            childPlaytimeStatus = uiState.childPlaytimeStatus,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         SecondaryPageCompanionContent(
                             uiState = uiState,
                             onOpenConsole = onOpenConsole,
+                            onLaunchGame = onLaunchGame,
+                            onToggleFavorite = onToggleFavorite,
                             onOpenDetails = onOpenDetails,
                             onLaunchAndroidApp = onLaunchAndroidApp,
+                            onSetOverviewShowStats = onSetOverviewShowStats,
+                            onOpenLibraryStatsModal = onOpenLibraryStatsModal,
+                            onResumeLastGame = onResumeLastGame,
+                            onOpenMatchedRaSet = onOpenMatchedRaSet,
+                            onRequestParentUnlockPin = onRequestParentUnlockPin,
                             rommNavigatorContent = rommNavigatorContent,
                             raNavigatorContent = raNavigatorContent,
                             downloadsNavigatorContent = downloadsNavigatorContent,
@@ -490,14 +539,36 @@ fun SecondaryCompanionHost(
 private fun SecondaryPageCompanionContent(
     uiState: InfinityUiState,
     onOpenConsole: (String) -> Unit,
+    onLaunchGame: (GameEntity) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     onLaunchAndroidApp: (AndroidAppInfo) -> Unit,
+    onSetOverviewShowStats: (Boolean) -> Unit,
+    onOpenLibraryStatsModal: () -> Unit,
+    onResumeLastGame: () -> Unit,
+    onOpenMatchedRaSet: (Int) -> Unit,
+    onRequestParentUnlockPin: () -> Unit,
     rommNavigatorContent: (@Composable () -> Unit)?,
     raNavigatorContent: (@Composable () -> Unit)?,
     downloadsNavigatorContent: (@Composable () -> Unit)?,
     settingsNavigatorContent: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier
 ) {
+    val activeChildProfile = uiState.settings.activeChildProfile
+    if (activeChildProfile != null) {
+        KidCompanionDeck(
+            uiState = uiState,
+            childProfile = activeChildProfile,
+            onOpenConsole = onOpenConsole,
+            onLaunchGame = onLaunchGame,
+            onToggleFavorite = onToggleFavorite,
+            onLaunchAndroidApp = onLaunchAndroidApp,
+            onRequestParentUnlockPin = onRequestParentUnlockPin,
+            modifier = modifier.fillMaxSize()
+        )
+        return
+    }
+
     val coord = uiState.coordinator
 
     AnimatedContent(
@@ -539,6 +610,8 @@ private fun SecondaryPageCompanionContent(
                                 CompanionLocalGameShowcase(
                                     game = game,
                                     uiState = uiState,
+                                    onLaunchGame = onLaunchGame,
+                                    onOpenMatchedRaSet = onOpenMatchedRaSet,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
@@ -546,6 +619,9 @@ private fun SecondaryPageCompanionContent(
                                     uiState = uiState,
                                     onOpenConsole = onOpenConsole,
                                     onOpenDetails = onOpenDetails,
+                                    onSetOverviewShowStats = onSetOverviewShowStats,
+                                    onOpenLibraryStatsModal = onOpenLibraryStatsModal,
+                                    onResumeLastGame = onResumeLastGame,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -554,6 +630,9 @@ private fun SecondaryPageCompanionContent(
                             uiState = uiState,
                             onOpenConsole = onOpenConsole,
                             onOpenDetails = onOpenDetails,
+                            onSetOverviewShowStats = onSetOverviewShowStats,
+                            onOpenLibraryStatsModal = onOpenLibraryStatsModal,
+                            onResumeLastGame = onResumeLastGame,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -592,10 +671,208 @@ private fun SecondaryPageCompanionContent(
 }
 
 @Composable
+private fun KidCompanionDeck(
+    uiState: InfinityUiState,
+    childProfile: com.infinityfe.app.data.prefs.ChildProfileConfig,
+    onOpenConsole: (String) -> Unit,
+    onLaunchGame: (GameEntity) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onLaunchAndroidApp: (AndroidAppInfo) -> Unit,
+    onRequestParentUnlockPin: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val childAccent = DynamicPaletteExtractor.parseColorSafe(childProfile.accentHex, InfinityColors.WizardCoral)
+    val coord = uiState.coordinator
+    val isAtConsoleCarousel = coord.openedConsoleId == null
+    val isAndroidFolder = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
+        parseCustomFolderId(coord.openedConsoleId) != null
+    val selectedGame = if (!isAtConsoleCarousel && !isAndroidFolder) uiState.selectedGame else null
+    val selectedApp = if (isAndroidFolder) {
+        uiState.currentAndroidFolderApps.firstOrNull { it.packageName == coord.selectedAndroidAppPackage }
+            ?: uiState.currentAndroidFolderApps.firstOrNull()
+    } else null
+    val highlightedConsole = uiState.highlightedConsole
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .focusProperties { canFocus = false }
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("kid_companion_deck"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            InfinityPillBadge(
+                text = "${childProfile.name.uppercase()} • ${uiState.childPlaytimeStatus?.formattedRemaining() ?: "CHILD MODE"}",
+                accent = childAccent,
+                filled = true
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = InfinityColors.ObsidianElevated,
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { onRequestParentUnlockPin() }
+                    .testTag("kid_companion_parent_unlock")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Parent Unlock",
+                        tint = InfinityColors.TextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Parent PIN",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextSecondary
+                    )
+                }
+            }
+        }
+
+        CompanionQuickControlsAndMediaStrip(
+            activeChildProfile = childProfile,
+            showMediaButtons = false,
+            compact = true
+        )
+
+        InfinityCard(
+            accent = childAccent,
+            isSelected = true,
+            cornerRadius = 16.dp,
+            contentPadding = PaddingValues(14.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            when {
+                selectedGame != null -> {
+                    val isFav = selectedGame.isFavorite
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        val artReq = remember(context, selectedGame.coverArtPath, selectedGame.screenshotPath) {
+                            artworkImageRequest(context, selectedGame.coverArtPath ?: selectedGame.screenshotPath, 320, 420)
+                        }
+                        if (artReq != null) {
+                            AsyncImage(
+                                model = artReq,
+                                contentDescription = selectedGame.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .aspectRatio(0.75f)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = selectedGame.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ConsoleOsActionButton(
+                                    label = "PLAY",
+                                    leadingIcon = Icons.Rounded.PlayArrow,
+                                    accent = childAccent,
+                                    primary = true,
+                                    onClick = { onLaunchGame(selectedGame) },
+                                    modifier = Modifier.testTag("kid_companion_play_button")
+                                )
+                                ConsoleOsActionButton(
+                                    label = if (isFav) "Favorited" else "Favorite",
+                                    leadingIcon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    accent = InfinityColors.Danger,
+                                    primary = isFav,
+                                    onClick = { onToggleFavorite(selectedGame.id) },
+                                    modifier = Modifier.testTag("kid_companion_favorite_button")
+                                )
+                            }
+                        }
+                    }
+                }
+                selectedApp != null -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = selectedApp.label,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InfinityColors.TextPrimary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ConsoleOsActionButton(
+                            label = "OPEN APP",
+                            leadingIcon = Icons.Rounded.PlayArrow,
+                            accent = childAccent,
+                            primary = true,
+                            onClick = { onLaunchAndroidApp(selectedApp) }
+                        )
+                    }
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = highlightedConsole?.displayName ?: "Choose a Game Shelf",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InfinityColors.TextPrimary
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        if (highlightedConsole != null) {
+                            ConsoleOsActionButton(
+                                label = "OPEN ${highlightedConsole.shortName}",
+                                leadingIcon = Icons.Rounded.PlayArrow,
+                                accent = childAccent,
+                                primary = true,
+                                onClick = { onOpenConsole(highlightedConsole.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CompanionLocalGameShowcase(
     game: GameEntity,
     uiState: InfinityUiState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLaunchGame: (GameEntity) -> Unit = {},
+    onOpenMatchedRaSet: (Int) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val platform = uiState.platforms.firstOrNull { it.platform.id == game.platformId }?.platform
@@ -787,6 +1064,49 @@ private fun CompanionLocalGameShowcase(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    val matchedRa = uiState.matchedRaByGameId[game.id]
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ConsoleOsActionButton(
+                            label = "Play",
+                            leadingIcon = Icons.Rounded.PlayArrow,
+                            accent = platAccent,
+                            primary = true,
+                            compact = true,
+                            onClick = { onLaunchGame(game) }
+                        )
+                        if (matchedRa != null && matchedRa.maxPossible > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = InfinityColors.TrophyGold.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, InfinityColors.TrophyGold.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onOpenMatchedRaSet(matchedRa.gameId) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.EmojiEvents,
+                                        contentDescription = null,
+                                        tint = InfinityColors.TrophyGold,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "${matchedRa.bestEarnedCount}/${matchedRa.maxPossible}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InfinityColors.TrophyGold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -98,6 +98,9 @@ interface PlatformDao {
 
     @Query("UPDATE platforms SET customFolderPath = :folderPath, customTreeUri = :treeUri WHERE id = :platformId")
     suspend fun updateCustomFolder(platformId: String, folderPath: String?, treeUri: String?)
+
+    @Query("UPDATE platforms SET childAllowedMask = :mask WHERE id = :platformId")
+    suspend fun updateChildAllowedMask(platformId: String, mask: Int)
 }
 
 @Dao
@@ -178,6 +181,70 @@ interface GameDao {
     @Query("UPDATE games SET emulatorOverrideId = :emulatorId WHERE id = :gameId")
     suspend fun setEmulatorOverride(gameId: Long, emulatorId: String?)
 
+    @Query("UPDATE games SET completionStatus = :status WHERE id = :gameId")
+    suspend fun setCompletionStatus(gameId: Long, status: String)
+
+    @Query("UPDATE games SET preferredDisplayTarget = :target WHERE id = :gameId")
+    suspend fun setPreferredDisplayTarget(gameId: Long, target: String)
+
+    @Query("UPDATE games SET retroArchConfigPath = :configPath WHERE id = :gameId")
+    suspend fun setRetroArchConfigPath(gameId: Long, configPath: String?)
+
+    @Query("UPDATE games SET referenceImagePathsCsv = :pathsCsv WHERE id = :gameId")
+    suspend fun setReferenceImagePathsCsv(gameId: Long, pathsCsv: String)
+
+    @Query("UPDATE games SET childAllowedMask = :mask WHERE id = :gameId")
+    suspend fun setChildAllowedMask(gameId: Long, mask: Int)
+
+    @Query("UPDATE games SET childFavoriteMask = :mask WHERE id = :gameId")
+    suspend fun setChildFavoriteMask(gameId: Long, mask: Int)
+
+    @Query(
+        """
+        UPDATE games
+        SET title = :title,
+            sortTitle = :sortTitle,
+            genre = :genre,
+            releaseDate = :releaseDate,
+            developer = :developer,
+            region = :region,
+            isMetadataCustomized = :isCustomized
+        WHERE id = :gameId
+        """
+    )
+    suspend fun updateCustomMetadata(
+        gameId: Long,
+        title: String,
+        sortTitle: String,
+        genre: String?,
+        releaseDate: String?,
+        developer: String?,
+        region: String?,
+        isCustomized: Boolean = true
+    )
+
+    @Query(
+        """
+        UPDATE games
+        SET uniqueKey = :uniqueKey,
+            romPath = :romPath,
+            romUri = :romUri,
+            fileName = :fileName,
+            fileSizeBytes = :fileSizeBytes,
+            fileLastModifiedMs = :fileLastModifiedMs
+        WHERE id = :gameId
+        """
+    )
+    suspend fun updateMovedRomLocation(
+        gameId: Long,
+        uniqueKey: String,
+        romPath: String?,
+        romUri: String?,
+        fileName: String,
+        fileSizeBytes: Long,
+        fileLastModifiedMs: Long
+    )
+
     @Query(
         """
         UPDATE games
@@ -200,10 +267,10 @@ interface GameDao {
         """
         UPDATE games
         SET synopsis = COALESCE(:synopsis, synopsis),
-            developer = COALESCE(:developer, developer),
+            developer = CASE WHEN isMetadataCustomized = 1 AND developer IS NOT NULL AND developer != '' THEN developer ELSE COALESCE(:developer, developer) END,
             publisher = COALESCE(:publisher, publisher),
-            releaseDate = COALESCE(:releaseDate, releaseDate),
-            genre = COALESCE(:genre, genre),
+            releaseDate = CASE WHEN isMetadataCustomized = 1 AND releaseDate IS NOT NULL AND releaseDate != '' THEN releaseDate ELSE COALESCE(:releaseDate, releaseDate) END,
+            genre = CASE WHEN isMetadataCustomized = 1 AND genre IS NOT NULL AND genre != '' THEN genre ELSE COALESCE(:genre, genre) END,
             players = COALESCE(:players, players),
             rating = COALESCE(:rating, rating)
         WHERE id = :gameId
@@ -326,29 +393,33 @@ interface GameDao {
     }
 }
 
-internal fun mergeScannedGame(existing: GameEntity, scanned: GameEntity): GameEntity = existing.copy(
-    platformId = scanned.platformId,
-    title = existing.title.ifBlank { scanned.title },
-    sortTitle = existing.sortTitle.ifBlank { scanned.sortTitle },
-    romPath = scanned.romPath ?: existing.romPath,
-    romUri = scanned.romUri ?: existing.romUri,
-    fileName = scanned.fileName,
-    region = existing.region ?: scanned.region,
-    revision = existing.revision ?: scanned.revision,
-    coverArtPath = existing.coverArtPath ?: scanned.coverArtPath,
-    heroArtPath = existing.heroArtPath ?: scanned.heroArtPath,
-    logoPath = existing.logoPath ?: scanned.logoPath,
-    screenshotPath = existing.screenshotPath ?: scanned.screenshotPath,
-    synopsis = existing.synopsis ?: scanned.synopsis,
-    developer = existing.developer ?: scanned.developer,
-    publisher = existing.publisher ?: scanned.publisher,
-    releaseDate = existing.releaseDate ?: scanned.releaseDate,
-    genre = existing.genre ?: scanned.genre,
-    players = existing.players ?: scanned.players,
-    rating = existing.rating ?: scanned.rating,
-    fileSizeBytes = scanned.fileSizeBytes,
-    fileLastModifiedMs = scanned.fileLastModifiedMs
-)
+internal fun mergeScannedGame(existing: GameEntity, scanned: GameEntity): GameEntity {
+    val locked = existing.isMetadataCustomized
+    return existing.copy(
+        platformId = scanned.platformId,
+        title = if (locked && existing.title.isNotBlank()) existing.title else existing.title.ifBlank { scanned.title },
+        sortTitle = if (locked && existing.sortTitle.isNotBlank()) existing.sortTitle else existing.sortTitle.ifBlank { scanned.sortTitle },
+        romPath = scanned.romPath ?: existing.romPath,
+        romUri = scanned.romUri ?: existing.romUri,
+        fileName = scanned.fileName,
+        isFavorite = existing.isFavorite || scanned.isFavorite,
+        region = if (locked && !existing.region.isNullOrBlank()) existing.region else (existing.region ?: scanned.region),
+        revision = existing.revision ?: scanned.revision,
+        coverArtPath = existing.coverArtPath ?: scanned.coverArtPath,
+        heroArtPath = existing.heroArtPath ?: scanned.heroArtPath,
+        logoPath = existing.logoPath ?: scanned.logoPath,
+        screenshotPath = existing.screenshotPath ?: scanned.screenshotPath,
+        synopsis = existing.synopsis ?: scanned.synopsis,
+        developer = if (locked && !existing.developer.isNullOrBlank()) existing.developer else (existing.developer ?: scanned.developer),
+        publisher = existing.publisher ?: scanned.publisher,
+        releaseDate = if (locked && !existing.releaseDate.isNullOrBlank()) existing.releaseDate else (existing.releaseDate ?: scanned.releaseDate),
+        genre = if (locked && !existing.genre.isNullOrBlank()) existing.genre else (existing.genre ?: scanned.genre),
+        players = existing.players ?: scanned.players,
+        rating = existing.rating ?: scanned.rating,
+        fileSizeBytes = scanned.fileSizeBytes,
+        fileLastModifiedMs = scanned.fileLastModifiedMs
+    )
+}
 
 @Dao
 interface CollectionDao {
@@ -367,6 +438,9 @@ interface CollectionDao {
     suspend fun getAllCollections(): List<CollectionEntity>
 
     @Query("SELECT * FROM game_collection_cross_ref")
+    fun observeAllCrossRefs(): Flow<List<GameCollectionCrossRef>>
+
+    @Query("SELECT * FROM game_collection_cross_ref")
     suspend fun getAllCrossRefs(): List<GameCollectionCrossRef>
 
     @Query("SELECT collectionId FROM game_collection_cross_ref WHERE gameId = :gameId")
@@ -377,6 +451,9 @@ interface CollectionDao {
 
     @Query("UPDATE collections SET name = :name, description = :description WHERE id = :collectionId")
     suspend fun updateCollection(collectionId: Long, name: String, description: String)
+
+    @Query("UPDATE collections SET childAllowedMask = :mask WHERE id = :collectionId")
+    suspend fun updateChildAllowedMask(collectionId: Long, mask: Int)
 
     @Query("DELETE FROM collections WHERE id = :collectionId")
     suspend fun deleteCollection(collectionId: Long)

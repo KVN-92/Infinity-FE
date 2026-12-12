@@ -131,17 +131,25 @@ class DualScreenCoordinatorTest {
     fun cyclesThroughFiveFundamentalPagesInOrder() {
         val coordinator = DualScreenCoordinator()
         assertEquals(FrontendSection.LOCAL_LIBRARY, coordinator.state.value.activeSection)
-
-        coordinator.cycleSection(1)
-        assertEquals(FrontendSection.ROMM_SERVER, coordinator.state.value.activeSection)
-        coordinator.cycleSection(1)
-        assertEquals(FrontendSection.RETRO_ACHIEVEMENTS, coordinator.state.value.activeSection)
-        coordinator.cycleSection(1)
-        assertEquals(FrontendSection.DOWNLOADS, coordinator.state.value.activeSection)
-        coordinator.cycleSection(1)
-        assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
-        coordinator.cycleSection(1)
+        assertEquals(
+            com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY,
+            coordinator.cycleSection(-1)
+        )
         assertEquals(FrontendSection.LOCAL_LIBRARY, coordinator.state.value.activeSection)
+
+        assertEquals(com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED, coordinator.cycleSection(1))
+        assertEquals(FrontendSection.ROMM_SERVER, coordinator.state.value.activeSection)
+        assertEquals(com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED, coordinator.cycleSection(1))
+        assertEquals(FrontendSection.RETRO_ACHIEVEMENTS, coordinator.state.value.activeSection)
+        assertEquals(com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED, coordinator.cycleSection(1))
+        assertEquals(FrontendSection.DOWNLOADS, coordinator.state.value.activeSection)
+        assertEquals(com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED, coordinator.cycleSection(1))
+        assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
+        assertEquals(
+            com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY,
+            coordinator.cycleSection(1)
+        )
+        assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
     }
 
     @Test
@@ -538,7 +546,7 @@ class DualScreenCoordinatorTest {
             )
             assertTrue("${tc.style} confirm", prompts.any { it.key == tc.confirm })
             assertTrue("${tc.style} search", prompts.any { it.key == tc.search })
-            assertTrue("${tc.style} bumpers", prompts.any { it.key == tc.bumpers && it.label == "Tier" })
+            assertTrue("${tc.style} bumpers", prompts.any { it.key == tc.bumpers && it.label == "Brand" })
             assertTrue("${tc.style} select", prompts.any { it.key == tc.select && it.label == "Apps" })
 
             val modalPrompts = contextButtonPromptsFor(
@@ -555,7 +563,7 @@ class DualScreenCoordinatorTest {
                 ButtonPrompt(tc.back, "Back"),
                 ButtonPrompt(tc.triggers, "Pages"),
                 ButtonPrompt(tc.favorite, "Favorite"),
-                ButtonPrompt(tc.bumpers, "Tier"),
+                ButtonPrompt(tc.bumpers, "Brand"),
                 ButtonPrompt(tc.search, "Search"),
                 ButtonPrompt(tc.start, "Settings")
             )
@@ -579,7 +587,7 @@ class DualScreenCoordinatorTest {
             )
             assertTrue("$gen confirm", prompts.any { it.key == glyphs.confirm })
             assertTrue("$gen search", prompts.any { it.key == glyphs.search })
-            assertTrue("$gen bumpers", prompts.any { it.key == glyphs.bumpers && it.label == "Tier" })
+            assertTrue("$gen bumpers", prompts.any { it.key == glyphs.bumpers && it.label == "Brand" })
             assertTrue("$gen select", prompts.any { it.key == glyphs.select && it.label == "Apps" })
 
             val raw = listOf(
@@ -588,7 +596,7 @@ class DualScreenCoordinatorTest {
                 ButtonPrompt(glyphs.back, "Back"),
                 ButtonPrompt(glyphs.triggers, "Pages"),
                 ButtonPrompt(glyphs.favorite, "Favorite"),
-                ButtonPrompt(glyphs.bumpers, "Tier"),
+                ButtonPrompt(glyphs.bumpers, "Brand"),
                 ButtonPrompt(glyphs.search, "Search"),
                 ButtonPrompt(glyphs.start, "Settings")
             )
@@ -1836,10 +1844,12 @@ class DualScreenCoordinatorTest {
         val filters = listOf(ConsoleBrandTier.NINTENDO.id, ConsoleBrandTier.PLAYSTATION.id)
 
         assertNull(coordinator.state.value.consoleBrandFilterId)
+        assertNull(coordinator.cycleConsoleBrandFilter(filters, -1))
         assertEquals(ConsoleBrandTier.NINTENDO.id, coordinator.cycleConsoleBrandFilter(filters, +1))
         assertEquals(ConsoleBrandTier.PLAYSTATION.id, coordinator.cycleConsoleBrandFilter(filters, +1))
-        assertNull(coordinator.cycleConsoleBrandFilter(filters, +1))
-        assertEquals(ConsoleBrandTier.PLAYSTATION.id, coordinator.cycleConsoleBrandFilter(filters, -1))
+        assertEquals(ConsoleBrandTier.PLAYSTATION.id, coordinator.cycleConsoleBrandFilter(filters, +1))
+        assertEquals(ConsoleBrandTier.NINTENDO.id, coordinator.cycleConsoleBrandFilter(filters, -1))
+        assertNull(coordinator.cycleConsoleBrandFilter(filters, -1))
         coordinator.setConsoleBrandFilter(ConsoleBrandTier.NINTENDO.id)
         assertEquals(ConsoleBrandTier.NINTENDO.id, coordinator.state.value.consoleBrandFilterId)
 

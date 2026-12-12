@@ -23,13 +23,48 @@ enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     FAVORITE,
     SEARCH,
     SWAP_SCREENS,
-    PREV_PLATFORM(allowsKeyRepeat = true),
-    NEXT_PLATFORM(allowsKeyRepeat = true),
-    PREV_SECTION,
-    NEXT_SECTION,
+    PREV_PLATFORM(allowsKeyRepeat = false),
+    NEXT_PLATFORM(allowsKeyRepeat = false),
+    PREV_SECTION(allowsKeyRepeat = false),
+    NEXT_SECTION(allowsKeyRepeat = false),
     SETTINGS,
     TOGGLE_APP_DRAWER,
-    CYCLE_SORT
+    CYCLE_SORT,
+    QUICK_JUMP_AZ
+}
+
+enum class ClampedStepOutcome {
+    MOVED,
+    AT_BOUNDARY,
+    EMPTY
+}
+
+data class ClampedStepResult(
+    val nextIndex: Int,
+    val outcome: ClampedStepOutcome
+) {
+    val didMove: Boolean get() = outcome == ClampedStepOutcome.MOVED
+    val hitBoundary: Boolean get() = outcome == ClampedStepOutcome.AT_BOUNDARY
+}
+
+/**
+ * Steps [currentIndex] by [delta] across `[0 .. itemCount - 1]` without wrapping around,
+ * reporting [ClampedStepOutcome.MOVED] when selection changed and [ClampedStepOutcome.AT_BOUNDARY]
+ * when already stopped at the start (`0`) or end (`itemCount - 1`).
+ */
+fun stepClampedIndex(
+    currentIndex: Int,
+    itemCount: Int,
+    delta: Int
+): ClampedStepResult {
+    if (itemCount <= 0) return ClampedStepResult(nextIndex = 0, outcome = ClampedStepOutcome.EMPTY)
+    val safeCurrent = currentIndex.coerceIn(0, itemCount - 1)
+    val next = (safeCurrent + delta).coerceIn(0, itemCount - 1)
+    return if (next != safeCurrent) {
+        ClampedStepResult(nextIndex = next, outcome = ClampedStepOutcome.MOVED)
+    } else {
+        ClampedStepResult(nextIndex = safeCurrent, outcome = ClampedStepOutcome.AT_BOUNDARY)
+    }
 }
 
 enum class PlayStationSymbol {
@@ -1086,6 +1121,7 @@ object GamepadKeyMapper {
             KeyEvent.KEYCODE_MENU -> GamepadAction.SETTINGS
             KeyEvent.KEYCODE_BUTTON_SELECT -> GamepadAction.TOGGLE_APP_DRAWER
             KeyEvent.KEYCODE_BUTTON_THUMBL -> GamepadAction.CYCLE_SORT
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> GamepadAction.QUICK_JUMP_AZ
             else -> null
         }
     }
@@ -1610,12 +1646,48 @@ object ControllerFeedback {
     private const val STEP_FEEDBACK_MIN_INTERVAL_MS = 46L
     private var lastStepFeedbackMs = 0L
 
+    @Volatile
+    private var pendingBoundaryBump: Boolean = false
+
+    fun markBoundaryBump() {
+        pendingBoundaryBump = true
+    }
+
+    fun consumeBoundaryBump(): Boolean {
+        val wasPending = pendingBoundaryBump
+        pendingBoundaryBump = false
+        return wasPending
+    }
+
+    fun dispatchBoundaryBump(
+        view: View?,
+        hapticsEnabled: Boolean = true,
+        audioTickEnabled: Boolean = true
+    ) {
+        if (hapticsEnabled && view != null) {
+            runCatching { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+        }
+        if (audioTickEnabled) {
+            com.infinityfe.app.audio.InfinityAudioBridge.playUiSound(
+                com.infinityfe.app.audio.UiSoundKind.BOUNDARY_BUMP
+            )
+        }
+    }
+
     fun dispatch(
         view: View?,
         action: GamepadAction,
         hapticsEnabled: Boolean,
         audioTickEnabled: Boolean = true
     ) {
+        if (consumeBoundaryBump()) {
+            dispatchBoundaryBump(
+                view = view,
+                hapticsEnabled = hapticsEnabled,
+                audioTickEnabled = audioTickEnabled
+            )
+            return
+        }
         val isNavStep = action.allowsKeyRepeat
         if (isNavStep) {
             val nowMs = System.nanoTime() / 1_000_000L

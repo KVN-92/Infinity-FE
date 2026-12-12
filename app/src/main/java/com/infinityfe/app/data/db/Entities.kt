@@ -23,7 +23,8 @@ data class PlatformEntity(
     val usesDualScreenByDefault: Boolean = false,
     val libretroSystemName: String = "",
     val screenScraperSystemId: Int = 0,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    @ColumnInfo(defaultValue = "0") val childAllowedMask: Int = 0
 ) {
     fun folderAliases(): List<String> =
         folderNamesCsv.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
@@ -73,7 +74,14 @@ data class GameEntity(
     val players: String? = null,
     val rating: Float? = null,
     @ColumnInfo(defaultValue = "0") val fileSizeBytes: Long = 0L,
-    @ColumnInfo(defaultValue = "0") val fileLastModifiedMs: Long = 0L
+    @ColumnInfo(defaultValue = "0") val fileLastModifiedMs: Long = 0L,
+    @ColumnInfo(defaultValue = "'UNPLAYED'") val completionStatus: String = "UNPLAYED",
+    @ColumnInfo(defaultValue = "0") val isMetadataCustomized: Boolean = false,
+    @ColumnInfo(defaultValue = "'AUTO'") val preferredDisplayTarget: String = "AUTO",
+    val retroArchConfigPath: String? = null,
+    @ColumnInfo(defaultValue = "''") val referenceImagePathsCsv: String = "",
+    @ColumnInfo(defaultValue = "0") val childAllowedMask: Int = 0,
+    @ColumnInfo(defaultValue = "0") val childFavoriteMask: Int = 0
 )
 
 @Entity(tableName = "collections")
@@ -81,7 +89,8 @@ data class CollectionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val description: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val childAllowedMask: Int = 0
 )
 
 @Entity(
@@ -131,7 +140,9 @@ data class AppPreferenceEntity(
     val isPinnedGame: Boolean = false,
     val preferredDisplayMode: String = "AUTO",
     val launchCount: Int = 0,
-    val lastLaunchedAt: Long = 0L
+    val lastLaunchedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val childAllowedMask: Int = 0,
+    @ColumnInfo(defaultValue = "0") val childFavoriteMask: Int = 0
 )
 
 @Entity(tableName = "app_folders")
@@ -378,4 +389,71 @@ fun deduplicateGameList(games: List<GameEntity>): List<GameEntity> {
 
     return result
 }
+
+data class MultiDiscEntry(
+    val discNumber: Int,
+    val label: String,
+    val fileName: String,
+    val romPath: String?,
+    val romUri: String?,
+    val gameId: Long
+)
+
+fun extractDiscNumber(fileName: String): Int? =
+    DISC_NUMBER_REGEX.find(fileName)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+fun baseMultiDiscTitleKey(fileName: String): String = extractBaseTitleKey(fileName)
+
+/**
+ * Resolves all sibling disc entries (`Disc 1..N`) sharing the same platform, parent directory,
+ * and normalized base title as [primary]. Returns an empty list or 1-element list for single-disc
+ * or `.m3u` playlist games.
+ */
+fun findMultiDiscSiblings(
+    primary: GameEntity,
+    rawPlatformGames: List<GameEntity>
+): List<MultiDiscEntry> {
+    val primaryExt = primary.fileName.substringAfterLast('.', "").lowercase()
+    if (primaryExt == "m3u") return emptyList()
+    val targetDir = parentDirOf(primary.romPath)
+    val targetBase = extractBaseTitleKey(primary.fileName)
+    if (targetBase.isEmpty()) return emptyList()
+
+    val matching = rawPlatformGames.filter { candidate ->
+        if (candidate.platformId != primary.platformId) return@filter false
+        val ext = candidate.fileName.substringAfterLast('.', "").lowercase()
+        if (ext == "m3u") return@filter false
+        parentDirOf(candidate.romPath) == targetDir &&
+            extractBaseTitleKey(candidate.fileName) == targetBase
+    }
+    if (matching.size <= 1) return emptyList()
+
+    val hasCue = matching.any { it.fileName.substringAfterLast('.', "").equals("cue", ignoreCase = true) }
+    val filtered = if (hasCue) {
+        matching.filterNot {
+            it.fileName.substringAfterLast('.', "").lowercase() in CUE_SUPPRESSED_EXTENSIONS
+        }
+    } else {
+        matching
+    }
+    val byDisc = LinkedHashMap<Int, MultiDiscEntry>()
+    filtered.sortedWith(
+        compareBy<GameEntity> { extractDiscNumber(it.fileName) ?: Int.MAX_VALUE }
+            .thenBy { it.fileName.lowercase() }
+    ).forEach { candidate ->
+        val discNo = extractDiscNumber(candidate.fileName) ?: return@forEach
+        if (!byDisc.containsKey(discNo)) {
+            byDisc[discNo] = MultiDiscEntry(
+                discNumber = discNo,
+                label = "Disc $discNo",
+                fileName = candidate.fileName,
+                romPath = candidate.romPath,
+                romUri = candidate.romUri,
+                gameId = candidate.id
+            )
+        }
+    }
+    return if (byDisc.size > 1) byDisc.values.toList() else emptyList()
+}
+
 

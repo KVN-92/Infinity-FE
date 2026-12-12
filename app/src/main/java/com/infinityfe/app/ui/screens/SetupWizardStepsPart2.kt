@@ -45,10 +45,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,12 +108,14 @@ internal fun WizardStorageStep(
     val settings = uiState.settings
     val wiz = uiState.coordinator.setupWizard
 
-    val storageVolumes by produceState<List<StorageVolumeInfo>>(
-        initialValue = emptyList(),
-        key1 = "${settings.romRootPath}|${settings.secondaryRomRootPath}",
-        key2 = "${settings.romRootTreeUri}|${settings.secondaryRomRootTreeUri}"
+    var storageVolumes by remember { mutableStateOf<List<StorageVolumeInfo>>(emptyList()) }
+    LaunchedEffect(
+        settings.romRootPath,
+        settings.secondaryRomRootPath,
+        settings.romRootTreeUri,
+        settings.secondaryRomRootTreeUri
     ) {
-        value = withContext(Dispatchers.IO) {
+        storageVolumes = withContext(Dispatchers.IO) {
             readAllStorageVolumes(
                 context = context,
                 romRootPath = settings.romRootPath,

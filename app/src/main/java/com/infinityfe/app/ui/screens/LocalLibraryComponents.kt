@@ -123,17 +123,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.platform.LocalDensity
@@ -239,6 +236,10 @@ fun LocalLibraryHeaderBar(
     sortOrder: GameSortOrder? = null,
     isSortActive: Boolean = false,
     onCycleSortOrder: (() -> Unit)? = null,
+    onOpenAzQuickJump: (() -> Unit)? = null,
+    onOpenSurpriseMe: (() -> Unit)? = null,
+    activeCompletionFilterLabel: String? = null,
+    onCycleCompletionFilter: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
@@ -275,6 +276,20 @@ fun LocalLibraryHeaderBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onOpenSurpriseMe != null) {
+                    HeaderShortcutIconButton(
+                        icon = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Surprise Me Random Game",
+                        shortcutGlyph = "",
+                        glyphGeneration = glyphGeneration,
+                        accentColor = accentColor,
+                        buttonTestTag = "header_surprise_me_trigger",
+                        onClick = {
+                            onTouchInput()
+                            onOpenSurpriseMe()
+                        }
+                    )
+                }
                 if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
                     HeaderShortcutIconButton(
                         icon = browseLayoutModeIcon(browseLayoutMode),
@@ -408,11 +423,71 @@ fun LocalLibraryHeaderBar(
                 }
             }
 
-            // Far-Right: View-Switch [X] -> Sort [L3] -> Search [Y]
+            // Far-Right: Status Filter -> A-Z [R3] -> Surprise Me -> View-Switch [X] -> Sort [L3] -> Search [Y]
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onCycleCompletionFilter != null) {
+                    val filterActive = !activeCompletionFilterLabel.isNullOrBlank()
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (filterActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, if (filterActive) accentColor else InfinityColors.HairlineBorder),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                onTouchInput()
+                                onCycleCompletionFilter()
+                            }
+                            .testTag("header_completion_filter_trigger")
+                    ) {
+                        Text(
+                            text = activeCompletionFilterLabel ?: "Status",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (filterActive) accentColor else InfinityColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                if (onOpenAzQuickJump != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                onTouchInput()
+                                onOpenAzQuickJump()
+                            }
+                            .testTag("header_az_jump_trigger")
+                    ) {
+                        Text(
+                            text = "A–Z",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accentColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                if (onOpenSurpriseMe != null) {
+                    HeaderShortcutIconButton(
+                        icon = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Surprise Me Random Game",
+                        shortcutGlyph = "",
+                        glyphGeneration = glyphGeneration,
+                        accentColor = accentColor,
+                        buttonTestTag = "header_surprise_me_trigger",
+                        onClick = {
+                            onTouchInput()
+                            onOpenSurpriseMe()
+                        }
+                    )
+                }
                 if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
                     HeaderShortcutIconButton(
                         icon = browseLayoutModeIcon(browseLayoutMode),
@@ -509,6 +584,7 @@ fun ConsoleDetailHeaderBar(
     console: ConsoleTileInfo,
     isControllerMode: Boolean,
     onBackToConsoles: () -> Unit,
+    modifier: Modifier = Modifier,
     backLabel: String = "Back",
     searchQuery: String = "",
     onSearchQueryChange: (String) -> Unit = {},
@@ -528,7 +604,10 @@ fun ConsoleDetailHeaderBar(
     sortOrder: GameSortOrder? = null,
     isSortActive: Boolean = false,
     onCycleSortOrder: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
+    onOpenAzQuickJump: (() -> Unit)? = null,
+    onOpenSurpriseMe: (() -> Unit)? = null,
+    activeCompletionFilterLabel: String? = null,
+    onCycleCompletionFilter: (() -> Unit)? = null,
     filterContent: (@Composable () -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
@@ -563,6 +642,10 @@ fun ConsoleDetailHeaderBar(
         sortOrder = sortOrder,
         isSortActive = isSortActive,
         onCycleSortOrder = onCycleSortOrder,
+        onOpenAzQuickJump = onOpenAzQuickJump,
+        onOpenSurpriseMe = onOpenSurpriseMe,
+        activeCompletionFilterLabel = activeCompletionFilterLabel,
+        onCycleCompletionFilter = onCycleCompletionFilter,
         filterContent = filterContent,
         modifier = modifier
     )
@@ -571,23 +654,23 @@ fun ConsoleDetailHeaderBar(
 @Composable
 fun ConsolesCarouselView(
     consoles: List<ConsoleTileInfo>,
-    consoleTiers: List<ConsoleTierGroup> = remember(consoles) { groupConsolesIntoBrandTiers(consoles) },
     highlightedConsoleId: String?,
+    allGamesCount: Int,
+    isControllerMode: Boolean,
+    onHighlightConsole: (String) -> Unit,
+    onOpenConsole: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenRommServer: () -> Unit,
+    modifier: Modifier = Modifier,
+    consoleTiers: List<ConsoleTierGroup> = remember(consoles) { groupConsolesIntoBrandTiers(consoles) },
     rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
     layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
-    allGamesCount: Int,
-    isControllerMode: Boolean,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     inConsolesFolder: Boolean = false,
     openedCategory: ConsoleCategory? = null,
-    onHighlightConsole: (String) -> Unit,
-    onOpenConsole: (String) -> Unit,
-    onNavigateBack: () -> Unit = {},
-    onOpenSettings: () -> Unit,
-    onOpenRommServer: () -> Unit,
-    modifier: Modifier = Modifier
+    onNavigateBack: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
 
@@ -897,11 +980,11 @@ fun GameListView(
     platformsById: Map<String, PlatformEntity>,
     selectedGameId: Long?,
     isControllerMode: Boolean,
-    compact: Boolean = false,
     onSelectGame: (Long) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
     onOpenDetails: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val deduplicatedGames = remember(games) {
         deduplicateGameList(games)
@@ -963,13 +1046,13 @@ fun GameListRow(
     platformAccentHex: String,
     isSelected: Boolean,
     isControllerMode: Boolean,
-    compact: Boolean = false,
-    fillLockedSlot: Boolean = false,
-    onSelectFocus: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onOpenDetails: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    fillLockedSlot: Boolean = false,
+    onSelectFocus: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -1121,6 +1204,32 @@ fun GameListRow(
                             color = platColor,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
+                    }
+                    val compStatus = remember(game.completionStatus) {
+                        com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus)
+                    }
+                    if (compStatus != com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED) {
+                        val statusColor = when (compStatus) {
+                            com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING -> accent
+                            com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN -> InfinityColors.EnabledGreen
+                            com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100 -> InfinityColors.TrophyGold
+                            com.infinityfe.app.data.prefs.GameCompletionStatus.DROPPED -> InfinityColors.TextMuted
+                            com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED -> accent
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = statusColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.50f))
+                        ) {
+                            Text(
+                                text = compStatus.shortBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
                     }
 
                     val meta = listOfNotNull(

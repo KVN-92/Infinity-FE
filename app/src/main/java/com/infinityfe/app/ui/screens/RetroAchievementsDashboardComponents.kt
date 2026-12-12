@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -70,11 +71,14 @@ import com.infinityfe.app.retroachievements.RaGameDetail
 import com.infinityfe.app.retroachievements.RaGameProgressSummary
 import com.infinityfe.app.retroachievements.RaUiState
 import com.infinityfe.app.retroachievements.RaWantToPlayGame
+import com.infinityfe.app.ui.components.ButtonGlyphCap
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.LazyLayoutKeys
+import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
@@ -787,7 +791,13 @@ fun RaSplitGameDetailView(
                         }
                     }
 
-                    // Filter Pills
+                    // Filter Pills (LB / RB)
+                    val achFilters = RaAchievementFilter.entries
+                    val selectedFilterIdx = achFilters.indexOf(ra.achievementFilter).coerceAtLeast(0)
+                    val achFilterListState = rememberLazyListState()
+                    LaunchedEffect(selectedFilterIdx) {
+                        achFilterListState.smartCenterScrollToItem(selectedFilterIdx)
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
                             text = "FILTER TROPHIES",
@@ -797,31 +807,76 @@ fun RaSplitGameDetailView(
                             color = RaTrophyGold
                         )
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RaAchievementFilter.entries.forEach { f ->
-                                ConsoleOsPill(
-                                    label = f.label,
-                                    selected = ra.achievementFilter == f,
-                                    accent = RaTrophyGold,
-                                    onClick = { onSetAchievementFilter(f) }
-                                )
+                            ShoulderBumperStepCap(
+                                isLeft = true,
+                                canStep = selectedFilterIdx > 0,
+                                accent = RaTrophyGold,
+                                onStep = {
+                                    if (selectedFilterIdx > 0) {
+                                        onSetAchievementFilter(achFilters[selectedFilterIdx - 1])
+                                    }
+                                },
+                                testTag = "ra_ach_filter_lb"
+                            )
+                            LazyRow(
+                                state = achFilterListState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusProperties { canFocus = false },
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                items(
+                                    items = achFilters,
+                                    key = { LazyLayoutKeys.raAchievementFilterPill(it.name) },
+                                    contentType = { "ra_ach_filter_pill" }
+                                ) { f ->
+                                    ConsoleOsPill(
+                                        label = f.label,
+                                        selected = ra.achievementFilter == f,
+                                        accent = RaTrophyGold,
+                                        onClick = { onSetAchievementFilter(f) }
+                                    )
+                                }
                             }
+                            ShoulderBumperStepCap(
+                                isLeft = false,
+                                canStep = selectedFilterIdx < achFilters.lastIndex,
+                                accent = RaTrophyGold,
+                                onStep = {
+                                    if (selectedFilterIdx < achFilters.lastIndex) {
+                                        onSetAchievementFilter(achFilters[selectedFilterIdx + 1])
+                                    }
+                                },
+                                testTag = "ra_ach_filter_rb"
+                            )
                         }
                     }
 
-                    // Sort Pills
+                    // Sort Pills ([L3] cycles sort)
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(
-                            text = "SORT ORDER",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = RaWarmAmber
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "SORT ORDER",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.Bold,
+                                color = RaWarmAmber
+                            )
+                            ButtonGlyphCap(
+                                key = "L3",
+                                accent = RaWarmAmber,
+                                highlighted = true,
+                                compact = true
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -886,7 +941,7 @@ fun RaSplitGameDetailView(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(
                                     items = calloutItems,
-                                    key = { "callout_${it.second.id}" }
+                                    key = { (tag, ach) -> com.infinityfe.app.ui.components.LazyLayoutKeys.raCalloutAchievement(tag, ach.id) }
                                 ) { (tag, ach) ->
                                     val isPlanned = ach.id in ra.plannedIds
                                     val tagColor = when (tag) {
@@ -1013,7 +1068,7 @@ fun RaSplitGameDetailView(
                     ) {
                         items(
                             items = deduplicatedAchievements,
-                            key = { it.id },
+                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.raTrophyRow(it.id) },
                             contentType = { "ra_ach_row" }
                         ) { ach ->
                             val isPlanned = ach.id in ra.plannedIds

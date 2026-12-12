@@ -20,7 +20,8 @@ data class GamelistEntry(
     val releaseDate: String? = null,
     val genre: String? = null,
     val players: String? = null,
-    val rating: Float? = null
+    val rating: Float? = null,
+    val isFavorite: Boolean = false
 )
 
 object LocalMediaImporter {
@@ -60,7 +61,9 @@ object LocalMediaImporter {
                     releaseDate = normalizeEsDate(element.firstChildText("releasedate")),
                     genre = element.firstChildText("genre"),
                     players = element.firstChildText("players"),
-                    rating = element.firstChildText("rating")?.toFloatOrNull()?.coerceIn(0f, 1f)
+                    rating = element.firstChildText("rating")?.toFloatOrNull()?.coerceIn(0f, 1f),
+                    isFavorite = element.firstChildText("favorite")
+                        ?.lowercase() in setOf("true", "1", "yes")
                 )
                 result[entry.fileKey] = entry
                 val stem = fileName.substringBeforeLast('.').lowercase()

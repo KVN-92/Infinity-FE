@@ -95,18 +95,20 @@ class AppContainer(val appContext: Context) {
     )
     val backgroundWorkScheduler: com.infinityfe.app.workers.BackgroundWorkScheduler =
         com.infinityfe.app.workers.WorkManagerBackgroundScheduler(appContext)
-    val metadataScraperManager = MetadataScraperManager(
-        context = appContext,
-        gameDao = database.gameDao(),
-        diagnostics = diagnosticsLogStore,
-        workScheduler = backgroundWorkScheduler,
-        baseHttpClient = sharedHttpClient
-    )
     val rommClient = RommClient(client = sharedHttpClient)
     val rommRepository = RommRepository(
         client = rommClient,
         settingsRepository = settingsRepository,
         diagnostics = diagnosticsLogStore
+    )
+    val metadataScraperManager = MetadataScraperManager(
+        context = appContext,
+        gameDao = database.gameDao(),
+        diagnostics = diagnosticsLogStore,
+        workScheduler = backgroundWorkScheduler,
+        baseHttpClient = sharedHttpClient,
+        rommClient = rommClient,
+        rommRepository = rommRepository
     )
     val romDownloadManager = RomDownloadManager(
         context = appContext,
@@ -333,8 +335,9 @@ class AppContainer(val appContext: Context) {
     suspend fun refreshInstalledPackagesAndApps(force: Boolean = false) {
         val now = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(System.currentTimeMillis())
         val previous = lastInstalledRefreshElapsedMs.get()
+        val previousPackages = _installedPackages.value
         if (!force &&
-            _installedPackages.value.isNotEmpty() &&
+            previousPackages.isNotEmpty() &&
             previous > 0L &&
             (now - previous) in 0L until installedRefreshMinIntervalMs
         ) {
@@ -347,6 +350,17 @@ class AppContainer(val appContext: Context) {
                 emulatorLauncher.queryInstalledPackages(appContext)
             }.getOrDefault(emptySet())
         }
+        val hasCompletedInitialScan = _emulatorScanResult.value.scannedAtMs > 0L
+        if (!shouldRunEmulatorAutoDetectOnPackageRefresh(
+                force = force,
+                previousPackages = previousPackages,
+                currentPackages = installed,
+                hasCompletedInitialScan = hasCompletedInitialScan
+            )
+        ) {
+            return
+        }
+
         _installedPackages.value = installed
         androidAppsRepository.refreshInstalledApps()
         scanAndAutoAssignEmulators(
@@ -434,3 +448,16 @@ class AppContainer(val appContext: Context) {
         }
     }
 }
+
+internal fun shouldRunEmulatorAutoDetectOnPackageRefresh(
+    force: Boolean,
+    previousPackages: Set<String>,
+    currentPackages: Set<String>,
+    hasCompletedInitialScan: Boolean
+): Boolean {
+    if (force) return true
+    if (!hasCompletedInitialScan) return true
+    if (previousPackages.isEmpty() && currentPackages.isNotEmpty()) return true
+    return previousPackages != currentPackages
+}
+

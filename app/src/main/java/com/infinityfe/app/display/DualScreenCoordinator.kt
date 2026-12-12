@@ -1,332 +1,10 @@
 package com.infinityfe.app.display
 
 import android.os.SystemClock
-import android.view.Display
-import com.infinityfe.app.emulator.LaunchFailureKind
-import com.infinityfe.app.emulator.ResolvedEmulator
-import com.infinityfe.app.emulator.RomVerificationReport
-import com.infinityfe.app.session.PlaytimePolicy
-
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-
-enum class FrontendSection(val label: String, val shortLabel: String) {
-    LOCAL_LIBRARY("Local Library", "Library"),
-    ROMM_SERVER("RomM Server", "RomM"),
-    RETRO_ACHIEVEMENTS("RetroAchievements", "Achievements"),
-    DOWNLOADS("Downloads", "Downloads"),
-    SETTINGS("Settings", "Settings")
-}
-
-enum class GameSortOrder(val label: String) {
-    TITLE_ASC("Title A–Z"),
-    TITLE_DESC("Title Z–A"),
-    RECENTLY_PLAYED("Recently Played"),
-    MOST_PLAYED("Most Played"),
-    RELEASE_DATE("Release Date");
-
-    companion object {
-        val L3_CYCLE: List<GameSortOrder> = listOf(
-            TITLE_ASC,
-            TITLE_DESC,
-            RECENTLY_PLAYED,
-            RELEASE_DATE
-        )
-
-        fun nextInL3Cycle(current: GameSortOrder): GameSortOrder {
-            val idx = L3_CYCLE.indexOf(current)
-            return if (idx < 0) TITLE_ASC else L3_CYCLE[(idx + 1) % L3_CYCLE.size]
-        }
-    }
-}
-
-enum class GameBrowseLayoutMode(val label: String) {
-    COVERFLOW_3D("3D Stage"),
-    POSTER_GRID("Grid"),
-    COMPACT_LIST("List")
-}
-
-data class LaunchFallbackState(
-    val gameId: Long,
-    val gameTitle: String,
-    val platformId: String,
-    val platformName: String,
-    val failureKind: LaunchFailureKind,
-    val failureReason: String,
-    val missingPackage: String? = null,
-    val missingEmulatorName: String? = null,
-    val fallbackCandidates: List<ResolvedEmulator> = emptyList(),
-    val romVerification: RomVerificationReport? = null
-)
-
-data class SuspendedEmulatorSession(
-    val gameId: Long,
-    val gameTitle: String,
-    val platformId: String,
-    val platformName: String,
-    val profileId: String,
-    val emulatorName: String,
-    val packageName: String,
-    val isRetroArch: Boolean,
-    val corePath: String? = null,
-    val emulatorUsesDualScreen: Boolean = false,
-    val launchedAtWallMs: Long = 0L,
-    val launchedAtElapsedMs: Long = 0L
-)
-
-data class GameSwitchPromptState(
-    val suspendedSession: SuspendedEmulatorSession,
-    val nextGameId: Long,
-    val nextGameTitle: String,
-    val nextPlatformId: String,
-    val nextPlatformName: String,
-    val nextEmulatorName: String,
-    val explicitProfileOverrideId: String? = null
-)
-
-data class ActiveGameSession(
-    val gameId: Long,
-    val title: String,
-    val platformId: String,
-    val platformName: String,
-    val coverArtPath: String?,
-    val heroArtPath: String?,
-    val notes: String,
-    val startedAtMs: Long,
-    val emulatorName: String,
-    val emulatorUsesDualScreen: Boolean,
-    val startedElapsedMs: Long = startedAtMs,
-    val accumulatedActiveSeconds: Long = 0L,
-    val isPaused: Boolean = false,
-    val lastResumedWallMs: Long = startedAtMs,
-    val lastResumedElapsedMs: Long = startedAtMs
-) {
-    fun currentActiveSeconds(
-        nowElapsedMs: Long,
-        nowWallMs: Long = nowElapsedMs
-    ): Long {
-        return PlaytimePolicy.computeTotalSeconds(
-            accumulatedSeconds = accumulatedActiveSeconds,
-            isPaused = isPaused,
-            lastElapsedMs = lastResumedElapsedMs,
-            nowElapsedMs = nowElapsedMs,
-            lastWallMs = lastResumedWallMs,
-            nowWallMs = nowWallMs
-        ).totalSeconds
-    }
-}
-
-data class CompletedSession(
-    val gameId: Long,
-    val title: String,
-    val elapsedSeconds: Long
-)
-
-enum class InputMode {
-    CONTROLLER,
-    TOUCH
-}
-
-enum class SettingsControlKind {
-    ACTION,
-    TOGGLE,
-    STEPPER,
-    TEXT_FIELD,
-    INFO
-}
-
-data class FocusedSettingsItemMeta(
-    val key: String,
-    val title: String,
-    val description: String = "",
-    val currentValue: String = "",
-    val kind: SettingsControlKind = SettingsControlKind.ACTION,
-    val confirmLabel: String? = null,
-    val secondaryLabel: String? = null,
-    val optionsLabel: String? = null,
-    val hint: String? = null,
-    val fieldId: String? = null,
-    val accentHex: String? = null,
-    val deadzoneFraction: Float? = null,
-    val opensSubpage: Boolean = false
-)
-
-enum class PageOptionsMenuKind {
-    LOCAL_LIBRARY,
-    ROMM,
-    RETRO_ACHIEVEMENTS,
-    DOWNLOADS,
-    ANDROID_FOLDER
-}
-
-enum class ModalGamepadCommand {
-    UP,
-    DOWN,
-    LEFT,
-    RIGHT,
-    CONFIRM,
-    BACK,
-    SECONDARY,
-    OPTIONS,
-    PREV_TAB,
-    NEXT_TAB
-}
-
-enum class FavoriteHoldPhase {
-    HOLDING,
-    COMPLETED
-}
-
-data class FavoriteHoldOverlayState(
-    val gameId: Long,
-    val gameTitle: String,
-    val isFavoriting: Boolean,
-    val phase: FavoriteHoldPhase,
-    val progress: Float,
-    val completionNonce: Int = 0
-)
-
-sealed interface EmulatorPickerTarget {
-    data class Platform(val platformId: String) : EmulatorPickerTarget
-    data class Game(val gameId: Long) : EmulatorPickerTarget
-}
-
-enum class WizardTransitionPhase {
-    NONE,
-    INTRO,
-    OUTRO
-}
-
-data class DualScreenUiState(
-    val inputMode: InputMode = InputMode.CONTROLLER,
-    val activeSection: FrontendSection = FrontendSection.LOCAL_LIBRARY,
-    val localLibraryViewMode: LocalLibraryViewMode = LocalLibraryViewMode.CONSOLES,
-    val inConsolesFolder: Boolean = false,
-    val openedConsoleCategory: ConsoleCategory? = null,
-    val openedConsoleId: String? = null,
-    val highlightedConsoleId: String? = null,
-    val rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
-    val consoleBrandFilterId: String? = null,
-    val rommBrandFilterId: String? = null,
-    val consoleBrowseLayoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
-    val gameBrowseLayoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
-    val selectedPlatformId: String? = null,
-    val selectedGameId: Long? = null,
-    val selectedCollectionId: Long? = null,
-    val searchQuery: String = "",
-    val sortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
-    val recentFolderSortOverridden: Boolean = false,
-    val filterRegion: String? = null,
-    val filterOnlyFavorites: Boolean = false,
-    val rommSortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
-    val rommFilterRegion: String? = null,
-    val rommFilterOnlyLocal: Boolean = false,
-    val detailModalGameId: Long? = null,
-    val detailModalFocusIndex: Int = 0,
-    val androidAppTab: AndroidAppFilterTab = AndroidAppFilterTab.ALL,
-    val androidAppSearchQuery: String = "",
-    val androidAppSortDescending: Boolean = false,
-    val selectedAndroidAppPackage: String? = null,
-    val highlightedRaGameId: Int? = null,
-    val raGridColumns: Int = 3,
-    val selectedRaAchievementId: Int? = null,
-    val selectedPlannedAchievementId: Int? = null,
-    val selectedSettingsCategory: SettingsCategory? = null,
-    val selectedSettingsSubcategory: SettingsSubcategory? = null,
-    val focusedSettingsCategory: SettingsCategory = SettingsCategory.LIBRARY,
-    val settingsCategoryGridColumns: Int = 3,
-    val settingsDetailFocused: Boolean = false,
-    val isSettingsSearchOpen: Boolean = false,
-    val settingsSearchQuery: String = "",
-    val settingsSearchFocusIndex: Int = 0,
-    val focusedSettingsItemIndex: Int = 0,
-    val settingsDetailItemCount: Int = 0,
-    val settingsActivateNonce: Int = 0,
-    val settingsStepNonce: Int = 0,
-    val settingsStepDelta: Int = 0,
-    val settingsSecondaryNonce: Int = 0,
-    val settingsOptionsNonce: Int = 0,
-    val settingsJumpNonce: Int = 0,
-    val settingsJumpDelta: Int = 0,
-    val focusedSettingsItemMeta: FocusedSettingsItemMeta? = null,
-    val rememberedDetailIndexByCategory: Map<SettingsCategory, Int> = emptyMap(),
-    val rememberedDetailIndexBySubcategory: Map<SettingsSubcategory, Int> = emptyMap(),
-    val settingsGridPositions: Map<Int, Pair<Int, Int>>? = null,
-    val activeTextEditId: String? = null,
-    val textEditCloseNonce: Int = 0,
-    val pageSearchBarFocused: Boolean = false,
-    val pageSearchActivateNonce: Int = 0,
-    val rommLoginFocusIndex: Int = 0,
-    val rommLoginItemCount: Int = 5,
-    val rommLoginActivateNonce: Int = 0,
-    val rommLoginStepNonce: Int = 0,
-    val raLoginFocusIndex: Int = 0,
-    val raLoginActivateNonce: Int = 0,
-    val activePageOptionsMenu: PageOptionsMenuKind? = null,
-    val pageOptionsFocusIndex: Int = 0,
-    val activeOverlayModalKey: String? = null,
-    val emulatorPickerTarget: EmulatorPickerTarget? = null,
-    val overlayModalActionNonce: Int = 0,
-    val overlayModalLastAction: ModalGamepadCommand? = null,
-    val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
-    val selectedDownloadId: Long? = null,
-    val downloadsActionFocusIndex: Int? = null,
-    val activeSession: ActiveGameSession? = null,
-    val suspendedSession: SuspendedEmulatorSession? = null,
-    val launchFallback: LaunchFallbackState? = null,
-    val launchFallbackFocusIndex: Int = 0,
-    val gameSwitchPrompt: GameSwitchPromptState? = null,
-    val gameSwitchPromptFocusIndex: Int = 2,
-    val isCompanionBlackout: Boolean = false,
-    val secondaryActivityAlive: Boolean = false,
-    val secondaryActivityResumed: Boolean = false,
-    val secondarySuppressedForSession: Boolean = false,
-    val userDismissedSecondary: Boolean = false,
-    val secondaryExternalActivityOpen: Boolean = false,
-    val secondaryHiddenForBackground: Boolean = false,
-    val lastExternalLaunchElapsedMs: Long = 0L,
-    val externalLaunchGraceUntilElapsedMs: Long = 0L,
-    val reopenSecondaryNonce: Int = 0,
-    val isAppDrawerOpen: Boolean = false,
-    val appDrawerControllerFocused: Boolean = false,
-    val appDrawerOnPrimaryTop: Boolean = false,
-    val isBottomDockEditMode: Boolean = false,
-    val appDrawerSearchQuery: String = "",
-    val selectedAppDrawerPackage: String? = null,
-    val appDrawerActionMenuPackage: String? = null,
-    val appDrawerActionMenuSlotIndex: Int? = null,
-    val appDrawerActionMenuFocusIndex: Int = 0,
-    val appDrawerAssigningDockSlot: Int? = null,
-    val unifiedAccentColorArgb: Long = 0xFF22D3EEL,
-    val secondaryAccentColorArgb: Long = 0xFFA855F7L,
-    val dynamicAccentColorArgb: Long = 0xFF22D3EEL,
-    val yHoldProgress: Float = 0f,
-    val favoriteHoldOverlay: FavoriteHoldOverlayState? = null,
-    val isPortraitTestMode: Boolean = false,
-    val focusedEmulatorPickerTitle: String? = null,
-    val focusedEmulatorPickerSubtitle: String? = null,
-    val setupWizard: SetupWizardUiState = SetupWizardUiState(),
-    val statusMessage: String? = null
-)
-
-data class SetupWizardUiState(
-    val currentStep: Int = 1,
-    val focusedIndex: Int = 0,
-    val itemCount: Int = 1,
-    val gridPositions: Map<Int, Pair<Int, Int>>? = null,
-    val activateNonce: Int = 0,
-    val createConsoleSubfolders: Boolean = true,
-    val scanAndScrapeOnLaunch: Boolean = true,
-    val saveConfigBackupOnLaunch: Boolean = true,
-    val editingPlatformId: String? = null,
-    val editingOnlineService: String? = null,
-    val lastBackupSavedMessage: String? = null,
-    val editedSteps: Set<Int> = emptySet(),
-    val step3BaselinePermMask: Int? = null,
-    val transitionPhase: WizardTransitionPhase = WizardTransitionPhase.NONE
-)
 
 class DualScreenCoordinator(
     private val wallClockMs: () -> Long = { System.currentTimeMillis() },
@@ -345,8 +23,9 @@ class DualScreenCoordinator(
 
     fun selectSection(section: FrontendSection) {
         _state.update { current ->
+            val targetSection = if (current.childModeLocked) FrontendSection.LOCAL_LIBRARY else section
             current.copy(
-                activeSection = section,
+                activeSection = targetSection,
                 emulatorPickerTarget = null,
                 isBottomDockEditMode = false,
                 activeTextEditId = null,
@@ -358,21 +37,37 @@ class DualScreenCoordinator(
         }
     }
 
-    fun cycleSection(delta: Int) {
+    fun cycleSection(delta: Int): com.infinityfe.app.ui.input.ClampedStepOutcome {
         val sections = FrontendSection.entries
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
         _state.update { current ->
-            val idx = sections.indexOf(current.activeSection)
-            val nextIdx = (idx + delta).mod(sections.size)
-            current.copy(
-                activeSection = sections[nextIdx],
-                emulatorPickerTarget = null,
-                isBottomDockEditMode = false,
-                activeTextEditId = null,
-                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
-                pageSearchBarFocused = false,
-                activePageOptionsMenu = null
-            )
+            if (current.childModeLocked) {
+                outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+                current.copy(activeSection = FrontendSection.LOCAL_LIBRARY)
+            } else {
+                val idx = sections.indexOf(current.activeSection).coerceAtLeast(0)
+                val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                    currentIndex = idx,
+                    itemCount = sections.size,
+                    delta = delta
+                )
+                outcome = step.outcome
+                if (!step.didMove) {
+                    current
+                } else {
+                    current.copy(
+                        activeSection = sections[step.nextIndex],
+                        emulatorPickerTarget = null,
+                        isBottomDockEditMode = false,
+                        activeTextEditId = null,
+                        textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
+                        pageSearchBarFocused = false,
+                        activePageOptionsMenu = null
+                    )
+                }
+            }
         }
+        return outcome
     }
 
     fun setLocalLibraryViewMode(mode: LocalLibraryViewMode) {
@@ -390,35 +85,63 @@ class DualScreenCoordinator(
         _state.update { it.copy(consoleBrandFilterId = filterId) }
     }
 
-    fun cycleConsoleBrandFilter(availableFilterIds: List<String>, delta: Int): String? {
+    fun stepConsoleBrandFilterClamped(
+        availableFilterIds: List<String>,
+        delta: Int
+    ): Pair<String?, com.infinityfe.app.ui.input.ClampedStepOutcome> {
         val options: List<String?> = listOf(null) + availableFilterIds.distinct()
-        if (options.size <= 1) return null
-        var chosen: String? = null
+        if (options.size <= 1) {
+            return null to com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        }
+        var chosen: String? = _state.value.consoleBrandFilterId
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
         _state.update { current ->
             val curIdx = options.indexOf(current.consoleBrandFilterId).coerceAtLeast(0)
-            val nextIdx = (curIdx + delta).mod(options.size)
-            chosen = options[nextIdx]
-            current.copy(consoleBrandFilterId = chosen)
+            val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                currentIndex = curIdx,
+                itemCount = options.size,
+                delta = delta
+            )
+            outcome = step.outcome
+            chosen = options[step.nextIndex]
+            if (step.didMove) current.copy(consoleBrandFilterId = chosen) else current
         }
-        return chosen
+        return chosen to outcome
     }
+
+    fun cycleConsoleBrandFilter(availableFilterIds: List<String>, delta: Int): String? =
+        stepConsoleBrandFilterClamped(availableFilterIds, delta).first
 
     fun setRommBrandFilter(filterId: String?) {
         _state.update { it.copy(rommBrandFilterId = filterId) }
     }
 
-    fun cycleRommBrandFilter(availableFilterIds: List<String>, delta: Int): String? {
+    fun stepRommBrandFilterClamped(
+        availableFilterIds: List<String>,
+        delta: Int
+    ): Pair<String?, com.infinityfe.app.ui.input.ClampedStepOutcome> {
         val options: List<String?> = listOf(null) + availableFilterIds.distinct()
-        if (options.size <= 1) return null
-        var chosen: String? = null
+        if (options.size <= 1) {
+            return null to com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        }
+        var chosen: String? = _state.value.rommBrandFilterId
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
         _state.update { current ->
             val curIdx = options.indexOf(current.rommBrandFilterId).coerceAtLeast(0)
-            val nextIdx = (curIdx + delta).mod(options.size)
-            chosen = options[nextIdx]
-            current.copy(rommBrandFilterId = chosen)
+            val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                currentIndex = curIdx,
+                itemCount = options.size,
+                delta = delta
+            )
+            outcome = step.outcome
+            chosen = options[step.nextIndex]
+            if (step.didMove) current.copy(rommBrandFilterId = chosen) else current
         }
-        return chosen
+        return chosen to outcome
     }
+
+    fun cycleRommBrandFilter(availableFilterIds: List<String>, delta: Int): String? =
+        stepRommBrandFilterClamped(availableFilterIds, delta).first
 
     fun setConsoleBrowseLayoutMode(mode: GameBrowseLayoutMode) {
         _state.update { it.copy(consoleBrowseLayoutMode = mode) }
@@ -621,20 +344,54 @@ class DualScreenCoordinator(
             it.copy(
                 rommSortOrder = GameSortOrder.TITLE_ASC,
                 rommFilterRegion = null,
-                rommFilterOnlyLocal = false
+                rommFilterOnlyLocal = false,
+                selectedRommBatchIds = emptySet()
             )
         }
     }
 
+    fun setFilterCompletionStatus(status: com.infinityfe.app.data.prefs.GameCompletionStatus?) {
+        _state.update { it.copy(filterCompletionStatus = status) }
+    }
+
+    fun cycleFilterCompletionStatus() {
+        val cycle: List<com.infinityfe.app.data.prefs.GameCompletionStatus?> =
+            listOf(null) + com.infinityfe.app.data.prefs.GameCompletionStatus.entries
+        _state.update { current ->
+            val idx = cycle.indexOf(current.filterCompletionStatus).coerceAtLeast(0)
+            val next = cycle[(idx + 1) % cycle.size]
+            current.copy(filterCompletionStatus = next)
+        }
+    }
+
+    fun toggleRommBatchSelection(romId: Int) {
+        _state.update { current ->
+            val updated = if (romId in current.selectedRommBatchIds) {
+                current.selectedRommBatchIds - romId
+            } else {
+                current.selectedRommBatchIds + romId
+            }
+            current.copy(selectedRommBatchIds = updated)
+        }
+    }
+
+    fun clearRommBatchSelection() {
+        _state.update { it.copy(selectedRommBatchIds = emptySet()) }
+    }
+
     fun openDetailModal(gameId: Long) {
         _state.update { current ->
-            current.copy(
-                detailModalGameId = gameId,
-                detailModalFocusIndex = 0,
-                activeTextEditId = null,
-                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
-                activePageOptionsMenu = null
-            )
+            if (current.childModeLocked) {
+                current
+            } else {
+                current.copy(
+                    detailModalGameId = gameId,
+                    detailModalFocusIndex = 0,
+                    activeTextEditId = null,
+                    textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
+                    activePageOptionsMenu = null
+                )
+            }
         }
     }
 
@@ -802,6 +559,47 @@ class DualScreenCoordinator(
         _state.update { it.copy(rommLoginStepNonce = it.rommLoginStepNonce + 1) }
     }
 
+    fun setRommLoginAuthMode(mode: com.infinityfe.app.data.prefs.RommAuthMode) {
+        val nextCount = if (mode == com.infinityfe.app.data.prefs.RommAuthMode.CREDENTIALS) 5 else 4
+        _state.update { current ->
+            current.copy(
+                rommLoginAuthModeOverride = mode,
+                rommLoginItemCount = nextCount,
+                rommLoginFocusIndex = current.rommLoginFocusIndex.coerceIn(0, nextCount - 1)
+            )
+        }
+    }
+
+    fun stepRommLoginAuthModeClamped(
+        fallbackInitial: com.infinityfe.app.data.prefs.RommAuthMode,
+        delta: Int
+    ): com.infinityfe.app.ui.input.ClampedStepOutcome {
+        val modes = com.infinityfe.app.data.prefs.RommAuthMode.entries
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        _state.update { current ->
+            val active = current.rommLoginAuthModeOverride ?: fallbackInitial
+            val curIdx = modes.indexOf(active).coerceAtLeast(0)
+            val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                currentIndex = curIdx,
+                itemCount = modes.size,
+                delta = delta
+            )
+            outcome = step.outcome
+            if (!step.didMove) {
+                current
+            } else {
+                val nextMode = modes[step.nextIndex]
+                val nextCount = if (nextMode == com.infinityfe.app.data.prefs.RommAuthMode.CREDENTIALS) 5 else 4
+                current.copy(
+                    rommLoginAuthModeOverride = nextMode,
+                    rommLoginItemCount = nextCount,
+                    rommLoginFocusIndex = current.rommLoginFocusIndex.coerceIn(0, nextCount - 1)
+                )
+            }
+        }
+        return outcome
+    }
+
     fun moveRaLoginFocus(delta: Int, itemCount: Int) {
         if (itemCount <= 0) return
         _state.update { current ->
@@ -892,11 +690,17 @@ class DualScreenCoordinator(
 
     fun dispatchOverlayModalCommand(command: ModalGamepadCommand) {
         _state.update { current ->
-            if (current.activeOverlayModalKey == null) current
-            else current.copy(
-                overlayModalActionNonce = current.overlayModalActionNonce + 1,
-                overlayModalLastAction = command
-            )
+            if (current.activeOverlayModalKey == null &&
+                current.pinModalRequest == null &&
+                !current.childModeLocked
+            ) {
+                current
+            } else {
+                current.copy(
+                    overlayModalActionNonce = current.overlayModalActionNonce + 1,
+                    overlayModalLastAction = command
+                )
+            }
         }
     }
 
@@ -2270,172 +2074,84 @@ class DualScreenCoordinator(
         }
     }
 
+    fun setChildModeLocked(locked: Boolean) {
+        _state.update { current ->
+            if (current.childModeLocked == locked && (!locked || current.activeSection == FrontendSection.LOCAL_LIBRARY)) {
+                current
+            } else {
+                current.copy(
+                    childModeLocked = locked,
+                    activeSection = if (locked) FrontendSection.LOCAL_LIBRARY else current.activeSection,
+                    detailModalGameId = if (locked) null else current.detailModalGameId,
+                    emulatorPickerTarget = if (locked) null else current.emulatorPickerTarget,
+                    isBottomDockEditMode = if (locked) false else current.isBottomDockEditMode,
+                    activePageOptionsMenu = if (locked) null else current.activePageOptionsMenu
+                )
+            }
+        }
+    }
+
+    fun setCompanionOverviewShowStats(showStats: Boolean) {
+        _state.update { it.copy(companionOverviewShowStats = showStats) }
+    }
+
+    fun setInGameCompanionTabIndex(index: Int) {
+        _state.update { it.copy(inGameCompanionTabIndex = index.coerceIn(0, 2)) }
+    }
+
+    fun setLaunchIgnitionOverlay(overlay: LaunchIgnitionOverlayState?) {
+        _state.update { it.copy(launchIgnitionOverlay = overlay) }
+    }
+
+    fun setPreLaunchPrompt(prompt: PreLaunchPromptState?) {
+        _state.update {
+            it.copy(
+                preLaunchPrompt = prompt,
+                preLaunchPromptFocusIndex = 0
+            )
+        }
+    }
+
+    fun setPreLaunchPromptFocusIndex(index: Int, itemCount: Int) {
+        val safeCount = itemCount.coerceAtLeast(1)
+        _state.update {
+            it.copy(preLaunchPromptFocusIndex = index.coerceIn(0, safeCount - 1))
+        }
+    }
+
+    fun movePreLaunchPromptFocus(delta: Int, itemCount: Int) {
+        val safeCount = itemCount.coerceAtLeast(1)
+        _state.update { current ->
+            val next = (current.preLaunchPromptFocusIndex + delta).coerceIn(0, safeCount - 1)
+            current.copy(preLaunchPromptFocusIndex = next)
+        }
+    }
+
+    fun setLaunchCommandInspection(inspection: com.infinityfe.app.emulator.LaunchCommandInspection?) {
+        _state.update { it.copy(launchCommandInspection = inspection) }
+    }
+
+    fun setRouletteModalState(state: RouletteModalState?) {
+        _state.update { it.copy(rouletteModalState = state) }
+    }
+
+    fun setPinModalRequest(request: ParentalPinModalRequest?) {
+        _state.update { it.copy(pinModalRequest = request) }
+    }
+
+    fun setAmoledBlackoutActive(active: Boolean) {
+        if (_state.value.isAmoledBlackoutActive != active) {
+            _state.update { it.copy(isAmoledBlackoutActive = active) }
+        }
+    }
+
+    fun setSessionBreakReminderVisible(visible: Boolean) {
+        if (_state.value.sessionBreakReminderVisible != visible) {
+            _state.update { it.copy(sessionBreakReminderVisible = visible) }
+        }
+    }
+
     companion object {
         const val DEFAULT_EXTERNAL_LAUNCH_GRACE_MS = 2500L
-    }
-}
-
-fun isWithinExternalLaunchGrace(
-    coord: DualScreenUiState,
-    nowElapsedMs: Long
-): Boolean {
-    if (nowElapsedMs <= 0L) return false
-    return coord.externalLaunchGraceUntilElapsedMs > 0L &&
-        nowElapsedMs <= coord.externalLaunchGraceUntilElapsedMs
-}
-
-fun shouldAutoLaunchSecondaryDisplay(
-    isHostResumed: Boolean,
-    isHydrated: Boolean,
-    isDualScreenActive: Boolean,
-    targetDisplay: DisplayDescriptor?,
-    coord: DualScreenUiState,
-    nowElapsedMs: Long = 0L
-): Boolean {
-    return isHostResumed &&
-        isHydrated &&
-        isDualScreenActive &&
-        targetDisplay != null &&
-        targetDisplay.isOn &&
-        !isWithinExternalLaunchGrace(coord, nowElapsedMs) &&
-        !coord.secondarySuppressedForSession &&
-        !coord.userDismissedSecondary &&
-        !coord.secondaryExternalActivityOpen &&
-        !coord.secondaryHiddenForBackground &&
-        !coord.secondaryActivityAlive
-}
-
-/**
- * Policy for explicitly restoring / bringing SecondaryDisplayActivity to the front on Display 1
- * whenever the primary launcher resumes or receives a Home button intent—even if the secondary
- * activity is still alive behind another app on the secondary screen.
- */
-fun shouldRestoreSecondaryOnPrimaryForeground(
-    isHostResumed: Boolean,
-    isHydrated: Boolean,
-    isDualScreenActive: Boolean,
-    targetDisplay: DisplayDescriptor?,
-    coord: DualScreenUiState,
-    nowElapsedMs: Long = 0L
-): Boolean {
-    if (coord.activeSession != null && coord.secondarySuppressedForSession) return false
-    if (isWithinExternalLaunchGrace(coord, nowElapsedMs)) return false
-    return isHostResumed &&
-        isHydrated &&
-        isDualScreenActive &&
-        targetDisplay != null &&
-        targetDisplay.isOn &&
-        !coord.secondarySuppressedForSession &&
-        !coord.secondaryExternalActivityOpen
-}
-
-fun shouldSecondaryMoveToBackground(
-    coord: DualScreenUiState,
-    isDefaultHomeLauncher: Boolean = false
-): Boolean {
-    if (coord.secondarySuppressedForSession) return true
-    if (isDefaultHomeLauncher) return false
-    return coord.secondaryHiddenForBackground && coord.activeSession == null
-}
-
-fun shouldRelocateMainToPrimaryDisplay(
-    hasDualDisplays: Boolean,
-    currentDisplayId: Int,
-    primaryDisplayId: Int,
-    secondaryDisplayId: Int?
-): Boolean {
-    return hasDualDisplays &&
-        secondaryDisplayId != null &&
-        primaryDisplayId != secondaryDisplayId &&
-        currentDisplayId == secondaryDisplayId
-}
-
-fun shouldSecondaryActivityFinish(
-    isHydrated: Boolean,
-    isDualScreenActive: Boolean,
-    hasDualDisplays: Boolean
-): Boolean {
-    if (!isHydrated) return false
-    return !isDualScreenActive || !hasDualDisplays
-}
-
-fun shouldSecondaryOwnTextEdit(
-    isScreenSwapped: Boolean,
-    activeTextEditId: String?,
-    appDrawerOnPrimaryTop: Boolean
-): Boolean {
-    if (activeTextEditId == null) return false
-    if (isScreenSwapped) return true
-    if (activeTextEditId.startsWith("companion_notes_")) return true
-    if (activeTextEditId == "app_drawer_search" && !appDrawerOnPrimaryTop) return true
-    return false
-}
-
-fun shouldSecondaryConsumeControllerKey(
-    isScreenSwapped: Boolean,
-    isAlwaysConsumedControllerKey: Boolean,
-    isConfirmAction: Boolean,
-    handled: Boolean
-): Boolean {
-    if (handled) return true
-    if (!isAlwaysConsumedControllerKey) return false
-    return !isScreenSwapped || !isConfirmAction
-}
-
-fun resolveActiveUiDisplayId(
-    isDualScreenActive: Boolean,
-    isScreenSwapped: Boolean,
-    primaryDisplayId: Int?,
-    secondaryDisplayId: Int?
-): Int {
-    val primary = primaryDisplayId?.takeIf { it != Display.INVALID_DISPLAY } ?: Display.DEFAULT_DISPLAY
-    if (!isDualScreenActive || !isScreenSwapped) return primary
-    return secondaryDisplayId?.takeIf { it != Display.INVALID_DISPLAY } ?: primary
-}
-
-fun shouldClearSecondaryExternalOpenOnMainResume(
-    wasMainLaunchingExternalIntent: Boolean,
-    secondaryActivityAlive: Boolean,
-    isScreenSwapped: Boolean
-): Boolean {
-    return wasMainLaunchingExternalIntent || secondaryActivityAlive || !isScreenSwapped
-}
-
-fun shouldSkipSecondaryRestoreOnMainResume(
-    returningFromInternalExternalIntent: Boolean,
-    secondaryExternalActivityOpen: Boolean,
-    secondaryActivityAlive: Boolean,
-    isScreenSwapped: Boolean,
-    suppressRestore: Boolean
-): Boolean {
-    if (suppressRestore) return true
-    if (!secondaryActivityAlive) return false
-    return returningFromInternalExternalIntent || (!isScreenSwapped && secondaryExternalActivityOpen)
-}
-
-enum class SuspendedLaunchDecision {
-    COLD_LAUNCH,
-    RESUME_SAME_GAME,
-    PROMPT_BEFORE_SWITCH,
-    IMMEDIATE_SWITCH
-}
-
-fun resolveSuspendedLaunchDecision(
-    suspended: SuspendedEmulatorSession?,
-    hasSuspendedPackageExited: Boolean,
-    targetGameId: Long,
-    targetProfileId: String,
-    confirmGameSwitchEnabled: Boolean
-): SuspendedLaunchDecision {
-    if (suspended == null || hasSuspendedPackageExited) {
-        return SuspendedLaunchDecision.COLD_LAUNCH
-    }
-    if (suspended.gameId == targetGameId && suspended.profileId == targetProfileId) {
-        return SuspendedLaunchDecision.RESUME_SAME_GAME
-    }
-    return if (confirmGameSwitchEnabled) {
-        SuspendedLaunchDecision.PROMPT_BEFORE_SWITCH
-    } else {
-        SuspendedLaunchDecision.IMMEDIATE_SWITCH
     }
 }

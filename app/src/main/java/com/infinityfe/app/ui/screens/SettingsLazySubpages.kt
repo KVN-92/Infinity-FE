@@ -145,8 +145,8 @@ internal fun SettingsLazyDetailSubcategory(
     onEditFolder: (AppFolderInfo) -> Unit,
     onPickFolderApps: (Long) -> Unit,
     onShowRowOptions: (RowOptionsState) -> Unit,
-    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator

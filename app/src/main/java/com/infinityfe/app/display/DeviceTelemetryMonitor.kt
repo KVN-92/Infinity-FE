@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -17,10 +18,25 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import java.io.File
+import java.io.FileInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+/**
+ * Provides the shared application-scoped [DeviceTelemetryMonitor] to Display 0 and Display 1
+ * composables so secondary screens never allocate duplicate monitors during recomposition.
+ */
+val LocalDeviceTelemetryMonitor = staticCompositionLocalOf<DeviceTelemetryMonitor?> { null }
+
+const val ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS: Long = 1_000L
+const val IDLE_COMPANION_TELEMETRY_INTERVAL_MS: Long = 3_000L
+
+internal fun resolveCompanionTelemetryIntervalMs(isUserActive: Boolean): Long =
+    if (isUserActive) ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS else IDLE_COMPANION_TELEMETRY_INTERVAL_MS
 
 data class DeviceTelemetry(
     val batteryPercent: Int = 100,
@@ -49,6 +65,53 @@ internal fun DeviceTelemetry.hudOnlyProjection(): DeviceTelemetry = copy(
     ramUsedMb = 0L,
     ramTotalMb = 0L
 )
+
+/**
+ * Zero-allocation ASCII integer parser for kernel sysfs readings (`scaling_cur_freq`, `temp`,
+ * `pwm1`, `gpuclk`). Avoids allocating `BufferedReader`, `CharArray`, and `String` objects across
+ * 8+ CPU core files every second.
+ */
+internal fun parseAsciiLongFromBuffer(buffer: ByteArray, length: Int): Long? {
+    if (length <= 0) return null
+    val limit = minOf(length, buffer.size)
+    var idx = 0
+    while (idx < limit && buffer[idx].toInt().toChar().isWhitespace()) {
+        idx++
+    }
+    if (idx >= limit) return null
+
+    var negative = false
+    val first = buffer[idx].toInt().toChar()
+    if (first == '-' || first == '+') {
+        negative = first == '-'
+        idx++
+    }
+    if (idx >= limit) return null
+
+    var acc = 0L
+    var digits = 0
+    while (idx < limit) {
+        val ch = buffer[idx].toInt().toChar()
+        if (ch in '0'..'9') {
+            val digit = (ch - '0').toLong()
+            if (acc > (Long.MAX_VALUE - digit) / 10L) return null
+            acc = acc * 10L + digit
+            digits++
+            idx++
+        } else if (ch.isWhitespace() || ch == '\u0000') {
+            break
+        } else {
+            return null
+        }
+    }
+    while (idx < limit) {
+        val ch = buffer[idx].toInt().toChar()
+        if (!ch.isWhitespace() && ch != '\u0000') return null
+        idx++
+    }
+    if (digits == 0) return null
+    return if (negative) -acc else acc
+}
 
 class DeviceTelemetryMonitor(private val context: Context) {
 
@@ -244,13 +307,16 @@ class DeviceTelemetryMonitor(private val context: Context) {
     }
 
     /**
-     * Real-hardware companion strip telemetry polled every [intervalMs] (default 1s)
-     * strictly while Display 1 is active, visible, and at least one metric in [mask] is enabled.
-     * Unreadable/SELinux-blocked kernel nodes cleanly emit `null` so the UI auto-hides
-     * unavailable slots without placeholders, and disabled sensors are never read.
+     * Real-hardware companion strip telemetry strictly collected while Display 1 is `RESUMED`,
+     * Dual-Screen mode is active, and at least one metric in [mask] is enabled:
+     * - Polls every [activeIntervalMs] (`1s`) while the user is actively interacting.
+     * - Automatically slows to [idleIntervalMs] (`3s`) after 20s of inactivity, snapping back
+     *   immediately to `1s` on any controller or touch input.
+     * - Uses zero-allocation byte-buffer sysfs reads to eliminate 1-second GC churn.
      */
     fun observeCompanionHardwareStrip(
-        intervalMs: Long = 1_000L,
+        activeIntervalMs: Long = ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS,
+        idleIntervalMs: Long = IDLE_COMPANION_TELEMETRY_INTERVAL_MS,
         mask: CompanionTelemetryMask = CompanionTelemetryMask()
     ): Flow<CompanionHardwareTelemetry> = flow {
         if (!mask.hasAnyEnabled) {
@@ -267,13 +333,15 @@ class DeviceTelemetryMonitor(private val context: Context) {
         val needsBatteryIntent = mask.showTemp || mask.showPower
         val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         val memInfo = ActivityManager.MemoryInfo()
-        val safeInterval = intervalMs.coerceAtLeast(1_000L)
+        val scratchBuffer = ByteArray(64)
+        val safeActiveMs = activeIntervalMs.coerceAtLeast(1_000L)
+        val safeIdleMs = idleIntervalMs.coerceAtLeast(safeActiveMs)
 
         // Discover readable sysfs paths once per active collector strictly for enabled sensors
-        val thermalNode = if (mask.showTemp) discoverPreferredThermalTempNode() else null
-        val fanNode = if (mask.showFan) discoverFanNode() else null
-        val cpuFreqNodes = if (mask.showCpu) discoverCpuFreqNodes() else emptyList()
-        val gpuFreqNode = if (mask.showGpu) discoverGpuFreqNode() else null
+        val thermalNode = if (mask.showTemp) discoverPreferredThermalTempNode(scratchBuffer) else null
+        val fanNode = if (mask.showFan) discoverFanNode(scratchBuffer) else null
+        val cpuFreqNodes = if (mask.showCpu) discoverCpuFreqNodes(scratchBuffer) else emptyList()
+        val gpuFreqNode = if (mask.showGpu) discoverGpuFreqNode(scratchBuffer) else null
 
         while (true) {
             val batteryIntent = if (needsBatteryIntent) {
@@ -282,7 +350,9 @@ class DeviceTelemetryMonitor(private val context: Context) {
 
             // 1. Temperature (°C): preferred SoC/CPU thermal zone -> fallback to battery temperature
             val tempC = if (mask.showTemp) {
-                val sysfsTemp = thermalNode?.let { readLongFile(it) }?.let(::parseThermalTempMilliOrRaw)
+                val sysfsTemp = thermalNode
+                    ?.let { readLongFileZeroAlloc(it, scratchBuffer) }
+                    ?.let(::parseThermalTempMilliOrRaw)
                 val batteryTemp = batteryIntent
                     ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
                     ?.takeIf { it > 0 }
@@ -293,19 +363,29 @@ class DeviceTelemetryMonitor(private val context: Context) {
             // 2. Fan (%): real PWM / cooling_device node if readable, else null (auto-hidden)
             val fanPct = if (mask.showFan) {
                 fanNode?.let { node ->
-                    readLongFile(node.valueFile)?.toInt()?.let { raw -> parseFanPercent(raw, node.maxValue) }
+                    readLongFileZeroAlloc(node.valueFile, scratchBuffer)
+                        ?.toInt()
+                        ?.let { raw -> parseFanPercent(raw, node.maxValue) }
                 }
             } else null
 
-            // 3. CPU Clock (GHz): peak live scaling_cur_freq across online cores
+            // 3. CPU Clock (GHz): zero-allocation peak live scaling_cur_freq across online cores
             val cpuGhz = if (mask.showCpu && cpuFreqNodes.isNotEmpty()) {
-                val readings = cpuFreqNodes.mapNotNull { readLongFile(it) }
-                parseCpuFreqKhzToGhz(readings)
+                var peakKhz = -1L
+                for (i in cpuFreqNodes.indices) {
+                    val khz = readLongFileZeroAlloc(cpuFreqNodes[i], scratchBuffer) ?: continue
+                    if (khz in 100_000L..10_000_000L && khz > peakKhz) {
+                        peakKhz = khz
+                    }
+                }
+                quantizePeakCpuKhzToGhz(peakKhz)
             } else null
 
             // 4. GPU Clock (MHz): Adreno/KGSL or devfreq node if readable
             val gpuMhz = if (mask.showGpu) {
-                gpuFreqNode?.let { readLongFile(it) }?.let(::parseGpuFreqRawToMhz)
+                gpuFreqNode
+                    ?.let { readLongFileZeroAlloc(it, scratchBuffer) }
+                    ?.let(::parseGpuFreqRawToMhz)
             } else null
 
             // 5. Power Draw (W): real BatteryManager current × voltage
@@ -344,35 +424,43 @@ class DeviceTelemetryMonitor(private val context: Context) {
                     ramTotalGb = ramTotalGb
                 )
             )
-            delay(safeInterval)
+            UserInteractionThrottle.delayOrWakeOnUserActivity(
+                activeIntervalMs = safeActiveMs,
+                idleIntervalMs = safeIdleMs
+            )
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     private data class FanSysfsNode(
-        val valueFile: java.io.File,
+        val valueFile: File,
         val maxValue: Int
     )
 
-    private fun readLongFile(file: java.io.File): Long? = runCatching {
-        if (!file.canRead()) return@runCatching null
-        file.readText().trim().toLongOrNull()
-    }.getOrNull()
+    private fun readLongFileZeroAlloc(file: File, scratch: ByteArray): Long? = try {
+        FileInputStream(file).use { fis ->
+            val read = fis.read(scratch)
+            parseAsciiLongFromBuffer(scratch, read)
+        }
+    } catch (_: Throwable) {
+        null
+    }
 
-    private fun readTextFile(file: java.io.File): String? = runCatching {
+    private fun readTextFile(file: File): String? = runCatching {
         if (!file.canRead()) return@runCatching null
         file.readText().trim()
     }.getOrNull()
 
-    private fun discoverPreferredThermalTempNode(): java.io.File? = runCatching {
-        val thermalDir = java.io.File("/sys/class/thermal")
+    private fun discoverPreferredThermalTempNode(scratch: ByteArray): File? = runCatching {
+        val thermalDir = File("/sys/class/thermal")
         val zones = thermalDir.listFiles { f -> f.name.startsWith("thermal_zone") } ?: return@runCatching null
-        var bestFile: java.io.File? = null
+        var bestFile: File? = null
         var bestScore = -1
         for (zone in zones) {
-            val tempFile = java.io.File(zone, "temp")
-            val reading = readLongFile(tempFile)?.let(::parseThermalTempMilliOrRaw) ?: continue
+            val tempFile = File(zone, "temp")
+            if (!tempFile.canRead()) continue
+            val reading = readLongFileZeroAlloc(tempFile, scratch)?.let(::parseThermalTempMilliOrRaw) ?: continue
             if (reading !in 15f..120f) continue
-            val type = readTextFile(java.io.File(zone, "type"))?.lowercase().orEmpty()
+            val type = readTextFile(File(zone, "type"))?.lowercase().orEmpty()
             val score = when {
                 type.contains("cpu") || type.contains("soc") || type.contains("tsens") -> 3
                 type.contains("gpu") || type.contains("ap") || type.contains("skin") -> 2
@@ -386,35 +474,36 @@ class DeviceTelemetryMonitor(private val context: Context) {
         bestFile
     }.getOrNull()
 
-    private fun discoverFanNode(): FanSysfsNode? = runCatching {
-        // 1. Check hwmon PWM nodes (e.g. /sys/class/hwmon/hwmon*/pwm1)
-        val hwmonDir = java.io.File("/sys/class/hwmon")
+    private fun discoverFanNode(scratch: ByteArray): FanSysfsNode? = runCatching {
+        val hwmonDir = File("/sys/class/hwmon")
         hwmonDir.listFiles()?.forEach { hw ->
-            val pwm = java.io.File(hw, "pwm1")
-            val raw = readLongFile(pwm)
-            if (raw != null && raw in 0L..255L) {
-                return@runCatching FanSysfsNode(pwm, maxValue = 255)
+            val pwm = File(hw, "pwm1")
+            if (pwm.canRead()) {
+                val raw = readLongFileZeroAlloc(pwm, scratch)
+                if (raw != null && raw in 0L..255L) {
+                    return@runCatching FanSysfsNode(pwm, maxValue = 255)
+                }
             }
         }
-        // 2. Check LED-backed fan PWM nodes on AYN/Retroid/Odin Android kernels
-        val ledsDir = java.io.File("/sys/class/leds")
+        val ledsDir = File("/sys/class/leds")
         ledsDir.listFiles()?.forEach { led ->
             if (led.name.contains("fan", ignoreCase = true)) {
-                val brightness = java.io.File(led, "brightness")
-                val maxBrightness = readLongFile(java.io.File(led, "max_brightness"))?.toInt()?.coerceAtLeast(1) ?: 255
-                if (readLongFile(brightness) != null) {
+                val brightness = File(led, "brightness")
+                if (brightness.canRead() && readLongFileZeroAlloc(brightness, scratch) != null) {
+                    val maxBrightness = readLongFileZeroAlloc(File(led, "max_brightness"), scratch)
+                        ?.toInt()?.coerceAtLeast(1) ?: 255
                     return@runCatching FanSysfsNode(brightness, maxValue = maxBrightness)
                 }
             }
         }
-        // 3. Check thermal cooling_device fan nodes
-        val thermalDir = java.io.File("/sys/class/thermal")
+        val thermalDir = File("/sys/class/thermal")
         thermalDir.listFiles { f -> f.name.startsWith("cooling_device") }?.forEach { dev ->
-            val type = readTextFile(java.io.File(dev, "type"))?.lowercase().orEmpty()
+            val type = readTextFile(File(dev, "type"))?.lowercase().orEmpty()
             if (type.contains("fan")) {
-                val cur = java.io.File(dev, "cur_state")
-                val max = readLongFile(java.io.File(dev, "max_state"))?.toInt()?.coerceAtLeast(1) ?: 100
-                if (readLongFile(cur) != null) {
+                val cur = File(dev, "cur_state")
+                if (cur.canRead() && readLongFileZeroAlloc(cur, scratch) != null) {
+                    val max = readLongFileZeroAlloc(File(dev, "max_state"), scratch)
+                        ?.toInt()?.coerceAtLeast(1) ?: 100
                     return@runCatching FanSysfsNode(cur, maxValue = max)
                 }
             }
@@ -422,31 +511,34 @@ class DeviceTelemetryMonitor(private val context: Context) {
         null
     }.getOrNull()
 
-    private fun discoverCpuFreqNodes(): List<java.io.File> = runCatching {
-        val nodes = mutableListOf<java.io.File>()
+    private fun discoverCpuFreqNodes(scratch: ByteArray): List<File> = runCatching {
+        val nodes = mutableListOf<File>()
         for (core in 0..15) {
-            val f = java.io.File("/sys/devices/system/cpu/cpu$core/cpufreq/scaling_cur_freq")
-            if (readLongFile(f) != null) {
+            val f = File("/sys/devices/system/cpu/cpu$core/cpufreq/scaling_cur_freq")
+            if (f.canRead() && readLongFileZeroAlloc(f, scratch) != null) {
                 nodes += f
             }
         }
         nodes
     }.getOrDefault(emptyList())
 
-    private fun discoverGpuFreqNode(): java.io.File? = runCatching {
+    private fun discoverGpuFreqNode(scratch: ByteArray): File? = runCatching {
         val candidates = listOf(
             "/sys/class/kgsl/kgsl-3d0/gpuclk",
             "/sys/class/kgsl/kgsl-3d0/clock_mhz",
             "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq"
-        ).map { java.io.File(it) }
-        candidates.firstOrNull { readLongFile(it) != null }?.let { return@runCatching it }
+        ).map { File(it) }
+        candidates.firstOrNull { it.canRead() && readLongFileZeroAlloc(it, scratch) != null }
+            ?.let { return@runCatching it }
 
-        val devfreqDir = java.io.File("/sys/class/devfreq")
+        val devfreqDir = File("/sys/class/devfreq")
         devfreqDir.listFiles()?.firstOrNull { dir ->
             val n = dir.name.lowercase()
+            val cur = File(dir, "cur_freq")
             (n.contains("gpu") || n.contains("kgsl") || n.contains("mali")) &&
-                readLongFile(java.io.File(dir, "cur_freq")) != null
-        }?.let { java.io.File(it, "cur_freq") }
+                cur.canRead() &&
+                readLongFileZeroAlloc(cur, scratch) != null
+        }?.let { File(it, "cur_freq") }
     }.getOrNull()
 }
 
@@ -499,23 +591,32 @@ internal fun parseThermalTempMilliOrRaw(rawTemp: Long): Float? {
 
 internal fun parseFanPercent(rawValue: Int, maxValue: Int = 255): Int? {
     if (rawValue < 0 || maxValue <= 0) return null
-    val pct = ((rawValue.toDouble() / maxValue.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
-    return pct
+    return ((rawValue.toDouble() / maxValue.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+}
+
+internal fun quantizePeakCpuKhzToGhz(peakKhz: Long): Float? {
+    if (peakKhz !in 100_000L..10_000_000L) return null
+    val ghz = peakKhz / 1_000_000.0
+    return ((ghz * 20.0).roundToInt() / 20.0).toFloat()
 }
 
 internal fun parseCpuFreqKhzToGhz(khzValues: List<Long>): Float? {
-    val peakKhz = khzValues.filter { it in 100_000L..10_000_000L }.maxOrNull() ?: return null
-    val ghz = peakKhz / 1_000_000.0
-    // Quantize to 0.05 GHz increments to prevent noisy frame churn
-    return ((ghz * 20.0).roundToInt() / 20.0).toFloat()
+    var peakKhz = -1L
+    for (i in khzValues.indices) {
+        val khz = khzValues[i]
+        if (khz in 100_000L..10_000_000L && khz > peakKhz) {
+            peakKhz = khz
+        }
+    }
+    return quantizePeakCpuKhzToGhz(peakKhz)
 }
 
 internal fun parseGpuFreqRawToMhz(rawFreq: Long): Int? {
     if (rawFreq <= 0L) return null
     val mhz = when {
-        rawFreq >= 10_000_000L -> rawFreq / 1_000_000.0 // Hz
-        rawFreq >= 10_000L -> rawFreq / 1_000.0 // kHz
-        else -> rawFreq.toDouble() // MHz
+        rawFreq >= 10_000_000L -> rawFreq / 1_000_000.0
+        rawFreq >= 10_000L -> rawFreq / 1_000.0
+        else -> rawFreq.toDouble()
     }
     if (mhz !in 50.0..4_000.0) return null
     return ((mhz / 5.0).roundToInt() * 5).coerceAtLeast(50)
@@ -523,8 +624,7 @@ internal fun parseGpuFreqRawToMhz(rawFreq: Long): Int? {
 
 internal fun parsePowerWattsFromBattery(currentNow: Int, voltageMilliVolts: Int): Float? {
     if (currentNow == 0 || voltageMilliVolts <= 0) return null
-    val absCurrent = kotlin.math.abs(currentNow.toLong())
-    // Standard Android reports microamps (µA); some OEM kernels report milliamps (mA)
+    val absCurrent = abs(currentNow.toLong())
     val amps = if (absCurrent >= 10_000L) {
         absCurrent / 1_000_000.0
     } else {
@@ -578,4 +678,3 @@ internal fun classifyRamThermalLevel(usedGb: Float, totalGb: Float?): TelemetryT
         else -> TelemetryThermalLevel.COOL
     }
 }
-

@@ -52,8 +52,8 @@ internal fun SettingsStandardDetailSubcategory(
     actions: SettingsActions,
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
-    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator

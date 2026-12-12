@@ -21,6 +21,10 @@ fun DualScreenUiState.shouldSoftenHomeMusicToWarmPads(): Boolean {
         emulatorPickerTarget != null ||
         launchFallback != null ||
         gameSwitchPrompt != null ||
+        preLaunchPrompt != null ||
+        launchCommandInspection != null ||
+        rouletteModalState != null ||
+        pinModalRequest != null ||
         isSettingsSearchOpen ||
         isAppDrawerOpen
 }
@@ -53,14 +57,16 @@ object InfinityAudioBridge {
 }
 
 /**
- * Coordinates the dual 87 BPM F-major procedural ambient synthesizer ([WiiAmbientMusicPlayer])
- * and the deterministic mellow mid-range felt-marimba UI sound bank ([PlayfulUiSoundPlayer]).
+ * Coordinates the dual 87 BPM F-major procedural ambient synthesizer ([WiiAmbientMusicPlayer]),
+ * optional user-selected custom music folder ([CustomFolderMusicPlayer]), and the deterministic
+ * mellow mid-range felt-marimba UI sound bank ([PlayfulUiSoundPlayer]).
  */
 class InfinityAudioEngine(
     appContext: Context,
     scope: CoroutineScope
 ) {
     private val ambientMusicPlayer = WiiAmbientMusicPlayer()
+    private val customFolderMusicPlayer = CustomFolderMusicPlayer(appContext)
     private val uiSoundPlayer = PlayfulUiSoundPlayer(
         appContext = appContext,
         onSoundTriggered = { ambientMusicPlayer.notifyUiSoundTriggered() }
@@ -106,21 +112,57 @@ class InfinityAudioEngine(
     fun onGameLaunching() {
         uiSoundPlayer.play(UiSoundKind.GAME_LAUNCH)
         ambientMusicPlayer.pauseImmediatelyForGameLaunch()
+        customFolderMusicPlayer.pauseImmediatelyForGameLaunch()
     }
 
     private fun syncMusicPlayer() {
         val settings = latestSettings
         val coord = latestCoordinator
-        ambientMusicPlayer.updateState(
-            isHydrated = isSettingsHydrated,
-            appInForeground = anyActivityForeground,
-            onboardingComplete = settings.onboardingComplete,
-            currentWizardStep = coord.setupWizard.currentStep,
-            musicVolume = settings.musicVolume,
-            homeMusicEnabled = settings.homeMusicEnabled,
-            softenHomeForOverlayOrSettings = coord.shouldSoftenHomeMusicToWarmPads(),
-            externalGameRunning = coord.activeSession != null && !anyActivityForeground
-        )
+        val externalGameRunning = coord.activeSession != null && !anyActivityForeground
+        val mutedByBlackout = coord.isAmoledBlackoutActive
+        val soften = coord.shouldSoftenHomeMusicToWarmPads()
+        val customFolder = settings.customMusicFolderPath.orEmpty()
+        val useCustomFolder = isSettingsHydrated &&
+            settings.onboardingComplete &&
+            settings.homeMusicEnabled &&
+            settings.homeMusicSource == com.infinityfe.app.data.prefs.HomeMusicSource.CUSTOM_FOLDER &&
+            customFolderMusicPlayer.hasPlayableTracks(customFolder)
+
+        if (useCustomFolder) {
+            ambientMusicPlayer.updateState(
+                isHydrated = isSettingsHydrated,
+                appInForeground = false,
+                onboardingComplete = settings.onboardingComplete,
+                currentWizardStep = coord.setupWizard.currentStep,
+                musicVolume = settings.musicVolume,
+                homeMusicEnabled = false,
+                softenHomeForOverlayOrSettings = soften,
+                externalGameRunning = externalGameRunning
+            )
+            customFolderMusicPlayer.updateState(
+                folderPath = customFolder,
+                shouldPlay = anyActivityForeground && !externalGameRunning && !mutedByBlackout,
+                musicVolume = settings.musicVolume,
+                softenForOverlayOrSettings = soften
+            )
+        } else {
+            customFolderMusicPlayer.updateState(
+                folderPath = customFolder,
+                shouldPlay = false,
+                musicVolume = 0f,
+                softenForOverlayOrSettings = soften
+            )
+            ambientMusicPlayer.updateState(
+                isHydrated = isSettingsHydrated,
+                appInForeground = anyActivityForeground && !mutedByBlackout,
+                onboardingComplete = settings.onboardingComplete,
+                currentWizardStep = coord.setupWizard.currentStep,
+                musicVolume = settings.musicVolume,
+                homeMusicEnabled = settings.homeMusicEnabled && !mutedByBlackout,
+                softenHomeForOverlayOrSettings = soften,
+                externalGameRunning = externalGameRunning
+            )
+        }
     }
 
     fun trimMemory() {
@@ -130,5 +172,6 @@ class InfinityAudioEngine(
     fun release() {
         uiSoundPlayer.release()
         ambientMusicPlayer.release()
+        customFolderMusicPlayer.release()
     }
 }

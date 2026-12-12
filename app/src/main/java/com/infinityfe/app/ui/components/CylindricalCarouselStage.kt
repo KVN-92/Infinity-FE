@@ -26,8 +26,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -440,51 +442,77 @@ fun <T> Cylindrical3DBoxCarouselStage(
     var isTouchDragging by remember { mutableStateOf(false) }
 
     // Zero-gravity floating + subtle 3D sway focused strictly on the centered hero box.
-    // Stored as State<Float> (never delegated via `by`) so composition runs 0 times per frame at idle.
-    val hoverTransition = rememberInfiniteTransition(label = "${pagerTestTag}_zeroG")
-    val floatBobState = hoverTransition.animateFloat(
-        initialValue = -5.0f,
-        targetValue = 5.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2700, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "${pagerTestTag}_floatY"
-    )
-    val floatTiltYState = hoverTransition.animateFloat(
-        initialValue = -4.5f,
-        targetValue = 4.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "${pagerTestTag}_tiltY"
-    )
-    val floatTiltZState = hoverTransition.animateFloat(
-        initialValue = -1.4f,
-        targetValue = 1.4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "${pagerTestTag}_tiltZ"
-    )
-    val floatTiltXState = hoverTransition.animateFloat(
-        initialValue = -2.0f,
-        targetValue = 2.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = EaseInOutSine),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "${pagerTestTag}_tiltX"
-    )
-
+    // Automatically glides to rest after 20s of zero input and unmounts the infinite frame clock
+    // completely so GPU/CPU drop to true 0 FPS idle, waking on the very next button or touch event.
+    val isUserActive by remember { UserInteractionThrottle.observeUserActive() }
+        .collectAsState(initial = true)
     val isMoving = isTouchDragging || ringPosition.isRunning
+    val targetHoverDamp = when {
+        !isUserActive -> 0f
+        isMoving -> 0.12f
+        else -> 1f
+    }
     val hoverDampState = animateFloatAsState(
-        targetValue = if (isMoving) 0.12f else 1f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
+        targetValue = targetHoverDamp,
+        animationSpec = if (!isUserActive) {
+            tween(durationMillis = 480, easing = EaseInOutSine)
+        } else {
+            ConsoleMotion.MicroFloatSpec
+        },
         label = "${pagerTestTag}_damp"
     )
+    val keepFloatClockMounted = isUserActive || hoverDampState.value > 0.005f
+    val zeroHoverState = remember { mutableFloatStateOf(0f) }
+
+    val floatBobState: State<Float>
+    val floatTiltYState: State<Float>
+    val floatTiltZState: State<Float>
+    val floatTiltXState: State<Float>
+    if (keepFloatClockMounted) {
+        val hoverTransition = rememberInfiniteTransition(label = "${pagerTestTag}_zeroG")
+        floatBobState = hoverTransition.animateFloat(
+            initialValue = -5.0f,
+            targetValue = 5.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2700, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "${pagerTestTag}_floatY"
+        )
+        floatTiltYState = hoverTransition.animateFloat(
+            initialValue = -4.5f,
+            targetValue = 4.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "${pagerTestTag}_tiltY"
+        )
+        floatTiltZState = hoverTransition.animateFloat(
+            initialValue = -1.4f,
+            targetValue = 1.4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "${pagerTestTag}_tiltZ"
+        )
+        floatTiltXState = hoverTransition.animateFloat(
+            initialValue = -2.0f,
+            targetValue = 2.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3200, easing = EaseInOutSine),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "${pagerTestTag}_tiltX"
+        )
+    } else {
+        floatBobState = zeroHoverState
+        floatTiltYState = zeroHoverState
+        floatTiltZState = zeroHoverState
+        floatTiltXState = zeroHoverState
+    }
+
     val hoverStates = remember(
         floatBobState,
         floatTiltXState,

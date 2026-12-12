@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DownloadItemEntity::class,
         PlannedAchievementEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class InfinityDatabase : RoomDatabase() {
@@ -126,9 +126,25 @@ abstract class InfinityDatabase : RoomDatabase() {
             }
         }
 
-        const val CURRENT_SCHEMA_VERSION = 4
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `platforms` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `collections` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_preferences` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `app_preferences` ADD COLUMN `childFavoriteMask` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `completionStatus` TEXT NOT NULL DEFAULT 'UNPLAYED'")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `isMetadataCustomized` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `preferredDisplayTarget` TEXT NOT NULL DEFAULT 'AUTO'")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `retroArchConfigPath` TEXT")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `referenceImagePathsCsv` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `games` ADD COLUMN `childFavoriteMask` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
 
-        fun allMigrations(): Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        const val CURRENT_SCHEMA_VERSION = 5
+
+        fun allMigrations(): Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         fun build(
             context: Context,

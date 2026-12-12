@@ -1,5 +1,12 @@
 package com.infinityfe.app.display
 
+import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
+import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
+import com.infinityfe.app.ui.viewmodel.withScreenModeAndroidArt
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -104,4 +111,97 @@ class PowerOptimizationTest {
 
         UserInteractionThrottle.resetForTest()
     }
+
+    @Test
+    fun userInteractionThrottleEnforces20SecondIdleSleepAndInstantWake() {
+        UserInteractionThrottle.resetForTest(initialActivityMs = 1_000L)
+        assertTrue(UserInteractionThrottle.isUserActive(nowMs = 1_000L))
+        assertTrue(UserInteractionThrottle.isUserActive(nowMs = 20_999L))
+        assertFalse(UserInteractionThrottle.isUserActive(nowMs = 21_000L))
+
+        // General touch/button activity wakes idle state immediately without triggering a 700ms background yield
+        UserInteractionThrottle.markUserActivity(nowMs = 25_000L)
+        assertTrue(UserInteractionThrottle.isUserActive(nowMs = 25_000L))
+        assertFalse(UserInteractionThrottle.isYieldRequested(nowMs = 25_050L))
+
+        // Active scrolling keeps the user active even across long drags
+        UserInteractionThrottle.onScrollStart(nowMs = 26_000L)
+        assertTrue(UserInteractionThrottle.isUserActive(nowMs = 60_000L))
+        UserInteractionThrottle.onScrollEnd(nowMs = 60_000L)
+        assertTrue(UserInteractionThrottle.isUserActive(nowMs = 79_999L))
+        assertFalse(UserInteractionThrottle.isUserActive(nowMs = 80_000L))
+
+        UserInteractionThrottle.resetForTest()
+    }
+
+    @Test
+    fun observeUserActiveTransitionsToFalseAfterTimeoutAndWakesImmediately() = runBlocking {
+        var fakeNow = 10_000L
+        UserInteractionThrottle.resetForTest(initialActivityMs = fakeNow)
+
+        val emissions = mutableListOf<Boolean>()
+        val job = launch {
+            UserInteractionThrottle.observeUserActive(
+                idleTimeoutMs = 20_000L,
+                clockMs = { fakeNow },
+                sleepFn = { ms ->
+                    fakeNow += ms
+                    yield()
+                }
+            ).collect { active ->
+                emissions += active
+            }
+        }
+
+        repeat(6) { yield() }
+        assertEquals(listOf(true, false), emissions)
+
+        // Waking from latched idle state emits true immediately
+        fakeNow = 35_000L
+        UserInteractionThrottle.markUserActivity(nowMs = fakeNow)
+        repeat(6) { yield() }
+        // Advance through the next 20s sleep cycle as well
+        assertEquals(listOf(true, false, true, false), emissions)
+
+        job.cancel()
+        UserInteractionThrottle.resetForTest()
+    }
+
+    @Test
+    fun withScreenModeAndroidArtCachesAndroidSilhouetteWithoutMutatingOtherConsoles() {
+        val snes = ConsoleTileInfo(
+            id = "snes",
+            displayName = "Super Nintendo",
+            shortName = "SNES",
+            manufacturer = "Nintendo",
+            releaseYear = 1990,
+            accentHex = "#A855F7",
+            gameCount = 12,
+            totalPlaytimeSeconds = 0L,
+            usesDualScreen = false,
+            previewCovers = emptyList()
+        )
+        val androidTile = ConsoleTileInfo(
+            id = ANDROID_APPS_PLATFORM_ID,
+            displayName = "Android Games",
+            shortName = "GAMES",
+            manufacturer = "Android",
+            releaseYear = 2026,
+            accentHex = "#22C55E",
+            gameCount = 4,
+            totalPlaytimeSeconds = 0L,
+            usesDualScreen = false,
+            previewCovers = emptyList(),
+            kind = ConsoleTileKind.ANDROID_GAMES
+        )
+
+        val singleArt = androidTile.withScreenModeAndroidArt(ScreenMode.FORCE_SINGLE)
+        val dualArt = singleArt.withScreenModeAndroidArt(ScreenMode.AUTO_DUAL)
+        val untouchedSnes = snes.withScreenModeAndroidArt(ScreenMode.FORCE_SINGLE)
+
+        assertEquals("android_odin3", singleArt.silhouetteId)
+        assertEquals(ANDROID_APPS_PLATFORM_ID, dualArt.silhouetteId)
+        assertTrue(snes === untouchedSnes)
+    }
 }
+

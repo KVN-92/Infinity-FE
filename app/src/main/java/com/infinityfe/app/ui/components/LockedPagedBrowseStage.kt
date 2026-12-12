@@ -29,11 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import com.infinityfe.app.display.UserInteractionThrottle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -177,6 +179,18 @@ fun <T> LockedVerticalPagedStage(
     val latestPageCount by rememberUpdatedState(pageCount)
     val latestOnSelectIndex by rememberUpdatedState(onSelectIndex)
     val latestOnNearEndPage by rememberUpdatedState(onNearEndPage)
+
+    val isScrollActive = pagerState.isScrollInProgress
+    DisposableEffect(isScrollActive) {
+        if (isScrollActive) {
+            UserInteractionThrottle.onScrollStart()
+        }
+        onDispose {
+            if (isScrollActive) {
+                UserInteractionThrottle.onScrollEnd()
+            }
+        }
+    }
 
     // Controller / external selection -> smooth vertical page-snap slide
     LaunchedEffect(targetPage, pageCount) {

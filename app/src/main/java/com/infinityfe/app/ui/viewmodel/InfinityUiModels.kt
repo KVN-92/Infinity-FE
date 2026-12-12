@@ -214,6 +214,20 @@ data class InfinityUiState(
     val isScanningEmulators: Boolean = false,
     val steamGridDbTestStatus: ServiceConnectionStatus = ServiceConnectionStatus(),
     val screenScraperTestStatus: ServiceConnectionStatus = ServiceConnectionStatus(),
+    val rawUnfilteredPlatforms: List<PlatformWithCount> = emptyList(),
+    val rawUnfilteredGames: List<GameEntity> = emptyList(),
+    val rawUnfilteredCollections: List<CollectionWithCount> = emptyList(),
+    val rawUnfilteredAndroidApps: List<AndroidAppInfo> = emptyList(),
+    val libraryStats: com.infinityfe.app.domain.LibraryStatsSummary = com.infinityfe.app.domain.LibraryStatsSummary(),
+    val biosReadinessByPlatform: Map<String, com.infinityfe.app.emulator.PlatformBiosReadiness> = emptyMap(),
+    val matchedRaByGameId: Map<Long, com.infinityfe.app.retroachievements.RaGameProgressSummary> = emptyMap(),
+    val activeSessionRaDetail: com.infinityfe.app.retroachievements.RaGameDetail? = null,
+    val detailMultiDiscSiblings: List<com.infinityfe.app.data.db.MultiDiscEntry> = emptyList(),
+    val detailGameplayScreenshots: List<String> = emptyList(),
+    val childPlaytimeStatus: com.infinityfe.app.domain.ChildPlaytimeStatus? = null,
+    val libraryHealthReport: com.infinityfe.app.storage.LibraryHealthReport? = null,
+    val isAuditingLibraryHealth: Boolean = false,
+    val isBusyStorageOperation: Boolean = false,
     val isHydrated: Boolean = false
 ) {
     val isDualScreenActive: Boolean
@@ -296,6 +310,15 @@ fun buildPageOptions(
                 subtitle = "Toggle favorite filter"
             )
         )
+        if (!state.settings.isChildModeActive) {
+            add(
+                ConsoleOptionItem(
+                    id = "cycle_completion_status",
+                    label = "Status: ${state.coordinator.filterCompletionStatus?.displayLabel ?: "All"}",
+                    subtitle = "Filter by backlog completion tag"
+                )
+            )
+        }
         if (state.availableRegions.isNotEmpty()) {
             add(
                 ConsoleOptionItem(
@@ -307,13 +330,14 @@ fun buildPageOptions(
         }
         if (state.coordinator.searchQuery.isNotBlank() ||
             state.coordinator.filterOnlyFavorites ||
-            state.coordinator.filterRegion != null
+            state.coordinator.filterRegion != null ||
+            state.coordinator.filterCompletionStatus != null
         ) {
             add(
                 ConsoleOptionItem(
                     id = "clear_filters",
                     label = "Reset Search & Filters",
-                    subtitle = "Clear active search, favorite, and region filters"
+                    subtitle = "Clear active search, favorite, status, and region filters"
                 )
             )
         }
@@ -326,6 +350,24 @@ fun buildPageOptions(
                     id = "toggle_selected_favorite",
                     label = if (selectedGame.isFavorite) "Remove from Favorites" else "Add to Favorites",
                     subtitle = selectedGame.title
+                )
+            )
+        }
+        if (!onConsoleLevel1 && state.displayedGames.size > 8) {
+            add(
+                ConsoleOptionItem(
+                    id = "az_quick_jump",
+                    label = "Jump A–Z",
+                    subtitle = "Open alphabet quick-jump grid (or press R3)"
+                )
+            )
+        }
+        if (state.allGamesCount > 0) {
+            add(
+                ConsoleOptionItem(
+                    id = "surprise_me",
+                    label = "Surprise Me Roulette",
+                    subtitle = "Spin a random game from current view or unplayed backlog"
                 )
             )
         }
@@ -418,6 +460,51 @@ fun buildPageOptions(
                 )
             )
         }
+        if (state.coordinator.selectedRommBatchIds.isNotEmpty()) {
+            add(
+                ConsoleOptionItem(
+                    id = "download_batch",
+                    label = "Download Batch (${state.coordinator.selectedRommBatchIds.size} ROMs)",
+                    subtitle = "Enqueue all selected RomM games"
+                )
+            )
+            add(
+                ConsoleOptionItem(
+                    id = "clear_batch",
+                    label = "Clear Batch Selection",
+                    subtitle = "Uncheck ${state.coordinator.selectedRommBatchIds.size} selected ROM(s)"
+                )
+            )
+        }
+        val selRom = state.rommState.selectedRom
+        if (showRommList && selRom != null) {
+            val inBatch = selRom.id in state.coordinator.selectedRommBatchIds
+            add(
+                ConsoleOptionItem(
+                    id = "toggle_selected_batch",
+                    label = if (inBatch) "Remove from Batch Queue" else "Add to Batch Queue",
+                    subtitle = selRom.name
+                )
+            )
+        }
+        if (showRommList && state.displayedRommRoms.size > 8) {
+            add(
+                ConsoleOptionItem(
+                    id = "az_quick_jump",
+                    label = "Jump A–Z",
+                    subtitle = "Open alphabet quick-jump grid (or press R3)"
+                )
+            )
+        }
+        if (state.rommState.isConnected && !state.settings.isDestructiveActionsLocked) {
+            add(
+                ConsoleOptionItem(
+                    id = "import_romm_favorites_collections",
+                    label = "Import RomM Favorites & Collections",
+                    subtitle = "Sync server favorites & collections onto matching local ROMs"
+                )
+            )
+        }
         add(
             ConsoleOptionItem(
                 id = "refresh",
@@ -434,14 +521,16 @@ fun buildPageOptions(
                 )
             )
         }
-        add(
-            ConsoleOptionItem(
-                id = "disconnect",
-                label = "Disconnect RomM Server",
-                subtitle = "Sign out of ${state.rommState.serverUrl}",
-                isDestructive = true
+        if (!state.settings.isDestructiveActionsLocked) {
+            add(
+                ConsoleOptionItem(
+                    id = "disconnect",
+                    label = "Disconnect RomM Server",
+                    subtitle = "Sign out of ${state.rommState.serverUrl}",
+                    isDestructive = true
+                )
             )
-        )
+        }
         add(ConsoleOptionItem(id = "close", label = "Close"))
     }
 

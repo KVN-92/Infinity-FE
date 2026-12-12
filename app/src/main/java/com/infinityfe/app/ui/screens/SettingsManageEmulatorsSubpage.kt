@@ -92,7 +92,8 @@ private data class ManageConsoleEmulatorModel(
     val isInstalled: Boolean,
     val usesCore: Boolean,
     val hasExplicitOverride: Boolean,
-    val category: ConsoleCategory
+    val category: ConsoleCategory,
+    val biosState: com.infinityfe.app.emulator.BiosReadinessState = com.infinityfe.app.emulator.BiosReadinessState.NOT_REQUIRED
 )
 
 @Composable
@@ -127,7 +128,8 @@ internal fun ManageAllEmulatorsSubpage(
         uiState.platforms,
         uiState.customEmulators,
         uiState.installedPackages,
-        scan
+        scan,
+        uiState.biosReadinessByPlatform
     ) {
         uiState.platforms
             .sortedBy { it.platform.displayName.lowercase() }
@@ -178,8 +180,15 @@ internal fun ManageAllEmulatorsSubpage(
                     resolvedAuto?.isInstalled == true -> "Ready"
                     else -> "None Installed"
                 }
+                val biosState = uiState.biosReadinessByPlatform[p.id]?.state
+                    ?: com.infinityfe.app.emulator.BiosReadinessState.NOT_REQUIRED
+                val biosSuffix = if (biosState != com.infinityfe.app.emulator.BiosReadinessState.NOT_REQUIRED) {
+                    " • ${biosState.badgeLabel}"
+                } else {
+                    ""
+                }
                 val gameWord = if (pwc.gameCount == 1) "game" else "games"
-                val subtitleText = "${pwc.gameCount} $gameWord • $modeTag"
+                val subtitleText = "${pwc.gameCount} $gameWord • $modeTag$biosSuffix"
                 ManageConsoleEmulatorModel(
                     pwc = pwc,
                     assignedLabel = assignedLabel,
@@ -188,7 +197,8 @@ internal fun ManageAllEmulatorsSubpage(
                     isInstalled = isInstalled,
                     usesCore = usesCore,
                     hasExplicitOverride = hasExplicitOverride,
-                    category = ConsoleCategory.categoryForPlatform(p.id)
+                    category = ConsoleCategory.categoryForPlatform(p.id),
+                    biosState = biosState
                 )
             }
     }
@@ -229,7 +239,9 @@ internal fun ManageAllEmulatorsSubpage(
     }
 
     val rowModels = remember(baseAfterOwnedAndSearch, quickFilter) {
-        baseAfterOwnedAndSearch.filter { matchesQuickFilter(it, quickFilter) }
+        baseAfterOwnedAndSearch
+            .filter { matchesQuickFilter(it, quickFilter) }
+            .distinctBy { it.pwc.platform.id }
     }
 
     val searchFieldId = "settings_manage_emulators_search"

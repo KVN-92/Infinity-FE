@@ -27,6 +27,7 @@ enum class UiSoundKind {
     BACK,
     TAB_PREV,
     TAB_NEXT,
+    BOUNDARY_BUMP,
     GAME_LAUNCH;
 
     val isDirectionalMove: Boolean
@@ -268,6 +269,30 @@ object PlayfulUiSoundSynthesizer {
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
     }
 
+    fun buildBoundaryBumpWav(): ByteArray {
+        // Subtle, heavily low-passed dull wooden boundary bump (168 Hz -> 114 Hz over 52ms)
+        val frames = (SAMPLE_RATE * 0.052f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        var phase = 0.0
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            val freq = 114.0f + 54.0f * exp(-t * 58.0f)
+            phase += (2.0 * PI * freq) / SAMPLE_RATE
+            val att = raisedCosineAttack(i, 42)
+            val env = exp(-t * 46.0f)
+            var sample = (
+                sin(phase).toFloat() * env +
+                    0.14f * sin(phase * 1.98).toFloat() * exp(-t * 95.0f)
+                ) * att * 0.34f
+            sample *= tailFade(i, frames, 160) * REFERENCE_SFX_SCALE
+            // Low-pass filter (alpha = 0.24f) strips bright overtones for a soft dull stop thud
+            lp += (sample - lp) * 0.24f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
     fun buildGameLaunchChimeWav(): ByteArray {
         // Crisp celebratory 4-note C/G glassy console launch bloom: C5 -> D5 -> E5 -> G5 (+ B5 shimmer)
         val notes = floatArrayOf(523.25f, 587.33f, 659.25f, 783.99f)
@@ -387,6 +412,7 @@ fun GamepadAction.toUiSoundKind(): UiSoundKind = when (this) {
     GamepadAction.CYCLE_SORT,
     GamepadAction.SETTINGS,
     GamepadAction.TOGGLE_APP_DRAWER,
+    GamepadAction.QUICK_JUMP_AZ,
     GamepadAction.SWAP_SCREENS -> UiSoundKind.TAB_NEXT
 }
 
@@ -412,6 +438,7 @@ class PlayfulUiSoundPlayer(
     private var backSoundId: Int = 0
     private var tabPrevSoundId: Int = 0
     private var tabNextSoundId: Int = 0
+    private var boundaryBumpSoundId: Int = 0
     private var gameLaunchSoundId: Int = 0
 
     @Volatile
@@ -421,8 +448,8 @@ class PlayfulUiSoundPlayer(
 
     fun initializeBank() {
         runCatching {
-            // Versioned v3 cache ensures crisp glassy C/G WAVs replace any older cached files
-            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v3").apply {
+            // Versioned v4 cache ensures crisp glassy C/G WAVs + dull boundary bump WAV replace older caches
+            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v4").apply {
                 if (!exists()) mkdirs()
             }
             val pool = SoundPool.Builder()
@@ -454,6 +481,10 @@ class PlayfulUiSoundPlayer(
 
             tabNextSoundId = File(cacheDir, "tab_next_glass.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildTabSwitchWav(brightForward = true))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            boundaryBumpSoundId = File(cacheDir, "boundary_bump_dull.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildBoundaryBumpWav())
             }.let { pool.load(it.absolutePath, 1) }
 
             gameLaunchSoundId = File(cacheDir, "game_launch_glass.wav").also {
@@ -512,6 +543,7 @@ class PlayfulUiSoundPlayer(
                     UiSoundKind.BACK -> backSoundId
                     UiSoundKind.TAB_PREV -> tabPrevSoundId
                     UiSoundKind.TAB_NEXT -> tabNextSoundId
+                    UiSoundKind.BOUNDARY_BUMP -> boundaryBumpSoundId
                     UiSoundKind.GAME_LAUNCH -> gameLaunchSoundId
                     else -> confirmSoundId
                 }

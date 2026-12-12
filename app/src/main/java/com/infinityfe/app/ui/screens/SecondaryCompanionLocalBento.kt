@@ -62,8 +62,11 @@ import java.util.Locale
 internal fun CompanionConsoleOverview(
     uiState: InfinityUiState,
     onOpenConsole: (String) -> Unit,
+    modifier: Modifier = Modifier,
     onOpenDetails: (Long) -> Unit = {},
-    modifier: Modifier = Modifier
+    onSetOverviewShowStats: (Boolean) -> Unit = {},
+    onOpenLibraryStatsModal: () -> Unit = {},
+    onResumeLastGame: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
@@ -217,7 +220,11 @@ internal fun CompanionConsoleOverview(
                 }
             }
 
-            // 2. Recent Games Card
+            // 2. Recent Games | Library Stats Toggle Card
+            val showStats = uiState.coordinator.companionOverviewShowStats
+            val hasLastPlayed = remember(uiState.allGames) {
+                uiState.allGames.any { (it.lastPlayedAt ?: 0L) > 0L || it.playtimeSeconds > 0L }
+            }
             BentoDashboardCard(
                 modifier = Modifier
                     .weight(1f)
@@ -238,54 +245,196 @@ internal fun CompanionConsoleOverview(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "RECENT GAMES",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.7.sp,
-                                color = InfinityColors.TextPrimary
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (!showStats) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianElevated,
+                                border = BorderStroke(1.dp, if (!showStats) accent else InfinityColors.HairlineBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onSetOverviewShowStats(false) }
+                            ) {
+                                Text(
+                                    text = "RECENT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (!showStats) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (showStats) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianElevated,
+                                border = BorderStroke(1.dp, if (showStats) accent else InfinityColors.HairlineBorder),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onSetOverviewShowStats(true) }
+                            ) {
+                                Text(
+                                    text = "STATS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (showStats) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                )
+                            }
                         }
-                        if (recentGames.isNotEmpty()) {
-                            Text(
-                                text = "Tap cover for details",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = secondaryAccent.copy(alpha = 0.85f)
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (hasLastPlayed) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = InfinityColors.EnabledGreen.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, InfinityColors.EnabledGreen.copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { onResumeLastGame() }
+                                ) {
+                                    Text(
+                                        text = "▶ RESUME",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = InfinityColors.EnabledGreen,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                    )
+                                }
+                            }
+                            if (showStats) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = secondaryAccent.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, secondaryAccent.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { onOpenLibraryStatsModal() }
+                                ) {
+                                    Text(
+                                        text = "FULL STATS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InfinityColors.TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        for (slotIdx in 0..2) {
-                            val recentGame = recentGames.getOrNull(slotIdx)
-                            BentoRecentCoverCard(
-                                game = recentGame,
-                                onClick = {
-                                    if (recentGame != null) {
-                                        onOpenDetails(recentGame.id)
+                    if (showStats) {
+                        val stats = uiState.libraryStats
+                        val beatenCount = stats.statusCounts[com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN] ?: 0
+                        val completed100Count = stats.statusCounts[com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100] ?: 0
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                MiniStatTile(
+                                    label = "PLAYED",
+                                    value = "${stats.playedPercentInt}% (${stats.playedGamesCount}/${stats.totalGames})",
+                                    accent = accent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MiniStatTile(
+                                    label = "PLAYTIME",
+                                    value = if (stats.totalPlaytimeSeconds >= 3600L) {
+                                        String.format(Locale.US, "%.1f hrs", stats.totalPlaytimeSeconds / 3600.0)
                                     } else {
-                                        onOpenConsole(RECENT_FOLDER_ID)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                            )
+                                        formatPlaytime(stats.totalPlaytimeSeconds)
+                                    },
+                                    accent = secondaryAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MiniStatTile(
+                                    label = "BEATEN / 100%",
+                                    value = "$beatenCount / $completed100Count",
+                                    accent = InfinityColors.TrophyGold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (stats.topConsoles.isNotEmpty()) {
+                                val topLine = stats.topConsoles.take(3).joinToString("  •  ") { c ->
+                                    "${c.platformName}: ${c.gameCount}g"
+                                }
+                                Text(
+                                    text = "Top Consoles: $topLine",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InfinityColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            for (slotIdx in 0..2) {
+                                val recentGame = recentGames.getOrNull(slotIdx)
+                                BentoRecentCoverCard(
+                                    game = recentGame,
+                                    onClick = {
+                                        if (recentGame != null) {
+                                            onOpenDetails(recentGame.id)
+                                        } else {
+                                            onOpenConsole(RECENT_FOLDER_ID)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MiniStatTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = InfinityColors.ObsidianElevated.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = InfinityColors.TextMuted
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = InfinityMonoFont,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Bold,
+                color = InfinityColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

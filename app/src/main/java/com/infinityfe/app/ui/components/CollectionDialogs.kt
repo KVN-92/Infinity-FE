@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +55,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
+import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 
 @Composable
 fun CollectionEditorDialog(
@@ -234,6 +236,7 @@ fun CollectionsHeaderStrip(
     onCreateCollection: (String, String) -> Unit,
     onRenameCollection: (Long, String, String) -> Unit,
     onDeleteCollection: (Long) -> Unit,
+    modifier: Modifier = Modifier,
     isControllerMode: Boolean = false,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     activeTextEditId: String? = null,
@@ -243,7 +246,7 @@ fun CollectionsHeaderStrip(
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
-    modifier: Modifier = Modifier
+    isEditLocked: Boolean = false
 ) {
     val accent = LocalAccentColor.current
     var showCreate by remember { mutableStateOf(false) }
@@ -255,41 +258,70 @@ fun CollectionsHeaderStrip(
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = accent.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .focusProperties { canFocus = false }
-                .clickable {
-                    onTouchInput()
-                    showCreate = true
-                }
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (!isEditLocked) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accent.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .focusProperties { canFocus = false }
+                    .clickable {
+                        onTouchInput()
+                        showCreate = true
+                    }
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("New", style = MaterialTheme.typography.labelLarge, color = accent)
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("New", style = MaterialTheme.typography.labelLarge, color = accent)
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+        }
+
+        val deduplicatedCollections = remember(collections) { collections.distinctBy { it.collection.id } }
+        val selectedIndex = remember(deduplicatedCollections, selectedCollectionId) {
+            deduplicatedCollections.indexOfFirst { it.collection.id == selectedCollectionId }.coerceAtLeast(0)
+        }
+        val pillListState = rememberLazyListState()
+        LaunchedEffect(selectedIndex, deduplicatedCollections.size) {
+            if (deduplicatedCollections.isNotEmpty()) {
+                pillListState.smartCenterScrollToItem(selectedIndex)
             }
         }
 
-        Spacer(Modifier.width(8.dp))
-
-        val deduplicatedCollections = remember(collections) { collections.distinctBy { it.collection.id } }
+        if (deduplicatedCollections.isNotEmpty()) {
+            ShoulderBumperStepCap(
+                isLeft = true,
+                canStep = selectedIndex > 0,
+                accent = accent,
+                glyphStyle = buttonGlyphStyle,
+                onStep = {
+                    if (selectedIndex > 0) {
+                        onSelectCollection(deduplicatedCollections[selectedIndex - 1].collection.id)
+                    }
+                },
+                testTag = "collections_strip_lb"
+            )
+            Spacer(Modifier.width(6.dp))
+        }
 
         LazyRow(
-            contentPadding = PaddingValues(end = 8.dp),
+            state = pillListState,
+            contentPadding = PaddingValues(end = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .weight(1f)
                 .focusProperties { canFocus = false }
         ) {
-            items(deduplicatedCollections, key = { it.collection.id }, contentType = { "collection_pill" }) { item ->
+            items(deduplicatedCollections, key = { LazyLayoutKeys.collectionPill(it.collection.id) }, contentType = { "collection_pill" }) { item ->
                 val selected = item.collection.id == selectedCollectionId
+                val isSmart = com.infinityfe.app.domain.isSmartCollectionId(item.collection.id)
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = if (selected) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
@@ -322,7 +354,7 @@ fun CollectionsHeaderStrip(
                             color = InfinityColors.TextPrimary,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
-                        if (selected) {
+                        if (selected && !isEditLocked && !isSmart) {
                             Spacer(Modifier.width(4.dp))
                             IconButton(
                                 onClick = {
@@ -360,6 +392,22 @@ fun CollectionsHeaderStrip(
                     }
                 }
             }
+        }
+
+        if (deduplicatedCollections.isNotEmpty()) {
+            Spacer(Modifier.width(6.dp))
+            ShoulderBumperStepCap(
+                isLeft = false,
+                canStep = selectedIndex < deduplicatedCollections.lastIndex,
+                accent = accent,
+                glyphStyle = buttonGlyphStyle,
+                onStep = {
+                    if (selectedIndex < deduplicatedCollections.lastIndex) {
+                        onSelectCollection(deduplicatedCollections[selectedIndex + 1].collection.id)
+                    }
+                },
+                testTag = "collections_strip_rb"
+            )
         }
     }
 

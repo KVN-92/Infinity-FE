@@ -81,35 +81,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.infinityfe.app.ui.components.artworkImageRequest
-import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.data.db.PlannedAchievementEntity
-import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.InputMode
-import com.infinityfe.app.retroachievements.AchievementPlanner
 import com.infinityfe.app.retroachievements.RaAchievement
 import com.infinityfe.app.retroachievements.RaAchievementFilter
 import com.infinityfe.app.retroachievements.RaAchievementSort
 import com.infinityfe.app.retroachievements.RaGameDetail
 import com.infinityfe.app.retroachievements.RaGameFilter
-import com.infinityfe.app.retroachievements.RaGameProgressSummary
 import com.infinityfe.app.retroachievements.RaSubTab
-import com.infinityfe.app.retroachievements.RaWantToPlayGame
 import com.infinityfe.app.retroachievements.raBadgeUrl
-import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.ButtonGlyphCap
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.UiTokens
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import java.util.Locale
@@ -132,11 +126,11 @@ fun RaNavigatorPane(
     onUpdatePlanPriority: (Int, Int) -> Unit,
     onUpdatePlanNote: (Int, String) -> Unit,
     onRemovePlan: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     onUpdateGridColumns: (Int) -> Unit = {},
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
-    onTouchInput: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onTouchInput: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val ra = uiState.raState
@@ -233,14 +227,29 @@ fun RaNavigatorPane(
             onLogout = onLogout
         )
 
-        // Sub-tabs
+        // Sub-tabs (LB / RB)
+        val subTabs = RaSubTab.entries
+        val activeSubTabIndex = subTabs.indexOf(ra.activeSubTab).coerceAtLeast(0)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            RaSubTab.entries.forEach { tab ->
+            ShoulderBumperStepCap(
+                isLeft = true,
+                canStep = activeSubTabIndex > 0,
+                accent = accent,
+                glyphStyle = uiState.settings.buttonGlyphStyle,
+                onStep = {
+                    if (activeSubTabIndex > 0) {
+                        onSelectSubTab(subTabs[activeSubTabIndex - 1])
+                    }
+                },
+                testTag = "ra_subtab_lb"
+            )
+            subTabs.forEach { tab ->
                 val countSuffix = if (tab == RaSubTab.PLANNER && ra.activePlannedCount > 0) {
                     " (${ra.activePlannedCount})"
                 } else ""
@@ -251,6 +260,18 @@ fun RaNavigatorPane(
                     onClick = { onSelectSubTab(tab) }
                 )
             }
+            ShoulderBumperStepCap(
+                isLeft = false,
+                canStep = activeSubTabIndex < subTabs.lastIndex,
+                accent = accent,
+                glyphStyle = uiState.settings.buttonGlyphStyle,
+                onStep = {
+                    if (activeSubTabIndex < subTabs.lastIndex) {
+                        onSelectSubTab(subTabs[activeSubTabIndex + 1])
+                    }
+                },
+                testTag = "ra_subtab_rb"
+            )
         }
 
         if (!ra.errorMessage.isNullOrBlank()) {
@@ -299,12 +320,23 @@ fun RaNavigatorPane(
                             modifier = Modifier.fillMaxWidth()
                         )
 
+                        val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ButtonGlyphCap(
+                                key = glyphs.favorite,
+                                style = uiState.settings.buttonGlyphStyle,
+                                generation = uiState.settings.resolvedGlyphGeneration,
+                                accent = accent,
+                                highlighted = true,
+                                capSize = 15.dp,
+                                compact = true
+                            )
                             RaGameFilter.entries.forEach { filter ->
                                 ConsoleOsPill(
                                     label = filter.label,
@@ -369,7 +401,7 @@ fun RaNavigatorPane(
                                 ) {
                                     items(
                                         items = deduplicatedGames,
-                                        key = { it.gameId },
+                                        key = { com.infinityfe.app.ui.components.LazyLayoutKeys.raLibraryGame(it.gameId) },
                                         contentType = { "ra_game_poster" }
                                     ) { game ->
                                         RaPosterGameCard(
@@ -395,14 +427,14 @@ fun RaNavigatorPane(
                             )
                         }
                     } else {
+                        val deduplicatedPlanned = remember(ra.plannedAchievements) { ra.plannedAchievements.distinctBy { it.achievementId } }
                         val selectedPlanId = uiState.coordinator.selectedPlannedAchievementId
-                            ?: ra.plannedAchievements.firstOrNull()?.achievementId
+                            ?: deduplicatedPlanned.firstOrNull()?.achievementId
                         val planListState = rememberLazyListState()
-                        LaunchedEffect(selectedPlanId, ra.plannedAchievements.size) {
-                            val idx = ra.plannedAchievements.indexOfFirst { it.achievementId == selectedPlanId }
+                        LaunchedEffect(selectedPlanId, deduplicatedPlanned.size) {
+                            val idx = deduplicatedPlanned.indexOfFirst { it.achievementId == selectedPlanId }
                             if (idx >= 0) planListState.smartCenterScrollToItem(idx)
                         }
-                        val deduplicatedPlanned = remember(ra.plannedAchievements) { ra.plannedAchievements.distinctBy { it.achievementId } }
                         LazyColumn(
                             state = planListState,
                             contentPadding = PaddingValues(top = 4.dp, bottom = 26.dp),
@@ -411,7 +443,7 @@ fun RaNavigatorPane(
                         ) {
                             items(
                                 items = deduplicatedPlanned,
-                                key = { it.achievementId },
+                                key = { com.infinityfe.app.ui.components.LazyLayoutKeys.raPlannedGoal(it.achievementId) },
                                 contentType = { "ra_plan_card" }
                             ) { item ->
                                 PlannedAchievementCard(
@@ -499,7 +531,7 @@ fun RaNavigatorPane(
                                 ) {
                                     items(
                                         items = deduplicatedWtp,
-                                        key = { it.gameId },
+                                        key = { com.infinityfe.app.ui.components.LazyLayoutKeys.raWantToPlayGame(it.gameId) },
                                         contentType = { "ra_wtp_poster" }
                                     ) { game ->
                                         RaWantToPlayPosterCard(
@@ -606,9 +638,13 @@ fun RaTopDetailPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            ra.profile?.userPicUrl?.let { pic ->
+                            val context = LocalContext.current
+                            val picReq = remember(ra.profile?.userPicUrl) {
+                                artworkImageRequest(context, ra.profile?.userPicUrl, 160, 160)
+                            }
+                            if (picReq != null) {
                                 AsyncImage(
-                                    model = pic,
+                                    model = picReq,
                                     contentDescription = ra.username,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
@@ -680,9 +716,13 @@ fun RaTopDetailPane(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            raBadgeUrl(plan.badgeName, earned = true)?.let { badge ->
+                                            val planContext = LocalContext.current
+                                            val planBadgeReq = remember(plan.badgeName) {
+                                                artworkImageRequest(planContext, raBadgeUrl(plan.badgeName, earned = true), 128, 128)
+                                            }
+                                            if (planBadgeReq != null) {
                                                 AsyncImage(
-                                                    model = badge,
+                                                    model = planBadgeReq,
                                                     contentDescription = plan.title,
                                                     modifier = Modifier.size(36.dp).clip(RoundedCornerShape(6.dp))
                                                 )
@@ -737,496 +777,6 @@ fun RaTopDetailPane(
                         )
                     }
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RaLoginCard(
-    initialUsername: String,
-    initialApiKey: String,
-    isLoading: Boolean,
-    errorMessage: String?,
-    isControllerMode: Boolean,
-    buttonGlyphStyle: ButtonGlyphStyle,
-    focusIndex: Int,
-    activateNonce: Int,
-    activeTextEditId: String?,
-    onBeginTextEdit: (String) -> Unit,
-    onEndTextEdit: (String?) -> Unit,
-    onTouchInput: () -> Unit,
-    onLogin: (String, String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    var username by remember(initialUsername) { mutableStateOf(initialUsername) }
-    var apiKey by remember(initialApiKey) { mutableStateOf(initialApiKey) }
-    val safeFocus = focusIndex.coerceIn(0, 2)
-
-    val currentSafeFocus by rememberUpdatedState(safeFocus)
-    val currentUsername by rememberUpdatedState(username)
-    val currentApiKey by rememberUpdatedState(apiKey)
-    val currentIsLoading by rememberUpdatedState(isLoading)
-    val currentOnBeginTextEdit by rememberUpdatedState(onBeginTextEdit)
-    val currentOnLogin by rememberUpdatedState(onLogin)
-
-    var handledActivateNonce by remember { mutableIntStateOf(activateNonce) }
-    LaunchedEffect(activateNonce) {
-        if (activateNonce > handledActivateNonce) {
-            handledActivateNonce = activateNonce
-            when (currentSafeFocus) {
-                0 -> currentOnBeginTextEdit("ra_login_user")
-                1 -> currentOnBeginTextEdit("ra_login_key")
-                else -> if (!currentIsLoading) {
-                    currentOnLogin(currentUsername, currentApiKey)
-                }
-            }
-        }
-    }
-
-    val secondaryAccent = com.infinityfe.app.ui.theme.LocalSecondaryAccentColor.current
-    val liveStatus = when {
-        isLoading -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
-            phase = com.infinityfe.app.ui.components.ConnectionTestPhase.CONNECTING,
-            message = "Saving and signing in as ${username.ifBlank { "player" }}..."
-        )
-        !errorMessage.isNullOrBlank() -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
-            phase = com.infinityfe.app.ui.components.ConnectionTestPhase.ERROR,
-            message = errorMessage
-        )
-        else -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
-            phase = com.infinityfe.app.ui.components.ConnectionTestPhase.IDLE,
-            message = "Saves right away and syncs your RetroAchievements profile"
-        )
-    }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val isSplitLayout = maxWidth >= 560.dp
-
-        @Composable
-        fun RaTrophyShowcasePanel(panelModifier: Modifier) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.60f),
-                            secondaryAccent.copy(alpha = 0.30f),
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
-                modifier = panelModifier
-            ) {
-                Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.semanticGlassTop(accent, 0.18f),
-                                    InfinityColors.GlassSurfaceBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isSplitLayout) 54.dp else 44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.36f),
-                                            secondaryAccent.copy(alpha = 0.14f),
-                                            InfinityColors.ObsidianBase
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Transparent,
-                                border = BorderStroke(1.4.dp, accent.copy(alpha = 0.72f)),
-                                modifier = Modifier.fillMaxSize()
-                            ) {}
-                            Icon(
-                                imageVector = Icons.Rounded.EmojiEvents,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(if (isSplitLayout) 28.dp else 22.dp)
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            com.infinityfe.app.ui.components.InfinityPillBadge(
-                                text = "TROPHY TRACKER",
-                                accent = accent,
-                                filled = false,
-                                compact = true,
-                                monospace = true
-                            )
-                            Text(
-                                text = "RetroAchievements",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = InfinityColors.TextPrimary
-                            )
-                        }
-                    }
-
-                    // Feature highlights row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf("Hardcore Mastery", "Missables", "Trophy Planner").forEach { tag ->
-                            com.infinityfe.app.ui.components.InfinityPillBadge(
-                                text = tag,
-                                accent = secondaryAccent,
-                                filled = false,
-                                compact = true
-                            )
-                        }
-                    }
-
-                    // 2-Step Web API Key Guide
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.ObsidianBase.copy(alpha = 0.68f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "HOW TO GET YOUR WEB API KEY",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
-                            )
-                            Text(
-                                text = "1. Sign in at RetroAchievements.org → Settings",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextPrimary
-                            )
-                            Text(
-                                text = "2. Copy your Web API Key under the Keys section",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary
-                            )
-                        }
-                    }
-
-                    // Live status strip
-                    val statusTint = when (liveStatus.phase) {
-                        com.infinityfe.app.ui.components.ConnectionTestPhase.CONNECTING -> accent
-                        com.infinityfe.app.ui.components.ConnectionTestPhase.ERROR -> InfinityColors.Danger
-                        else -> InfinityColors.TextMuted
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(statusTint.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                color = accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(statusTint)
-                            )
-                        }
-                        Text(
-                            text = when {
-                                isLoading -> "Verifying key and loading trophies..."
-                                !errorMessage.isNullOrBlank() -> "Sign-in failed — check username & Web API Key"
-                                else -> "Encrypted locally on device via Android Keystore"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (!errorMessage.isNullOrBlank()) InfinityColors.Danger else InfinityColors.TextSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        @Composable
-        fun RaGoldGlassForm(formModifier: Modifier) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(
-                    1.dp,
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.42f),
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
-                modifier = formModifier
-            ) {
-                Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.GlassSurfaceTop,
-                                    InfinityColors.GlassSurfaceBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "PLAYER SIGN-IN",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = accent
-                        )
-                        com.infinityfe.app.ui.components.InfinityPillBadge(
-                            text = "WEB API KEY",
-                            accent = accent,
-                            filled = false,
-                            compact = true,
-                            monospace = true
-                        )
-                    }
-
-                    ControllerTextFieldRow(
-                        fieldId = "ra_login_user",
-                        label = "RetroAchievements Username",
-                        value = username,
-                        onValueChange = { username = it },
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode && safeFocus == 0,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        leadingIcon = Icons.Rounded.Person,
-                        placeholder = "Enter RA username",
-                        nextFieldId = "ra_login_key",
-                        onTouchInput = onTouchInput
-                    )
-
-                    ControllerTextFieldRow(
-                        fieldId = "ra_login_key",
-                        label = "Personal Web API Key",
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode && safeFocus == 1,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        leadingIcon = Icons.Rounded.VpnKey,
-                        isPassword = true,
-                        placeholder = "Paste 32-character web key",
-                        onDone = { onLogin(username, apiKey) },
-                        onTouchInput = onTouchInput
-                    )
-
-                    com.infinityfe.app.ui.components.InlineServiceConnectBar(
-                        buttonLabel = "Sign In",
-                        status = liveStatus,
-                        isFocused = isControllerMode && safeFocus == 2,
-                        accent = accent,
-                        onTouchInput = onTouchInput,
-                        onConnect = { onLogin(username, apiKey) }
-                    )
-                }
-            }
-        }
-
-        if (isSplitLayout) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 940.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RaTrophyShowcasePanel(Modifier.weight(0.42f))
-                RaGoldGlassForm(Modifier.weight(0.58f))
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                RaTrophyShowcasePanel(Modifier.fillMaxWidth())
-                RaGoldGlassForm(Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@Composable
-private fun RaGameRow(
-    game: RaGameProgressSummary,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    val accent = LocalAccentColor.current
-    InfinityCard(
-        isFocused = isSelected,
-        accent = accent,
-        shape = RoundedCornerShape(10.dp),
-        focusedScale = UiTokens.GameListFocusedScale,
-        onClick = onClick,
-        modifier = Modifier
-            .padding(horizontal = UiTokens.GameListFocusInset)
-            .fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = UiTokens.GameListRowHorizontalPadding,
-                vertical = UiTokens.GameListRowVerticalPadding
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(InfinityColors.SurfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                val context = LocalContext.current
-                val iconReq = remember(game.imageIconUrl) {
-                    artworkImageRequest(context, game.imageIconUrl, 128, 128)
-                }
-                if (iconReq != null) {
-                    AsyncImage(model = iconReq, contentDescription = game.title, modifier = Modifier.fillMaxSize())
-                } else {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent)
-                }
-            }
-
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = game.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    game.highestAwardKind?.let { RaAwardBadge(it) }
-                }
-                Text(
-                    text = "${game.consoleName} • ${game.bestEarnedCount}/${game.maxPossible} (${game.completionPercentInt}%)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinityColors.TextSecondary
-                )
-                LinearProgressIndicator(
-                    progress = { game.completionFraction },
-                    color = accent,
-                    trackColor = InfinityColors.TrackGraphite,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RaWantToPlayRow(
-    game: RaWantToPlayGame,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    val accent = LocalAccentColor.current
-    InfinityCard(
-        isFocused = isSelected,
-        accent = accent,
-        shape = RoundedCornerShape(10.dp),
-        focusedScale = UiTokens.GameListFocusedScale,
-        onClick = onClick,
-        modifier = Modifier
-            .padding(horizontal = UiTokens.GameListFocusInset)
-            .fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = UiTokens.GameListRowHorizontalPadding,
-                vertical = UiTokens.GameListRowVerticalPadding
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(InfinityColors.SurfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                val context = LocalContext.current
-                val iconReq = remember(game.imageIconUrl) {
-                    artworkImageRequest(context, game.imageIconUrl, 128, 128)
-                }
-                if (iconReq != null) {
-                    AsyncImage(model = iconReq, contentDescription = game.title, modifier = Modifier.fillMaxSize())
-                } else {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = accent)
-                }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    game.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text("${game.consoleName} • ${game.achievementsPublished} achievements (${game.pointsTotal} pts)", style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary)
             }
         }
     }
@@ -1459,20 +1009,6 @@ private fun RaMetricCard(label: String, value: String, valueColor: Color, modifi
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = valueColor)
         }
     }
-}
-
-@Composable
-private fun RaAwardBadge(kind: String) {
-    val accent = LocalAccentColor.current
-    val secondary = com.infinityfe.app.ui.theme.LocalSecondaryAccentColor.current
-    val (label, color) = when (kind.lowercase()) {
-        "mastered" -> "MASTERED" to InfinityColors.TrophyGold
-        "completed" -> "COMPLETED" to InfinityColors.Success
-        "beaten-hardcore" -> "BEATEN HC" to accent
-        "beaten-softcore" -> "BEATEN" to secondary
-        else -> kind.uppercase() to InfinityColors.TextSecondary
-    }
-    RaTypeBadge(label, color)
 }
 
 @Composable

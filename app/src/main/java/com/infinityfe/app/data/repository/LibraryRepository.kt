@@ -49,6 +49,8 @@ class LibraryRepository(
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
     val collectionsWithCount: Flow<List<CollectionWithCount>> = collectionDao.observeCollectionsWithCount()
+    val collectionCrossRefs: Flow<List<GameCollectionCrossRef>> = collectionDao.observeAllCrossRefs()
+        .distinctUntilChanged()
     val customEmulators: Flow<List<CustomEmulatorEntity>> = customEmulatorDao.observeAll()
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
@@ -88,8 +90,20 @@ class LibraryRepository(
         deduplicateGameList(gameDao.getAllGames())
     }
 
+    suspend fun getAllRawGames(): List<GameEntity> = withContext(Dispatchers.IO) {
+        gameDao.getAllGames()
+    }
+
     suspend fun getGamesByPlatform(platformId: String): List<GameEntity> = withContext(Dispatchers.IO) {
         deduplicateGameList(gameDao.getGamesByPlatform(platformId))
+    }
+
+    suspend fun getRawGamesByPlatform(platformId: String): List<GameEntity> = withContext(Dispatchers.IO) {
+        gameDao.getGamesByPlatform(platformId)
+    }
+
+    suspend fun getAllCollections(): List<CollectionEntity> = withContext(Dispatchers.IO) {
+        collectionDao.getAllCollections()
     }
 
     suspend fun setPlatformDefaultEmulator(platformId: String, emulatorId: String?) {
@@ -190,5 +204,89 @@ class LibraryRepository(
 
     suspend fun deleteCustomEmulator(id: String) {
         customEmulatorDao.deleteById(id)
+    }
+
+    suspend fun setPlatformChildAllowedMask(platformId: String, mask: Int) {
+        platformDao.updateChildAllowedMask(platformId, mask)
+    }
+
+    suspend fun setCollectionChildAllowedMask(collectionId: Long, mask: Int) {
+        collectionDao.updateChildAllowedMask(collectionId, mask)
+    }
+
+    suspend fun setGameCompletionStatus(gameId: Long, status: String) {
+        gameDao.setCompletionStatus(gameId, status)
+    }
+
+    suspend fun setGamePreferredDisplayTarget(gameId: Long, target: String) {
+        gameDao.setPreferredDisplayTarget(gameId, target)
+    }
+
+    suspend fun setGameRetroArchConfigPath(gameId: Long, configPath: String?) {
+        gameDao.setRetroArchConfigPath(gameId, configPath?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
+    suspend fun setGameReferenceImagePathsCsv(gameId: Long, pathsCsv: String) {
+        gameDao.setReferenceImagePathsCsv(gameId, pathsCsv)
+    }
+
+    suspend fun setGameChildAllowedMask(gameId: Long, mask: Int) {
+        gameDao.setChildAllowedMask(gameId, mask)
+    }
+
+    suspend fun setGameChildFavoriteMask(gameId: Long, mask: Int) {
+        gameDao.setChildFavoriteMask(gameId, mask)
+    }
+
+    suspend fun updateGameCustomMetadata(
+        gameId: Long,
+        title: String,
+        sortTitle: String,
+        genre: String?,
+        releaseDate: String?,
+        developer: String?,
+        region: String?,
+        isCustomized: Boolean = true
+    ) {
+        gameDao.updateCustomMetadata(
+            gameId = gameId,
+            title = title.trim(),
+            sortTitle = sortTitle.trim().ifBlank { title.trim().lowercase() },
+            genre = genre?.trim()?.ifBlank { null },
+            releaseDate = releaseDate?.trim()?.ifBlank { null },
+            developer = developer?.trim()?.ifBlank { null },
+            region = region?.trim()?.ifBlank { null },
+            isCustomized = isCustomized
+        )
+    }
+
+    suspend fun updateMovedRomLocation(
+        gameId: Long,
+        uniqueKey: String,
+        romPath: String?,
+        romUri: String?,
+        fileName: String,
+        fileSizeBytes: Long,
+        fileLastModifiedMs: Long
+    ) {
+        gameDao.updateMovedRomLocation(
+            gameId = gameId,
+            uniqueKey = uniqueKey,
+            romPath = romPath,
+            romUri = romUri,
+            fileName = fileName,
+            fileSizeBytes = fileSizeBytes,
+            fileLastModifiedMs = fileLastModifiedMs
+        )
+    }
+
+    suspend fun upsertScannedGame(game: GameEntity): Long = withContext(Dispatchers.IO) {
+        gameDao.upsertScannedGame(game)
+    }
+
+    suspend fun deleteGamesByIds(ids: List<Long>) = withContext(Dispatchers.IO) {
+        if (ids.isNotEmpty()) {
+            gameDao.deleteByIds(ids)
+        }
     }
 }

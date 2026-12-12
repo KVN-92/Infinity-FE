@@ -61,25 +61,19 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.EmulatorPickerTarget
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
-import com.infinityfe.app.display.LaunchFallbackState
-import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.WizardTransitionPhase
 import com.infinityfe.app.display.computeVerticalTestViewports
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
-import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
-import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.SetupWizardIntroOverlay
 import com.infinityfe.app.ui.components.SetupWizardOutroOverlay
 import com.infinityfe.app.ui.components.VirtualThorControllerDeck
-import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.components.dismissTextEditOnOutsideTap
 import com.infinityfe.app.ui.screens.AndroidAppsScreen
 import com.infinityfe.app.ui.screens.AppDrawerSheetContent
@@ -105,7 +99,40 @@ import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
-import com.infinityfe.app.ui.viewmodel.buildPageOptions
+
+import com.infinityfe.app.ui.viewmodel.attachGameReferenceImageFromUri
+import com.infinityfe.app.ui.viewmodel.cleanMissingRomsFromAudit
+import com.infinityfe.app.ui.viewmodel.clearCustomMusicFolder
+import com.infinityfe.app.ui.viewmodel.clearRommBatchSelection
+import com.infinityfe.app.ui.viewmodel.cycleFilterCompletionStatus
+import com.infinityfe.app.ui.viewmodel.dismissSessionBreakReminder
+import com.infinityfe.app.ui.viewmodel.enqueueSelectedRommBatchDownloads
+import com.infinityfe.app.ui.viewmodel.exportEsdeGamelistsNow
+import com.infinityfe.app.ui.viewmodel.importRommFavoritesAndCollections
+import com.infinityfe.app.ui.viewmodel.openAzQuickJump
+import com.infinityfe.app.ui.viewmodel.openChildBatchAllowlistModal
+import com.infinityfe.app.ui.viewmodel.openChildModeHandoffSheet
+import com.infinityfe.app.ui.viewmodel.openLibraryStatsModal
+import com.infinityfe.app.ui.viewmodel.openMatchedRaGameInAchievementsTab
+import com.infinityfe.app.ui.viewmodel.openSurpriseMeRoulette
+import com.infinityfe.app.ui.viewmodel.openThorShortcutMap
+import com.infinityfe.app.ui.viewmodel.purgeOrphanedArtworkFromAudit
+import com.infinityfe.app.ui.viewmodel.refreshBiosReadinessNow
+import com.infinityfe.app.ui.viewmodel.requestChangeParentPinModal
+import com.infinityfe.app.ui.viewmodel.requestParentPinToExitChildMode
+import com.infinityfe.app.ui.viewmodel.resumeLastPlayedGame
+import com.infinityfe.app.ui.viewmodel.runLibraryHealthAudit
+import com.infinityfe.app.ui.viewmodel.setAmoledSaverTimeoutMinutes
+import com.infinityfe.app.ui.viewmodel.setCompanionOverviewShowStats
+import com.infinityfe.app.ui.viewmodel.setGuestModeLocked
+import com.infinityfe.app.ui.viewmodel.setHomeMusicSource
+import com.infinityfe.app.ui.viewmodel.setInGameCompanionTabIndex
+import com.infinityfe.app.ui.viewmodel.setLaunchZoomAnimationEnabled
+import com.infinityfe.app.ui.viewmodel.setNightModeDimEnabled
+import com.infinityfe.app.ui.viewmodel.setSaveVaultFoldersCsv
+import com.infinityfe.app.ui.viewmodel.setSessionBreakTimerMinutes
+import com.infinityfe.app.ui.viewmodel.toggleRommBatchSelection
+import com.infinityfe.app.ui.viewmodel.updateChildProfileConfig
 
 data class ActivityCallbacks(
     val onPickRomRootTree: () -> Unit,
@@ -124,7 +151,10 @@ data class ActivityCallbacks(
     val onRequestUnrestrictedBattery: () -> Unit,
     val onExportBackup: () -> Unit,
     val onImportBackup: () -> Unit,
-    val onExportDiagnosticsLog: () -> Unit
+    val onExportDiagnosticsLog: () -> Unit,
+    val onPickCustomMusicFolder: () -> Unit = {},
+    val onExportSaveVaultZip: () -> Unit = {},
+    val onRestoreSaveVaultZip: () -> Unit = {}
 )
 
 @Composable
@@ -264,6 +294,10 @@ fun TopRoleContent(
                     onEndTextEdit = viewModel::endTextEdit,
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
                     onTouchInput = viewModel::onTouchInput,
+                    onOpenAzQuickJump = viewModel::openAzQuickJump,
+                    onOpenSurpriseMe = { viewModel.openSurpriseMeRoulette() },
+                    onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
+                    onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -366,6 +400,14 @@ fun BottomRoleContent(
                 onBeginTextEdit = viewModel::beginTextEdit,
                 onEndTextEdit = viewModel::endTextEdit,
                 onTouchInput = {},
+                onSelectCompanionTab = viewModel::setInGameCompanionTabIndex,
+                onAttachReferenceImage = viewModel::attachGameReferenceImageFromUri,
+                onDismissBreakReminder = viewModel::dismissSessionBreakReminder,
+                onSetOverviewShowStats = viewModel::setCompanionOverviewShowStats,
+                onOpenLibraryStatsModal = viewModel::openLibraryStatsModal,
+                onResumeLastGame = viewModel::resumeLastPlayedGame,
+                onOpenMatchedRaSet = viewModel::openMatchedRaGameInAchievementsTab,
+                onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                 modifier = Modifier
                     .fillMaxSize()
                     .dismissTextEditOnOutsideTap(
@@ -520,6 +562,10 @@ fun SingleScreenRootHost(
                     onEndTextEdit = viewModel::endTextEdit,
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
                     onTouchInput = viewModel::onTouchInput,
+                    onOpenAzQuickJump = viewModel::openAzQuickJump,
+                    onOpenSurpriseMe = { viewModel.openSurpriseMeRoulette() },
+                    onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
+                    onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -660,8 +706,8 @@ fun VerticalTestHost(
     callbacks: ActivityCallbacks,
     onDispatchVirtualKeyEvent: (KeyEvent) -> Boolean,
     onDispatchVirtualMotionEvent: (MotionEvent) -> Boolean,
-    onViewportBoundsChanged: (top: RectF?, bottom: RectF?, controller: RectF?) -> Unit = { _, _, _ -> },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onViewportBoundsChanged: (top: RectF?, bottom: RectF?, controller: RectF?) -> Unit = { _, _, _ -> }
 ) {
     val composeInputModeManager = LocalInputModeManager.current
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
@@ -864,6 +910,12 @@ fun VerticalTestHost(
             LaunchFallbackHostModal(uiState, viewModel)
             PageOptionsHostOverlay(uiState, viewModel)
             FavoriteHoldHeartHostOverlay(uiState)
+            InfinityPowerOverlaysHost(
+                uiState = uiState,
+                viewModel = viewModel,
+                callbacks = callbacks,
+                isSecondaryCompanionOnly = false
+            )
         }
 
         Box(
@@ -1021,9 +1073,15 @@ fun SharedRommNavigatorContent(
         onDownloadRom = viewModel::downloadRommRom,
         onLaunchLocalGame = viewModel::launchLocalGameById,
         onSetLoginItemCount = viewModel::setRommLoginItemCount,
+        onSetLoginAuthMode = viewModel::setRommLoginAuthMode,
         onBeginTextEdit = viewModel::beginTextEdit,
         onEndTextEdit = viewModel::endTextEdit,
-        onTouchInput = viewModel::onTouchInput
+        onTouchInput = viewModel::onTouchInput,
+        onSelectBrandFilter = viewModel::setRommBrandFilter,
+        onToggleBatchSelectRom = viewModel::toggleRommBatchSelection,
+        onDownloadSelectedBatch = viewModel::enqueueSelectedRommBatchDownloads,
+        onClearBatchSelection = viewModel::clearRommBatchSelection,
+        onImportFavoritesAndCollections = viewModel::importRommFavoritesAndCollections
     )
 }
 
@@ -1229,7 +1287,31 @@ fun rememberSettingsActions(
             onSetSettingsSearchQuery = viewModel::setSettingsSearchQuery,
             onSetSettingsSearchFocusIndex = viewModel::setSettingsSearchFocusIndex,
             onMoveSettingsSearchFocus = viewModel::moveSettingsSearchFocus,
-            onJumpToSettingsSearchSubcategory = viewModel::jumpToSettingsSearchSubcategory
+            onJumpToSettingsSearchSubcategory = viewModel::jumpToSettingsSearchSubcategory,
+            onRunLibraryHealthAudit = viewModel::runLibraryHealthAudit,
+            onCleanMissingRoms = viewModel::cleanMissingRomsFromAudit,
+            onPurgeOrphanedArtwork = viewModel::purgeOrphanedArtworkFromAudit,
+            onExportEsdeGamelists = viewModel::exportEsdeGamelistsNow,
+            onExportSaveVaultZip = callbacks.onExportSaveVaultZip,
+            onRestoreSaveVaultZip = callbacks.onRestoreSaveVaultZip,
+            onSetSaveVaultFoldersCsv = viewModel::setSaveVaultFoldersCsv,
+            onRefreshBiosReadiness = viewModel::refreshBiosReadinessNow,
+            onOpenChildModeHandoff = viewModel::openChildModeHandoffSheet,
+            onOpenChangeParentPin = viewModel::requestChangeParentPinModal,
+            onOpenChildBatchAllowlist = viewModel::openChildBatchAllowlistModal,
+            onUpdateChildProfileConfig = { idx, updated ->
+                viewModel.updateChildProfileConfig(idx) { updated }
+            },
+            onSetGuestModeLocked = viewModel::setGuestModeLocked,
+            onSetHomeMusicSource = viewModel::setHomeMusicSource,
+            onPickCustomMusicFolder = callbacks.onPickCustomMusicFolder,
+            onClearCustomMusicFolder = viewModel::clearCustomMusicFolder,
+            onSetLaunchZoomAnimationEnabled = viewModel::setLaunchZoomAnimationEnabled,
+            onSetAmoledSaverTimeoutMinutes = viewModel::setAmoledSaverTimeoutMinutes,
+            onSetNightModeDimEnabled = viewModel::setNightModeDimEnabled,
+            onSetSessionBreakTimerMinutes = viewModel::setSessionBreakTimerMinutes,
+            onOpenThorShortcutMap = viewModel::openThorShortcutMap,
+            onOpenLibraryStatsModal = viewModel::openLibraryStatsModal
         )
     }
 }
@@ -1254,60 +1336,6 @@ fun SharedSettingsTopContent(
         uiState = uiState,
         actions = settingsActions
     )
-}
-
-@Composable
-fun GameDetailHostModal(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel,
-    callbacks: ActivityCallbacks
-) {
-    val activeGame = uiState.detailGame
-    var lastGame by remember { mutableStateOf<GameEntity?>(null) }
-    if (activeGame != null) {
-        lastGame = activeGame
-    }
-    AnimatedVisibility(
-        visible = activeGame != null && uiState.coordinator.emulatorPickerTarget == null,
-        enter = ConsoleMotion.backdropEnterTransition(),
-        exit = ConsoleMotion.backdropExitTransition()
-    ) {
-        val detailGame = lastGame ?: return@AnimatedVisibility
-        val platform = uiState.platforms.firstOrNull { it.platform.id == detailGame.platformId }?.platform
-        GameDetailDialog(
-            game = detailGame,
-            platform = platform,
-            collections = uiState.collections,
-            gameCollectionIds = uiState.detailGameCollectionIds,
-            customEmulators = uiState.customEmulators,
-            installedPackages = uiState.installedPackages,
-            inputMode = uiState.coordinator.inputMode,
-            focusIndex = uiState.coordinator.detailModalFocusIndex,
-            prompts = contextButtonPromptsFor(uiState, inDetailModal = true),
-            onTouchInput = viewModel::onTouchInput,
-            onDismiss = viewModel::closeDetails,
-            onLaunch = { viewModel.launchGame(detailGame) },
-            onToggleFavorite = { viewModel.toggleFavorite(detailGame.id) },
-            onToggleHidden = { viewModel.toggleHidden(detailGame.id) },
-            onUpdateNotes = { notes -> viewModel.updateNotes(detailGame.id, notes) },
-            onOpenEmulatorPicker = { viewModel.openEmulatorPickerForGame(detailGame.id) },
-            emulatorScanResult = uiState.emulatorScanResult,
-            onToggleCollection = { colId, member -> viewModel.toggleGameInCollection(colId, detailGame.id, member) },
-            onCreateCollection = { name -> viewModel.createCollection(name) },
-            onScrapeGame = { query -> viewModel.scrapeSingleGame(detailGame.id, query) },
-            onPickCustomArtwork = { kind -> callbacks.onPickCustomArtwork(detailGame.id, kind) },
-            romVerification = uiState.detailRomVerification,
-            isVerifyingRom = uiState.isVerifyingDetailRom,
-            onVerifyRom = viewModel::verifyDetailGameRom,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            activeTextEditId = uiState.coordinator.activeTextEditId,
-            modalActionNonce = uiState.coordinator.overlayModalActionNonce,
-            modalLastAction = uiState.coordinator.overlayModalLastAction,
-            onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
-            onBeginTextEdit = viewModel::beginTextEdit,
-            onEndTextEdit = viewModel::endTextEdit
-        )
-    }
 }
 
 @Composable
@@ -1373,7 +1401,8 @@ private fun FullScreenEmulatorPickerHost(
                 onDismiss = {
                     viewModel.setFocusedEmulatorPickerItem(null, null)
                     viewModel.closeEmulatorPicker()
-                }
+                },
+                biosReadiness = uiState.biosReadinessByPlatform[platform.id]
             )
         }
 
@@ -1431,110 +1460,9 @@ private fun FullScreenEmulatorPickerHost(
                 onDismiss = {
                     viewModel.setFocusedEmulatorPickerItem(null, null)
                     viewModel.closeEmulatorPicker()
-                }
+                },
+                biosReadiness = uiState.biosReadinessByPlatform[game.platformId]
             )
         }
     }
-}
-
-@Composable
-fun GameSwitchConfirmHostModal(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel
-) {
-    val activePrompt = uiState.coordinator.gameSwitchPrompt
-    var lastPrompt by remember { mutableStateOf<com.infinityfe.app.display.GameSwitchPromptState?>(null) }
-    if (activePrompt != null) {
-        lastPrompt = activePrompt
-    }
-    AnimatedVisibility(
-        visible = activePrompt != null,
-        enter = ConsoleMotion.backdropEnterTransition(),
-        exit = ConsoleMotion.backdropExitTransition()
-    ) {
-        val prompt = lastPrompt ?: return@AnimatedVisibility
-        com.infinityfe.app.ui.components.GameSwitchConfirmDialog(
-            prompt = prompt,
-            focusIndex = uiState.coordinator.gameSwitchPromptFocusIndex,
-            isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            onExecuteAction = viewModel::executeGameSwitchPromptAction,
-            onDismiss = viewModel::dismissGameSwitchPrompt
-        )
-    }
-}
-
-@Composable
-fun LaunchFallbackHostModal(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel
-) {
-    val activeFallback = uiState.coordinator.launchFallback
-    var lastFallback by remember { mutableStateOf<LaunchFallbackState?>(null) }
-    if (activeFallback != null) {
-        lastFallback = activeFallback
-    }
-    AnimatedVisibility(
-        visible = activeFallback != null,
-        enter = ConsoleMotion.backdropEnterTransition(),
-        exit = ConsoleMotion.backdropExitTransition()
-    ) {
-        val fallback = lastFallback ?: return@AnimatedVisibility
-        com.infinityfe.app.ui.components.LaunchFallbackDialog(
-            fallback = fallback,
-            focusIndex = uiState.coordinator.launchFallbackFocusIndex,
-            isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            onExecuteAction = viewModel::executeLaunchFallbackAction,
-            onDismiss = viewModel::dismissLaunchFallback
-        )
-    }
-}
-
-@Composable
-fun PageOptionsHostOverlay(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel
-) {
-    val coord = uiState.coordinator
-    val activeMenuKind = coord.activePageOptionsMenu
-    var lastMenuKind by remember { mutableStateOf<PageOptionsMenuKind?>(null) }
-    if (activeMenuKind != null) {
-        lastMenuKind = activeMenuKind
-    }
-    AnimatedVisibility(
-        visible = activeMenuKind != null,
-        enter = ConsoleMotion.backdropEnterTransition(),
-        exit = ConsoleMotion.backdropExitTransition()
-    ) {
-        val menuKind = lastMenuKind ?: return@AnimatedVisibility
-        val options = remember(uiState, menuKind) { buildPageOptions(uiState, menuKind) }
-        val (title, subtitle) = when (menuKind) {
-            PageOptionsMenuKind.LOCAL_LIBRARY -> "Library Options" to "Sort, filter, and search controls"
-            PageOptionsMenuKind.ANDROID_FOLDER -> "Folder Options" to (uiState.openedFolderTile?.displayName ?: "Android Apps")
-            PageOptionsMenuKind.ROMM -> "RomM Options" to (uiState.rommState.serverUrl.ifBlank { "RomM Server" })
-            PageOptionsMenuKind.RETRO_ACHIEVEMENTS -> "RetroAchievements Options" to uiState.raState.username.ifBlank { "Account" }
-            PageOptionsMenuKind.DOWNLOADS -> "Downloads & Scraping" to "${uiState.allGamesCount} indexed ROMs"
-        }
-        ConsoleOptionsOverlay(
-            title = title,
-            subtitle = subtitle,
-            options = options,
-            isControllerMode = coord.inputMode == InputMode.CONTROLLER,
-            focusedIndex = coord.pageOptionsFocusIndex,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            onSelectOption = { opt -> viewModel.executePageOption(menuKind, opt.id) },
-            onDismiss = viewModel::closePageOptionsMenu,
-            onTouchInput = viewModel::onTouchInput
-        )
-    }
-}
-
-@Composable
-fun FavoriteHoldHeartHostOverlay(
-    uiState: InfinityUiState
-) {
-    com.infinityfe.app.ui.components.FavoriteHoldHeartOverlay(
-        overlay = uiState.coordinator.favoriteHoldOverlay
-    )
 }

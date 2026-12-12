@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -38,9 +39,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -117,7 +122,9 @@ import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.HolographicRommCoverflowStage
 import com.infinityfe.app.ui.components.HolographicRommPosterGrid
 import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
+import com.infinityfe.app.ui.components.LazyLayoutKeys
 import com.infinityfe.app.ui.components.LockedPagedListStage
+import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -131,28 +138,7 @@ import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
-fun rommImageRequest(
-    context: Context,
-    url: String?,
-    authHeader: String?,
-    targetWidthPx: Int? = null,
-    targetHeightPx: Int? = null
-): Any? {
-    if (url.isNullOrBlank()) return null
-    val builder = ImageRequest.Builder(context)
-        .data(url)
-        .crossfade(160)
-        .memoryCachePolicy(CachePolicy.ENABLED)
-        .diskCachePolicy(CachePolicy.ENABLED)
-    if (targetWidthPx != null && targetHeightPx != null && targetWidthPx > 0 && targetHeightPx > 0) {
-        builder.size(targetWidthPx, targetHeightPx)
-        builder.precision(coil.size.Precision.INEXACT)
-    }
-    if (!authHeader.isNullOrBlank()) {
-        builder.addHeader("Authorization", authHeader)
-    }
-    return builder.build()
-}
+
 
 @Composable
 fun RommNavigatorPane(
@@ -178,11 +164,16 @@ fun RommNavigatorPane(
     onDownloadRom: (RommRom) -> Unit,
     onLaunchLocalGame: (Long) -> Unit,
     onSetLoginItemCount: (Int) -> Unit = {},
+    onSetLoginAuthMode: (RommAuthMode) -> Unit = {},
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
     onSelectBrandFilter: (String?) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onCycleBrowseLayoutMode: () -> Unit = {},
+    onToggleBatchSelectRom: (Int) -> Unit = {},
+    onDownloadSelectedBatch: () -> Unit = {},
+    onClearBatchSelection: () -> Unit = {},
+    onImportFavoritesAndCollections: () -> Unit = {},
     showInlineSearchBar: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -217,6 +208,8 @@ fun RommNavigatorPane(
                 onEndTextEdit = onEndTextEdit,
                 onTouchInput = onTouchInput,
                 onConnect = onConnect,
+                authModeOverride = coord.rommLoginAuthModeOverride,
+                onSelectAuthMode = onSetLoginAuthMode,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -359,6 +352,22 @@ fun RommNavigatorPane(
                                             tint = InfinityColors.Success,
                                             modifier = Modifier.size(13.dp)
                                         )
+                                        if (!uiState.settings.isDestructiveActionsLocked) {
+                                            IconButton(
+                                                onClick = onImportFavoritesAndCollections,
+                                                modifier = Modifier
+                                                    .size(26.dp)
+                                                    .focusProperties { canFocus = false }
+                                                    .testTag("romm_import_favs_collections_button")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.CloudSync,
+                                                    contentDescription = "Import RomM Favorites & Collections",
+                                                    tint = accent,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
                                         IconButton(
                                             onClick = onRefreshPlatforms,
                                             modifier = Modifier.size(26.dp).focusProperties { canFocus = false }
@@ -385,7 +394,61 @@ fun RommNavigatorPane(
                             displayedRoms.indexOfFirst { it.id == romm.selectedRom?.id }.coerceAtLeast(0)
                         }
 
+                        val batchIds = coord.selectedRommBatchIds
+                        val batchBytes = remember(batchIds, romm.roms, displayedRoms) {
+                            if (batchIds.isEmpty()) 0L
+                            else {
+                                val pool = (romm.roms + displayedRoms).distinctBy { it.id }
+                                pool.asSequence().filter { it.id in batchIds }.sumOf { it.sizeBytes.coerceAtLeast(0L) }
+                            }
+                        }
+
                         Column(modifier = Modifier.fillMaxSize()) {
+                            if (batchIds.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = accent.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.62f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .testTag("romm_batch_download_bar")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = buildString {
+                                                append("${batchIds.size} selected for batch queue")
+                                                if (batchBytes > 0L) append(" • ${formatBytes(batchBytes)}")
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InfinityColors.TextPrimary
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            ConsoleOsActionButton(
+                                                label = "Queue Batch",
+                                                leadingIcon = Icons.Rounded.Download,
+                                                accent = accent,
+                                                primary = true,
+                                                compact = true,
+                                                onClick = onDownloadSelectedBatch
+                                            )
+                                            ConsoleOsActionButton(
+                                                label = "Clear",
+                                                leadingIcon = Icons.Rounded.Close,
+                                                accent = InfinityColors.TextSecondary,
+                                                primary = false,
+                                                compact = true,
+                                                onClick = onClearBatchSelection
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             if (showCollectionsStrip &&
                                 romm.openedPlatformId == ROMM_COLLECTIONS_ID &&
                                 romm.collections.isNotEmpty()
@@ -519,6 +582,8 @@ fun RommNavigatorPane(
                                                     fillLockedSlot = true,
                                                     matchedLocalGame = matchedLocal,
                                                     downloadEntry = activeDownload,
+                                                    isInBatch = rom.id in batchIds,
+                                                    onToggleBatch = { onToggleBatchSelectRom(rom.id) },
                                                     onSelectFocus = { onSelectRom(rom.id) },
                                                     onClick = {
                                                         if (selected) {
@@ -559,30 +624,74 @@ fun RommNavigatorPane(
 fun RommCollectionsHeaderStrip(
     collections: List<com.infinityfe.app.romm.RommCollection>,
     selectedCollectionId: Int?,
-    accent: Color = LocalAccentColor.current,
     onSelectCollection: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current
 ) {
     if (collections.isEmpty()) return
+    val deduplicatedCollections = remember(collections) { collections.distinctBy { it.id } }
+    val selectedIndex = remember(deduplicatedCollections, selectedCollectionId) {
+        deduplicatedCollections.indexOfFirst { it.id == selectedCollectionId }.coerceAtLeast(0)
+    }
+    val pillListState = rememberLazyListState()
+    LaunchedEffect(selectedIndex, deduplicatedCollections.size) {
+        if (deduplicatedCollections.isNotEmpty()) {
+            pillListState.smartCenterScrollToItem(selectedIndex)
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        collections.forEach { col ->
-            val selected = col.id == selectedCollectionId
-            val label = if (col.romCount > 0) "${col.name} (${col.romCount})" else col.name
-            ConsoleOsPill(
-                label = label,
-                selected = selected,
-                onClick = { onSelectCollection(col.id) },
-                accent = accent,
-                modifier = Modifier.testTag("romm_collection_pill_${col.id}")
-            )
+        ShoulderBumperStepCap(
+            isLeft = true,
+            canStep = selectedIndex > 0,
+            accent = accent,
+            onStep = {
+                if (selectedIndex > 0) {
+                    onSelectCollection(deduplicatedCollections[selectedIndex - 1].id)
+                }
+            },
+            testTag = "romm_collections_lb"
+        )
+        LazyRow(
+            state = pillListState,
+            modifier = Modifier
+                .weight(1f)
+                .focusProperties { canFocus = false },
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(
+                items = deduplicatedCollections,
+                key = { LazyLayoutKeys.rommCollectionPill(it.id) },
+                contentType = { "romm_collection_pill" }
+            ) { col ->
+                val selected = col.id == selectedCollectionId
+                val label = if (col.romCount > 0) "${col.name} (${col.romCount})" else col.name
+                ConsoleOsPill(
+                    label = label,
+                    selected = selected,
+                    onClick = { onSelectCollection(col.id) },
+                    accent = accent,
+                    modifier = Modifier.testTag("romm_collection_pill_${col.id}")
+                )
+            }
         }
+        ShoulderBumperStepCap(
+            isLeft = false,
+            canStep = selectedIndex < deduplicatedCollections.lastIndex,
+            accent = accent,
+            onStep = {
+                if (selectedIndex < deduplicatedCollections.lastIndex) {
+                    onSelectCollection(deduplicatedCollections[selectedIndex + 1].id)
+                }
+            },
+            testTag = "romm_collections_rb"
+        )
     }
 }
 
@@ -684,7 +793,9 @@ fun RommTopShowcasePane(
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    val coverReq = rommImageRequest(context, selectedRom.coverUrl, romm.authHeader)
+                    val coverReq = remember(selectedRom.coverUrl, romm.authHeader) {
+                        rommImageRequest(context, selectedRom.coverUrl, romm.authHeader, 360, 480)
+                    }
                     if (coverReq != null) {
                         AsyncImage(
                             model = coverReq,
@@ -1083,528 +1194,7 @@ fun RommTopShowcasePane(
     }
 }
 
-@Composable
-private fun RommLoginCard(
-    initialUrl: String,
-    initialAuthMode: RommAuthMode,
-    initialUsername: String,
-    initialPassword: String,
-    initialToken: String,
-    isConnecting: Boolean,
-    errorMessage: String?,
-    isControllerMode: Boolean,
-    buttonGlyphStyle: ButtonGlyphStyle,
-    focusIndex: Int,
-    activateNonce: Int,
-    stepNonce: Int,
-    activeTextEditId: String?,
-    onSetItemCount: (Int) -> Unit,
-    onBeginTextEdit: (String) -> Unit,
-    onEndTextEdit: (String?) -> Unit,
-    onTouchInput: () -> Unit,
-    onConnect: (String, RommAuthMode, String, String, String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    var serverUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
-    var authMode by remember(initialAuthMode) { mutableStateOf(initialAuthMode) }
-    var username by remember(initialUsername) { mutableStateOf(initialUsername) }
-    var password by remember(initialPassword) { mutableStateOf(initialPassword) }
-    var apiToken by remember(initialToken) { mutableStateOf(initialToken) }
 
-    val itemCount = if (authMode == RommAuthMode.CREDENTIALS) 5 else 4
-    val safeFocus = focusIndex.coerceIn(0, itemCount - 1)
-    LaunchedEffect(itemCount) {
-        onSetItemCount(itemCount)
-    }
-
-    val currentSafeFocus by rememberUpdatedState(safeFocus)
-    val currentAuthMode by rememberUpdatedState(authMode)
-    val currentServerUrl by rememberUpdatedState(serverUrl)
-    val currentUsername by rememberUpdatedState(username)
-    val currentPassword by rememberUpdatedState(password)
-    val currentApiToken by rememberUpdatedState(apiToken)
-    val currentIsConnecting by rememberUpdatedState(isConnecting)
-    val currentOnBeginTextEdit by rememberUpdatedState(onBeginTextEdit)
-    val currentOnConnect by rememberUpdatedState(onConnect)
-
-    var handledActivateNonce by remember { mutableIntStateOf(activateNonce) }
-    LaunchedEffect(activateNonce) {
-        if (activateNonce > handledActivateNonce) {
-            handledActivateNonce = activateNonce
-            val focus = currentSafeFocus
-            val mode = currentAuthMode
-            when {
-                focus == 0 -> currentOnBeginTextEdit("romm_login_url")
-                focus == 1 -> authMode = if (mode == RommAuthMode.CREDENTIALS) RommAuthMode.API_TOKEN else RommAuthMode.CREDENTIALS
-                mode == RommAuthMode.CREDENTIALS && focus == 2 -> currentOnBeginTextEdit("romm_login_user")
-                mode == RommAuthMode.CREDENTIALS && focus == 3 -> currentOnBeginTextEdit("romm_login_pass")
-                mode == RommAuthMode.API_TOKEN && focus == 2 -> currentOnBeginTextEdit("romm_login_token")
-                else -> if (!currentIsConnecting) {
-                    currentOnConnect(currentServerUrl, mode, currentUsername, currentPassword, currentApiToken)
-                }
-            }
-        }
-    }
-
-    var handledStepNonce by remember { mutableIntStateOf(stepNonce) }
-    LaunchedEffect(stepNonce) {
-        if (stepNonce > handledStepNonce) {
-            handledStepNonce = stepNonce
-            if (currentSafeFocus == 1) {
-                authMode = if (currentAuthMode == RommAuthMode.CREDENTIALS) RommAuthMode.API_TOKEN else RommAuthMode.CREDENTIALS
-            }
-        }
-    }
-
-    val secondaryAccent = com.infinityfe.app.ui.theme.LocalSecondaryAccentColor.current
-    val connectIdx = itemCount - 1
-    val liveStatus = when {
-        isConnecting -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
-            phase = com.infinityfe.app.ui.components.ConnectionTestPhase.CONNECTING,
-            message = "Saving and connecting to ${serverUrl.ifBlank { "RomM server" }}..."
-        )
-        !errorMessage.isNullOrBlank() -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
-            phase = com.infinityfe.app.ui.components.ConnectionTestPhase.ERROR,
-            message = errorMessage
-        )
-        else -> com.infinityfe.app.ui.components.ServiceConnectionStatus(
-            phase = com.infinityfe.app.ui.components.ConnectionTestPhase.IDLE,
-            message = "Credentials save automatically and verify against your RomM server"
-        )
-    }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val isSplitLayout = maxWidth >= 560.dp
-
-        @Composable
-        fun RommHeroPanel(panelModifier: Modifier) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.55f),
-                            secondaryAccent.copy(alpha = 0.28f),
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
-                modifier = panelModifier
-            ) {
-                Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.semanticGlassTop(accent, 0.20f),
-                                    InfinityColors.GlassSurfaceBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isSplitLayout) 50.dp else 42.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.34f),
-                                            secondaryAccent.copy(alpha = 0.14f),
-                                            InfinityColors.ObsidianBase
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.Transparent,
-                                border = BorderStroke(1.2.dp, accent.copy(alpha = 0.65f)),
-                                modifier = Modifier.fillMaxSize()
-                            ) {}
-                            Icon(
-                                imageVector = Icons.Rounded.CloudDownload,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(if (isSplitLayout) 26.dp else 22.dp)
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            com.infinityfe.app.ui.components.InfinityPillBadge(
-                                text = "SELF-HOSTED LIBRARY",
-                                accent = accent,
-                                filled = false,
-                                compact = true,
-                                monospace = true
-                            )
-                            Text(
-                                text = "RomM Server",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = InfinityColors.TextPrimary
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Browse your home collection, pull box art automatically, and download ROMs directly to your console folders.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InfinityColors.TextSecondary
-                    )
-
-                    // URL Format Hints card
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.ObsidianBase.copy(alpha = 0.68f),
-                        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "URL FORMAT HINTS",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "LAN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = InfinityMonoFont,
-                                    color = InfinityColors.TextMuted
-                                )
-                                Text(
-                                    text = "http://192.168.1.50:8080",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = InfinityMonoFont,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "TLS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = InfinityMonoFont,
-                                    color = InfinityColors.TextMuted
-                                )
-                                Text(
-                                    text = "https://romm.example.com",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = InfinityMonoFont,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    // Live status chip on Hero Panel
-                    val statusTint = when (liveStatus.phase) {
-                        com.infinityfe.app.ui.components.ConnectionTestPhase.CONNECTING -> accent
-                        com.infinityfe.app.ui.components.ConnectionTestPhase.ERROR -> InfinityColors.Danger
-                        else -> InfinityColors.TextMuted
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(statusTint.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        if (isConnecting) {
-                            CircularProgressIndicator(
-                                color = accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(statusTint)
-                            )
-                        }
-                        Text(
-                            text = when {
-                                isConnecting -> "Connecting to server..."
-                                !errorMessage.isNullOrBlank() -> "Connection failed — check URL or sign-in"
-                                else -> "Ready to connect • Supports OAuth & rmm_ tokens"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (!errorMessage.isNullOrBlank()) InfinityColors.Danger else InfinityColors.TextSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        @Composable
-        fun RommGlassForm(formModifier: Modifier) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = formModifier
-            ) {
-                Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.GlassSurfaceTop,
-                                    InfinityColors.GlassSurfaceBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "SERVER SIGN-IN",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = accent
-                        )
-                        com.infinityfe.app.ui.components.InfinityPillBadge(
-                            text = if (authMode == RommAuthMode.CREDENTIALS) "PASSWORD" else "API TOKEN",
-                            accent = InfinityColors.ActiveSelectionPaleYellow,
-                            filled = false,
-                            compact = true,
-                            monospace = true
-                        )
-                    }
-
-                    val nextAfterUrl = if (authMode == RommAuthMode.CREDENTIALS) "romm_login_user" else "romm_login_token"
-                    ControllerTextFieldRow(
-                        fieldId = "romm_login_url",
-                        label = "Server Web Address",
-                        value = serverUrl,
-                        onValueChange = { serverUrl = it },
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode && safeFocus == 0,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        leadingIcon = Icons.Rounded.Edit,
-                        placeholder = UiTokens.RommUrlPlaceholder,
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri,
-                        nextFieldId = nextAfterUrl,
-                        onTouchInput = onTouchInput
-                    )
-
-                    // Segmented Auth Pill Switcher (focus index 1)
-                    val isAuthSwitcherFocused = isControllerMode && safeFocus == 1
-                    ConsoleFocusItem(
-                        focusKey = "romm_auth_mode_switcher",
-                        isSelected = isAuthSwitcherFocused,
-                        isControllerMode = isControllerMode,
-                        accent = accent,
-                        shape = RoundedCornerShape(12.dp),
-                        focusedScale = 1.015f,
-                        containerColor = InfinityColors.ObsidianBase.copy(alpha = 0.72f),
-                        containerBottomColor = InfinityColors.ObsidianBase.copy(alpha = 0.84f),
-                        restingBorderColor = InfinityColors.HairlineBorder,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("romm_auth_pill_switcher")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                RommAuthMode.CREDENTIALS to ("Credentials" to Icons.Rounded.Person),
-                                RommAuthMode.API_TOKEN to ("API Token (rmm_...)" to Icons.Rounded.VpnKey)
-                            ).forEach { (mode, labelAndIcon) ->
-                                val (pillLabel, pillIcon) = labelAndIcon
-                                val isModeActive = authMode == mode
-                                val pillBg by animateColorAsState(
-                                    targetValue = if (isModeActive) accent.copy(alpha = 0.22f) else Color.Transparent,
-                                    label = "rommAuthPillBg"
-                                )
-                                val pillBorder by animateColorAsState(
-                                    targetValue = if (isModeActive) accent.copy(alpha = 0.75f) else Color.Transparent,
-                                    label = "rommAuthPillBorder"
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = pillBg,
-                                    border = BorderStroke(1.dp, pillBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 38.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .focusProperties { canFocus = false }
-                                        .clickable {
-                                            onTouchInput()
-                                            authMode = mode
-                                        }
-                                        .testTag("romm_auth_pill_${mode.name.lowercase()}")
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                                    ) {
-                                        Icon(
-                                            imageVector = pillIcon,
-                                            contentDescription = null,
-                                            tint = if (isModeActive) accent else InfinityColors.TextMuted,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = pillLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isModeActive) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isModeActive) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (authMode == RommAuthMode.CREDENTIALS) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ControllerTextFieldRow(
-                                fieldId = "romm_login_user",
-                                label = "Username",
-                                value = username,
-                                onValueChange = { username = it },
-                                activeTextEditId = activeTextEditId,
-                                onBeginEdit = onBeginTextEdit,
-                                onEndEdit = onEndTextEdit,
-                                isFocused = isControllerMode && safeFocus == 2,
-                                buttonGlyphStyle = buttonGlyphStyle,
-                                leadingIcon = Icons.Rounded.Person,
-                                placeholder = "RomM username",
-                                nextFieldId = "romm_login_pass",
-                                onTouchInput = onTouchInput,
-                                modifier = Modifier.weight(1f)
-                            )
-                            ControllerTextFieldRow(
-                                fieldId = "romm_login_pass",
-                                label = "Password",
-                                value = password,
-                                onValueChange = { password = it },
-                                activeTextEditId = activeTextEditId,
-                                onBeginEdit = onBeginTextEdit,
-                                onEndEdit = onEndTextEdit,
-                                isFocused = isControllerMode && safeFocus == 3,
-                                buttonGlyphStyle = buttonGlyphStyle,
-                                leadingIcon = Icons.Rounded.Lock,
-                                isPassword = true,
-                                placeholder = "Enter password",
-                                onDone = { onConnect(serverUrl, authMode, username, password, apiToken) },
-                                onTouchInput = onTouchInput,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    } else {
-                        ControllerTextFieldRow(
-                            fieldId = "romm_login_token",
-                            label = "Personal Access Token",
-                            value = apiToken,
-                            onValueChange = { apiToken = it },
-                            activeTextEditId = activeTextEditId,
-                            onBeginEdit = onBeginTextEdit,
-                            onEndEdit = onEndTextEdit,
-                            isFocused = isControllerMode && safeFocus == 2,
-                            buttonGlyphStyle = buttonGlyphStyle,
-                            leadingIcon = Icons.Rounded.VpnKey,
-                            isPassword = true,
-                            placeholder = "rmm_...",
-                            onDone = { onConnect(serverUrl, authMode, username, password, apiToken) },
-                            onTouchInput = onTouchInput
-                        )
-                    }
-
-                    com.infinityfe.app.ui.components.InlineServiceConnectBar(
-                        buttonLabel = "Connect to RomM",
-                        status = liveStatus,
-                        isFocused = isControllerMode && safeFocus == connectIdx,
-                        accent = accent,
-                        onTouchInput = onTouchInput,
-                        onConnect = {
-                            onConnect(serverUrl, authMode, username, password, apiToken)
-                        }
-                    )
-                }
-            }
-        }
-
-        if (isSplitLayout) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 940.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RommHeroPanel(Modifier.weight(0.41f))
-                RommGlassForm(Modifier.weight(0.59f))
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                RommHeroPanel(Modifier.fillMaxWidth())
-                RommGlassForm(Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
 
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1619,6 +1209,8 @@ private fun RommRomRow(
     fillLockedSlot: Boolean = false,
     matchedLocalGame: GameEntity?,
     downloadEntry: DownloadUiEntry?,
+    isInBatch: Boolean = false,
+    onToggleBatch: () -> Unit = {},
     onSelectFocus: () -> Unit,
     onClick: () -> Unit,
     onDownload: () -> Unit,
@@ -1762,11 +1354,11 @@ private fun RommRomRow(
                             )
                         }
                         if (matchedLocalGame != null) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "On Device",
-                                tint = InfinityColors.Success,
-                                modifier = Modifier.size(13.dp)
+                            InfinityPillBadge(
+                                text = "INSTALLED",
+                                accent = InfinityColors.Success,
+                                filled = true,
+                                compact = true
                             )
                         }
                     }
@@ -1802,6 +1394,27 @@ private fun RommRomRow(
                 }
 
                 if (!isControllerMode) {
+                    if (matchedLocalGame == null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isInBatch) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianBase,
+                            border = BorderStroke(1.dp, if (isInBatch) accent else InfinityColors.HairlineBorder),
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable { onToggleBatch() }
+                                .testTag("romm_row_batch_${rom.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isInBatch) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                    contentDescription = if (isInBatch) "Remove from Batch" else "Add to Batch Queue",
+                                    tint = if (isInBatch) accent else InfinityColors.TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
                     if (matchedLocalGame != null) {
                         Surface(
                             shape = CircleShape,

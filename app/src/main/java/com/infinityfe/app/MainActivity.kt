@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,8 @@ import androidx.lifecycle.lifecycleScope
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.LocalDeviceTelemetryMonitor
+import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.applySystemBars
 import com.infinityfe.app.display.isHomeOrSecondaryHomeIntent
@@ -74,6 +77,7 @@ import com.infinityfe.app.ui.components.PasswordVisibilityRegistry
 import com.infinityfe.app.ui.components.hideAndroidSoftKeyboard
 import com.infinityfe.app.ui.FavoriteHoldHeartHostOverlay
 import com.infinityfe.app.ui.GameDetailHostModal
+import com.infinityfe.app.ui.InfinityPowerOverlaysHost
 import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.PageOptionsHostOverlay
 import com.infinityfe.app.ui.SingleScreenRootHost
@@ -94,6 +98,10 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import com.infinityfe.app.ui.viewmodel.exportSaveVaultZipToUri
+import com.infinityfe.app.ui.viewmodel.restoreSaveVaultZipFromUri
+import com.infinityfe.app.ui.viewmodel.setCustomMusicFolderFromTreeUri
+import com.infinityfe.app.ui.viewmodel.toggleGuestModeViaChord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -184,7 +192,7 @@ class MainActivity : ComponentActivity() {
         isLaunchingInternalExternalIntent = false
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
-            persistUriPermission(uri)
+            persistSafUriPermission(contentResolver, uri)
             viewModel.setRomRootAndScan(null, uri.toString())
         }
     }
@@ -195,7 +203,7 @@ class MainActivity : ComponentActivity() {
         isLaunchingInternalExternalIntent = false
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
-            persistUriPermission(uri)
+            persistSafUriPermission(contentResolver, uri)
             viewModel.setSecondaryRomRootAndScan(null, uri.toString())
         }
     }
@@ -206,7 +214,7 @@ class MainActivity : ComponentActivity() {
         isLaunchingInternalExternalIntent = false
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
-            persistUriPermission(uri)
+            persistSafUriPermission(contentResolver, uri)
             viewModel.setMediaRoot(null, uri.toString())
         }
     }
@@ -219,7 +227,7 @@ class MainActivity : ComponentActivity() {
         val platformId = pendingPlatformFolderTarget
         pendingPlatformFolderTarget = null
         if (uri != null && platformId != null) {
-            persistUriPermission(uri)
+            persistSafUriPermission(contentResolver, uri)
             viewModel.setPlatformCustomFolder(platformId, null, uri.toString())
         }
     }
@@ -266,6 +274,37 @@ class MainActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             viewModel.exportDiagnosticsLogToUri(uri)
+        }
+    }
+
+    private val pickCustomMusicFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        isLaunchingInternalExternalIntent = false
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            persistSafUriPermission(contentResolver, uri)
+            viewModel.setCustomMusicFolderFromTreeUri(uri)
+        }
+    }
+
+    private val exportSaveVaultLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        isLaunchingInternalExternalIntent = false
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            viewModel.exportSaveVaultZipToUri(uri)
+        }
+    }
+
+    private val restoreSaveVaultLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        isLaunchingInternalExternalIntent = false
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            viewModel.restoreSaveVaultZipFromUri(uri)
         }
     }
 
@@ -394,6 +433,15 @@ class MainActivity : ComponentActivity() {
             },
             onExportDiagnosticsLog = {
                 launchExternalActivityResult(exportDiagnosticsLauncher, "infinity-fe-diagnostics.txt")
+            },
+            onPickCustomMusicFolder = {
+                launchExternalActivityResult(pickCustomMusicFolderLauncher, null)
+            },
+            onExportSaveVaultZip = {
+                launchExternalActivityResult(exportSaveVaultLauncher, "infinity-fe-saves-vault.zip")
+            },
+            onRestoreSaveVaultZip = {
+                launchExternalActivityResult(restoreSaveVaultLauncher, arrayOf("application/zip", "application/octet-stream", "*/*"))
             }
         )
 
@@ -566,14 +614,17 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            InfinityTheme(
-                accentColorArgb = coord.unifiedAccentColorArgb,
-                secondaryAccentColorArgb = coord.secondaryAccentColorArgb,
-                backdropGlowColorArgb = coord.dynamicAccentColorArgb,
-                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration
+            CompositionLocalProvider(
+                LocalDeviceTelemetryMonitor provides appContainer.deviceTelemetryMonitor
             ) {
-                ProvideThorDisplayMetrics {
+                InfinityTheme(
+                    accentColorArgb = coord.unifiedAccentColorArgb,
+                    secondaryAccentColorArgb = coord.secondaryAccentColorArgb,
+                    backdropGlowColorArgb = coord.dynamicAccentColorArgb,
+                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                    buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration
+                ) {
+                    ProvideThorDisplayMetrics {
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
@@ -681,10 +732,17 @@ class MainActivity : ComponentActivity() {
                                 if (!uiState.isDualScreenActive || !uiState.settings.isScreenSwapped) {
                                     FavoriteHoldHeartHostOverlay(uiState)
                                 }
+                                InfinityPowerOverlaysHost(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    callbacks = callbacks,
+                                    isSecondaryCompanionOnly = uiState.isDualScreenActive && uiState.settings.isScreenSwapped
+                                )
                             }
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -871,6 +929,13 @@ class MainActivity : ComponentActivity() {
             val hasUpperModal = state.detailGame != null ||
                 state.coordinator.gameSwitchPrompt != null ||
                 state.coordinator.launchFallback != null ||
+                state.coordinator.preLaunchPrompt != null ||
+                state.coordinator.launchCommandInspection != null ||
+                state.coordinator.rouletteModalState != null ||
+                state.coordinator.pinModalRequest != null ||
+                state.coordinator.isAmoledBlackoutActive ||
+                state.childPlaytimeStatus?.isLockedOut == true ||
+                state.coordinator.activeOverlayModalKey != null ||
                 state.coordinator.activePageOptionsMenu != null
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -907,10 +972,19 @@ class MainActivity : ComponentActivity() {
             }
             // In Vertical Screen Testing Mode, touch-mode transitions are sensed strictly inside
             // the primary simulated display container (never dead space or the virtual controller).
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN ||
+                ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN ||
+                ev.actionMasked == MotionEvent.ACTION_UP
+            ) {
+                UserInteractionThrottle.markUserActivity()
+            }
             return super.dispatchTouchEvent(ev)
         }
         if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+            UserInteractionThrottle.markUserActivity()
             viewModel.onTouchInput()
+        } else if (ev.actionMasked == MotionEvent.ACTION_UP) {
+            UserInteractionThrottle.markUserActivity()
         }
         return super.dispatchTouchEvent(ev)
     }
@@ -921,6 +995,7 @@ class MainActivity : ComponentActivity() {
             heldKeyCodes.remove(event.keyCode)
         } else if (event.action == KeyEvent.ACTION_DOWN) {
             heldKeyCodes.add(event.keyCode)
+            UserInteractionThrottle.markNavigationBurst()
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && event.action == KeyEvent.ACTION_UP) {
             consumedKeyCodes.remove(event.keyCode)
@@ -1031,22 +1106,17 @@ class MainActivity : ComponentActivity() {
         if (favoriteHoldTracker.isHolding() && event.keyCode != KeyEvent.KEYCODE_BUTTON_X) {
             cancelFavoriteHold()
         }
-        val isOnWelcomeWizard = state.isHydrated &&
-            !state.settings.onboardingComplete &&
-            state.coordinator.emulatorPickerTarget == null &&
-            state.coordinator.setupWizard.currentStep == 1
-        if (isOnWelcomeWizard &&
-            event.repeatCount == 0 &&
-            (event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 ||
-                event.keyCode == KeyEvent.KEYCODE_BUTTON_R1 ||
-                event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) &&
-            heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_L1) &&
-            heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_R1) &&
-            heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_SELECT)
-        ) {
+        if (isWelcomeWizardDevSkipChord(state, event, heldKeyCodes)) {
             cancelAllInputHolds()
             clearFocusAndKeyboard?.invoke()
             viewModel.devSkipSetupWizardToHome()
+            performControllerFeedback(GamepadAction.CONFIRM)
+            return true
+        }
+        if (isGuestModeToggleChord(state, event, heldKeyCodes)) {
+            cancelAllInputHolds()
+            clearFocusAndKeyboard?.invoke()
+            viewModel.toggleGuestModeViaChord()
             performControllerFeedback(GamepadAction.CONFIRM)
             return true
         }
@@ -1120,7 +1190,7 @@ class MainActivity : ComponentActivity() {
             event = event,
             swapConfirmBack = settings.swapConfirmBackButtons
         ) ?: return false
-        if (!shouldConsumeGamepadAction(event, action)) return false
+        if (!shouldHostConsumeGamepadAction(event, action, state)) return false
         if (event.repeatCount > 0) {
             // Suppress slow Android OS key repeat; progressive keyHoldJob owns repeatable holds.
             return true
@@ -1145,7 +1215,7 @@ class MainActivity : ComponentActivity() {
         if (action.allowsKeyRepeat) {
             startKeyHoldRepeat(event.keyCode, action)
         }
-        return handled || (isAlwaysConsumedControllerKey(event) && action != GamepadAction.CONFIRM)
+        return handled || (isAlwaysConsumedHostControllerKey(event) && action != GamepadAction.CONFIRM)
     }
 
     private fun startKeyHoldRepeat(keyCode: Int, action: GamepadAction) {
@@ -1160,6 +1230,7 @@ class MainActivity : ComponentActivity() {
                     break
                 }
                 val repeatAction = keyHoldTracker.advanceRepeat(keyCode) ?: break
+                UserInteractionThrottle.markNavigationBurst()
                 clearFocusAndKeyboard?.invoke()
                 if (viewModel.handleGamepadAction(repeatAction, currentGridColumns())) {
                     performControllerFeedback(repeatAction)
@@ -1184,6 +1255,7 @@ class MainActivity : ComponentActivity() {
             analogHoldJob = null
         }
         if (action != null) {
+            UserInteractionThrottle.markNavigationBurst()
             viewModel.onControllerInput()
             if (shouldConsumeAnalogDirection()) {
                 clearFocusAndKeyboard?.invoke()
@@ -1204,6 +1276,7 @@ class MainActivity : ComponentActivity() {
                 if (!isActive || viewModel.uiState.value.coordinator.activeTextEditId != null) break
                 val heldAction = analogRepeater.pollHeldAction(nowMs = SystemClock.uptimeMillis())
                 if (heldAction != null && shouldConsumeAnalogDirection()) {
+                    UserInteractionThrottle.markNavigationBurst()
                     viewModel.onControllerInput()
                     clearFocusAndKeyboard?.invoke()
                     if (viewModel.handleGamepadAction(heldAction, currentGridColumns())) {
@@ -1262,40 +1335,6 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun shouldConsumeGamepadAction(event: KeyEvent, action: GamepadAction): Boolean {
-        if (KeyEvent.isGamepadButton(event.keyCode)) return true
-        if (GamepadKeyMapper.isControllerSwitchKey(event)) return true
-        val state = viewModel.uiState.value
-        val inFocusModal = state.detailGame != null ||
-            state.coordinator.gameSwitchPrompt != null ||
-            state.coordinator.launchFallback != null ||
-            state.coordinator.activeOverlayModalKey != null ||
-            state.coordinator.activePageOptionsMenu != null ||
-            (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
-        if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && action == GamepadAction.CONFIRM) {
-            return true
-        }
-        if (event.keyCode == KeyEvent.KEYCODE_ENTER &&
-            action == GamepadAction.CONFIRM &&
-            (inFocusModal || state.coordinator.inputMode == com.infinityfe.app.display.InputMode.CONTROLLER)
-        ) {
-            return true
-        }
-        return inFocusModal && action == GamepadAction.CONFIRM
-    }
-
-    private fun isAlwaysConsumedControllerKey(event: KeyEvent): Boolean {
-        if (KeyEvent.isGamepadButton(event.keyCode)) return true
-        return when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_UP,
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_CENTER -> true
-            else -> false
-        }
-    }
-
     private fun shouldConsumeAnalogDirection(): Boolean = true
 
     private fun currentGridColumns(): Int {
@@ -1311,17 +1350,6 @@ class MainActivity : ComponentActivity() {
             isSimulatedDual -> if (onConsoleLevel1) 2 else 3
             state.isDualScreenActive -> if (onConsoleLevel1) 4 else 1
             else -> if (onConsoleLevel1) 3 else 4
-        }
-    }
-
-    private fun persistUriPermission(uri: Uri) {
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        runCatching {
-            contentResolver.takePersistableUriPermission(uri, flags)
-        }.onFailure {
-            runCatching {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
         }
     }
 

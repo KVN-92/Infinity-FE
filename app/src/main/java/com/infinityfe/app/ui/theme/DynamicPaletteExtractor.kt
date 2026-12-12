@@ -38,6 +38,13 @@ object DynamicPaletteExtractor {
         return parsed.toArgb().toLong() and 0xFFFFFFFFL
     }
 
+    fun peekCachedAccentArgb(imagePathOrUri: String?): Long? {
+        if (imagePathOrUri.isNullOrBlank()) return null
+        return synchronized(extractedAccentCache) {
+            extractedAccentCache.get(imagePathOrUri)
+        }
+    }
+
     /**
      * Extracts a tasteful, desaturated ambient tint from cover artwork for the subtle
      * Local Library radial backdrop wash while leaving all UI chrome locked to the user's accent.
@@ -53,10 +60,8 @@ object DynamicPaletteExtractor {
             return fallbackArgb
         }
 
+        peekCachedAccentArgb(imagePathOrUri)?.let { return it }
         val cacheKey = imagePathOrUri
-        synchronized(extractedAccentCache) {
-            extractedAccentCache.get(cacheKey)
-        }?.let { return it }
 
         return withContext(Dispatchers.IO) {
             val dataModel: Any = if (imagePathOrUri.startsWith("/")) File(imagePathOrUri) else imagePathOrUri

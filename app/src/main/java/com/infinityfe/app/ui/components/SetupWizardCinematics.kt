@@ -50,8 +50,8 @@ const val WIZARD_OUTRO_DURATION_MS: Long = 980L
 @Composable
 fun SetupWizardIntroOverlay(
     isCompanion: Boolean,
-    onFinished: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFinished: () -> Unit = {}
 ) {
     val bloomProgress = remember { Animatable(0f) }
     val wordmarkAlpha = remember { Animatable(0f) }

@@ -67,7 +67,6 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.InfinityApplication
@@ -79,18 +78,29 @@ fun InGameCompanionScreen(
     session: ActiveGameSession,
     telemetry: DeviceTelemetry,
     isBlackout: Boolean,
-    inputMode: InputMode = InputMode.CONTROLLER,
-    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onToggleBlackout: () -> Unit,
     onSaveNotes: (Long, String) -> Unit,
     onEndSession: () -> Unit,
+    modifier: Modifier = Modifier,
+    inputMode: InputMode = InputMode.CONTROLLER,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onTogglePause: () -> Unit = {},
     onHeartbeat: () -> Unit = {},
     activeTextEditId: String? = null,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
-    modifier: Modifier = Modifier
+    tabIndex: Int = 0,
+    onSelectTab: (Int) -> Unit = {},
+    raDetail: com.infinityfe.app.retroachievements.RaGameDetail? = null,
+    plannedAchievementIds: Set<Int> = emptySet(),
+    referenceImagePathsRaw: String? = null,
+    matchedScreenshots: List<String> = emptyList(),
+    onAttachReferenceImage: ((android.net.Uri) -> Unit)? = null,
+    sessionBreakReminderVisible: Boolean = false,
+    onDismissBreakReminder: () -> Unit = {},
+    activeChildProfile: com.infinityfe.app.data.prefs.ChildProfileConfig? = null,
+    childPlaytimeStatus: com.infinityfe.app.domain.ChildPlaytimeStatus? = null
 ) {
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
@@ -100,13 +110,15 @@ fun InGameCompanionScreen(
     val hardwareMonitor = remember(context) {
         (context.applicationContext as? InfinityApplication)?.container?.deviceTelemetryMonitor
     }
-    val liveTelemetry by produceState(initialValue = telemetry, hardwareMonitor) {
+    var sampledTelemetry by remember(hardwareMonitor) { mutableStateOf<DeviceTelemetry?>(null) }
+    LaunchedEffect(hardwareMonitor) {
         if (hardwareMonitor != null) {
             hardwareMonitor.observeLiveHardwareTelemetry(intervalMs = 5_000L).collect { sample ->
-                value = sample
+                sampledTelemetry = sample
             }
         }
     }
+    val liveTelemetry = sampledTelemetry ?: telemetry
     var elapsedSec by remember(
         session.gameId,
         session.isPaused,
@@ -366,57 +378,35 @@ fun InGameCompanionScreen(
             )
         }
 
-        // Editable Notes / Guide Pad
-        Column(
+        // 3-Tab Power Workspace (Trophies | Map & Guide | Notes) + Quick Brightness/Volume/Media + Child Mode View
+        InGameCompanionPowerWorkspace(
+            session = session,
+            telemetry = liveTelemetry,
+            tabIndex = tabIndex,
+            onSelectTab = onSelectTab,
+            raDetail = raDetail,
+            plannedAchievementIds = plannedAchievementIds,
+            referenceImagePathsRaw = referenceImagePathsRaw,
+            matchedScreenshots = matchedScreenshots,
+            notesDraft = notesDraft,
+            onNotesDraftChange = { notesDraft = it },
+            onSaveNotes = { onSaveNotes(session.gameId, notesDraft) },
+            onAttachReferenceImage = onAttachReferenceImage,
+            sessionBreakReminderVisible = sessionBreakReminderVisible,
+            onDismissBreakReminder = onDismissBreakReminder,
+            activeChildProfile = activeChildProfile,
+            childPlaytimeStatus = childPlaytimeStatus,
+            onEndSession = onEndSession,
+            isCompact = isCompact,
+            buttonGlyphStyle = buttonGlyphStyle,
+            activeTextEditId = activeTextEditId,
+            onBeginTextEdit = onBeginTextEdit,
+            onEndTextEdit = onEndTextEdit,
+            onTouchInput = onTouchInput,
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Game Notes",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary
-                )
-                if (!isControllerMode && notesDraft != session.notes) {
-                    ConsoleOsActionButton(
-                        label = "Save",
-                        accent = accent,
-                        primary = true,
-                        compact = true,
-                        onClick = { onSaveNotes(session.gameId, notesDraft) }
-                    )
-                }
-            }
-            ControllerTextFieldRow(
-                fieldId = "companion_notes_${session.gameId}",
-                label = "Game Notes",
-                value = notesDraft,
-                onValueChange = { notesDraft = it },
-                activeTextEditId = activeTextEditId,
-                onBeginEdit = onBeginTextEdit,
-                onEndEdit = { fid ->
-                    onEndTextEdit(fid)
-                    if (notesDraft != session.notes) {
-                        onSaveNotes(session.gameId, notesDraft)
-                    }
-                },
-                isFocused = activeTextEditId == "companion_notes_${session.gameId}",
-                buttonGlyphStyle = buttonGlyphStyle,
-                placeholder = "Keep tips or puzzle codes handy...",
-                singleLine = false,
-                minLines = if (isCompact) 2 else 3,
-                maxLines = if (isCompact) 4 else 8,
-                onDone = { onSaveNotes(session.gameId, notesDraft) },
-                onTouchInput = onTouchInput
-            )
-        }
+                .fillMaxWidth()
+        )
 
         if (isControllerMode) {
             val glyphGeneration = if (buttonGlyphStyle == com.infinityfe.app.ui.theme.LocalButtonGlyphStyle.current) {
@@ -441,8 +431,8 @@ private fun TelemetryTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     value: String,
-    compact: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val accent = LocalAccentColor.current
     Surface(

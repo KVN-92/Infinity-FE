@@ -32,4 +32,36 @@ class LibretroThumbnailScraperTest {
         assertTrue(candidates.contains("Chrono Trigger (USA)"))
         assertTrue(candidates.contains("Chrono Trigger (World)"))
     }
+
+    @Test
+    fun stripsRevisionAndDumpTagsWhilePreservingNoIntroTrailingArticle() {
+        val candidates = LibretroThumbnailScraper.candidateNames(
+            rawStem = "Legend of Zelda, The - A Link to the Past (USA) (Rev 1) [!]",
+            cleanTitle = "The Legend of Zelda - A Link to the Past"
+        )
+        assertTrue(candidates.contains("Legend of Zelda, The - A Link to the Past (USA)"))
+        assertTrue(candidates.contains("The Legend of Zelda - A Link to the Past (USA)"))
+    }
+
+    @Test
+    fun mapsGoodToolsRegionShorthandAndMultiRegionFallbacks() {
+        val goodToolsCandidates = LibretroThumbnailScraper.candidateNames(
+            rawStem = "Terranigma (E) [!]",
+            cleanTitle = "Terranigma"
+        )
+        assertTrue(goodToolsCandidates.contains("Terranigma (Europe)"))
+
+        val multiRegionCandidates = LibretroThumbnailScraper.candidateNames(
+            rawStem = "Pokemon - Emerald Version (USA, Europe) (Rev 2)",
+            cleanTitle = "Pokemon - Emerald Version"
+        )
+        assertTrue(multiRegionCandidates.contains("Pokemon - Emerald Version (USA, Europe)"))
+        assertTrue(multiRegionCandidates.contains("Pokemon - Emerald Version (USA)"))
+
+        val leadingArticleColonCandidates = LibretroThumbnailScraper.candidateNames(
+            rawStem = "The Legend of Zelda: Ocarina of Time",
+            cleanTitle = "The Legend of Zelda: Ocarina of Time"
+        )
+        assertTrue(leadingArticleColonCandidates.contains("Legend of Zelda, The - Ocarina of Time (USA)"))
+    }
 }

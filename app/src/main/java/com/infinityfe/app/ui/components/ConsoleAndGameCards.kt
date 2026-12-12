@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
-import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -75,94 +74,8 @@ import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
-import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
-
-@Composable
-fun PlatformRail(
-    platforms: List<PlatformWithCount>,
-    selectedPlatformId: String?,
-    onSelectPlatform: (String) -> Unit,
-    showEmptyPlatforms: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val visiblePlatforms = if (showEmptyPlatforms) {
-        platforms
-    } else {
-        platforms.filter { it.gameCount > 0 }.ifEmpty { platforms.take(8) }
-    }
-    val listState = rememberLazyListState()
-    val accent = LocalAccentColor.current
-    val secondaryAccent = LocalSecondaryAccentColor.current
-
-    LaunchedEffect(selectedPlatformId, visiblePlatforms.size) {
-        val idx = visiblePlatforms.indexOfFirst { it.platform.id == selectedPlatformId }
-        if (idx >= 0) {
-            listState.smartCenterScrollToItem(idx)
-        }
-    }
-
-    val deduplicatedPlatforms = remember(visiblePlatforms) { visiblePlatforms.distinctBy { it.platform.id } }
-
-    LazyRow(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        items(
-            items = deduplicatedPlatforms,
-            key = { it.platform.id },
-            contentType = { "platform_strip_pill" }
-        ) { item ->
-            val selected = item.platform.id == selectedPlatformId
-            val borderColor by animateColorAsState(
-                targetValue = if (selected) accent else InfinityColors.HairlineBorder,
-                animationSpec = ConsoleMotion.MicroColorSpec,
-                label = "platBorder"
-            )
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (selected) accent.copy(alpha = 0.16f) else InfinityColors.GlassSurfaceTop,
-                border = BorderStroke(
-                    width = if (selected) 1.5.dp else 1.dp,
-                    color = borderColor
-                ),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable { onSelectPlatform(item.platform.id) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) accent else InfinityColors.TextMuted)
-                    )
-                    Text(
-                        text = item.platform.shortName,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
-                    if (item.gameCount > 0) {
-                        Text(
-                            text = "${item.gameCount}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontFamily = InfinityMonoFont,
-                            color = if (selected) accent else InfinityColors.TextMuted
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
  * Authentic physical retail box-art aspect ratio (`width / height`) per platform.
@@ -251,10 +164,10 @@ fun GameCoverCard(
     @Suppress("UNUSED_PARAMETER") platformAccentHex: String,
     isSelected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     centerInUniformCell: Boolean = false,
-    fillCellBounds: Boolean = false,
-    modifier: Modifier = Modifier
+    fillCellBounds: Boolean = false
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
@@ -393,6 +306,39 @@ fun GameCoverCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+            }
+
+            val compStatus = remember(game.completionStatus) {
+                com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus)
+            }
+            if (compStatus != com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED) {
+                val statusTint = when (compStatus) {
+                    com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING -> accent
+                    com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN -> InfinityColors.EnabledGreen
+                    com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100 -> InfinityColors.TrophyGold
+                    com.infinityfe.app.data.prefs.GameCompletionStatus.DROPPED -> InfinityColors.TextMuted
+                    com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED -> accent
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.OledBlack.copy(alpha = 0.84f),
+                    border = BorderStroke(0.8.dp, statusTint.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                ) {
+                    Text(
+                        text = compStatus.shortBadge,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.5.sp,
+                            letterSpacing = 0.3.sp
+                        ),
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = statusTint,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
             }
 

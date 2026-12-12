@@ -18,14 +18,17 @@ import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.ChildProfileConfig
 import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.DEFAULT_HOME_MUSIC_ENABLED
 import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
 import com.infinityfe.app.data.prefs.DualScreenPreset
+import com.infinityfe.app.data.prefs.HomeMusicSource
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.prefs.SettingsRepository
+import com.infinityfe.app.data.prefs.encodeConsoleBrowseMemoryMap
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +85,16 @@ data class BackupSettingsSnapshot(
     val bottomDockEnabled: Boolean = true,
     val autoHideBottomDock: Boolean = false,
     val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
-    val bottomDockPackages: List<String> = emptyList()
+    val bottomDockPackages: List<String> = emptyList(),
+    val childProfiles: List<ChildProfileConfig> = emptyList(),
+    val consoleBrowseMemoryEncoded: String = "",
+    val launchZoomAnimationEnabled: Boolean = true,
+    val homeMusicSource: String = HomeMusicSource.BUILT_IN_SYNTH.name,
+    val customMusicFolderPath: String? = null,
+    val amoledSaverTimeoutMinutes: Int = 5,
+    val nightModeDimEnabled: Boolean = false,
+    val sessionBreakTimerMinutes: Int = 0,
+    val saveVaultFoldersCsv: String = ""
 )
 
 fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnapshot(
@@ -129,14 +141,24 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     bottomDockEnabled = bottomDockEnabled,
     autoHideBottomDock = autoHideBottomDock,
     bottomDockSlotCount = bottomDockSlotCount,
-    bottomDockPackages = bottomDockPackages
+    bottomDockPackages = bottomDockPackages,
+    childProfiles = childProfiles,
+    consoleBrowseMemoryEncoded = encodeConsoleBrowseMemoryMap(consoleBrowseMemory),
+    launchZoomAnimationEnabled = launchZoomAnimationEnabled,
+    homeMusicSource = homeMusicSource.name,
+    customMusicFolderPath = customMusicFolderPath,
+    amoledSaverTimeoutMinutes = amoledSaverTimeoutMinutes,
+    nightModeDimEnabled = nightModeDimEnabled,
+    sessionBreakTimerMinutes = sessionBreakTimerMinutes,
+    saveVaultFoldersCsv = saveVaultFoldersCsv
 )
 
 @Serializable
 data class BackupPlatformOverride(
     val id: String,
     val customFolderPath: String? = null,
-    val defaultEmulatorId: String? = null
+    val defaultEmulatorId: String? = null,
+    val childAllowedMask: Int = 0
 )
 
 @Serializable
@@ -162,7 +184,20 @@ data class BackupGameUserState(
     val playtimeSeconds: Long = 0L,
     val launchCount: Int = 0,
     val emulatorOverrideId: String? = null,
-    val notes: String = ""
+    val notes: String = "",
+    val completionStatus: String = "UNPLAYED",
+    val isMetadataCustomized: Boolean = false,
+    val customTitle: String? = null,
+    val customSortTitle: String? = null,
+    val customGenre: String? = null,
+    val customReleaseDate: String? = null,
+    val customDeveloper: String? = null,
+    val customRegion: String? = null,
+    val preferredDisplayTarget: String = "AUTO",
+    val retroArchConfigPath: String? = null,
+    val referenceImagePathsCsv: String = "",
+    val childAllowedMask: Int = 0,
+    val childFavoriteMask: Int = 0
 )
 
 @Serializable
@@ -170,7 +205,8 @@ data class BackupCollection(
     val name: String,
     val description: String = "",
     val createdAt: Long = 0L,
-    val gameUniqueKeys: List<String> = emptyList()
+    val gameUniqueKeys: List<String> = emptyList(),
+    val childAllowedMask: Int = 0
 )
 
 @Serializable
@@ -181,7 +217,9 @@ data class BackupAppPreference(
     val isPinnedGame: Boolean = false,
     val preferredDisplayMode: String = "AUTO",
     val launchCount: Int = 0,
-    val lastLaunchedAt: Long = 0L
+    val lastLaunchedAt: Long = 0L,
+    val childAllowedMask: Int = 0,
+    val childFavoriteMask: Int = 0
 )
 
 @Serializable
@@ -288,11 +326,12 @@ class BackupManager(
             val plannedAchievements = plannedAchievementDao.getAll()
 
             val platformOverrides = platforms.mapNotNull { platform ->
-                if (platform.customFolderPath != null || platform.defaultEmulatorId != null) {
+                if (platform.customFolderPath != null || platform.defaultEmulatorId != null || platform.childAllowedMask != 0) {
                     BackupPlatformOverride(
                         id = platform.id,
                         customFolderPath = platform.customFolderPath,
-                        defaultEmulatorId = platform.defaultEmulatorId
+                        defaultEmulatorId = platform.defaultEmulatorId,
+                        childAllowedMask = platform.childAllowedMask
                     )
                 } else {
                     null
@@ -306,7 +345,14 @@ class BackupManager(
                     game.playtimeSeconds > 0L ||
                     game.launchCount > 0 ||
                     !game.emulatorOverrideId.isNullOrBlank() ||
-                    game.notes.isNotBlank()
+                    game.notes.isNotBlank() ||
+                    game.completionStatus != "UNPLAYED" ||
+                    game.isMetadataCustomized ||
+                    game.preferredDisplayTarget != "AUTO" ||
+                    !game.retroArchConfigPath.isNullOrBlank() ||
+                    game.referenceImagePathsCsv.isNotBlank() ||
+                    game.childAllowedMask != 0 ||
+                    game.childFavoriteMask != 0
                 if (!game.isDemo && hasState) {
                     BackupGameUserState(
                         uniqueKey = game.uniqueKey,
@@ -316,7 +362,20 @@ class BackupManager(
                         playtimeSeconds = game.playtimeSeconds,
                         launchCount = game.launchCount,
                         emulatorOverrideId = game.emulatorOverrideId,
-                        notes = game.notes
+                        notes = game.notes,
+                        completionStatus = game.completionStatus,
+                        isMetadataCustomized = game.isMetadataCustomized,
+                        customTitle = if (game.isMetadataCustomized) game.title else null,
+                        customSortTitle = if (game.isMetadataCustomized) game.sortTitle else null,
+                        customGenre = if (game.isMetadataCustomized) game.genre else null,
+                        customReleaseDate = if (game.isMetadataCustomized) game.releaseDate else null,
+                        customDeveloper = if (game.isMetadataCustomized) game.developer else null,
+                        customRegion = if (game.isMetadataCustomized) game.region else null,
+                        preferredDisplayTarget = game.preferredDisplayTarget,
+                        retroArchConfigPath = game.retroArchConfigPath,
+                        referenceImagePathsCsv = game.referenceImagePathsCsv,
+                        childAllowedMask = game.childAllowedMask,
+                        childFavoriteMask = game.childFavoriteMask
                     )
                 } else {
                     null
@@ -331,7 +390,8 @@ class BackupManager(
                     name = collection.name,
                     description = collection.description,
                     createdAt = collection.createdAt,
-                    gameUniqueKeys = keysByCollectionId[collection.id].orEmpty().filterNotNull().distinct()
+                    gameUniqueKeys = keysByCollectionId[collection.id].orEmpty().filterNotNull().distinct(),
+                    childAllowedMask = collection.childAllowedMask
                 )
             }
 
@@ -378,7 +438,9 @@ class BackupManager(
                         isPinnedGame = it.isPinnedGame,
                         preferredDisplayMode = it.preferredDisplayMode,
                         launchCount = it.launchCount,
-                        lastLaunchedAt = it.lastLaunchedAt
+                        lastLaunchedAt = it.lastLaunchedAt,
+                        childAllowedMask = it.childAllowedMask,
+                        childFavoriteMask = it.childFavoriteMask
                     )
                 },
                 appFolders = backupAppFolders,
@@ -435,6 +497,7 @@ class BackupManager(
                         folderPath = override.customFolderPath,
                         treeUri = existing.customTreeUri
                     )
+                    platformDao.updateChildAllowedMask(override.id, override.childAllowedMask)
                     platformsRestored++
                 }
             }
@@ -461,15 +524,29 @@ class BackupManager(
             bundle.gameUserStates.forEach { state ->
                 val existing = gameDao.getGameByUniqueKey(state.uniqueKey)
                 if (existing != null) {
+                    val customLocked = state.isMetadataCustomized || existing.isMetadataCustomized
                     gameDao.updateGame(
                         existing.copy(
+                            title = if (state.isMetadataCustomized && !state.customTitle.isNullOrBlank()) state.customTitle else existing.title,
+                            sortTitle = if (state.isMetadataCustomized && !state.customSortTitle.isNullOrBlank()) state.customSortTitle else existing.sortTitle,
+                            genre = if (state.isMetadataCustomized && state.customGenre != null) state.customGenre else existing.genre,
+                            releaseDate = if (state.isMetadataCustomized && state.customReleaseDate != null) state.customReleaseDate else existing.releaseDate,
+                            developer = if (state.isMetadataCustomized && state.customDeveloper != null) state.customDeveloper else existing.developer,
+                            region = if (state.isMetadataCustomized && state.customRegion != null) state.customRegion else existing.region,
+                            isMetadataCustomized = customLocked,
                             isFavorite = state.isFavorite,
                             isHidden = state.isHidden,
                             lastPlayedAt = maxOf(existing.lastPlayedAt, state.lastPlayedAt),
                             playtimeSeconds = maxOf(existing.playtimeSeconds, state.playtimeSeconds),
                             launchCount = maxOf(existing.launchCount, state.launchCount),
                             emulatorOverrideId = state.emulatorOverrideId ?: existing.emulatorOverrideId,
-                            notes = state.notes.ifBlank { existing.notes }
+                            notes = state.notes.ifBlank { existing.notes },
+                            completionStatus = if (state.completionStatus != "UNPLAYED") state.completionStatus else existing.completionStatus,
+                            preferredDisplayTarget = if (state.preferredDisplayTarget != "AUTO") state.preferredDisplayTarget else existing.preferredDisplayTarget,
+                            retroArchConfigPath = state.retroArchConfigPath ?: existing.retroArchConfigPath,
+                            referenceImagePathsCsv = state.referenceImagePathsCsv.ifBlank { existing.referenceImagePathsCsv },
+                            childAllowedMask = existing.childAllowedMask or state.childAllowedMask,
+                            childFavoriteMask = existing.childFavoriteMask or state.childFavoriteMask
                         )
                     )
                     gameStatesRestored++
@@ -488,6 +565,7 @@ class BackupManager(
                 val existing = existingCollections[key]
                 val collectionId = if (existing != null) {
                     collectionDao.updateCollection(existing.id, col.name.trim(), col.description)
+                    collectionDao.updateChildAllowedMask(existing.id, existing.childAllowedMask or col.childAllowedMask)
                     existing.id
                 } else {
                     val createdAt = if (col.createdAt > 0L) col.createdAt else System.currentTimeMillis()
@@ -495,14 +573,16 @@ class BackupManager(
                         CollectionEntity(
                             name = col.name.trim(),
                             description = col.description,
-                            createdAt = createdAt
+                            createdAt = createdAt,
+                            childAllowedMask = col.childAllowedMask
                         )
                     )
                     existingCollections[key] = CollectionEntity(
                         id = newId,
                         name = col.name.trim(),
                         description = col.description,
-                        createdAt = createdAt
+                        createdAt = createdAt,
+                        childAllowedMask = col.childAllowedMask
                     )
                     newId
                 }
@@ -526,7 +606,9 @@ class BackupManager(
                         isPinnedGame = pref.isPinnedGame,
                         preferredDisplayMode = pref.preferredDisplayMode,
                         launchCount = pref.launchCount,
-                        lastLaunchedAt = pref.lastLaunchedAt
+                        lastLaunchedAt = pref.lastLaunchedAt,
+                        childAllowedMask = pref.childAllowedMask,
+                        childFavoriteMask = pref.childFavoriteMask
                     )
                 )
             }

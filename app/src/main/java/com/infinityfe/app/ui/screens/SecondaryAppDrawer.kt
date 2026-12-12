@@ -81,6 +81,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -256,23 +257,23 @@ private suspend fun AwaitPointerEventScope.trackDockSlotDrag(
 @Composable
 fun SecondaryBottomDock(
     dockPackages: List<String>,
-    slotCount: Int = UiTokens.DEFAULT_DOCK_SLOTS,
     installedApps: List<AndroidAppInfo>,
     isDrawerOpen: Boolean,
     isDualScreenActive: Boolean,
+    onToggleAppDrawer: () -> Unit,
+    onOpenAppDrawerSwipeUp: () -> Unit,
+    onLaunchAppSmart: (String) -> Unit,
+    onOpenDockSlotAssign: (Int) -> Unit,
+    onOpenAppActionMenu: (packageName: String, slotIndex: Int) -> Unit,
+    modifier: Modifier = Modifier,
+    slotCount: Int = UiTokens.DEFAULT_DOCK_SLOTS,
     isEditMode: Boolean = false,
     onEnterEditMode: () -> Unit = {},
     onExitEditMode: () -> Unit = {},
     onClearDockSlot: (Int) -> Unit = {},
     onSwapDockSlots: (Int, Int) -> Unit = { _, _ -> },
     onDockInteraction: () -> Unit = {},
-    onHideDock: (() -> Unit)? = null,
-    onToggleAppDrawer: () -> Unit,
-    onOpenAppDrawerSwipeUp: () -> Unit,
-    onLaunchAppSmart: (String) -> Unit,
-    onOpenDockSlotAssign: (Int) -> Unit,
-    onOpenAppActionMenu: (packageName: String, slotIndex: Int) -> Unit,
-    modifier: Modifier = Modifier
+    onHideDock: (() -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
     val haptic = LocalHapticFeedback.current
@@ -316,7 +317,14 @@ fun SecondaryBottomDock(
         }
     }
 
-    val baseWiggleDegState: State<Float> = if (isEditMode) {
+    val isUserActiveForWiggle by if (isEditMode) {
+        com.infinityfe.app.display.UserInteractionThrottle.observeUserActive().collectAsState(
+            initial = com.infinityfe.app.display.UserInteractionThrottle.isUserActive()
+        )
+    } else {
+        remember { mutableStateOf(false) }
+    }
+    val baseWiggleDegState: State<Float> = if (isEditMode && isUserActiveForWiggle) {
         val infiniteTransition = rememberInfiniteTransition(label = "dockEditWiggle")
         infiniteTransition.animateFloat(
             initialValue = -3.6f,
@@ -917,10 +925,10 @@ fun AppDrawerSheetContent(
     onAssignDockSlot: (slotIndex: Int, packageName: String) -> Unit,
     onOpenAppActionMenu: (packageName: String, slotIndex: Int?) -> Unit,
     onCloseDrawer: () -> Unit,
+    modifier: Modifier = Modifier,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
-    onTouchInput: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onTouchInput: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
@@ -1186,7 +1194,7 @@ fun AppDrawerSheetContent(
                         ) {
                             items(
                                 items = deduplicatedPinned,
-                                key = { it.packageName },
+                                key = { com.infinityfe.app.ui.components.LazyLayoutKeys.pinnedAppPill(it.packageName) },
                                 contentType = { "pinned_app" }
                             ) { app ->
                                 val dockSlot = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
@@ -1310,7 +1318,7 @@ fun AppDrawerSheetContent(
                     ) {
                         items(
                             items = deduplicatedVisible,
-                            key = { it.packageName },
+                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.drawerAppTile(it.packageName) },
                             contentType = { "drawer_app" }
                         ) { app ->
                             val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
@@ -1495,7 +1503,6 @@ fun AppDrawerSheetContent(
 fun AppQuickActionOverlay(
     app: AndroidAppInfo,
     dockSlots: List<String>,
-    dockSlotCount: Int = UiTokens.DEFAULT_DOCK_SLOTS,
     isDualScreenActive: Boolean,
     isControllerFocused: Boolean,
     focusedIndex: Int,
@@ -1503,7 +1510,8 @@ fun AppQuickActionOverlay(
     onExecuteAction: (AndroidAppInfo, AppQuickActionItem) -> Unit,
     onSetDockSlot: (slotIndex: Int, packageName: String?) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dockSlotCount: Int = UiTokens.DEFAULT_DOCK_SLOTS
 ) {
     val accent = LocalAccentColor.current
     val safeSlotCount = normalizeBottomDockSlotCount(dockSlotCount)

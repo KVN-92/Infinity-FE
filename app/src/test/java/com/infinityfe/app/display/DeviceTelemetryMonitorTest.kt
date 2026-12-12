@@ -144,4 +144,35 @@ class DeviceTelemetryMonitorTest {
         assertFalse(partial[0].isHot)
         assertFalse(partial[1].isHot)
     }
+
+    @Test
+    fun parseAsciiLongFromBufferParsesSysfsReadingsWithoutHeapAllocations() {
+        fun parseText(raw: String, lengthOverride: Int? = null): Long? {
+            val bytes = raw.toByteArray(Charsets.US_ASCII)
+            return parseAsciiLongFromBuffer(bytes, lengthOverride ?: bytes.size)
+        }
+
+        assertEquals(1_843_200L, parseText("1843200\n"))
+        assertEquals(56_400L, parseText("  56400 \r\n"))
+        assertEquals(-1_600_000L, parseText("-1600000\n"))
+        assertEquals(255L, parseText("+255\n"))
+        // Respects explicit read length inside a reused scratch buffer containing stale trailing bytes
+        assertEquals(680L, parseText("680\n999999", lengthOverride = 4))
+
+        assertNull(parseText(""))
+        assertNull(parseText("   \n"))
+        assertNull(parseText("-\n"))
+        assertNull(parseText("1200mhz\n"))
+        assertNull(parseText("99999999999999999999999999\n"))
+        assertNull(parseAsciiLongFromBuffer(ByteArray(16), 0))
+    }
+
+    @Test
+    fun resolveCompanionTelemetryIntervalAdaptsBetween1sActiveAnd3sIdle() {
+        assertEquals(1_000L, ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS)
+        assertEquals(3_000L, IDLE_COMPANION_TELEMETRY_INTERVAL_MS)
+        assertEquals(1_000L, resolveCompanionTelemetryIntervalMs(isUserActive = true))
+        assertEquals(3_000L, resolveCompanionTelemetryIntervalMs(isUserActive = false))
+    }
 }
+

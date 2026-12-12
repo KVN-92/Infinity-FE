@@ -7,8 +7,11 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -105,13 +108,12 @@ fun rememberAppIconBitmap(
 ): ImageBitmap? {
     val context = LocalContext.current
     val initial = AppIconCache.getCached(packageName)
-    val icon by produceState<ImageBitmap?>(
-        initialValue = initial,
-        key1 = packageName,
-        key2 = fallbackDrawable
-    ) {
-        if (value == null) {
-            value = AppIconCache.loadIcon(
+    var icon by remember(packageName, fallbackDrawable) {
+        mutableStateOf<ImageBitmap?>(initial)
+    }
+    LaunchedEffect(packageName, fallbackDrawable, maxSizePx) {
+        if (icon == null) {
+            icon = AppIconCache.loadIcon(
                 context = context,
                 packageName = packageName,
                 fallbackDrawable = fallbackDrawable,

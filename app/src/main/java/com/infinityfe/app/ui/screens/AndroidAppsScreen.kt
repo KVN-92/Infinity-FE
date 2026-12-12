@@ -53,6 +53,7 @@ import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.components.rememberAppIconBitmap
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -77,13 +78,13 @@ fun AndroidAppsScreen(
     onRefresh: () -> Unit,
     onLaunchApp: (packageName: String, onBottomScreen: Boolean) -> Unit,
     onToggleFavorite: (packageName: String) -> Unit,
+    modifier: Modifier = Modifier,
     activeTextEditId: String? = null,
     isSearchBarFocused: Boolean = false,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
-    onTouchInput: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onTouchInput: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val effectiveTab = if (selectedTab == AndroidAppFilterTab.FAVORITES) {
@@ -131,6 +132,14 @@ fun AndroidAppsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            ShoulderBumperStepCap(
+                isLeft = true,
+                canStep = effectiveTab != AndroidAppFilterTab.ALL,
+                accent = accent,
+                glyphStyle = buttonGlyphStyle,
+                onStep = { onSelectTab(AndroidAppFilterTab.ALL) },
+                testTag = "android_apps_tab_lb"
+            )
             ConsoleOsPill(
                 label = "All (${apps.size})",
                 selected = effectiveTab == AndroidAppFilterTab.ALL,
@@ -148,6 +157,14 @@ fun AndroidAppsScreen(
                     onTouchInput()
                     onSelectTab(AndroidAppFilterTab.FAVORITES)
                 }
+            )
+            ShoulderBumperStepCap(
+                isLeft = false,
+                canStep = effectiveTab != AndroidAppFilterTab.FAVORITES,
+                accent = accent,
+                glyphStyle = buttonGlyphStyle,
+                onStep = { onSelectTab(AndroidAppFilterTab.FAVORITES) },
+                testTag = "android_apps_tab_rb"
             )
             Spacer(Modifier.weight(1f))
             if (!isControllerMode) {
@@ -205,7 +222,7 @@ fun AndroidAppsScreen(
                 ) {
                     items(
                         items = deduplicatedApps,
-                        key = { it.packageName },
+                        key = { com.infinityfe.app.ui.components.LazyLayoutKeys.androidAppRow(it.packageName) },
                         contentType = { "android_app_row" }
                     ) { app ->
                         val isSelected = (!isControllerMode || !isSearchBarFocused) && app.packageName == effectiveSelectedPkg

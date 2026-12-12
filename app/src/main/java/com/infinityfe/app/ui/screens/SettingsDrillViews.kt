@@ -231,7 +231,7 @@ internal fun SettingsCategoriesView(
             ) {
                 items(
                     items = categories,
-                    key = { it.name },
+                    key = { com.infinityfe.app.ui.components.LazyLayoutKeys.settingsCategoryTile(it.name) },
                     contentType = { "settings_category_card" }
                 ) { category ->
                     val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
@@ -609,7 +609,7 @@ internal fun SettingsSubcategoriesView(
             ) {
                 itemsIndexed(
                     items = subcategories,
-                    key = { _, sub -> sub.name },
+                    key = { _, sub -> com.infinityfe.app.ui.components.LazyLayoutKeys.settingsSubcategoryTile(sub.name) },
                     contentType = { _, _ -> "settings_subcategory_card" }
                 ) { index, sub ->
                     val isFocused = subcategoryFocusActive && coord.focusedSettingsItemIndex == index

@@ -362,8 +362,8 @@ internal fun SettingsSearchOverlay(
                             .testTag("settings_search_results_list")
                     ) {
                         itemsIndexed(
-                            items = results,
-                            key = { _, sub -> sub.name }
+                            items = results.distinctBy { it.name },
+                            key = { _, sub -> com.infinityfe.app.ui.components.LazyLayoutKeys.settingsSearchResult(sub.name) }
                         ) { index, sub ->
                             val parentCat = SettingsCategory.parentOf(sub)
                             val isSelected = index == focusIndex

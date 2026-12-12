@@ -124,8 +124,8 @@ internal fun SettingsOptionMenuPane(
     actions: SettingsActions,
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
-    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
@@ -184,7 +184,8 @@ internal fun SettingsOptionMenuPane(
                     actions = actions,
                     focusScope = focusScope,
                     glyphs = glyphs,
-                    accent = accent
+                    accent = accent,
+                    onRequestConfirm = onRequestConfirm
                 )
 
                 SettingsSubcategory.ARTWORK_AND_SCRAPING -> ArtworkAndScrapingMenu(
@@ -255,12 +256,16 @@ internal fun SettingsOptionMenuPane(
                     accent = accent
                 )
 
-                SettingsSubcategory.SETUP_WIZARD_RESET -> SetupWizardResetMenu(
-                    actions = actions,
-                    focusScope = focusScope,
-                    glyphs = glyphs,
-                    onRequestConfirm = onRequestConfirm
-                )
+                SettingsSubcategory.SETUP_WIZARD_RESET -> {
+                    if (!uiState.settings.isDestructiveActionsLocked) {
+                        SetupWizardResetMenu(
+                            actions = actions,
+                            focusScope = focusScope,
+                            glyphs = glyphs,
+                            onRequestConfirm = onRequestConfirm
+                        )
+                    }
+                }
 
                 else -> Unit
             }
@@ -565,7 +570,8 @@ private fun LibraryScanningMenu(
     actions: SettingsActions,
     focusScope: DetailFocusScope,
     glyphs: ButtonGlyphLabels,
-    accent: Color
+    accent: Color,
+    onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
     ConsoleSettingsSectionHeader(
         title = "Library Scanning & Visibility",
@@ -690,6 +696,15 @@ private fun LibraryScanningMenu(
         },
         isFocused = fHidden,
         confirmGlyph = glyphs.confirm
+    )
+
+    SettingsLibraryHealthAndEsdeSection(
+        uiState = uiState,
+        actions = actions,
+        focusScope = focusScope,
+        glyphs = glyphs,
+        accent = accent,
+        onRequestConfirm = onRequestConfirm
     )
 }
 
@@ -900,6 +915,14 @@ private fun BackupAndRestoreMenu(
             actions.onTouchInput()
             confirmImport()
         }
+    )
+
+    SettingsSaveVaultAndParentalSection(
+        uiState = uiState,
+        actions = actions,
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onRequestConfirm = onRequestConfirm
     )
 }
 
@@ -1195,6 +1218,12 @@ private fun InGameCompanionMenu(
         confirmGlyph = glyphs.confirm
     )
 
+    SettingsCompanionBreakTimerSection(
+        uiState = uiState,
+        actions = actions,
+        focusScope = focusScope
+    )
+
     val isDualScreenMode = uiState.settings.screenMode != com.infinityfe.app.data.prefs.ScreenMode.FORCE_SINGLE
     if (isDualScreenMode) {
         val telemetryMasterOn = uiState.settings.companionTelemetryBarEnabled
@@ -1454,6 +1483,14 @@ private fun EmulatorAutoSetupMenu(
             }
         )
     }
+
+    SettingsBiosReadinessSection(
+        uiState = uiState,
+        actions = actions,
+        focusScope = focusScope,
+        glyphs = glyphs,
+        accent = accent
+    )
 }
 
 private data class PermissionEntrySpec(
@@ -2146,6 +2183,13 @@ private fun ControllerMappingMenu(
         confirmGlyph = glyphs.confirm,
         modifier = Modifier.testTag("settings_home_music_toggle")
     )
+
+    SettingsControllerShortcutsAndCustomMusicSection(
+        uiState = uiState,
+        actions = actions,
+        focusScope = focusScope,
+        glyphs = glyphs
+    )
 }
 
 @Composable
@@ -2369,6 +2413,13 @@ private fun AppearanceAndThemeMenu(
         },
         isFocused = fDyn,
         confirmGlyph = glyphs.confirm
+    )
+
+    SettingsAmoledAndLaunchMotionSection(
+        uiState = uiState,
+        actions = actions,
+        focusScope = focusScope,
+        glyphs = glyphs
     )
 }
 

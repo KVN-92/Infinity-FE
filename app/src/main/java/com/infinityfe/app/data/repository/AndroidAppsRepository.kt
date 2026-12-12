@@ -30,7 +30,9 @@ data class AndroidAppInfo(
     val preferredDisplayMode: String,
     val launchCount: Int,
     val lastLaunchedAt: Long,
-    val folderIds: Set<Long> = emptySet()
+    val folderIds: Set<Long> = emptySet(),
+    val childAllowedMask: Int = 0,
+    val childFavoriteMask: Int = 0
 )
 
 class AndroidAppsRepository(
@@ -75,7 +77,9 @@ class AndroidAppsRepository(
                 preferredDisplayMode = pref?.preferredDisplayMode ?: "AUTO",
                 launchCount = pref?.launchCount ?: 0,
                 lastLaunchedAt = pref?.lastLaunchedAt ?: 0L,
-                folderIds = folderIdsByPackage[raw.packageName].orEmpty()
+                folderIds = folderIdsByPackage[raw.packageName].orEmpty(),
+                childAllowedMask = pref?.childAllowedMask ?: 0,
+                childFavoriteMask = pref?.childFavoriteMask ?: 0
             )
         }
     }.flowOn(Dispatchers.Default)
@@ -177,6 +181,16 @@ class AndroidAppsRepository(
         } else {
             appFolderDao.removeAppFromFolder(folderId = folderId, packageName = packageName)
         }
+    }
+
+    suspend fun setChildAllowedMask(packageName: String, mask: Int) {
+        val current = appPreferenceDao.getByPackage(packageName) ?: AppPreferenceEntity(packageName)
+        appPreferenceDao.upsert(current.copy(childAllowedMask = mask))
+    }
+
+    suspend fun setChildFavoriteMask(packageName: String, mask: Int) {
+        val current = appPreferenceDao.getByPackage(packageName) ?: AppPreferenceEntity(packageName)
+        appPreferenceDao.upsert(current.copy(childFavoriteMask = mask))
     }
 }
 

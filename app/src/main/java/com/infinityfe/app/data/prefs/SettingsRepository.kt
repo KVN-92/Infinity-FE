@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.infinityfe.app.data.backup.BackupSettingsSnapshot
@@ -322,6 +323,21 @@ data class AppSettings(
     val autoHideBottomDock: Boolean = false,
     val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
     val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" },
+    val activeChildProfileIndex: Int = -1,
+    val childProfiles: List<ChildProfileConfig> = defaultChildProfiles(),
+    val hasParentPin: Boolean = false,
+    val pinFailedAttempts: Int = 0,
+    val pinCooldownUntilEpochMs: Long = 0L,
+    val guestModeLocked: Boolean = false,
+    val consoleBrowseMemory: Map<String, ConsoleBrowseMemory> = emptyMap(),
+    val launchZoomAnimationEnabled: Boolean = true,
+    val homeMusicSource: HomeMusicSource = HomeMusicSource.BUILT_IN_SYNTH,
+    val customMusicFolderPath: String? = null,
+    val amoledSaverTimeoutMinutes: Int = 5,
+    val nightModeDimEnabled: Boolean = false,
+    val sessionBreakTimerMinutes: Int = 0,
+    val saveVaultFoldersCsv: String = "",
+    val lastFolderDeltaFingerprint: String = "",
     val onboardingComplete: Boolean = false
 ) {
     val resolvedGlyphGeneration: ButtonGlyphGeneration
@@ -332,6 +348,22 @@ data class AppSettings(
 
     val effectiveRommDownloadSlot: Int
         get() = if (rommDownloadTargetSlot == 2 && hasSecondaryRomRoot) 2 else 1
+
+    val isChildModeActive: Boolean
+        get() = activeChildProfileIndex in 0 until MAX_CHILD_PROFILES
+
+    val activeChildProfile: ChildProfileConfig?
+        get() = if (isChildModeActive) childProfiles.getOrNull(activeChildProfileIndex) else null
+
+    val isDestructiveActionsLocked: Boolean
+        get() = isChildModeActive || guestModeLocked
+}
+
+sealed interface PinVerifyOutcome {
+    data object Success : PinVerifyOutcome
+    data class InvalidPin(val remainingAttempts: Int) : PinVerifyOutcome
+    data class CooldownLocked(val remainingSeconds: Int) : PinVerifyOutcome
+    data object NoPinConfigured : PinVerifyOutcome
 }
 
 class SettingsRepository(
@@ -394,6 +426,21 @@ class SettingsRepository(
         val AUTO_HIDE_BOTTOM_DOCK = booleanPreferencesKey("auto_hide_bottom_dock")
         val BOTTOM_DOCK_SLOT_COUNT = intPreferencesKey("bottom_dock_slot_count")
         val BOTTOM_DOCK_PACKAGES = stringPreferencesKey("bottom_dock_packages")
+        val ACTIVE_CHILD_PROFILE_INDEX = intPreferencesKey("active_child_profile_index")
+        val CHILD_PROFILES_JSON = stringPreferencesKey("child_profiles_json")
+        val PARENT_PIN_HASH = stringPreferencesKey("parent_pin_hash")
+        val PIN_FAILED_ATTEMPTS = intPreferencesKey("pin_failed_attempts")
+        val PIN_COOLDOWN_UNTIL_MS = longPreferencesKey("pin_cooldown_until_ms")
+        val GUEST_MODE_LOCKED = booleanPreferencesKey("guest_mode_locked")
+        val CONSOLE_BROWSE_MEMORY = stringPreferencesKey("console_browse_memory")
+        val LAUNCH_ZOOM_ANIMATION_ENABLED = booleanPreferencesKey("launch_zoom_animation_enabled")
+        val HOME_MUSIC_SOURCE = stringPreferencesKey("home_music_source")
+        val CUSTOM_MUSIC_FOLDER_PATH = stringPreferencesKey("custom_music_folder_path")
+        val AMOLED_SAVER_TIMEOUT_MINUTES = intPreferencesKey("amoled_saver_timeout_minutes")
+        val NIGHT_MODE_DIM_ENABLED = booleanPreferencesKey("night_mode_dim_enabled")
+        val SESSION_BREAK_TIMER_MINUTES = intPreferencesKey("session_break_timer_minutes")
+        val SAVE_VAULT_FOLDERS_CSV = stringPreferencesKey("save_vault_folders_csv")
+        val LAST_FOLDER_DELTA_FINGERPRINT = stringPreferencesKey("last_folder_delta_fingerprint")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
         val SECRET_KEYS: List<Preferences.Key<String>> = listOf(
@@ -403,7 +450,8 @@ class SettingsRepository(
             ROMM_API_TOKEN,
             ROMM_ACCESS_TOKEN,
             ROMM_REFRESH_TOKEN,
-            RA_WEB_API_KEY
+            RA_WEB_API_KEY,
+            PARENT_PIN_HASH
         )
     }
 
@@ -510,6 +558,24 @@ class SettingsRepository(
                 encoded = prefs[Keys.BOTTOM_DOCK_PACKAGES],
                 slotCount = MAX_BOTTOM_DOCK_SLOT_COUNT
             ),
+            activeChildProfileIndex = (prefs[Keys.ACTIVE_CHILD_PROFILE_INDEX] ?: -1)
+                .let { if (it in 0 until MAX_CHILD_PROFILES) it else -1 },
+            childProfiles = decodeChildProfiles(prefs[Keys.CHILD_PROFILES_JSON]),
+            hasParentPin = readSecret(creds, prefs, Keys.PARENT_PIN_HASH).isNotBlank(),
+            pinFailedAttempts = (prefs[Keys.PIN_FAILED_ATTEMPTS] ?: 0).coerceAtLeast(0),
+            pinCooldownUntilEpochMs = (prefs[Keys.PIN_COOLDOWN_UNTIL_MS] ?: 0L).coerceAtLeast(0L),
+            guestModeLocked = prefs[Keys.GUEST_MODE_LOCKED] ?: false,
+            consoleBrowseMemory = parseConsoleBrowseMemoryMap(prefs[Keys.CONSOLE_BROWSE_MEMORY]),
+            launchZoomAnimationEnabled = prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] ?: true,
+            homeMusicSource = HomeMusicSource.fromRaw(prefs[Keys.HOME_MUSIC_SOURCE]),
+            customMusicFolderPath = prefs[Keys.CUSTOM_MUSIC_FOLDER_PATH]?.takeIf { it.isNotBlank() },
+            amoledSaverTimeoutMinutes = (prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] ?: 5)
+                .let { if (it in setOf(0, 3, 5, 10)) it else 5 },
+            nightModeDimEnabled = prefs[Keys.NIGHT_MODE_DIM_ENABLED] ?: false,
+            sessionBreakTimerMinutes = (prefs[Keys.SESSION_BREAK_TIMER_MINUTES] ?: 0)
+                .let { if (it in setOf(0, 30, 45, 60, 90)) it else 0 },
+            saveVaultFoldersCsv = prefs[Keys.SAVE_VAULT_FOLDERS_CSV] ?: "",
+            lastFolderDeltaFingerprint = prefs[Keys.LAST_FOLDER_DELTA_FINGERPRINT] ?: "",
             onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false
         )
     }
@@ -810,6 +876,173 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setParentPin(pin: String) {
+        val hashed = ParentalPinHasher.hashPin(pin)
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.PARENT_PIN_HASH)
+            prefs.remove(Keys.PIN_FAILED_ATTEMPTS)
+            prefs.remove(Keys.PIN_COOLDOWN_UNTIL_MS)
+        }
+        context.credentialsDataStore.edit { creds ->
+            creds.putEncryptedSecret(Keys.PARENT_PIN_HASH, hashed)
+        }
+    }
+
+    suspend fun clearParentPin() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.PARENT_PIN_HASH)
+            prefs.remove(Keys.PIN_FAILED_ATTEMPTS)
+            prefs.remove(Keys.PIN_COOLDOWN_UNTIL_MS)
+            prefs[Keys.ACTIVE_CHILD_PROFILE_INDEX] = -1
+        }
+        context.credentialsDataStore.edit { creds ->
+            creds.remove(Keys.PARENT_PIN_HASH)
+        }
+    }
+
+    suspend fun verifyParentPin(
+        candidatePin: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): PinVerifyOutcome {
+        val prefsSnap = context.dataStore.data.first()
+        val credsSnap = context.credentialsDataStore.data.first()
+        val storedHash = readSecret(credsSnap, prefsSnap, Keys.PARENT_PIN_HASH)
+        if (storedHash.isBlank()) return PinVerifyOutcome.NoPinConfigured
+
+        val cooldownUntil = prefsSnap[Keys.PIN_COOLDOWN_UNTIL_MS] ?: 0L
+        if (cooldownUntil > nowEpochMs) {
+            val secs = ((cooldownUntil - nowEpochMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+            return PinVerifyOutcome.CooldownLocked(secs)
+        }
+
+        if (ParentalPinHasher.verifyPin(candidatePin, storedHash)) {
+            context.dataStore.edit { prefs ->
+                prefs.remove(Keys.PIN_FAILED_ATTEMPTS)
+                prefs.remove(Keys.PIN_COOLDOWN_UNTIL_MS)
+            }
+            return PinVerifyOutcome.Success
+        }
+
+        val previousFailures = if (cooldownUntil in 1L..nowEpochMs) {
+            0
+        } else {
+            (prefsSnap[Keys.PIN_FAILED_ATTEMPTS] ?: 0).coerceAtLeast(0)
+        }
+        val nextFailures = previousFailures + 1
+        return if (nextFailures >= ParentalPinHasher.MAX_FAILED_ATTEMPTS) {
+            val lockUntil = nowEpochMs + ParentalPinHasher.COOLDOWN_DURATION_MS
+            context.dataStore.edit { prefs ->
+                prefs[Keys.PIN_FAILED_ATTEMPTS] = 0
+                prefs[Keys.PIN_COOLDOWN_UNTIL_MS] = lockUntil
+            }
+            PinVerifyOutcome.CooldownLocked((ParentalPinHasher.COOLDOWN_DURATION_MS / 1000L).toInt())
+        } else {
+            context.dataStore.edit { prefs ->
+                prefs[Keys.PIN_FAILED_ATTEMPTS] = nextFailures
+            }
+            PinVerifyOutcome.InvalidPin(ParentalPinHasher.MAX_FAILED_ATTEMPTS - nextFailures)
+        }
+    }
+
+    suspend fun setActiveChildProfileIndex(profileIndex: Int) {
+        val normalized = if (profileIndex in 0 until MAX_CHILD_PROFILES) profileIndex else -1
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_CHILD_PROFILE_INDEX] = normalized
+            if (normalized >= 0) {
+                val profiles = decodeChildProfiles(prefs[Keys.CHILD_PROFILES_JSON]).toMutableList()
+                val target = profiles.getOrNull(normalized)
+                if (target != null && target.hasPlaytimeLimit && target.remainingSeconds <= 0L) {
+                    profiles[normalized] = target.copy(
+                        remainingSeconds = target.playtimeLimitMinutes * 60L
+                    )
+                    prefs[Keys.CHILD_PROFILES_JSON] = encodeChildProfiles(profiles)
+                }
+            }
+        }
+    }
+
+    suspend fun updateChildProfile(
+        profileIndex: Int,
+        transform: (ChildProfileConfig) -> ChildProfileConfig
+    ) {
+        if (profileIndex !in 0 until MAX_CHILD_PROFILES) return
+        context.dataStore.edit { prefs ->
+            val current = decodeChildProfiles(prefs[Keys.CHILD_PROFILES_JSON]).toMutableList()
+            val existing = current.getOrNull(profileIndex) ?: return@edit
+            current[profileIndex] = transform(existing).copy(index = profileIndex)
+            prefs[Keys.CHILD_PROFILES_JSON] = encodeChildProfiles(current)
+        }
+    }
+
+    suspend fun setChildProfiles(profiles: List<ChildProfileConfig>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CHILD_PROFILES_JSON] = encodeChildProfiles(profiles)
+        }
+    }
+
+    suspend fun setGuestModeLocked(locked: Boolean) {
+        context.dataStore.edit { it[Keys.GUEST_MODE_LOCKED] = locked }
+    }
+
+    suspend fun updateConsoleBrowseMemory(
+        consoleId: String,
+        layoutModeName: String? = null,
+        sortOrderName: String? = null
+    ) {
+        val cleanId = consoleId.trim()
+        if (cleanId.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val map = parseConsoleBrowseMemoryMap(prefs[Keys.CONSOLE_BROWSE_MEMORY]).toMutableMap()
+            val prev = map[cleanId] ?: ConsoleBrowseMemory()
+            val updated = ConsoleBrowseMemory(
+                layoutModeName = layoutModeName ?: prev.layoutModeName,
+                sortOrderName = sortOrderName ?: prev.sortOrderName
+            )
+            map[cleanId] = updated
+            prefs[Keys.CONSOLE_BROWSE_MEMORY] = encodeConsoleBrowseMemoryMap(map)
+        }
+    }
+
+    suspend fun setLaunchZoomAnimationEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] = enabled }
+    }
+
+    suspend fun setHomeMusicSource(source: HomeMusicSource) {
+        context.dataStore.edit { it[Keys.HOME_MUSIC_SOURCE] = source.name }
+    }
+
+    suspend fun setCustomMusicFolderPath(path: String?) {
+        context.dataStore.edit { prefs ->
+            if (!path.isNullOrBlank()) {
+                prefs[Keys.CUSTOM_MUSIC_FOLDER_PATH] = path.trim()
+            } else {
+                prefs.remove(Keys.CUSTOM_MUSIC_FOLDER_PATH)
+            }
+        }
+    }
+
+    suspend fun setAmoledSaverTimeoutMinutes(minutes: Int) {
+        val safe = if (minutes in setOf(0, 3, 5, 10)) minutes else 5
+        context.dataStore.edit { it[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] = safe }
+    }
+
+    suspend fun setNightModeDimEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NIGHT_MODE_DIM_ENABLED] = enabled }
+    }
+
+    suspend fun setSessionBreakTimerMinutes(minutes: Int) {
+        val safe = if (minutes in setOf(0, 30, 45, 60, 90)) minutes else 0
+        context.dataStore.edit { it[Keys.SESSION_BREAK_TIMER_MINUTES] = safe }
+    }
+
+    suspend fun setSaveVaultFoldersCsv(pathsCsv: String) {
+        context.dataStore.edit { it[Keys.SAVE_VAULT_FOLDERS_CSV] = pathsCsv.trim() }
+    }
+
+    suspend fun setLastFolderDeltaFingerprint(fingerprint: String) {
+        context.dataStore.edit { it[Keys.LAST_FOLDER_DELTA_FINGERPRINT] = fingerprint }
+    }
+
     suspend fun migrateLegacyPlaintextSecretsIfNeeded(): Int {
         val legacyPrefs = context.dataStore.data.first()
         val existingCreds = context.credentialsDataStore.data.first()
@@ -919,6 +1152,25 @@ class SettingsRepository(
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = snapshot.autoHideBottomDock
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = normalizeBottomDockSlotCount(snapshot.bottomDockSlotCount)
             prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(snapshot.bottomDockPackages, MAX_BOTTOM_DOCK_SLOT_COUNT)
+            if (snapshot.childProfiles.isNotEmpty()) {
+                prefs[Keys.CHILD_PROFILES_JSON] = encodeChildProfiles(snapshot.childProfiles)
+            }
+            if (snapshot.consoleBrowseMemoryEncoded.isNotBlank()) {
+                prefs[Keys.CONSOLE_BROWSE_MEMORY] = snapshot.consoleBrowseMemoryEncoded
+            }
+            prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] = snapshot.launchZoomAnimationEnabled
+            prefs[Keys.HOME_MUSIC_SOURCE] = HomeMusicSource.fromRaw(snapshot.homeMusicSource).name
+            if (!snapshot.customMusicFolderPath.isNullOrBlank()) {
+                prefs[Keys.CUSTOM_MUSIC_FOLDER_PATH] = snapshot.customMusicFolderPath
+            } else {
+                prefs.remove(Keys.CUSTOM_MUSIC_FOLDER_PATH)
+            }
+            prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] =
+                if (snapshot.amoledSaverTimeoutMinutes in setOf(0, 3, 5, 10)) snapshot.amoledSaverTimeoutMinutes else 5
+            prefs[Keys.NIGHT_MODE_DIM_ENABLED] = snapshot.nightModeDimEnabled
+            prefs[Keys.SESSION_BREAK_TIMER_MINUTES] =
+                if (snapshot.sessionBreakTimerMinutes in setOf(0, 30, 45, 60, 90)) snapshot.sessionBreakTimerMinutes else 0
+            prefs[Keys.SAVE_VAULT_FOLDERS_CSV] = snapshot.saveVaultFoldersCsv
         }
     }
 
