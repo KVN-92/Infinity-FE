@@ -188,7 +188,11 @@ fun SetupWizardBottomPreview(
                 LargeWizardChecklistCard(
                     icon = Icons.Rounded.FolderCopy,
                     title = "Game Folders",
-                    statusText = if (hasCustomStorage) "Custom Folders Selected" else "Default Infinity FE Folders",
+                    statusText = when {
+                        settings.hasSecondaryRomRoot -> "2 Game Folders Ready (Primary + Folder 2)"
+                        hasCustomStorage -> "Custom Folders Selected"
+                        else -> "Default Infinity FE Folders"
+                    },
                     accent = InfinityColors.WizardTeal,
                     isCompleted = step > 4,
                     isCurrent = step == 4
@@ -274,32 +278,32 @@ private fun LargeWizardChecklistCard(
             isCompleted -> InfinityColors.Success.copy(alpha = 0.42f)
             else -> null
         },
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             InfinityIconBadge(
                 icon = if (isCompleted) Icons.Rounded.CheckCircle else icon,
                 accent = badgeColor,
                 isFocused = isCurrent || isCompleted,
-                size = 38.dp,
-                iconSize = 20.dp,
-                cornerRadius = 11.dp
+                size = 34.dp,
+                iconSize = 18.dp,
+                cornerRadius = 10.dp
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = 17.sp,
-                        lineHeight = 21.sp,
+                        fontSize = 15.5.sp,
+                        lineHeight = 19.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = if (isCurrent || isCompleted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
@@ -310,8 +314,8 @@ private fun LargeWizardChecklistCard(
                     text = statusText,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = InfinityBodyFont,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp
                     ),
                     color = when {
                         emeraldTintWhenDone -> Color(0xFFD1FAE5)
@@ -319,7 +323,7 @@ private fun LargeWizardChecklistCard(
                         isCompleted -> InfinityColors.TextSecondary
                         else -> InfinityColors.TextMuted
                     },
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

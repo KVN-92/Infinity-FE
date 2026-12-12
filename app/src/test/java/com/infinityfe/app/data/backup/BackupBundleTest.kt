@@ -17,6 +17,8 @@ class BackupBundleTest {
     fun `encodeBackupBundle excludes all credentials, tokens, and API keys while preserving non-secret data`() {
         val settingsWithSecrets = AppSettings(
             romRootPath = "/storage/emulated/0/ROMs",
+            secondaryRomRootPath = "/storage/1A2B-3C4D/ROMs_SD",
+            rommDownloadTargetSlot = 2,
             mediaRootPath = "/storage/emulated/0/ES-DE/downloaded_media",
             useSortedConsolesFolder = false,
             screenMode = ScreenMode.AUTO_DUAL,
@@ -37,6 +39,13 @@ class BackupBundleTest {
             deckCompactListMode = true,
             showHiddenGames = true,
             companionDimOled = true,
+            companionTelemetryBarEnabled = false,
+            companionTelemetryShowTemp = true,
+            companionTelemetryShowFan = false,
+            companionTelemetryShowCpu = true,
+            companionTelemetryShowGpu = false,
+            companionTelemetryShowPower = true,
+            companionTelemetryShowRam = false,
             rommServerUrl = "http://192.168.1.50:3000",
             rommAuthMode = RommAuthMode.API_TOKEN,
             rommUsername = "kvn92",
@@ -139,6 +148,15 @@ class BackupBundleTest {
         val decoded = decodeBackupBundle(json).getOrThrow()
         assertFalse(decoded.includesSecrets)
         assertEquals(settingsWithSecrets.romRootPath, decoded.settings.romRootPath)
+        assertEquals("/storage/1A2B-3C4D/ROMs_SD", decoded.settings.secondaryRomRootPath)
+        assertEquals(2, decoded.settings.rommDownloadTargetSlot)
+        assertFalse(decoded.settings.companionTelemetryBarEnabled)
+        assertTrue(decoded.settings.companionTelemetryShowTemp)
+        assertFalse(decoded.settings.companionTelemetryShowFan)
+        assertTrue(decoded.settings.companionTelemetryShowCpu)
+        assertFalse(decoded.settings.companionTelemetryShowGpu)
+        assertTrue(decoded.settings.companionTelemetryShowPower)
+        assertFalse(decoded.settings.companionTelemetryShowRam)
         assertEquals(settingsWithSecrets.buttonGlyphStyle.name, decoded.settings.buttonGlyphStyle)
         assertEquals(ButtonGlyphGeneration.NINTENDO_GAMECUBE.name, decoded.settings.buttonGlyphGeneration)
         assertEquals("my_ss_user", decoded.settings.screenScraperUser)
@@ -172,6 +190,15 @@ class BackupBundleTest {
         assertEquals("PLAYSTATION", decoded.settings.buttonGlyphStyle)
         assertEquals("", decoded.settings.buttonGlyphGeneration)
         assertTrue(decoded.settings.bottomDockEnabled)
+        assertEquals(null, decoded.settings.secondaryRomRootPath)
+        assertEquals(1, decoded.settings.rommDownloadTargetSlot)
+        assertTrue(decoded.settings.companionTelemetryBarEnabled)
+        assertTrue(decoded.settings.companionTelemetryShowTemp)
+        assertTrue(decoded.settings.companionTelemetryShowFan)
+        assertTrue(decoded.settings.companionTelemetryShowCpu)
+        assertTrue(decoded.settings.companionTelemetryShowGpu)
+        assertTrue(decoded.settings.companionTelemetryShowPower)
+        assertTrue(decoded.settings.companionTelemetryShowRam)
         assertEquals(
             ButtonGlyphGeneration.PLAYSTATION_PS5,
             ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.PLAYSTATION, null)

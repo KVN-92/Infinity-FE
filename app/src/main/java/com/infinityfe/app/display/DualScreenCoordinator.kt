@@ -193,6 +193,12 @@ sealed interface EmulatorPickerTarget {
     data class Game(val gameId: Long) : EmulatorPickerTarget
 }
 
+enum class WizardTransitionPhase {
+    NONE,
+    INTRO,
+    OUTRO
+}
+
 data class DualScreenUiState(
     val inputMode: InputMode = InputMode.CONTROLLER,
     val activeSection: FrontendSection = FrontendSection.LOCAL_LIBRARY,
@@ -224,6 +230,7 @@ data class DualScreenUiState(
     val androidAppSortDescending: Boolean = false,
     val selectedAndroidAppPackage: String? = null,
     val highlightedRaGameId: Int? = null,
+    val raGridColumns: Int = 3,
     val selectedRaAchievementId: Int? = null,
     val selectedPlannedAchievementId: Int? = null,
     val selectedSettingsCategory: SettingsCategory? = null,
@@ -265,6 +272,7 @@ data class DualScreenUiState(
     val overlayModalLastAction: ModalGamepadCommand? = null,
     val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
     val selectedDownloadId: Long? = null,
+    val downloadsActionFocusIndex: Int? = null,
     val activeSession: ActiveGameSession? = null,
     val suspendedSession: SuspendedEmulatorSession? = null,
     val launchFallback: LaunchFallbackState? = null,
@@ -316,7 +324,8 @@ data class SetupWizardUiState(
     val editingOnlineService: String? = null,
     val lastBackupSavedMessage: String? = null,
     val editedSteps: Set<Int> = emptySet(),
-    val step3BaselinePermMask: Int? = null
+    val step3BaselinePermMask: Int? = null,
+    val transitionPhase: WizardTransitionPhase = WizardTransitionPhase.NONE
 )
 
 class DualScreenCoordinator(
@@ -343,7 +352,8 @@ class DualScreenCoordinator(
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
                 pageSearchBarFocused = false,
-                activePageOptionsMenu = null
+                activePageOptionsMenu = null,
+                downloadsActionFocusIndex = null
             )
         }
     }
@@ -1613,11 +1623,29 @@ class DualScreenCoordinator(
     }
 
     fun setDownloadTab(tab: DownloadsFilterTab) {
-        _state.update { it.copy(selectedDownloadTab = tab) }
+        _state.update { it.copy(selectedDownloadTab = tab, downloadsActionFocusIndex = null) }
     }
 
     fun selectDownloadItem(downloadId: Long?) {
         _state.update { it.copy(selectedDownloadId = downloadId) }
+    }
+
+    fun setDownloadsActionFocusIndex(index: Int?) {
+        _state.update { it.copy(downloadsActionFocusIndex = index) }
+    }
+
+    fun setRaGridColumns(columns: Int) {
+        val safe = columns.coerceIn(1, 6)
+        _state.update { current ->
+            if (current.raGridColumns == safe) current else current.copy(raGridColumns = safe)
+        }
+    }
+
+    fun setWizardTransitionPhase(phase: WizardTransitionPhase) {
+        _state.update { current ->
+            if (current.setupWizard.transitionPhase == phase) current
+            else current.copy(setupWizard = current.setupWizard.copy(transitionPhase = phase))
+        }
     }
 
     fun startGameSession(

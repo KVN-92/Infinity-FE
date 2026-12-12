@@ -8,8 +8,10 @@ import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.WizardTransitionPhase
 import com.infinityfe.app.ui.input.GamepadAction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,7 +107,9 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
                 romRootTreeUri = latestSettings.romRootTreeUri,
                 autoImportLocalMedia = latestSettings.autoImportLocalMedia,
                 mediaRootPath = latestSettings.mediaRootPath,
-                mediaRootTreeUri = latestSettings.mediaRootTreeUri
+                mediaRootTreeUri = latestSettings.mediaRootTreeUri,
+                secondaryRomRootPath = latestSettings.secondaryRomRootPath,
+                secondaryRomRootTreeUri = latestSettings.secondaryRomRootTreeUri
             )
             container.scanAndAutoAssignEmulators(overwriteExisting = false)
         }
@@ -158,22 +162,39 @@ internal fun InfinityViewModel.saveConfigBackupToDefaultFolderNowImpl() {
     }
 }
 
+internal fun InfinityViewModel.startWizardIntroTransitionImpl() {
+    coordinator.setWizardTransitionPhase(WizardTransitionPhase.INTRO)
+}
+
+internal fun InfinityViewModel.completeWizardIntroTransitionImpl() {
+    if (uiState.value.coordinator.setupWizard.transitionPhase == WizardTransitionPhase.INTRO) {
+        coordinator.setWizardTransitionPhase(WizardTransitionPhase.NONE)
+    }
+}
+
 internal fun InfinityViewModel.finishSetupWizardImpl() {
     viewModelScope.launch {
         val state = uiState.value
         val wiz = state.coordinator.setupWizard
+        if (wiz.transitionPhase == WizardTransitionPhase.OUTRO) return@launch
+        // Trigger synced dual-screen radial glow burst + scale zoom into Home matching the Fmaj9 outro chime
+        coordinator.setWizardTransitionPhase(WizardTransitionPhase.OUTRO)
         if (state.systemPermissions.allFilesAccess) {
             ensureInfinityDirectoryTreeInternal()
             if (wiz.saveConfigBackupOnLaunch) {
                 writeWizardConfigBackupToDefaultFolder()
             }
         }
+        // Flip onboardingComplete slightly into the glow bloom so the Fmaj9 outro chime plays in sync
+        // while Home reveals smoothly behind the expanding radial burst across both displays
+        delay(220L)
         settingsRepo.setOnboardingComplete(true)
-        coordinator.resetWizardState()
         if (wiz.scanAndScrapeOnLaunch) {
             triggerLibraryScan(forceFullRescan = false)
             container.metadataScraperManager.enqueueBatchScrape(onlyMissingCover = true)
         }
+        delay(780L)
+        coordinator.resetWizardState()
     }
 }
 
@@ -193,6 +214,7 @@ internal fun InfinityViewModel.resetAndRerunSetupWizardImpl() {
             ensureInfinityDirectoryTreeInternal()
         }
         coordinator.resetWizardState()
+        coordinator.setWizardTransitionPhase(WizardTransitionPhase.INTRO)
         coordinator.postStatus("Setup Wizard reset to factory defaults")
     }
 }

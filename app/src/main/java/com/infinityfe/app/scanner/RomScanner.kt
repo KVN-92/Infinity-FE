@@ -67,7 +67,9 @@ class RomScanner(
         mediaRootPath: String? = null,
         mediaRootTreeUri: String? = null,
         forceFullRescan: Boolean = false,
-        targetPlatformId: String? = null
+        targetPlatformId: String? = null,
+        secondaryRomRootPath: String? = null,
+        secondaryRomRootTreeUri: String? = null
     ): ScanProgress = withContext(Dispatchers.IO) {
         if (_progress.value.isScanning) {
             return@withContext _progress.value
@@ -102,6 +104,7 @@ class RomScanner(
         var scannedPlatformCount = 0
         val scannedPlatformIds = HashSet<String>()
         val activeKeysByPlatform = HashMap<String, MutableList<String>>()
+        val primaryFileNamesByPlatform = HashMap<String, HashSet<String>>()
         val existingCache = HashMap<String, Pair<List<GameEntity>, Map<String, GameEntity>>>()
 
         suspend fun existingFor(platformId: String): Pair<List<GameEntity>, Map<String, GameEntity>> {
@@ -123,6 +126,16 @@ class RomScanner(
 
             val rootDoc = if (rootFile == null && !romRootTreeUri.isNullOrBlank()) {
                 runCatching { DocumentFile.fromTreeUri(context, Uri.parse(romRootTreeUri)) }
+                    .getOrNull()
+                    ?.takeIf { it.isDirectory && it.canRead() }
+            } else null
+
+            val resolvedSecondaryRootPath = secondaryRomRootPath?.takeIf { it.isNotBlank() }
+                ?: secondaryRomRootTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
+            val secondaryRootFile = resolvedSecondaryRootPath?.let { File(it) }
+                ?.takeIf { it.isDirectory && it.canRead() && it.listFiles() != null }
+            val secondaryRootDoc = if (secondaryRootFile == null && !secondaryRomRootTreeUri.isNullOrBlank()) {
+                runCatching { DocumentFile.fromTreeUri(context, Uri.parse(secondaryRomRootTreeUri)) }
                     .getOrNull()
                     ?.takeIf { it.isDirectory && it.canRead() }
             } else null
@@ -155,10 +168,16 @@ class RomScanner(
             }
 
             val rootConfigured = !romRootPath.isNullOrBlank() || !romRootTreeUri.isNullOrBlank()
-            if (rootConfigured &&
+            val secondaryConfigured = !secondaryRomRootPath.isNullOrBlank() || !secondaryRomRootTreeUri.isNullOrBlank()
+            val primaryUnavailable = rootConfigured && rootFile == null && rootDoc == null
+            val secondaryUnavailable = secondaryConfigured && secondaryRootFile == null && secondaryRootDoc == null
+
+            if ((rootConfigured || secondaryConfigured) &&
                 targetPlatformId == null &&
                 rootFile == null &&
                 rootDoc == null &&
+                secondaryRootFile == null &&
+                secondaryRootDoc == null &&
                 customPosixDirs.isEmpty() &&
                 customSafDocs.isEmpty()
             ) {
@@ -192,9 +211,29 @@ class RomScanner(
                 }
                 .orEmpty()
 
+            val secondaryPosixMatched = secondaryRootFile?.listFiles()
+                ?.filter { it.isDirectory && !RomFileParser.isIgnoredDirectory(it.name) && it.canRead() }
+                ?.mapNotNull { subDir ->
+                    val platform = aliasToPlatform[subDir.name.lowercase()] ?: return@mapNotNull null
+                    platform to subDir
+                }
+                .orEmpty()
+
+            val secondarySafMatched = secondaryRootDoc?.listFiles()
+                ?.filter { it.isDirectory }
+                ?.mapNotNull { subDoc ->
+                    val dirName = subDoc.name ?: return@mapNotNull null
+                    if (RomFileParser.isIgnoredDirectory(dirName)) return@mapNotNull null
+                    val platform = aliasToPlatform[dirName.lowercase()] ?: return@mapNotNull null
+                    platform to subDoc
+                }
+                .orEmpty()
+
             val estimatedTotalPlatforms = (
                 rootPosixMatched.size +
                     rootSafMatched.size +
+                    secondaryPosixMatched.size +
+                    secondarySafMatched.size +
                     customPosixDirs.size +
                     customSafDocs.size
                 ).coerceAtLeast(1)
@@ -286,6 +325,8 @@ class RomScanner(
                     skippedUnchangedGames = skippedUnchanged
                 )
                 val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                val primaryNames = primaryFileNamesByPlatform.getOrPut(platform.id) { HashSet() }
+                playable.forEach { primaryNames += it.name.lowercase() }
                 val gamelist = if (autoImportLocalMedia) {
                     loadGamelistForDirectory(subDir, rootFile, mediaRootFile, platform)
                 } else {
@@ -326,6 +367,90 @@ class RomScanner(
                 )
                 val entries = collectDocumentFilesRecursively(subDoc)
                 val playable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                val primaryNames = primaryFileNamesByPlatform.getOrPut(platform.id) { HashSet() }
+                playable.forEach { primaryNames += it.name.lowercase() }
+                val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                    buildSafMediaIndex(mediaRootDoc, platform)
+                } else null
+                val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
+                val posixMediaIndex = if (autoImportLocalMedia && mediaRootFile != null) {
+                    LocalMediaImporter.buildPosixMediaIndex(null, null, aliases, mediaRootFile)
+                } else null
+
+                processPlatformEntries(
+                    platform = platform,
+                    playable = playable,
+                    romDir = null,
+                    romRootDir = null,
+                    posixMediaIndex = posixMediaIndex,
+                    safMediaIndex = safMediaIndex,
+                    gamelist = emptyMap()
+                )
+            }
+
+            // 2b. Scan optional Secondary POSIX ROM root (Primary Folder 1 copy wins on duplicate filenames)
+            for ((platform, subDir) in secondaryPosixMatched) {
+                currentCoroutineContext().ensureActive()
+                val entries = collectFilesRecursivelyIfReadable(subDir) ?: continue
+                scannedPlatformIds += platform.id
+                scannedPlatformCount++
+                _progress.value = _progress.value.copy(
+                    currentPlatform = platform.displayName,
+                    scannedPlatforms = scannedPlatformCount,
+                    totalPlatforms = estimatedTotalPlatforms,
+                    scannedFiles = totalFiles,
+                    addedOrUpdatedGames = totalUpserted,
+                    skippedUnchangedGames = skippedUnchanged
+                )
+                val rawPlayable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                val playable = filterSecondaryRootDuplicates(
+                    entries = rawPlayable,
+                    primaryFileNamesLower = primaryFileNamesByPlatform[platform.id].orEmpty()
+                )
+                val gamelist = if (autoImportLocalMedia) {
+                    loadGamelistForDirectory(subDir, secondaryRootFile, mediaRootFile, platform)
+                } else {
+                    emptyMap()
+                }
+                val aliases = (platform.folderAliases() + platform.id.lowercase()).distinct()
+                val posixMediaIndex = if (autoImportLocalMedia) {
+                    LocalMediaImporter.buildPosixMediaIndex(subDir, secondaryRootFile, aliases, mediaRootFile)
+                } else null
+                val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
+                    buildSafMediaIndex(mediaRootDoc, platform)
+                } else null
+
+                processPlatformEntries(
+                    platform = platform,
+                    playable = playable,
+                    romDir = subDir,
+                    romRootDir = secondaryRootFile,
+                    posixMediaIndex = posixMediaIndex,
+                    safMediaIndex = safMediaIndex,
+                    gamelist = gamelist
+                )
+            }
+
+            // 2c. Scan optional Secondary SAF ROM root (when Secondary POSIX wasn't readable)
+            for ((platform, subDoc) in secondarySafMatched) {
+                currentCoroutineContext().ensureActive()
+                if (!subDoc.canRead()) continue
+                scannedPlatformIds += platform.id
+                scannedPlatformCount++
+                _progress.value = _progress.value.copy(
+                    currentPlatform = platform.displayName,
+                    scannedPlatforms = scannedPlatformCount,
+                    totalPlatforms = estimatedTotalPlatforms,
+                    scannedFiles = totalFiles,
+                    addedOrUpdatedGames = totalUpserted,
+                    skippedUnchangedGames = skippedUnchanged
+                )
+                val entries = collectDocumentFilesRecursively(subDoc)
+                val rawPlayable = RomFileParser.filterPlayableEntries(entries, platform.supportedExtensions())
+                val playable = filterSecondaryRootDuplicates(
+                    entries = rawPlayable,
+                    primaryFileNamesLower = primaryFileNamesByPlatform[platform.id].orEmpty()
+                )
                 val safMediaIndex = if (autoImportLocalMedia && mediaRootDoc != null) {
                     buildSafMediaIndex(mediaRootDoc, platform)
                 } else null
@@ -414,19 +539,28 @@ class RomScanner(
 
             currentCoroutineContext().ensureActive()
 
-            // Safe chunked pruning ONLY for platforms whose folder was confirmed readable and scanned cleanly
+            // Safe chunked pruning ONLY when all configured roots were readable (protects detached SD card libraries)
             var totalPruned = 0
-            for (platformId in scannedPlatformIds) {
-                currentCoroutineContext().ensureActive()
-                val (existingList, _) = existingFor(platformId)
-                val staleIds = IncrementalScanPlanner.computeStaleGameIds(
-                    existingGames = existingList,
-                    activeUniqueKeys = activeKeysByPlatform[platformId].orEmpty().toSet()
-                )
-                IncrementalScanPlanner.chunkIdsForDeletion(staleIds).forEach { chunk ->
-                    gameDao.deleteByIds(chunk)
-                    totalPruned += chunk.size
+            val canSafelyPrune = !primaryUnavailable && !secondaryUnavailable
+            if (canSafelyPrune) {
+                for (platformId in scannedPlatformIds) {
+                    currentCoroutineContext().ensureActive()
+                    val (existingList, _) = existingFor(platformId)
+                    val staleIds = IncrementalScanPlanner.computeStaleGameIds(
+                        existingGames = existingList,
+                        activeUniqueKeys = activeKeysByPlatform[platformId].orEmpty().toSet()
+                    )
+                    IncrementalScanPlanner.chunkIdsForDeletion(staleIds).forEach { chunk ->
+                        gameDao.deleteByIds(chunk)
+                        totalPruned += chunk.size
+                    }
                 }
+            } else {
+                diagnostics?.warn(
+                    LogCategory.SCAN,
+                    "RomScan",
+                    "Skipped stale game pruning because one configured ROM root is temporarily unavailable"
+                )
             }
 
             val summaryMsg = if (forceFullRescan) {
@@ -680,3 +814,12 @@ class RomScanner(
         }
     }
 }
+
+fun filterSecondaryRootDuplicates(
+    entries: List<ScannedFileEntry>,
+    primaryFileNamesLower: Set<String>
+): List<ScannedFileEntry> {
+    if (primaryFileNamesLower.isEmpty()) return entries
+    return entries.filter { entry -> entry.name.lowercase() !in primaryFileNamesLower }
+}
+

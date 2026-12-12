@@ -110,11 +110,17 @@ internal fun WizardStorageStep(
 
     val storageVolumes by produceState<List<StorageVolumeInfo>>(
         initialValue = emptyList(),
-        key1 = settings.romRootPath,
-        key2 = settings.romRootTreeUri
+        key1 = "${settings.romRootPath}|${settings.secondaryRomRootPath}",
+        key2 = "${settings.romRootTreeUri}|${settings.secondaryRomRootTreeUri}"
     ) {
         value = withContext(Dispatchers.IO) {
-            readAllStorageVolumes(context, settings.romRootPath, settings.romRootTreeUri)
+            readAllStorageVolumes(
+                context = context,
+                romRootPath = settings.romRootPath,
+                romRootTreeUri = settings.romRootTreeUri,
+                secondaryRomRootPath = settings.secondaryRomRootPath,
+                secondaryRomRootTreeUri = settings.secondaryRomRootTreeUri
+            )
         }
     }
     val sdVolume = remember(storageVolumes) { storageVolumes.firstOrNull { it.isRemovable } }
@@ -138,6 +144,17 @@ internal fun WizardStorageStep(
             "Internal Storage / Infinity FE / Games"
         )
     }
+    val secondaryRomDisplay = remember(settings.secondaryRomRootPath, settings.secondaryRomRootTreeUri) {
+        if (settings.hasSecondaryRomRoot) {
+            formatReadableStoragePath(
+                settings.secondaryRomRootPath,
+                settings.secondaryRomRootTreeUri,
+                "Secondary Games Folder"
+            )
+        } else {
+            "Not set — optional (great for SD card games)"
+        }
+    }
     val mediaDisplay = remember(settings.mediaRootPath, settings.mediaRootTreeUri) {
         formatReadableStoragePath(
             settings.mediaRootPath ?: InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH,
@@ -147,6 +164,7 @@ internal fun WizardStorageStep(
     }
 
     val isStepEdited = 4 in wiz.editedSteps
+    val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
 
     WizardStepScaffold(
         compact = compact,
@@ -185,29 +203,55 @@ internal fun WizardStorageStep(
             }
         }
     ) {
-        // Card 1: Games Folder (Teal tint)
-        StorageDirectoryChoiceCard(
-            title = "Games Folder",
-            pathLabel = romDisplay,
-            icon = Icons.Rounded.FolderOpen,
-            accent = InfinityColors.WizardTeal,
-            sdLabel = sdVolume?.label ?: "SD Card",
-            hasSd = sdVolume != null,
-            row = 0,
-            keyPrefix = "wiz_rom",
-            scope = scope,
-            compactWidth = compactWidth,
-            compact = compact,
-            onTouchInput = viewModel::onTouchInput,
-            onInternal = { callbacks.onPickRomRootForVolume(internalUri) },
-            onSdCard = { callbacks.onPickRomRootForVolume(sdUri) },
-            onResetDefault = { viewModel.resetWizardStoragePath(isRom = true) },
+        // Row 0: Games Folder 1 (Primary Internal) + Optional 2nd Games Folder (SD / Extra) side-by-side
+        Row(
             modifier = Modifier
-                .weight(1.18f)
-                .fillMaxWidth()
-        )
+                .weight(1.24f)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StorageDirectoryChoiceCard(
+                title = "Games Folder 1 (Primary)",
+                pathLabel = romDisplay,
+                icon = Icons.Rounded.FolderOpen,
+                accent = InfinityColors.WizardTeal,
+                sdLabel = sdVolume?.label ?: "SD Card",
+                hasSd = sdVolume != null,
+                row = 0,
+                colOffset = 0,
+                keyPrefix = "wiz_rom",
+                scope = scope,
+                compactWidth = true,
+                compact = compact,
+                onTouchInput = viewModel::onTouchInput,
+                onInternal = { callbacks.onPickRomRootForVolume(internalUri) },
+                onSdCard = { callbacks.onPickRomRootForVolume(sdUri) },
+                onResetDefault = { viewModel.resetWizardStoragePath(isRom = true) },
+                modifier = Modifier
+                    .weight(1.12f)
+                    .fillMaxHeight()
+            )
 
-        // Card 2: Downloaded Artwork Folder (Rose tint)
+            SecondaryStorageChoiceCard(
+                pathLabel = secondaryRomDisplay,
+                hasSecondary = settings.hasSecondaryRomRoot,
+                hasSd = sdVolume != null,
+                row = 0,
+                colOffset = 3,
+                scope = scope,
+                compactWidth = compactWidth,
+                compact = compact,
+                onTouchInput = viewModel::onTouchInput,
+                onPick = { callbacks.onPickSecondaryRomRootForVolume(sdUri ?: internalUri) },
+                onClear = { viewModel.clearSecondaryRomRoot() },
+                modifier = Modifier
+                    .weight(0.88f)
+                    .fillMaxHeight()
+            )
+        }
+
+        // Row 1: Downloaded Artwork Folder (Rose tint)
         StorageDirectoryChoiceCard(
             title = "Downloaded Artwork Folder",
             pathLabel = mediaDisplay,
@@ -216,6 +260,7 @@ internal fun WizardStorageStep(
             sdLabel = sdVolume?.label ?: "SD Card",
             hasSd = sdVolume != null,
             row = 1,
+            colOffset = 0,
             keyPrefix = "wiz_media",
             scope = scope,
             compactWidth = compactWidth,
@@ -225,10 +270,11 @@ internal fun WizardStorageStep(
             onSdCard = { callbacks.onPickMediaRootForVolume(sdUri) },
             onResetDefault = { viewModel.resetWizardStoragePath(isRom = false) },
             modifier = Modifier
-                .weight(1.18f)
+                .weight(1.10f)
                 .fillMaxWidth()
         )
 
+        // Row 2: Auto-create console subfolders toggle
         val (idxSubfolders, focusSubfolders) = scope.register("wiz_subfolders", row = 2, col = 0) {
             viewModel.setWizardCreateConsoleSubfolders(!wiz.createConsoleSubfolders)
         }
@@ -249,7 +295,7 @@ internal fun WizardStorageStep(
                 viewModel.setWizardCreateConsoleSubfolders(!wiz.createConsoleSubfolders)
             },
             modifier = Modifier
-                .weight(0.76f)
+                .weight(0.74f)
                 .fillMaxWidth()
         )
     }
@@ -264,6 +310,7 @@ private fun StorageDirectoryChoiceCard(
     sdLabel: String,
     hasSd: Boolean,
     row: Int,
+    colOffset: Int = 0,
     keyPrefix: String,
     scope: WizardFocusScope,
     compactWidth: Boolean,
@@ -282,8 +329,8 @@ private fun StorageDirectoryChoiceCard(
         containerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.14f),
         restingBorderColor = accent.copy(alpha = 0.58f),
         contentPadding = PaddingValues(
-            horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth) + 2.dp,
-            vertical = if (compact) 6.dp else 9.dp
+            horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
+            vertical = if (compact) 5.dp else 7.dp
         ),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -296,51 +343,57 @@ private fun StorageDirectoryChoiceCard(
                     .fillMaxWidth()
                     .wrapContentHeight(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 InfinityIconBadge(
                     icon = icon,
                     accent = accent,
                     isFocused = true,
-                    size = if (compact) 30.dp else 36.dp,
-                    iconSize = if (compact) 16.dp else 18.dp
+                    size = if (compact) 26.dp else 30.dp,
+                    iconSize = if (compact) 14.dp else 16.dp
                 )
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 2.dp, end = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                        .padding(start = 1.dp, end = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            lineHeight = if (compact) 15.sp else 17.sp
+                            fontSize = if (compact) 11.5.sp else 12.5.sp,
+                            lineHeight = if (compact) 13.5.sp else 15.sp
                         ),
                         fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = pathLabel,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            lineHeight = if (compact) 13.5.sp else 15.sp
+                            fontSize = if (compact) 9.5.sp else 10.sp,
+                            lineHeight = if (compact) 12.sp else 13.sp
                         ),
                         fontFamily = InfinityMonoFont,
-                        color = accent
+                        color = accent,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
+            Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 6.dp else 8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 5.dp else 7.dp)
             ) {
-                val (i0, f0) = scope.register("${keyPrefix}_internal", row = row, col = 0, action = onInternal)
+                val (i0, f0) = scope.register("${keyPrefix}_internal", row = row, col = colOffset, action = onInternal)
                 WizardCompactActionChip(
                     focusKey = "${keyPrefix}_int_btn",
-                    label = "Change to Internal Folder",
-                    compactLabel = "Internal Folder",
+                    label = "Internal Folder",
+                    compactLabel = "Internal",
                     icon = Icons.Rounded.Smartphone,
                     accent = accent,
                     isFocused = f0,
@@ -356,11 +409,11 @@ private fun StorageDirectoryChoiceCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                val (i1, f1) = scope.register("${keyPrefix}_sd", row = row, col = 1, action = onSdCard)
+                val (i1, f1) = scope.register("${keyPrefix}_sd", row = row, col = colOffset + 1, action = onSdCard)
                 WizardCompactActionChip(
                     focusKey = "${keyPrefix}_sd_btn",
-                    label = if (hasSd) "Change to SD Card Folder" else "SD Card (Browse)",
-                    compactLabel = if (hasSd) "SD Card Folder" else "SD (Browse)",
+                    label = if (hasSd) "SD Card Folder" else "SD (Browse)",
+                    compactLabel = if (hasSd) "SD Card" else "SD",
                     icon = Icons.Rounded.SdStorage,
                     accent = if (hasSd) accent else InfinityColors.TextSecondary,
                     isFocused = f1,
@@ -376,10 +429,10 @@ private fun StorageDirectoryChoiceCard(
                     modifier = Modifier.weight(1f)
                 )
 
-                val (i2, f2) = scope.register("${keyPrefix}_reset", row = row, col = 2, action = onResetDefault)
+                val (i2, f2) = scope.register("${keyPrefix}_reset", row = row, col = colOffset + 2, action = onResetDefault)
                 WizardCompactActionChip(
                     focusKey = "${keyPrefix}_reset_btn",
-                    label = "Reset to Default",
+                    label = "Reset Default",
                     compactLabel = "Default",
                     icon = Icons.Rounded.Restore,
                     accent = InfinityColors.BrushedSilverMid,
@@ -393,8 +446,156 @@ private fun StorageDirectoryChoiceCard(
                         scope.onSelectIndex(i2)
                         onResetDefault()
                     },
-                    modifier = Modifier.weight(0.82f)
+                    modifier = Modifier.weight(0.84f)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecondaryStorageChoiceCard(
+    pathLabel: String,
+    hasSecondary: Boolean,
+    hasSd: Boolean,
+    row: Int,
+    colOffset: Int,
+    scope: WizardFocusScope,
+    compactWidth: Boolean,
+    compact: Boolean,
+    onTouchInput: () -> Unit,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardAccent = if (hasSecondary) InfinityColors.Success else InfinityColors.NeonCyan
+    InfinityCard(
+        isHighlighted = hasSecondary,
+        accent = cardAccent,
+        cornerRadius = 14.dp,
+        containerColor = InfinityColors.semanticGlassTop(cardAccent, if (hasSecondary) 0.22f else 0.14f),
+        containerBottomColor = InfinityColors.semanticGlassBottom(cardAccent, strength = 0.10f),
+        restingBorderColor = cardAccent.copy(alpha = if (hasSecondary) 0.62f else 0.42f),
+        contentPadding = PaddingValues(
+            horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
+            vertical = if (compact) 5.dp else 7.dp
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("wizard_secondary_rom_card")
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                InfinityIconBadge(
+                    icon = Icons.Rounded.SdStorage,
+                    accent = cardAccent,
+                    isFocused = hasSecondary,
+                    size = if (compact) 26.dp else 30.dp,
+                    iconSize = if (compact) 14.dp else 16.dp
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 1.dp, end = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "2nd Games Folder",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = if (compact) 11.5.sp else 12.5.sp,
+                                lineHeight = if (compact) 13.5.sp else 15.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        InfinityPillBadge(
+                            text = if (hasSecondary) "ACTIVE" else "OPTIONAL",
+                            accent = cardAccent,
+                            filled = hasSecondary,
+                            compact = true
+                        )
+                    }
+                    Text(
+                        text = pathLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = if (compact) 9.5.sp else 10.sp,
+                            lineHeight = if (compact) 12.sp else 13.sp
+                        ),
+                        fontFamily = if (hasSecondary) InfinityMonoFont else MaterialTheme.typography.labelSmall.fontFamily,
+                        color = if (hasSecondary) cardAccent else InfinityColors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 5.dp else 7.dp)
+            ) {
+                val (iPick, fPick) = scope.register("wiz_rom2_pick", row = row, col = colOffset, action = onPick)
+                WizardCompactActionChip(
+                    focusKey = "wiz_rom2_pick_btn",
+                    label = if (hasSecondary) "Change Folder 2" else if (hasSd) "Pick SD / Folder 2" else "Pick Folder 2",
+                    compactLabel = if (hasSecondary) "Change" else "Pick Folder",
+                    icon = Icons.Rounded.SdStorage,
+                    accent = cardAccent,
+                    isFocused = fPick,
+                    isControllerMode = scope.isControllerMode,
+                    compact = compactWidth,
+                    fillWidth = true,
+                    onFocused = { scope.onSelectIndex(iPick) },
+                    onClick = {
+                        onTouchInput()
+                        scope.onSelectIndex(iPick)
+                        onPick()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("wizard_secondary_rom_pick_button")
+                )
+
+                if (hasSecondary) {
+                    val (iClear, fClear) = scope.register("wiz_rom2_clear", row = row, col = colOffset + 1, action = onClear)
+                    WizardCompactActionChip(
+                        focusKey = "wiz_rom2_clear_btn",
+                        label = "Clear",
+                        compactLabel = "Clear",
+                        icon = Icons.Rounded.Close,
+                        accent = InfinityColors.Warning,
+                        isFocused = fClear,
+                        isControllerMode = scope.isControllerMode,
+                        compact = compactWidth,
+                        fillWidth = true,
+                        onFocused = { scope.onSelectIndex(iClear) },
+                        onClick = {
+                            onTouchInput()
+                            scope.onSelectIndex(iClear)
+                            onClear()
+                        },
+                        modifier = Modifier
+                            .weight(0.68f)
+                            .testTag("wizard_secondary_rom_clear_button")
+                    )
+                }
             }
         }
     }
@@ -1246,7 +1447,10 @@ private fun OnlineServiceWizardCard(
             ) {
                 Text(
                     text = title,
-                    style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = if (compact) 14.5.sp else 17.sp,
+                        lineHeight = if (compact) 17.sp else 20.sp
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
                     maxLines = 1,
@@ -1254,8 +1458,9 @@ private fun OnlineServiceWizardCard(
                 )
                 Text(
                     text = description,
-                    style = (if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium).copy(
-                        lineHeight = if (compact) 15.5.sp else 18.5.sp
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        lineHeight = if (compact) 14.5.sp else 16.sp
                     ),
                     color = if (connected) Color(0xFFD1FAE5) else InfinityColors.TextSecondary,
                     maxLines = 3,
@@ -1650,6 +1855,11 @@ internal fun WizardSummaryStep(
     val romDisplay = remember(settings.romRootPath, settings.romRootTreeUri) {
         formatReadableStoragePath(settings.romRootPath ?: InfinityViewModel.DEFAULT_ROM_ROOT_PATH, settings.romRootTreeUri)
     }
+    val secondaryRomDisplay = remember(settings.secondaryRomRootPath, settings.secondaryRomRootTreeUri) {
+        if (settings.hasSecondaryRomRoot) {
+            formatReadableStoragePath(settings.secondaryRomRootPath, settings.secondaryRomRootTreeUri)
+        } else null
+    }
     val mediaDisplay = remember(settings.mediaRootPath, settings.mediaRootTreeUri) {
         formatReadableStoragePath(settings.mediaRootPath ?: InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH, settings.mediaRootTreeUri)
     }
@@ -1672,7 +1882,11 @@ internal fun WizardSummaryStep(
         append(if (uiState.isDefaultHomeLauncher) " • Home" else "")
     }
     val permsDetail = "Folder Access: ${if (perms.allFilesAccess) "Allowed" else "Needed"} • ${perms.grantedCount}/${perms.totalCount} total"
-    val storageDetail = "Games: $romDisplay • Art: $mediaDisplay"
+    val storageDetail = if (secondaryRomDisplay != null) {
+        "Games 1: $romDisplay • Games 2: $secondaryRomDisplay"
+    } else {
+        "Games: $romDisplay • Art: $mediaDisplay"
+    }
     val onlineDetail = "$detectedCount console(s) ready • RomM: ${if (uiState.rommState.isConnected) "On" else "Off"} • RA: ${if (uiState.raState.isLoggedIn) "On" else "Off"}"
 
     WizardStepScaffold(
@@ -1946,7 +2160,7 @@ private fun SummaryCheckTile(
                 .clickable(onClick = onClick)
                 .padding(
                     horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
-                    vertical = if (compact) 6.dp else 8.dp
+                    vertical = if (compact) 4.dp else 6.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1955,19 +2169,20 @@ private fun SummaryCheckTile(
                 icon = Icons.Rounded.CheckCircle,
                 accent = accent,
                 isFocused = true,
-                size = if (compact) 26.dp else 32.dp,
-                iconSize = if (compact) 13.dp else 16.dp
+                size = if (compact) 24.dp else 28.dp,
+                iconSize = if (compact) 12.dp else 15.dp
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 2.dp, end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        lineHeight = if (compact) 14.5.sp else 16.sp
+                        fontSize = if (compact) 11.5.sp else 12.5.sp,
+                        lineHeight = if (compact) 13.5.sp else 14.5.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
@@ -1977,7 +2192,8 @@ private fun SummaryCheckTile(
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = if (compact) 13.sp else 14.sp
+                        fontSize = if (compact) 9.5.sp else 10.sp,
+                        lineHeight = if (compact) 12.sp else 13.sp
                     ),
                     color = InfinityColors.TextSecondary,
                     maxLines = 2,

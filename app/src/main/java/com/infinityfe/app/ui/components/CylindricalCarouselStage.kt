@@ -67,10 +67,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
- * Minimum distinct item count required to fill all 5 visible slots (`-2, -1, [0], +1, +2`)
- * simultaneously around the 3D spotlight ring without duplicating any item on screen.
+ * Minimum distinct item count required to fill all 7 visible slots (`-3, -2, -1, [0], +1, +2, +3`)
+ * simultaneously across the edge-to-edge 3D carousel without duplicating any item on screen.
  */
-const val MIN_CIRCULAR_CAROUSEL_ITEMS = 5
+const val MIN_CIRCULAR_CAROUSEL_ITEMS = 7
 
 /**
  * Pure policy helper shared between the 3D Carousel UI and ViewModel gamepad handlers so touch
@@ -112,7 +112,7 @@ data class CylindricalVisibleSlot(
 )
 
 /**
- * Resolves the visible window of up to 2 previous + commanding center hero + 2 next (+ incoming
+ * Resolves the visible window of 3 previous + commanding center hero + 3 next (+ incoming
  * transition) slots around [ringPosition], deduplicating item indices so no item ever renders twice.
  */
 fun visibleCylindricalRingSlots(
@@ -122,9 +122,9 @@ fun visibleCylindricalRingSlots(
 ): List<CylindricalVisibleSlot> {
     if (itemCount <= 0) return emptyList()
     val centerSlot = ringPosition.roundToInt()
-    val candidates = ((centerSlot - 3)..(centerSlot + 3)).mapNotNull { slot ->
+    val candidates = ((centerSlot - 4)..(centerSlot + 4)).mapNotNull { slot ->
         val signedOffset = slot - ringPosition
-        if (abs(signedOffset) > 2.55f) return@mapNotNull null
+        if (abs(signedOffset) > 3.55f) return@mapNotNull null
         val itemIndex = if (circularWrap) {
             slot.mod(itemCount)
         } else {
@@ -138,7 +138,7 @@ fun visibleCylindricalRingSlots(
         )
     }
 
-    // Prioritize slots closest to center so 5-item circular rings never duplicate an item at ±2.5
+    // Prioritize slots closest to center so 7-item circular rings never duplicate an item at ±3.5
     val seen = HashSet<Int>(candidates.size)
     return candidates
         .sortedBy { abs(it.signedOffset) }
@@ -198,9 +198,8 @@ fun computeMaxHeroSlotWidthDp(
 ): Dp {
     val safeAspect = dominantAspect.coerceIn(0.60f, 1.48f)
     val heightDrivenWidth = maxHeroHeight * safeAspect
-    // With 5 visible slots (-2..+2) and a 2.0x hero-to-neighbor ratio, the hero safely claims up to
-    // ~35.2% of stage width while leaving generous breathing room around both angled side pairs.
-    val stageDrivenCap = stageMaxWidth * 0.352f
+    // Keep the center hero large and commanding while letting 3 left + 3 right cards fan edge-to-edge
+    val stageDrivenCap = stageMaxWidth * 0.324f
     return minOf(heightDrivenWidth, stageDrivenCap).coerceAtLeast(88.dp)
 }
 
@@ -213,88 +212,96 @@ fun evaluateCylindricalSlotProjection(
     val absOff = abs(signedOffset)
     val dir = sign(signedOffset)
 
-    // 1. Commanding hero scale taper: Hero 1.00f (2.0x over ±1 at 0.50f) -> ±2 at 0.36f
+    // 1. Commanding center hero (1.00f) fanning smoothly across 3 visible side cards per side:
+    //    0 -> 1.00f, ±1 -> 0.54f, ±2 -> 0.42f, ±3 -> 0.32f
     val scale = when {
         absOff <= 1f -> {
             val t = absOff * absOff * (3f - 2f * absOff)
-            lerpFloat(1.00f, 0.50f, t)
+            lerpFloat(1.00f, 0.54f, t)
         }
-        absOff <= 2f -> lerpFloat(0.50f, 0.36f, absOff - 1f)
-        else -> lerpFloat(0.36f, 0.28f, (absOff - 2f).coerceIn(0f, 1f))
+        absOff <= 2f -> lerpFloat(0.54f, 0.42f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.42f, 0.32f, absOff - 2f)
+        else -> lerpFloat(0.32f, 0.24f, (absOff - 3f).coerceIn(0f, 1f))
     }
 
-    // 2. Non-linear horizontal chord placement for 5 visible cards (-2, -1, [0], +1, +2) with wide
-    // breathing room around the oversized hero centerpiece.
+    // 2. Edge-to-edge horizontal chord placement for 7 visible cards (-3, -2, -1, [0], +1, +2, +3)
+    //    Stretches across the full stage width (up to 49.5% half-span from center) while keeping
+    //    generous visual separation around the hero centerpiece.
     val w0 = heroSlotWidthPx
-    val w1 = heroSlotWidthPx * 0.50f * 0.88f
-    val w2 = heroSlotWidthPx * 0.36f * 0.76f
-    val bodyHalfSpan = 0.5f * w0 + w1 + w2
-    val usableHalfStage = (stageWidthPx * 0.466f).coerceAtLeast(bodyHalfSpan + 6f)
-    val freeSpace = (usableHalfStage - bodyHalfSpan).coerceAtLeast(6f)
+    val w1 = heroSlotWidthPx * 0.54f * 0.90f
+    val w2 = heroSlotWidthPx * 0.42f * 0.80f
+    val w3 = heroSlotWidthPx * 0.32f * 0.70f
 
-    // Cap gaps on narrow tall cases (Switch/DVD) so the 5 cards remain a cohesive spotlight arc
-    val gap01 = minOf(freeSpace * 0.56f, heroSlotWidthPx * 0.26f)
-    val gap12 = minOf(freeSpace * 0.38f, heroSlotWidthPx * 0.18f)
+    val usableHalfStage = (stageWidthPx * 0.495f).coerceAtLeast(0.5f * w0 + w1 + w2 * 0.8f)
+    val x3Target = (usableHalfStage - 0.34f * w3).coerceAtLeast(0.5f * w0 + w1 + w2 * 0.7f)
+    val minX1 = 0.5f * w0 + 0.5f * w1 + (heroSlotWidthPx * 0.08f)
+    val spanAfterHero = (x3Target - minX1).coerceAtLeast(w1 + w2)
 
-    val x1 = 0.5f * w0 + gap01 + 0.5f * w1
-    val x2 = x1 + 0.5f * w1 + gap12 + 0.5f * w2
-    val x3 = x2 + w2 * 0.92f
+    val x1 = (minX1 + spanAfterHero * 0.07f).coerceAtMost(x3Target * 0.52f)
+    val x2 = lerpFloat(x1, x3Target, 0.54f)
+    val x3 = x3Target
+    val x4 = x3 + (x3 - x2) * 0.86f
 
     val absTranslationX = when {
         absOff <= 1f -> lerpFloat(0f, x1, absOff)
         absOff <= 2f -> lerpFloat(x1, x2, absOff - 1f)
-        else -> lerpFloat(x2, x3, (absOff - 2f).coerceIn(0f, 1f))
+        absOff <= 3f -> lerpFloat(x2, x3, absOff - 2f)
+        else -> lerpFloat(x3, x4, (absOff - 3f).coerceIn(0f, 1f))
     }
 
-    // 3. 3D Spotlight Y-Rotation:
-    // Left cards (signedOffset < 0) -> positive rotationY (outer-left spine visible)
-    // Center card (signedOffset == 0) -> 0° straight-on
-    // Right cards (signedOffset > 0) -> negative rotationY (outer-right spine visible)
+    // 3. Progressive 3D perspective Y-rotation fanning outward across all 3 side tiers:
+    //    0 -> 0°, ±1 -> 24°, ±2 -> 36°, ±3 -> 46°
     val absAngle = when {
-        absOff <= 1f -> lerpFloat(0f, 28f, absOff)
-        absOff <= 2f -> lerpFloat(28f, 42f, absOff - 1f)
-        else -> lerpFloat(42f, 50f, (absOff - 2f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(0f, 24f, absOff)
+        absOff <= 2f -> lerpFloat(24f, 36f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(36f, 46f, absOff - 2f)
+        else -> lerpFloat(46f, 54f, (absOff - 3f).coerceIn(0f, 1f))
     }
     val rotationYDeg = -dir * absAngle
 
-    // 4. Physical 3D Extruded Outer Box Spine thickness (0px at center 0°, opening smoothly on ±1/±2)
+    // 4. Physical 3D Extruded Outer Box Spine thickness (0px at center 0°, opening smoothly on ±1..±3)
     val spineFactor = when {
         absOff <= 0.04f -> 0f
-        absOff <= 1f -> lerpFloat(0f, 0.86f, ((absOff - 0.04f) / 0.96f).coerceIn(0f, 1f))
-        else -> lerpFloat(0.86f, 1.00f, (absOff - 1f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(0f, 0.82f, ((absOff - 0.04f) / 0.96f).coerceIn(0f, 1f))
+        absOff <= 2f -> lerpFloat(0.82f, 0.96f, absOff - 1f)
+        else -> lerpFloat(0.96f, 1.00f, (absOff - 2f).coerceIn(0f, 1f))
     }
     val extrudedSpinePx = maxSpinePx * spineFactor
     val spineSideSign = if (absOff <= 0.04f) 0f else dir
 
-    // 5. Atmospheric depth opacity & soft OLED side dimming veil (horizon fade past ±2)
+    // 5. Atmospheric depth opacity & soft OLED side dimming veil (clean horizon fade past ±3)
     val alpha = when {
-        absOff <= 1f -> lerpFloat(1.00f, 0.76f, absOff)
-        absOff <= 2f -> lerpFloat(0.76f, 0.48f, absOff - 1f)
-        absOff <= 2.48f -> lerpFloat(0.48f, 0.0f, (absOff - 2f) / 0.48f)
+        absOff <= 1f -> lerpFloat(1.00f, 0.84f, absOff)
+        absOff <= 2f -> lerpFloat(0.84f, 0.62f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.62f, 0.38f, absOff - 2f)
+        absOff <= 3.52f -> lerpFloat(0.38f, 0.0f, (absOff - 3f) / 0.52f)
         else -> 0.0f
     }
 
     val dimAlpha = when {
         absOff <= 1f -> {
             val t = absOff * absOff * (3f - 2f * absOff)
-            lerpFloat(0.00f, 0.26f, t)
+            lerpFloat(0.00f, 0.22f, t)
         }
-        absOff <= 2f -> lerpFloat(0.26f, 0.44f, absOff - 1f)
-        else -> lerpFloat(0.44f, 0.56f, (absOff - 2f).coerceIn(0f, 1f))
+        absOff <= 2f -> lerpFloat(0.22f, 0.36f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.36f, 0.50f, absOff - 2f)
+        else -> lerpFloat(0.50f, 0.62f, (absOff - 3f).coerceIn(0f, 1f))
     }
 
     val shadowScale = when {
-        absOff <= 1f -> lerpFloat(1.04f, 0.50f, absOff)
-        absOff <= 2f -> lerpFloat(0.50f, 0.35f, absOff - 1f)
-        else -> lerpFloat(0.35f, 0.24f, (absOff - 2f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(1.04f, 0.54f, absOff)
+        absOff <= 2f -> lerpFloat(0.54f, 0.40f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.40f, 0.30f, absOff - 2f)
+        else -> lerpFloat(0.30f, 0.20f, (absOff - 3f).coerceIn(0f, 1f))
     }
     val shadowAlpha = when {
-        absOff <= 1f -> lerpFloat(0.78f, 0.32f, absOff)
-        absOff <= 2f -> lerpFloat(0.32f, 0.18f, absOff - 1f)
-        else -> lerpFloat(0.18f, 0.0f, ((absOff - 2f) / 0.48f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(0.78f, 0.36f, absOff)
+        absOff <= 2f -> lerpFloat(0.36f, 0.22f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.22f, 0.11f, absOff - 2f)
+        else -> lerpFloat(0.11f, 0.0f, ((absOff - 3f) / 0.52f).coerceIn(0f, 1f))
     }
 
-    val zIndex = (100f - absOff * 24f).coerceAtLeast(1f)
+    val zIndex = (100f - absOff * 20f).coerceAtLeast(1f)
 
     return CylindricalSlotProjection(
         signedOffset = signedOffset,

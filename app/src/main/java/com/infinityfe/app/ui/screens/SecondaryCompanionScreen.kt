@@ -139,18 +139,44 @@ fun SecondaryCompanionHost(
     var dockInteractionNonce by remember { mutableIntStateOf(0) }
     val keepDockOpen = !autoHideDock || coord.isBottomDockEditMode || isBottomDrawerVisible
 
-    // Poll real hardware telemetry every 3s ONLY while Display 1 is active and not in OLED blackout
+    // Poll enabled real hardware sensors every 1s ONLY when Display 1 is active, Dual-Screen, not in blackout,
+    // and the telemetry bar + at least one sensor are turned ON. Completely stops polling when turned OFF.
     val hardwareMonitor = remember(context) {
         com.infinityfe.app.display.DeviceTelemetryMonitor(context.applicationContext)
     }
+    val telemetryMask = remember(
+        uiState.settings.companionTelemetryShowTemp,
+        uiState.settings.companionTelemetryShowFan,
+        uiState.settings.companionTelemetryShowCpu,
+        uiState.settings.companionTelemetryShowGpu,
+        uiState.settings.companionTelemetryShowPower,
+        uiState.settings.companionTelemetryShowRam
+    ) {
+        com.infinityfe.app.display.CompanionTelemetryMask(
+            showTemp = uiState.settings.companionTelemetryShowTemp,
+            showFan = uiState.settings.companionTelemetryShowFan,
+            showCpu = uiState.settings.companionTelemetryShowCpu,
+            showGpu = uiState.settings.companionTelemetryShowGpu,
+            showPower = uiState.settings.companionTelemetryShowPower,
+            showRam = uiState.settings.companionTelemetryShowRam
+        )
+    }
+    val shouldPollTelemetry = isDualMode &&
+        !isCompanionBlackout &&
+        uiState.settings.companionTelemetryBarEnabled &&
+        telemetryMask.hasAnyEnabled
     val hardwareTelemetry by produceState(
         initialValue = com.infinityfe.app.display.CompanionHardwareTelemetry(),
-        key1 = isCompanionBlackout
+        key1 = shouldPollTelemetry,
+        key2 = telemetryMask
     ) {
-        if (isCompanionBlackout) {
+        if (!shouldPollTelemetry) {
             value = com.infinityfe.app.display.CompanionHardwareTelemetry()
         } else {
-            hardwareMonitor.observeCompanionHardwareStrip(3_000L).collect { sample ->
+            hardwareMonitor.observeCompanionHardwareStrip(
+                intervalMs = 1_000L,
+                mask = telemetryMask
+            ).collect { sample ->
                 value = sample
             }
         }
@@ -203,8 +229,8 @@ fun SecondaryCompanionHost(
                 }
             )
     ) {
-        // 1. Dedicated slim Hardware Telemetry Strip at top of Display 1 (never overlaps cards)
-        if (!isCompanionBlackout) {
+        // 1. Dedicated enlarged Hardware Telemetry Bar at top of Display 1 (never overlaps cards)
+        if (shouldPollTelemetry && hardwareTelemetry.hasAnyReadableMetric) {
             com.infinityfe.app.ui.components.CompanionHardwareTelemetryBar(
                 telemetry = hardwareTelemetry,
                 accent = accent

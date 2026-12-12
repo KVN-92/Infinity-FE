@@ -145,6 +145,16 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
     }
 
+    private val pickSecondaryRomRootLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            persistUriPermission(uri)
+            viewModel.setSecondaryRomRootAndScan(null, uri.toString())
+        }
+    }
+
     private val pickMediaRootLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -336,6 +346,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
             },
             onPickRomRootForVolume = { initialUri ->
                 launchExternalActivityResult(pickRomRootLauncher, initialUri)
+            },
+            onPickSecondaryRomRootTree = {
+                launchExternalActivityResult(pickSecondaryRomRootLauncher, null)
+            },
+            onPickSecondaryRomRootForVolume = { initialUri ->
+                launchExternalActivityResult(pickSecondaryRomRootLauncher, initialUri)
             },
             onPickMediaRootTree = {
                 launchExternalActivityResult(pickMediaRootLauncher, null)

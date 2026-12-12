@@ -1094,19 +1094,23 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
         GamepadAction.CONFIRM, GamepadAction.FAVORITE -> when (ra.activeSubTab) {
             RaSubTab.MY_GAMES -> {
                 val games = ra.filteredGames
+                val cols = state.coordinator.raGridColumns.coerceAtLeast(1)
                 val highlighted = games.firstOrNull { it.gameId == state.coordinator.highlightedRaGameId }
                     ?: games.firstOrNull()
                 val idx = games.indexOfFirst { it.gameId == highlighted?.gameId }.coerceAtLeast(0)
                 when (action) {
-                    GamepadAction.UP -> if (games.isEmpty() || idx == 0) {
+                    GamepadAction.UP -> if (games.isEmpty() || idx < cols) {
                         coordinator.setPageSearchBarFocused(true); true
                     } else {
-                        coordinator.highlightRaGame(games[idx - 1].gameId); true
+                        coordinator.highlightRaGame(games[(idx - cols).coerceAtLeast(0)].gameId); true
                     }
+                    GamepadAction.DOWN -> if (games.isNotEmpty()) {
+                        coordinator.highlightRaGame(games[(idx + cols).coerceAtMost(games.lastIndex)].gameId); true
+                    } else false
                     GamepadAction.LEFT -> if (games.isNotEmpty()) {
                         coordinator.highlightRaGame(games[(idx - 1).coerceAtLeast(0)].gameId); true
                     } else false
-                    GamepadAction.DOWN, GamepadAction.RIGHT -> if (games.isNotEmpty()) {
+                    GamepadAction.RIGHT -> if (games.isNotEmpty()) {
                         coordinator.highlightRaGame(games[(idx + 1).coerceAtMost(games.lastIndex)].gameId); true
                     } else false
                     GamepadAction.CONFIRM -> highlighted?.let {
@@ -1148,19 +1152,23 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
             }
             RaSubTab.WANT_TO_PLAY -> {
                 val games = ra.filteredWantToPlay
+                val cols = state.coordinator.raGridColumns.coerceAtLeast(1)
                 val highlighted = games.firstOrNull { it.gameId == state.coordinator.highlightedRaGameId }
                     ?: games.firstOrNull()
                 val idx = games.indexOfFirst { it.gameId == highlighted?.gameId }.coerceAtLeast(0)
                 when (action) {
-                    GamepadAction.UP -> if (games.isEmpty() || idx == 0) {
+                    GamepadAction.UP -> if (games.isEmpty() || idx < cols) {
                         coordinator.setPageSearchBarFocused(true); true
                     } else {
-                        coordinator.highlightRaGame(games[idx - 1].gameId); true
+                        coordinator.highlightRaGame(games[(idx - cols).coerceAtLeast(0)].gameId); true
                     }
+                    GamepadAction.DOWN -> if (games.isNotEmpty()) {
+                        coordinator.highlightRaGame(games[(idx + cols).coerceAtMost(games.lastIndex)].gameId); true
+                    } else false
                     GamepadAction.LEFT -> if (games.isNotEmpty()) {
                         coordinator.highlightRaGame(games[(idx - 1).coerceAtLeast(0)].gameId); true
                     } else false
-                    GamepadAction.DOWN, GamepadAction.RIGHT -> if (games.isNotEmpty()) {
+                    GamepadAction.RIGHT -> if (games.isNotEmpty()) {
                         coordinator.highlightRaGame(games[(idx + 1).coerceAtMost(games.lastIndex)].gameId); true
                     } else false
                     GamepadAction.CONFIRM -> highlighted?.let {
@@ -1184,22 +1192,101 @@ private fun InfinityViewModel.handleDownloadsGamepad(
     val downloads = if (coord.selectedDownloadTab == DownloadsFilterTab.MEDIA_SCRAPING) emptyList() else state.downloads
     val selected = downloads.firstOrNull { it.entity.id == coord.selectedDownloadId } ?: downloads.firstOrNull()
     val idx = downloads.indexOfFirst { it.entity.id == selected?.entity?.id }.coerceAtLeast(0)
+    val hasFinished = state.downloads.any {
+        it.statusEnum == DownloadStatus.COMPLETED ||
+            it.statusEnum == DownloadStatus.FAILED ||
+            it.statusEnum == DownloadStatus.CANCELLED
+    } || state.scrapeProgress.items.isNotEmpty()
+    val quickActions = com.infinityfe.app.ui.screens.visibleDownloadsQuickActions(
+        isScraping = state.scrapeProgress.isScraping,
+        hasFinished = hasFinished
+    )
+    val actionFocus = coord.downloadsActionFocusIndex?.coerceIn(0, quickActions.lastIndex)
+
+    if (action == GamepadAction.PREV_PLATFORM || action == GamepadAction.NEXT_PLATFORM) {
+        val tabs = DownloadsFilterTab.entries
+        val delta = if (action == GamepadAction.PREV_PLATFORM) -1 else 1
+        setDownloadTab(tabs[(tabs.indexOf(coord.selectedDownloadTab) + delta).mod(tabs.size)])
+        return true
+    }
+
+    if (actionFocus != null) {
+        return when (action) {
+            GamepadAction.LEFT -> {
+                coordinator.setDownloadsActionFocusIndex((actionFocus - 1).coerceAtLeast(0))
+                true
+            }
+            GamepadAction.RIGHT -> {
+                coordinator.setDownloadsActionFocusIndex((actionFocus + 1).coerceAtMost(quickActions.lastIndex))
+                true
+            }
+            GamepadAction.DOWN -> {
+                if (downloads.isNotEmpty()) {
+                    coordinator.setDownloadsActionFocusIndex(null)
+                    if (coord.selectedDownloadId == null) {
+                        selectDownloadItem(downloads.first().entity.id)
+                    }
+                }
+                true
+            }
+            GamepadAction.BACK -> {
+                coordinator.setDownloadsActionFocusIndex(null)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                when (quickActions[actionFocus]) {
+                    com.infinityfe.app.ui.screens.DownloadsQuickAction.FIND_MISSING_ART -> {
+                        if (!state.scrapeProgress.isScraping && state.allGamesCount > 0) {
+                            triggerBatchScrape(true)
+                        }
+                    }
+                    com.infinityfe.app.ui.screens.DownloadsQuickAction.REFRESH_ALL_ART -> {
+                        if (!state.scrapeProgress.isScraping && state.allGamesCount > 0) {
+                            triggerBatchScrape(false)
+                        }
+                    }
+                    com.infinityfe.app.ui.screens.DownloadsQuickAction.STOP_ART_SEARCH -> {
+                        cancelBatchScrape()
+                    }
+                    com.infinityfe.app.ui.screens.DownloadsQuickAction.CLEAR_FINISHED -> {
+                        clearFinishedDownloads()
+                        clearScrapeHistory()
+                        coordinator.setDownloadsActionFocusIndex(null)
+                    }
+                }
+                true
+            }
+            else -> true
+        }
+    }
 
     return when (action) {
-        GamepadAction.PREV_PLATFORM, GamepadAction.NEXT_PLATFORM -> {
-            val tabs = DownloadsFilterTab.entries
-            val delta = if (action == GamepadAction.PREV_PLATFORM) -1 else 1
-            setDownloadTab(tabs[(tabs.indexOf(coord.selectedDownloadTab) + delta).mod(tabs.size)])
+        GamepadAction.UP -> {
+            if (downloads.isEmpty() || idx <= 0) {
+                coordinator.setDownloadsActionFocusIndex(0)
+            } else {
+                selectDownloadItem(downloads[idx - 1].entity.id)
+            }
             true
         }
-        GamepadAction.UP, GamepadAction.LEFT -> if (downloads.isNotEmpty()) {
-            selectDownloadItem(downloads[(idx - 1).coerceAtLeast(0)].entity.id)
+        GamepadAction.LEFT -> {
+            if (downloads.isEmpty()) {
+                coordinator.setDownloadsActionFocusIndex(0)
+            } else if (idx > 0) {
+                selectDownloadItem(downloads[idx - 1].entity.id)
+            } else {
+                coordinator.setDownloadsActionFocusIndex(0)
+            }
             true
-        } else false
-        GamepadAction.DOWN, GamepadAction.RIGHT -> if (downloads.isNotEmpty()) {
-            selectDownloadItem(downloads[(idx + 1).coerceAtMost(downloads.lastIndex)].entity.id)
+        }
+        GamepadAction.DOWN, GamepadAction.RIGHT -> {
+            if (downloads.isEmpty()) {
+                coordinator.setDownloadsActionFocusIndex(0)
+            } else {
+                selectDownloadItem(downloads[(idx + 1).coerceAtMost(downloads.lastIndex)].entity.id)
+            }
             true
-        } else false
+        }
         GamepadAction.CONFIRM -> selected?.let { entry ->
             when (entry.statusEnum) {
                 DownloadStatus.COMPLETED -> entry.entity.localGameId?.let { launchLocalGameById(it) }

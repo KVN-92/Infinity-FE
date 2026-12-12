@@ -88,4 +88,60 @@ class DeviceTelemetryMonitorTest {
         assertEquals(TelemetryThermalLevel.WARM, classifyRamThermalLevel(5.6f, 8.0f))
         assertEquals(TelemetryThermalLevel.HOT, classifyRamThermalLevel(7.2f, 8.0f))
     }
+
+    @Test
+    fun companionTelemetryMaskGatesSensorPollingAndEmptyMaskStopsAllSensors() {
+        val allOff = CompanionTelemetryMask(
+            showTemp = false,
+            showFan = false,
+            showCpu = false,
+            showGpu = false,
+            showPower = false,
+            showRam = false
+        )
+        assertFalse(allOff.hasAnyEnabled)
+        assertTrue(CompanionTelemetryMask().hasAnyEnabled)
+        assertTrue(allOff.copy(showTemp = true).hasAnyEnabled)
+        assertTrue(allOff.copy(showRam = true).hasAnyEnabled)
+    }
+
+    @Test
+    fun buildCompanionTelemetrySlotsUsesDedicated6ColorPaletteAndFlagsHotOnlyWhenHot() {
+        val sample = CompanionHardwareTelemetry(
+            tempCelsius = 74f,    // HOT
+            fanPercent = 45,      // COOL/WARM
+            cpuClockGhz = 2.15f,  // WARM
+            gpuClockMhz = 700,    // HOT
+            powerWatts = 7.4f,    // WARM
+            ramUsedGb = 4.2f,     // COOL
+            ramTotalGb = 12.0f
+        )
+        val slots = com.infinityfe.app.ui.components.buildCompanionTelemetrySlots(sample)
+        assertEquals(listOf("temp", "fan", "cpu", "gpu", "pwr", "ram"), slots.map { it.id })
+        assertEquals(
+            listOf(
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.TempCoral,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.FanCyan,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.CpuViolet,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.GpuPink,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.PowerAmber,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.RamEmerald
+            ),
+            slots.map { it.statColor }
+        )
+        assertTrue(slots[0].isHot)
+        assertFalse(slots[1].isHot)
+        assertFalse(slots[2].isHot)
+        assertTrue(slots[3].isHot)
+        assertFalse(slots[4].isHot)
+        assertFalse(slots[5].isHot)
+
+        // Null / disabled sensors are cleanly omitted without placeholders
+        val partial = com.infinityfe.app.ui.components.buildCompanionTelemetrySlots(
+            CompanionHardwareTelemetry(tempCelsius = 48f, ramUsedGb = 5.0f, ramTotalGb = 12.0f)
+        )
+        assertEquals(listOf("temp", "ram"), partial.map { it.id })
+        assertFalse(partial[0].isHot)
+        assertFalse(partial[1].isHot)
+    }
 }

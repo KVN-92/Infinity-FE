@@ -41,6 +41,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -336,19 +337,28 @@ private fun StorageAndFoldersMenu(
         }
     )
 
+    val secondaryRomRootDisplay = remember(uiState.settings.secondaryRomRootPath, uiState.settings.secondaryRomRootTreeUri) {
+        formatReadableStoragePath(
+            uiState.settings.secondaryRomRootPath,
+            uiState.settings.secondaryRomRootTreeUri,
+            "Not configured (optional)"
+        )
+    }
+    val hasSecondaryRom = uiState.settings.hasSecondaryRomRoot
+
     val fPickRom = focusScope.item(
         "lib_rom_root", 20,
         meta = FocusedSettingsItemMeta(
             key = "lib_rom_root",
-            title = "Main Games Folder",
-            description = "Pick your main games folder (containing console folders like snes, gba, or ps2) using your device's folder picker.",
+            title = "Primary Games Folder (Folder 1)",
+            description = "Pick your main games folder (recommended for internal storage and demanding systems like PS2, GameCube, or Switch).",
             currentValue = romRootDisplay,
             kind = SettingsControlKind.ACTION,
             confirmLabel = "Browse"
         )
     ) { actions.onPickRomRootTree() }
     ConsoleActionRow(
-        title = "Main Games Folder",
+        title = "Primary Games Folder (Folder 1)",
         subtitle = romRootDisplay,
         valueBadge = if (uiState.settings.romRootPath != null || uiState.settings.romRootTreeUri != null) "Set" else "Not Set",
         icon = Icons.Rounded.FolderOpen,
@@ -360,6 +370,101 @@ private fun StorageAndFoldersMenu(
         },
         modifier = Modifier.testTag("pick_rom_folder_button")
     )
+
+    val confirmClearSecondaryRom = {
+        onRequestConfirm(
+            SettingsConfirmRequest(
+                title = "Clear Optional 2nd Games Folder",
+                message = "Remove the 2nd ROM folder from library scans? None of your ROM files will be deleted, and RomM downloads will return to Folder 1.",
+                confirmLabel = "Clear Folder 2",
+                isDestructive = false,
+                onConfirm = actions.onClearSecondaryRomRoot
+            )
+        )
+    }
+
+    val fPickSecondaryRom = focusScope.item(
+        "lib_secondary_rom_root", 24,
+        meta = FocusedSettingsItemMeta(
+            key = "lib_secondary_rom_root",
+            title = "Optional 2nd Games Folder (Folder 2)",
+            description = "Add an optional second ROM folder — ideal for keeping lighter retro libraries on your SD card while demanding games stay on fast internal storage.",
+            currentValue = secondaryRomRootDisplay,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Browse",
+            secondaryLabel = if (hasSecondaryRom) "Clear" else null
+        ),
+        onSecondary = if (hasSecondaryRom) confirmClearSecondaryRom else null
+    ) { actions.onPickSecondaryRomRootTree() }
+    ConsoleActionRow(
+        title = "Optional 2nd Games Folder (Folder 2)",
+        subtitle = secondaryRomRootDisplay,
+        valueBadge = if (hasSecondaryRom) "Active" else "Optional",
+        icon = Icons.Rounded.SdStorage,
+        isFocused = fPickSecondaryRom,
+        actionBadgeLabel = "${glyphs.confirm} Browse",
+        secondaryBadgeLabel = if (hasSecondaryRom) "${glyphs.favorite} Clear" else null,
+        onClick = {
+            actions.onTouchInput()
+            actions.onPickSecondaryRomRootTree()
+        },
+        modifier = Modifier.testTag("pick_secondary_rom_folder_button")
+    )
+
+    if (hasSecondaryRom) {
+        val fClearSecondary = focusScope.item(
+            "lib_secondary_rom_clear", 25,
+            meta = FocusedSettingsItemMeta(
+                key = "lib_secondary_rom_clear",
+                title = "Clear 2nd Games Folder",
+                description = "Unlinks your optional second ROM folder without deleting any files. RomM downloads automatically return to Primary Folder 1.",
+                currentValue = secondaryRomRootDisplay,
+                kind = SettingsControlKind.ACTION,
+                confirmLabel = "Clear"
+            )
+        ) { confirmClearSecondaryRom() }
+        ConsoleActionRow(
+            title = "Clear 2nd Games Folder",
+            subtitle = "Unlink Folder 2 anytime and keep only your Primary Games Folder",
+            icon = Icons.Rounded.Clear,
+            isFocused = fClearSecondary,
+            actionBadgeLabel = "${glyphs.confirm} Clear",
+            onClick = {
+                actions.onTouchInput()
+                confirmClearSecondaryRom()
+            },
+            modifier = Modifier.testTag("clear_secondary_rom_folder_button")
+        )
+
+        val targetSlot = uiState.settings.effectiveRommDownloadSlot
+        val targetSlotLabel = if (targetSlot == 2) "Secondary Folder 2" else "Primary Folder 1"
+        val toggleTargetSlot = {
+            actions.onSetRommDownloadTargetSlot(if (targetSlot == 2) 1 else 2)
+        }
+        val fRommTarget = focusScope.item(
+            "lib_romm_download_target", 27,
+            meta = FocusedSettingsItemMeta(
+                key = "lib_romm_download_target",
+                title = "RomM Download Destination",
+                description = "Choose whether newly downloaded RomM games save into Primary Folder 1 (internal) or Secondary Folder 2 (SD card).",
+                currentValue = targetSlotLabel,
+                kind = SettingsControlKind.STEPPER,
+                confirmLabel = "Switch"
+            ),
+            onStep = { toggleTargetSlot() }
+        ) { toggleTargetSlot() }
+        ConsoleStepperRow(
+            title = "RomM Download Destination",
+            subtitle = "Where RomM saves downloaded ROMs when both folders are active",
+            currentValue = targetSlotLabel,
+            isFocused = fRommTarget,
+            onStep = {
+                actions.onTouchInput()
+                toggleTargetSlot()
+            },
+            modifier = Modifier.testTag("romm_download_target_stepper")
+        )
+    }
 
     val confirmClearMedia = {
         onRequestConfirm(
@@ -1089,6 +1194,104 @@ private fun InGameCompanionMenu(
         isFocused = fDimOled,
         confirmGlyph = glyphs.confirm
     )
+
+    val isDualScreenMode = uiState.settings.screenMode != com.infinityfe.app.data.prefs.ScreenMode.FORCE_SINGLE
+    if (isDualScreenMode) {
+        val telemetryMasterOn = uiState.settings.companionTelemetryBarEnabled
+        ConsoleSettingsSectionHeader(
+            title = "Display 1 Hardware Telemetry Bar",
+            subtitle = if (telemetryMasterOn) {
+                "1-second live readings at top of bottom screen • Toggle individual stats below"
+            } else {
+                "Off — all hardware sensor polling is completely shut down to save battery"
+            }
+        )
+        val fTeleMaster = focusScope.item(
+            "disp_companion_telemetry_master", 40,
+            meta = FocusedSettingsItemMeta(
+                key = "disp_companion_telemetry_master",
+                title = "Show Hardware Telemetry Bar",
+                description = "Shows enlarged color-coded Temp, Fan, CPU, GPU, Wattage, and RAM tiles on the bottom screen every second. Turning this off stops all sensor polling completely.",
+                currentValue = if (telemetryMasterOn) "Enabled" else "Off (Zero Polling)",
+                kind = SettingsControlKind.TOGGLE,
+                confirmLabel = "Toggle"
+            )
+        ) { actions.onSetCompanionTelemetryBarEnabled(!telemetryMasterOn) }
+        ConsoleToggleRow(
+            title = "Show Hardware Telemetry Bar",
+            subtitle = if (telemetryMasterOn) "Live 1s hardware stats at top of bottom screen" else "Sensor polling fully stopped to conserve battery",
+            checked = telemetryMasterOn,
+            onCheckedChange = {
+                actions.onTouchInput()
+                actions.onSetCompanionTelemetryBarEnabled(it)
+            },
+            isFocused = fTeleMaster,
+            confirmGlyph = glyphs.confirm,
+            modifier = Modifier.testTag("companion_telemetry_master_toggle")
+        )
+
+        if (telemetryMasterOn) {
+            val metricRows = listOf(
+                Triple(
+                    com.infinityfe.app.data.prefs.CompanionTelemetryMetric.TEMP,
+                    "Temperature (Coral)" to "Live SoC / battery thermal readout with hot-border pulse",
+                    uiState.settings.companionTelemetryShowTemp
+                ),
+                Triple(
+                    com.infinityfe.app.data.prefs.CompanionTelemetryMetric.FAN,
+                    "Fan Speed (Cyan)" to "Active handheld cooling fan percentage when readable",
+                    uiState.settings.companionTelemetryShowFan
+                ),
+                Triple(
+                    com.infinityfe.app.data.prefs.CompanionTelemetryMetric.CPU,
+                    "CPU Clock (Violet)" to "Peak active processor core frequency in GHz",
+                    uiState.settings.companionTelemetryShowCpu
+                ),
+                Triple(
+                    com.infinityfe.app.data.prefs.CompanionTelemetryMetric.GPU,
+                    "GPU Clock (Pink)" to "Live graphics processor clock frequency in MHz",
+                    uiState.settings.companionTelemetryShowGpu
+                ),
+                Triple(
+                    com.infinityfe.app.data.prefs.CompanionTelemetryMetric.POWER,
+                    "Wattage (Amber)" to "Real-time system power draw in watts",
+                    uiState.settings.companionTelemetryShowPower
+                ),
+                Triple(
+                    com.infinityfe.app.data.prefs.CompanionTelemetryMetric.RAM,
+                    "RAM Usage (Emerald)" to "Live memory consumption in GB against total RAM",
+                    uiState.settings.companionTelemetryShowRam
+                )
+            )
+            metricRows.forEachIndexed { idx, (metric, copy, isOn) ->
+                val (label, sub) = copy
+                val key = "disp_companion_telemetry_${metric.name.lowercase()}"
+                val fMetric = focusScope.item(
+                    key, 41 + idx,
+                    meta = FocusedSettingsItemMeta(
+                        key = key,
+                        title = label,
+                        description = "$sub. Turning an individual stat off skips reading its kernel sensor.",
+                        currentValue = if (isOn) "Visible" else "Hidden",
+                        kind = SettingsControlKind.TOGGLE,
+                        confirmLabel = "Toggle"
+                    )
+                ) { actions.onSetCompanionTelemetryMetricEnabled(metric, !isOn) }
+                ConsoleToggleRow(
+                    title = label,
+                    subtitle = sub,
+                    checked = isOn,
+                    onCheckedChange = {
+                        actions.onTouchInput()
+                        actions.onSetCompanionTelemetryMetricEnabled(metric, it)
+                    },
+                    isFocused = fMetric,
+                    confirmGlyph = glyphs.confirm,
+                    modifier = Modifier.testTag("companion_telemetry_toggle_${metric.name.lowercase()}")
+                )
+            }
+        }
+    }
 }
 
 @Composable

@@ -101,9 +101,35 @@ fun DownloadsNavigatorPane(
     val downloads = uiState.downloads
     val scrape = uiState.scrapeProgress
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
+    val actionFocusIdx = uiState.coordinator.downloadsActionFocusIndex
 
     val showDownloads = activeTab == DownloadsFilterTab.ALL || activeTab == DownloadsFilterTab.ROM_DOWNLOADS
     val showScraping = activeTab == DownloadsFilterTab.ALL || activeTab == DownloadsFilterTab.MEDIA_SCRAPING
+
+    val hasFinished = remember(downloads, scrape.items) {
+        downloads.any {
+            it.statusEnum == DownloadStatus.COMPLETED ||
+                it.statusEnum == DownloadStatus.FAILED ||
+                it.statusEnum == DownloadStatus.CANCELLED
+        } || scrape.items.isNotEmpty()
+    }
+    val quickActions = remember(scrape.isScraping, hasFinished) {
+        visibleDownloadsQuickActions(isScraping = scrape.isScraping, hasFinished = hasFinished)
+    }
+    val activeDownload = remember(downloads) {
+        downloads.firstOrNull { it.statusEnum == DownloadStatus.DOWNLOADING }
+            ?: downloads.firstOrNull { it.statusEnum == DownloadStatus.QUEUED }
+    }
+    val queuedCount = remember(downloads) {
+        downloads.count { it.statusEnum == DownloadStatus.DOWNLOADING || it.statusEnum == DownloadStatus.QUEUED }
+    }
+    val destinationLabel = remember(uiState.settings.effectiveRommDownloadSlot, uiState.settings.hasSecondaryRomRoot) {
+        if (uiState.settings.effectiveRommDownloadSlot == 2 && uiState.settings.hasSecondaryRomRoot) {
+            "Saving to Folder 2"
+        } else {
+            "Saving to Folder 1"
+        }
+    }
 
     Column(
         modifier = modifier
@@ -130,54 +156,38 @@ fun DownloadsNavigatorPane(
             }
         }
 
-        // Action Bar (Touch mode only)
-        if (!isControllerMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ConsoleOsActionButton(
-                    label = "Find Missing Art",
-                    leadingIcon = Icons.Rounded.AutoAwesome,
-                    accent = accent,
-                    primary = true,
-                    compact = true,
-                    enabled = !scrape.isScraping && uiState.allGamesCount > 0,
-                    onClick = { onTriggerBatchScrape(true) }
-                )
-                ConsoleOsActionButton(
-                    label = "Refresh All Art",
-                    accent = accent,
-                    primary = false,
-                    compact = true,
-                    enabled = !scrape.isScraping && uiState.allGamesCount > 0,
-                    onClick = { onTriggerBatchScrape(false) }
-                )
-                if (scrape.isScraping) {
-                    ConsoleOsActionButton(
-                        label = "Stop Art Search",
-                        accent = InfinityColors.Danger,
-                        primary = false,
-                        compact = true,
-                        onClick = onCancelBatchScrape
-                    )
-                } else if (downloads.any { it.statusEnum in listOf(DownloadStatus.COMPLETED, DownloadStatus.FAILED, DownloadStatus.CANCELLED) } || scrape.items.isNotEmpty()) {
-                    ConsoleOsActionButton(
-                        label = "Clear Finished",
-                        leadingIcon = Icons.Rounded.ClearAll,
-                        accent = accent,
-                        primary = false,
-                        compact = true,
-                        onClick = {
-                            onClearFinishedDownloads()
-                            onClearScrapeHistory()
-                        }
-                    )
+        // Always-Visible Quick Action Bar (both controller and touch)
+        DownloadsQuickActionBar(
+            actions = quickActions,
+            focusedActionIndex = if (isControllerMode) actionFocusIdx else null,
+            isScraping = scrape.isScraping,
+            canScrape = uiState.allGamesCount > 0,
+            destinationLabel = destinationLabel,
+            accent = accent,
+            onInvokeAction = { action ->
+                when (action) {
+                    DownloadsQuickAction.FIND_MISSING_ART -> onTriggerBatchScrape(true)
+                    DownloadsQuickAction.REFRESH_ALL_ART -> onTriggerBatchScrape(false)
+                    DownloadsQuickAction.STOP_ART_SEARCH -> onCancelBatchScrape()
+                    DownloadsQuickAction.CLEAR_FINISHED -> {
+                        onClearFinishedDownloads()
+                        onClearScrapeHistory()
+                    }
                 }
             }
+        )
+
+        // Split Active Transfer Hero Card on top (ROM Download + Artwork Scrape)
+        val showHeroDownload = showDownloads && activeDownload != null
+        val showHeroScrape = showScraping && scrape.isScraping
+        if (showHeroDownload || showHeroScrape) {
+            DownloadsActiveHeroSection(
+                activeDownload = if (showHeroDownload) activeDownload else null,
+                queuedCount = queuedCount,
+                scrape = if (showHeroScrape) scrape else scrape.copy(isScraping = false),
+                authHeader = uiState.rommState.authHeader,
+                accent = accent
+            )
         }
 
         val hasAnyContent = (showDownloads && downloads.isNotEmpty()) ||
@@ -247,7 +257,7 @@ fun DownloadsNavigatorPane(
                     if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) {
                         item(key = "header_dl") {
                             Text(
-                                text = "Game Downloads (${deduplicatedDownloads.size})",
+                                text = "Queue & History (${deduplicatedDownloads.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = InfinityColors.TextPrimary,
                                 fontWeight = FontWeight.Bold
@@ -261,7 +271,7 @@ fun DownloadsNavigatorPane(
                             DownloadRowCard(
                                 entry = entry,
                                 authHeader = uiState.rommState.authHeader,
-                                isSelected = entry.entity.id == selectedDlId,
+                                isSelected = entry.entity.id == selectedDlId && actionFocusIdx == null,
                                 isControllerMode = isControllerMode,
                                 onSelect = { onSelectDownload(entry.entity.id) },
                                 onCancel = { onCancelDownload(entry.entity.id) },
@@ -406,16 +416,33 @@ fun DownloadsTopShowcasePane(
         }
 
         // Destination Info Card
+        val resolvedDest = remember(
+            uiState.settings.romRootPath,
+            uiState.settings.romRootTreeUri,
+            uiState.settings.secondaryRomRootPath,
+            uiState.settings.secondaryRomRootTreeUri,
+            uiState.settings.rommDownloadTargetSlot
+        ) {
+            com.infinityfe.app.downloads.resolveRommDownloadRoot(uiState.settings)
+        }
         InfinityCard(
             accent = accent,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Where Downloaded Games Are Saved", style = MaterialTheme.typography.labelMedium, color = InfinityColors.TextMuted)
                 Text(
-                    text = uiState.settings.romRootPath
-                        ?: uiState.settings.romRootTreeUri
+                    text = if (uiState.settings.effectiveRommDownloadSlot == 2) {
+                        "Where Downloaded Games Are Saved (Folder 2)"
+                    } else {
+                        "Where Downloaded Games Are Saved (Folder 1)"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = InfinityColors.TextMuted
+                )
+                Text(
+                    text = resolvedDest.first
+                        ?: resolvedDest.second
                         ?: "App Storage (sorted into console folders)",
                     style = MaterialTheme.typography.bodyLarge,
                     color = InfinityColors.TextPrimary,

@@ -9,12 +9,13 @@ import com.infinityfe.app.ui.input.ButtonGlyphLabels
 data class PlainEnglishGuide(
     val headline: String,
     val explanation: String,
+    val whyItHelps: String? = null,
     val tip: String? = null
 )
 
 /**
- * Translates any focused Settings category, subcategory, or control item into clear,
- * everyday English for the 3.92" Bottom Companion Settings Guide.
+ * Translates any focused Settings category, subcategory, or control item into rich,
+ * everyday English (what it does, why it helps, and a quick tip) for the 3.92" Companion Settings Guide.
  */
 fun plainEnglishGuideFor(
     category: SettingsCategory,
@@ -30,19 +31,24 @@ fun plainEnglishGuideFor(
             ?: friendlyExplanationForSubcategory(subcategory)
             ?: friendlyExplanationForCategory(category)
 
+        val whyHelps = friendlyWhyItHelpsForSettingKey(focusedMeta.key)
+            ?: friendlyWhyItHelpsForSubcategory(subcategory)
+            ?: friendlyWhyItHelpsForCategory(category)
+
         val tip = focusedMeta.hint ?: when {
-            isEditingText -> "Type using the on-screen keyboard, then press Next/Done or ${glyphs.back} to close."
+            isEditingText -> "Type with the keyboard, then press Done or ${glyphs.back} to close."
             focusedMeta.opensSubpage -> "Press ${glyphs.confirm} to open this settings menu."
             focusedMeta.kind == SettingsControlKind.TEXT_FIELD -> "Press ${glyphs.confirm} to open the keyboard and edit."
-            focusedMeta.kind == SettingsControlKind.STEPPER -> "Press Left or Right on the D-pad (or ${glyphs.confirm}) to switch options."
-            focusedMeta.kind == SettingsControlKind.TOGGLE -> "Press ${glyphs.confirm} to turn this on or off."
-            focusedMeta.kind == SettingsControlKind.ACTION -> "Press ${glyphs.confirm} to run this action."
+            focusedMeta.kind == SettingsControlKind.STEPPER -> "Use Left / Right on the D-pad or ${glyphs.confirm} to switch choices."
+            focusedMeta.kind == SettingsControlKind.TOGGLE -> "Press ${glyphs.confirm} to switch this option on or off."
+            focusedMeta.kind == SettingsControlKind.ACTION -> "Press ${glyphs.confirm} to run this right away."
             else -> null
         }
 
         return PlainEnglishGuide(
             headline = focusedMeta.title,
             explanation = friendly,
+            whyItHelps = whyHelps,
             tip = tip
         )
     }
@@ -56,6 +62,7 @@ fun plainEnglishGuideFor(
         return PlainEnglishGuide(
             headline = subcategory.label,
             explanation = friendlyExplanationForSubcategory(subcategory) ?: subcategory.description,
+            whyItHelps = friendlyWhyItHelpsForSubcategory(subcategory),
             tip = "Press ${glyphs.confirm} to adjust settings, or ${glyphs.back} to go back.$filterTip"
         )
     }
@@ -63,184 +70,266 @@ fun plainEnglishGuideFor(
     return PlainEnglishGuide(
         headline = category.label,
         explanation = friendlyExplanationForCategory(category),
+        whyItHelps = friendlyWhyItHelpsForCategory(category),
         tip = "Press ${glyphs.confirm} to open ${category.label}, or ${glyphs.search} to search."
     )
 }
 
 fun friendlyExplanationForCategory(category: SettingsCategory): String = when (category) {
     SettingsCategory.LIBRARY ->
-        "Choose where your games and covers live, scan for newly added games, show hidden games, and back up your setup."
+        "Choose where your games and covers live, link an optional 2nd SD folder, scan for newly added titles, and back up your setup."
     SettingsCategory.DISPLAY ->
-        "Set up two-screen or single-screen layouts, swap Top and Bottom screens, tune pure black battery saving, and pin bottom bar shortcuts."
+        "Control dual-screen or single-screen layouts, swap Top and Bottom screens, customize the live hardware telemetry bar, and pin bottom dock shortcuts."
     SettingsCategory.ACCOUNTS ->
-        "Connect your personal home game server, track online game achievements, test cover & banner logins, and download missing artwork."
+        "Connect your personal RomM game server, track RetroAchievements trophies, verify artwork scrapers, and fetch missing covers."
     SettingsCategory.EMULATORS ->
-        "Match game players to your consoles, organize Android games and custom folders, turn on phone permissions, and set your main Home screen."
+        "Match emulators to every console, organize Android games into custom shelves, grant permissions, and set Infinity as your Home screen."
     SettingsCategory.CONTROLS ->
-        "Pick your controller button icons, adjust menu sound & ambient music volume, tune vibration and thumbstick drift protection, or customize page colors."
+        "Pick your controller button icons, tune menu sounds and ambient music, dial out stick drift, and personalize accent colors."
     SettingsCategory.ABOUT ->
-        "View your app version, game and play time totals, battery and screen health, and filter or save safe activity logs in one place."
+        "Check your app version, game and play-time totals, live battery and screen diagnostics, and export password-free activity logs."
+}
+
+fun friendlyWhyItHelpsForCategory(category: SettingsCategory): String = when (category) {
+    SettingsCategory.LIBRARY ->
+        "Keeps demanding consoles on fast internal storage while merging lighter SD libraries into one seamless shelf."
+    SettingsCategory.DISPLAY ->
+        "Tailors both screens to your exact handheld playstyle while stretching OLED battery life."
+    SettingsCategory.ACCOUNTS ->
+        "Unlocks one-tap game downloads, rich high-res box art, and live trophy tracking right inside your library."
+    SettingsCategory.EMULATORS ->
+        "Ensures every game launches cleanly into the right core or standalone player on the very first tap."
+    SettingsCategory.CONTROLS ->
+        "Makes navigation feel native to your gamepad with crisp audio cues and zero accidental drift."
+    SettingsCategory.ABOUT ->
+        "Gives you an instant health check and safe diagnostic logs whenever you want to troubleshoot."
 }
 
 fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String? = when (subcategory) {
-    // 1. Games & Storage
     SettingsSubcategory.STORAGE_AND_FOLDERS ->
-        "Pick your main games folder and downloaded covers folder, allow Full Folder Access for fast scanning, and match standard console subfolders."
+        "Pick your Primary Games Folder, optionally link a 2nd ROM Folder on SD, choose where RomM saves downloads, and set your artwork folder."
     SettingsSubcategory.PLATFORM_FOLDERS ->
-        "Pick a separate folder for any individual console that keeps its games outside your main games folder."
+        "Assign a dedicated folder to any individual console whose games live outside your main ROM folders."
     SettingsSubcategory.LIBRARY_SCANNING ->
-        "Run a quick check for newly added games, run a full check across every game folder, or reveal hidden games."
+        "Run a fast incremental scan for newly added ROMs, a full rescan of all folders, or reveal hidden games."
     SettingsSubcategory.BACKUP_AND_RESTORE ->
-        "Save or restore a backup file of your settings, game lists, bottom bar shortcuts, and custom player picks while keeping passwords off the file."
-
-    // 2. Screens & Dock
+        "Export or restore a safe backup of your settings, game lists, bottom dock shortcuts, and emulator picks without saving passwords."
     SettingsSubcategory.DISPLAY_MODE ->
-        "Switch between Dual-Screen and Single-Screen layouts, swap Top and Bottom screens, or wake up the bottom companion screen."
+        "Switch between Dual-Screen and Single-Screen layouts, swap Top and Bottom displays, or wake the bottom screen."
     SettingsSubcategory.IN_GAME_COMPANION ->
-        "Show your play timer and game notes on the Bottom screen while playing, start pure black to save battery, or hand over to two-screen games."
+        "Control the bottom screen while playing — play timer, game notes, pure-black OLED mode, and the 1-second Hardware Telemetry Bar."
     SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
-        "Turn on Auto-Hide for the bottom shortcut bar, pick 2 to 6 shortcut spots, and pin your favorite apps."
-
-    // 3. Online & Artwork
+        "Configure auto-hide for the bottom shortcut dock, choose 2 to 6 quick-launch slots, and pin your favorite apps."
     SettingsSubcategory.ROMM_ACCOUNT ->
-        "Connect and test your personal RomM game server, auto-download covers after downloads finish, or clear finished download history."
+        "Connect your personal RomM game server, auto-fetch covers after downloads complete, or clear finished download history."
     SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT ->
-        "Sign in and test your RetroAchievements account to track online game trophies, total points, and your Want-to-Play list."
+        "Sign in to RetroAchievements to track masteries, total points, hardcore unlocks, and your Want-to-Play list."
     SettingsSubcategory.ARTWORK_SCRAPERS ->
-        "Connect and test ScreenScraper or SteamGridDB logins for richer game summaries, wide hero banners, and clear logos."
+        "Link ScreenScraper or SteamGridDB credentials to download high-res covers, wide hero banners, and game descriptions."
     SettingsSubcategory.ARTWORK_AND_SCRAPING ->
-        "Download missing box art in the background, refresh all artwork, or auto-load covers already saved inside your game folders."
-
-    // 4. Players & Android
+        "Fetch missing box art in the background, refresh existing artwork, or auto-load local media stored beside your ROMs."
     SettingsSubcategory.EMULATOR_AUTO_SETUP ->
-        "Automatically match installed game players to your consoles, warn before closing paused games on a switch, control two-screen handoff, or reset manual picks."
+        "Auto-detect installed RetroArch cores and standalone emulators, confirm game switches, or reset custom emulator overrides."
     SettingsSubcategory.MANAGE_ALL_EMULATORS ->
-        "Browse every console in a clean two-column list with filter tabs and search to pick which player opens each system."
+        "Browse every console in a clean two-column list with filters and search to pick the exact player for each system."
     SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS ->
-        "Create color-coded folders for your Android apps on your main console shelf, pin Android games, or hide apps you skip."
+        "Create color-coded shelves for your Android apps, pin favorite Android games, or hide utility apps from your main shelf."
     SettingsSubcategory.SYSTEM_PERMISSIONS ->
-        "Make Infinity your main Home screen and allow device permissions for fast folder reading, playtime tracking, alerts, and background reliability."
-
-    // 5. Controls & Look
+        "Set Infinity as your default Home launcher and enable permissions for fast scanning, playtime tracking, and smooth background sync."
     SettingsSubcategory.CONTROLLER_MAPPING ->
-        "Choose Xbox, PlayStation, Nintendo, or plain button icons, swap physical Confirm and Back buttons, adjust menu sound & ambient music sliders, and toggle vibration."
+        "Select Xbox, PlayStation, Nintendo, or plain button icons, swap Confirm and Back, tune audio sliders, and toggle haptics."
     SettingsSubcategory.ANALOG_SENSITIVITY ->
-        "Adjust how far the left thumbstick must move before the highlight responds, preventing unwanted stick drift."
+        "Adjust how far the left analog stick must tilt before moving focus so worn or sensitive sticks never drift."
     SettingsSubcategory.APPEARANCE_AND_THEME ->
-        "Choose between separate colors for each of the 5 main pages, one unified color theme everywhere, and soft cover-art background glow."
+        "Choose between 5-Color Page Mode or one unified accent color everywhere, plus soft ambient glow pulled from box art."
     SettingsSubcategory.SETUP_WIZARD_RESET ->
-        "Restore default starting folder paths and run the 7-step startup setup guide again from Step 1."
-
-    // 6. About & Activity Logs
+        "Restore default folder settings and relaunch the 7-step Startup Wizard from Step 1."
     SettingsSubcategory.ABOUT_OVERVIEW ->
-        "View your app version, library totals, and live device health, or filter and save password-free activity reports."
+        "Inspect app version, library totals, live device telemetry, and export scrubbed diagnostic logs."
+    null -> null
+}
 
+fun friendlyWhyItHelpsForSubcategory(subcategory: SettingsSubcategory?): String? = when (subcategory) {
+    SettingsSubcategory.STORAGE_AND_FOLDERS ->
+        "Lets you keep demanding PS2/Switch titles on fast internal storage while storing big retro collections on your SD card."
+    SettingsSubcategory.PLATFORM_FOLDERS ->
+        "Ideal when one system (like PS2 or Switch) lives in a custom directory outside your usual ROM tree."
+    SettingsSubcategory.LIBRARY_SCANNING ->
+        "Incremental scans finish in seconds by skipping unchanged files, keeping your library fresh without waiting."
+    SettingsSubcategory.BACKUP_AND_RESTORE ->
+        "Makes migrating devices or recovering your exact setup effortless in a single tap."
+    SettingsSubcategory.DISPLAY_MODE ->
+        "Adapts immediately whether you are playing dual-screen on Thor or single-screen docked."
+    SettingsSubcategory.IN_GAME_COMPANION ->
+        "Keeps live thermals, play time, and notes handy on Display 1—or shuts polling off completely when you want maximum battery."
+    SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
+        "Puts Discord, guides, or utility apps one thumb tap away on the bottom screen without leaving your game."
+    SettingsSubcategory.ROMM_ACCOUNT ->
+        "Streamlines downloading games directly from your home server straight into the right console folder."
+    SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT ->
+        "Helps you plan missable trophies and easiest next unlocks right inside your frontend."
+    SettingsSubcategory.ARTWORK_SCRAPERS ->
+        "Turns plain filenames into a rich cinema shelf with crisp box art, ratings, and synopses."
+    SettingsSubcategory.ARTWORK_AND_SCRAPING ->
+        "Fills in blank covers automatically in the background while you keep browsing."
+    SettingsSubcategory.EMULATOR_AUTO_SETUP ->
+        "Saves you from configuring dozens of consoles one by one."
+    SettingsSubcategory.MANAGE_ALL_EMULATORS ->
+        "Gives you full per-system control when you prefer a specific standalone app over a core."
+    SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS ->
+        "Keeps native Android games right alongside your retro consoles without cluttering the shelf."
+    SettingsSubcategory.SYSTEM_PERMISSIONS ->
+        "Unlocks full-speed POSIX scanning and reliable dual-screen handoff every time you press Home."
+    SettingsSubcategory.CONTROLLER_MAPPING ->
+        "Matches on-screen glyphs to the exact buttons printed on your handheld."
+    SettingsSubcategory.ANALOG_SENSITIVITY ->
+        "Stops phantom scrolling if your thumbstick rests slightly off-center."
+    SettingsSubcategory.APPEARANCE_AND_THEME ->
+        "Gives every page an unmistakable color identity or a sleek uniform look."
+    SettingsSubcategory.SETUP_WIZARD_RESET ->
+        "Handy whenever you move your ROM card or want a fresh guided setup."
+    SettingsSubcategory.ABOUT_OVERVIEW ->
+        "Helps verify hardware health and gather clean logs if anything ever misbehaves."
     null -> null
 }
 
 fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "lib_rom_root" ->
-        "Pick the main folder that holds all of your console subfolders (for example, a Games folder on your memory card)."
+        "Pick your primary folder containing console subfolders (like ps2, gc, snes, gba). Primary Folder 1 always takes priority if duplicate filenames exist."
+    key == "lib_secondary_rom_root" ->
+        "Pick an optional second ROM folder. Both folders merge seamlessly into one unified console library, and duplicates in Folder 2 stay hidden."
+    key == "lib_secondary_rom_clear" ->
+        "Unlinks your optional 2nd ROM folder without touching any files on disk and returns RomM downloads to Primary Folder 1."
+    key == "lib_romm_download_target" ->
+        "Choose whether new RomM game downloads save into Primary Folder 1 (internal) or Secondary Folder 2 (SD card)."
     key == "lib_media_root" ->
-        "Pick where downloaded cover art, screenshots, and logos are saved. If left on Default, artwork stays safely inside the app."
+        "Pick where downloaded box art, banners, and screenshots are saved. Leaving this on Default stores media cleanly inside the app."
     key == "lib_media_clear" ->
         "Switches artwork storage back to the app's built-in folder without deleting files from your memory card."
     key == "lib_sorted_consoles" ->
-        "Automatically checks standard console subfolder names (like snes, gba, nds, gc, and ps2) inside your main games folder."
+        "Automatically detects standard console subfolders (like snes, gba, nds, gc, and ps2) inside your ROM folders."
     key == "lib_all_files" ->
-        "Turns on Full Folder Access so scanning your games and loading saved artwork runs at full speed."
+        "Grants Full Folder Access so scanning your games and loading saved artwork runs at full native speed."
     key == "lib_scan_incremental" ->
         "Quickly checks your folders for newly added or removed games while skipping files that have not changed."
     key == "lib_scan_full" ->
-        "Checks every game and artwork file from scratch. Helpful if you replaced files or added new artwork yourself."
+        "Re-checks every game and artwork file from scratch—ideal if you swapped ROMs or dropped in custom covers."
     key == "lib_auto_import" ->
-        "Automatically loads existing cover art and game descriptions already saved inside your game folders."
+        "Automatically loads existing box art and descriptions already saved inside your game folders."
     key == "lib_show_hidden" ->
-        "Temporarily reveals games you previously hid so you can play or unhide them."
+        "Temporarily reveals games you previously hid so you can launch or unhide them."
     key == "lib_sub_platform_folders" ->
-        "Opens the per-console folder list if any console stores games outside your main games folder."
+        "Opens the per-console folder list for systems stored outside your main ROM folders."
     key == "emu_auto_detect" ->
-        "Checks your device for installed built-in game players first and standalone player apps second, picking clean defaults for each console."
+        "Scans your handheld for RetroArch cores and standalone emulator apps, assigning clean defaults for each console."
     key == "emu_auto_yield" || key == "disp_auto_yield" ->
-        "Automatically hands the Bottom screen over when starting two-screen games like DS, 3DS, or Wii U."
+        "Automatically hands the Bottom screen over when launching native two-screen consoles like DS, 3DS, or Wii U."
     key == "emu_manage_all" ->
-        "Opens a two-column console list with filter tabs and search to choose which game player runs each system."
+        "Opens a two-column console list with filters and search to choose which player opens each system."
     key == "emu_reset_all_overrides" || key == "emu_reset_overrides" ->
-        "Clears custom per-console player picks after asking first so all consoles go back to automatic matching."
+        "Clears custom per-console player overrides after confirming so every console returns to automatic matching."
     key.startsWith("emu_console_") ->
-        "Shows the active game player right on this row. Press Confirm to pick another, or the secondary button to reset."
+        "Shows the active game player on this row. Press Confirm to pick another, or the secondary button to reset."
     key == "disp_screen_mode" ->
-        "Choose Dual-Screen to use both screens together, or Single-Screen to show everything on one display."
+        "Choose Dual-Screen to use both Thor displays together, or Single-Screen to keep everything on one screen."
     key == "disp_swap_screens" ->
-        "Flips roles between the Top and Bottom screens. Hold [Select] for 2 seconds anytime to swap."
+        "Flips roles between Top and Bottom screens. Hold [Y] for 2 seconds anytime to swap on the fly."
     key == "disp_reopen_secondary" || key == "disp_reopen_bottom" ->
-        "Immediately brings back the Bottom companion screen if it was closed or fell asleep."
+        "Immediately wakes and restores the Bottom companion display if it was closed or went to sleep."
     key == "disp_companion_enabled" ->
-        "Shows game notes, play timer, and battery/memory info on the Bottom screen while playing a game on Top."
+        "Shows cover art, play timer, and your personal notes on the Bottom screen while playing a game on Top."
     key == "disp_companion_blackout" ->
-        "Turns the Bottom screen pure black while playing to save battery and protect the screen."
+        "Starts the Bottom screen pure OLED black when a game launches to maximize battery life; double-tap to wake."
+    key == "disp_companion_telemetry_master" ->
+        "Controls the enlarged 1-second hardware telemetry bar across the top of Display 1. Turning it off shuts down sensor polling completely."
+    key.startsWith("disp_companion_telemetry_") ->
+        "Shows or hides this individual color-coded hardware sensor tile on Display 1. Disabled sensors are never polled."
     key == "disp_dynamic_accent" ->
-        "Softly blends colors from the highlighted cover art into the dark background."
+        "Softly blends dominant colors from the focused box art into the OLED ambient backdrop."
     key.startsWith("disp_theme_swatch") || key == "disp_accent_picker" || key.startsWith("disp_theme_preset_") ->
-        "Switches between 5-Color Mode (each main page has its own color) or locks one clean color theme everywhere."
+        "Switch between 5-Color Page Mode (each page has its own color) or lock one unified accent everywhere."
     key == "disp_reset_wizard" ->
-        "Restores starting folder paths and reopens the 7-step setup guide from Step 1 after asking first."
+        "Restores starting folder paths and reopens the 7-step Setup Wizard from Step 1 after confirming."
     key == "about_crash_export" || key == "about_health_export_diag" || key == "diag_export" ->
-        "Saves recorded problems, warnings, and activity notes to a file with passwords and personal keys automatically removed."
+        "Exports warnings, launch traces, and activity logs to a file with all passwords and tokens automatically scrubbed."
     key == "about_crash_clear" || key == "diag_clear" ->
-        "Clears all stored problem, game launch, folder check, and sync notes after asking you to confirm."
+        "Clears all stored diagnostic logs after asking you to confirm."
     key == "about_health_export_backup" || key == "sys_backup_export" || key == "about_export_backup" ->
-        "Saves your settings, game lists, bottom bar shortcuts, and custom picks to a backup file (passwords are left out)."
+        "Saves your settings, game lists, dock shortcuts, and emulator overrides to a portable backup file (no passwords saved)."
     key == "sys_backup_import" ->
-        "Restores your settings, bottom bar shortcuts, game lists, and custom picks from a backup file after asking first."
+        "Restores your settings, dock shortcuts, and custom emulator picks from a saved backup file."
     key == "disp_sub_bottom_dock" || key == "dock_auto_hide" ->
-        "When turned on, the bottom shortcut bar fades out when idle; swipe up or tap the bottom pill to bring it back."
+        "Fades the bottom shortcut dock away after 4 seconds of idle time; swipe up or tap the pill to reveal it."
     key == "dock_slot_count" ->
-        "Choose how many app shortcut circles (2–6) appear next to Apps on the Bottom bar."
+        "Choose how many app shortcut circles (2–6) appear beside Apps on the Bottom dock."
     key == "dock_clear_all" ->
-        "Removes all pinned app shortcuts from the Bottom bar after asking you to confirm."
+        "Clears all pinned app shortcuts from the Bottom dock after confirming."
     key.startsWith("dock_slot_") ->
-        "Opens the App Picker on Top to pin an Android app to this bottom bar spot, or press the secondary button to clear it."
+        "Opens the App Picker on Top to pin an Android app to this dock slot, or press the secondary button to clear it."
     key == "ctrl_glyphs" ->
-        "Switches controller button icons between Xbox, PlayStation, Nintendo, and plain button labels."
+        "Switches button prompts between Xbox, PlayStation, Nintendo, and plain letter icons."
     key == "ctrl_glyph_generation" ->
-        "Selects the exact console era button look (SNES, GameCube, Switch, PlayStation, or Xbox) for on-screen button prompts."
+        "Selects the exact console era button look (SNES, GameCube, Switch, PlayStation, or Xbox) for on-screen prompts."
     key == "ctrl_swap_ab" ->
-        "Swaps your physical Confirm and Back buttons on the controller without changing the icons shown on screen."
+        "Swaps physical Confirm and Back buttons on your controller without changing the icons shown on screen."
     key == "ctrl_haptics" ->
-        "Adds light vibration clicks when moving through menus, turning pages, or starting games."
+        "Adds crisp, subtle vibration ticks when moving focus, switching pages, or launching games."
     key == "ctrl_ui_sound_volume" ->
-        "Adjusts crisp glassy console plucks with a distinct note for Up, Right, Left, and Down plus consistent button taps that stand out clearly over music. Press Confirm to mute or unmute."
+        "Adjusts crisp directional console plucks and button taps that stay clear over ambient music. Press Confirm to mute."
     key == "ctrl_music_volume" ->
-        "Adjusts the 87 BPM warm Rhodes and subtle ripple ambient songs across the Setup Guide and Home Menus. Press Confirm to mute or unmute."
+        "Adjusts the warm Rhodes and subtle ripple ambient soundtrack across the Setup Wizard and Home screens."
     key == "ctrl_home_music" ->
-        "Plays a warm Rhodes, lounge bass, and subtle water-drop ambient groove while browsing games, softens into calm pads inside Settings and popups, and pauses automatically when a game opens."
+        "Plays a calm ambient groove while browsing games, softens inside Settings, and pauses automatically when a game starts."
     key == "ctrl_deadzone" ->
-        "Adjusts how far the left stick must tilt before the highlight moves, helping prevent unwanted drift."
+        "Sets how far the left thumbstick must tilt before focus moves, preventing accidental stick drift."
     key == "romm_connect" ->
-        "Saves your server details right away and tests the live connection to your RomM library."
+        "Saves your server details and verifies a live connection to your RomM library right away."
     key == "romm_disconnect" ->
-        "Signs out of your home game server and clears saved login info after asking first."
+        "Signs out of your RomM server and clears saved login credentials after confirming."
     key == "ra_login" ->
-        "Saves your username and key right away and tests your live RetroAchievements connection."
+        "Saves your username and Web API key and fetches your live RetroAchievements profile right away."
     key == "ra_logout" ->
-        "Signs out of your achievements account and deletes your saved personal key after asking first."
+        "Signs out of RetroAchievements and clears your saved API key after confirming."
     key == "scraper_ss_connect" ->
-        "Saves your ScreenScraper login right away and verifies your account live."
+        "Saves your ScreenScraper login and verifies your credentials live."
     key == "scraper_sgdb_connect" ->
-        "Saves your SteamGridDB API key right away and verifies it live."
+        "Saves your SteamGridDB API key and verifies access live."
     key == "acc_romm_autoscrape" || key == "romm_auto_scrape" ->
-        "Automatically downloads missing cover art and game info right after each game download finishes."
+        "Automatically fetches missing box art and game metadata as soon as a RomM download completes."
     key == "acc_clear_finished_downloads" ->
-        "Clears completed, cancelled, and failed items from your Downloads list without deleting your game files."
+        "Removes completed, cancelled, and failed items from the Downloads list without deleting any ROM files."
     key == "sys_home_settings" || key == "perm_home_launcher" ->
-        "Opens your device's Home App chooser so pressing the Home button returns straight to Infinity on both screens."
+        "Opens Android's Home App chooser so pressing Home returns straight to Infinity on both displays."
     key.startsWith("perm_") ->
-        "Opens phone settings for this permission and updates the status badge as soon as you return."
+        "Opens Android settings for this permission and refreshes the status badge the moment you return."
     key.startsWith("pf_console_") || key.startsWith("plat_folder_") ->
-        "Pick a custom folder for this console, or press the secondary button to reset to its standard folder."
+        "Pick a custom folder for this console, or press the secondary button to return to standard folder layout."
     key.startsWith("pe_console_") ->
-        "Press Confirm to choose which built-in player or player app launches games for this console."
+        "Press Confirm to pick which RetroArch core or standalone emulator launches games for this console."
+    else -> null
+}
+
+fun friendlyWhyItHelpsForSettingKey(key: String): String? = when {
+    key == "lib_rom_root" ->
+        "Best for fast internal storage so heavy PS2, GameCube, Wii, and Switch games load quickly without stuttering."
+    key == "lib_secondary_rom_root" ->
+        "Lets you offload big collections of SNES, GBA, PS1, or PSP titles onto a microSD card while keeping everything in one shelf."
+    key == "lib_secondary_rom_clear" ->
+        "Keeps Folder 2 completely optional—you can add or remove an SD library anytime without risking your ROMs."
+    key == "lib_romm_download_target" ->
+        "Prevents filling up internal storage when downloading large retro packs from your home RomM server."
+    key == "disp_companion_telemetry_master" ->
+        "Watch live temps, fan speed, clocks, wattage, and RAM at a glance—or turn it off for 0% background sensor wakeups."
+    key.startsWith("disp_companion_telemetry_") ->
+        "Lets you keep only the exact metrics you care about so the remaining tiles expand wider and easier to read."
+    key == "disp_companion_blackout" ->
+        "On OLED displays, pure black pixels draw nearly zero power during long gaming sessions."
+    key == "lib_all_files" ->
+        "Direct folder reads are dramatically faster than Android's scoped picker when scanning thousands of ROMs."
+    key == "emu_auto_yield" || key == "disp_auto_yield" ->
+        "Prevents the companion screen from blocking native second-screen emulators like Azahar, Citra, or MelonDS."
+    key == "ctrl_deadzone" ->
+        "A slightly higher deadzone stops accidental double-moves while keeping directional input snappy."
     else -> null
 }
 
@@ -249,20 +338,26 @@ fun friendlyExplanationForEmulator(title: String, subtitle: String): PlainEnglis
     val subLower = subtitle.lowercase()
     val explanation = when {
         lower.contains("auto") ->
-            "Automatically picks the best available built-in game player or standalone player app found on your handheld."
+            "Automatically selects the best available RetroArch core or standalone emulator found on your handheld."
         subLower.contains("built-in") || lower.contains("retroarch") || subLower.contains("retroarch") ->
-            "This built-in game player runs classic systems smoothly with screen filters, online trophies, and quick save states."
+            "Runs classic systems smoothly inside RetroArch with shaders, RetroAchievements support, and instant save states."
         lower.contains("azahar") || lower.contains("dolphin") || lower.contains("citra") ||
             lower.contains("duckstation") || lower.contains("ppsspp") || lower.contains("mupen") || lower.contains("redream") ->
-            "Standalone player app built for fast, smooth 3D console gaming."
+            "High-performance standalone emulator tailored for smooth 3D console gameplay."
         lower.contains("eden duo") ->
-            "Two-screen player app built to stretch cleanly across both screens at once."
+            "Dual-screen native emulator built to span both Thor displays cleanly."
         else ->
-            "Installed player app ready to open games for this console."
+            "Installed Android player app ready to launch games for this console."
+    }
+    val whyHelps = when {
+        lower.contains("auto") -> "Great default if you just want games to launch cleanly with zero manual setup."
+        subLower.contains("built-in") || lower.contains("retroarch") -> "Unifies hotkeys, save folders, and trophy login across classic systems."
+        else -> "Often delivers higher resolution scaling and frame rates for demanding 3D systems."
     }
     return PlainEnglishGuide(
         headline = title,
         explanation = explanation,
-        tip = "Press Confirm to use this game player, or Back to return."
+        whyItHelps = whyHelps,
+        tip = "Press Confirm to assign this player, or Back to return."
     )
 }

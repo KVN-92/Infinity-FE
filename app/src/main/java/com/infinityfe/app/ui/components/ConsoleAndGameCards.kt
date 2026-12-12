@@ -293,8 +293,9 @@ fun GameCoverCard(
         val artBoxModifier = when {
             fillCellBounds -> {
                 val safeAspect = boxAspect.coerceIn(0.58f, 1.48f)
-                val targetW = minOf(maxWidth, maxHeight * safeAspect)
-                val targetH = (targetW / safeAspect).coerceAtMost(maxHeight)
+                val trimmedMaxHeight = maxHeight * 0.92f
+                val targetW = minOf(maxWidth, trimmedMaxHeight * safeAspect)
+                val targetH = (targetW / safeAspect).coerceAtMost(trimmedMaxHeight)
                 Modifier
                     .width(targetW)
                     .height(targetH)
@@ -450,13 +451,20 @@ fun GameCoverCard(
 
         Text(
             text = game.title,
-            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.1.sp),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = if (fillCellBounds) 11.sp else 12.sp,
+                lineHeight = if (fillCellBounds) 13.5.sp else 15.sp,
+                letterSpacing = 0.1.sp
+            ),
             color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
             textAlign = if (centerInUniformCell || fillCellBounds) TextAlign.Center else TextAlign.Start,
-            maxLines = 1,
+            maxLines = 2,
+            minLines = if (fillCellBounds) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp)
         )
     }
 }

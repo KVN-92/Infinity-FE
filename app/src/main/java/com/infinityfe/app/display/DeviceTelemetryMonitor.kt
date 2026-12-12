@@ -244,67 +244,85 @@ class DeviceTelemetryMonitor(private val context: Context) {
     }
 
     /**
-     * Real-hardware companion strip telemetry polled every [intervalMs] (default 3s)
-     * strictly while Display 1 is active and visible. Unreadable/SELinux-blocked kernel nodes
-     * cleanly emit `null` so the UI auto-hides unavailable slots without placeholders.
+     * Real-hardware companion strip telemetry polled every [intervalMs] (default 1s)
+     * strictly while Display 1 is active, visible, and at least one metric in [mask] is enabled.
+     * Unreadable/SELinux-blocked kernel nodes cleanly emit `null` so the UI auto-hides
+     * unavailable slots without placeholders, and disabled sensors are never read.
      */
-    fun observeCompanionHardwareStrip(intervalMs: Long = 3_000L): Flow<CompanionHardwareTelemetry> = flow {
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+    fun observeCompanionHardwareStrip(
+        intervalMs: Long = 1_000L,
+        mask: CompanionTelemetryMask = CompanionTelemetryMask()
+    ): Flow<CompanionHardwareTelemetry> = flow {
+        if (!mask.hasAnyEnabled) {
+            emit(CompanionHardwareTelemetry())
+            return@flow
+        }
+
+        val activityManager = if (mask.showRam) {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        } else null
+        val batteryManager = if (mask.showPower) {
+            context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        } else null
+        val needsBatteryIntent = mask.showTemp || mask.showPower
         val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         val memInfo = ActivityManager.MemoryInfo()
-        val safeInterval = intervalMs.coerceAtLeast(1_500L)
+        val safeInterval = intervalMs.coerceAtLeast(1_000L)
 
-        // Discover readable sysfs paths once per active collector to avoid directory walks every 3s
-        val thermalNode = discoverPreferredThermalTempNode()
-        val fanNode = discoverFanNode()
-        val cpuFreqNodes = discoverCpuFreqNodes()
-        val gpuFreqNode = discoverGpuFreqNode()
+        // Discover readable sysfs paths once per active collector strictly for enabled sensors
+        val thermalNode = if (mask.showTemp) discoverPreferredThermalTempNode() else null
+        val fanNode = if (mask.showFan) discoverFanNode() else null
+        val cpuFreqNodes = if (mask.showCpu) discoverCpuFreqNodes() else emptyList()
+        val gpuFreqNode = if (mask.showGpu) discoverGpuFreqNode() else null
 
         while (true) {
-            val batteryIntent = runCatching {
-                context.registerReceiver(null, batteryFilter)
-            }.getOrNull()
+            val batteryIntent = if (needsBatteryIntent) {
+                runCatching { context.registerReceiver(null, batteryFilter) }.getOrNull()
+            } else null
 
             // 1. Temperature (°C): preferred SoC/CPU thermal zone -> fallback to battery temperature
-            val sysfsTemp = thermalNode?.let { readLongFile(it) }?.let(::parseThermalTempMilliOrRaw)
-            val batteryTemp = batteryIntent
-                ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
-                ?.takeIf { it > 0 }
-                ?.let { quantizeBatteryTempC(it) }
-            val tempC = sysfsTemp ?: batteryTemp
+            val tempC = if (mask.showTemp) {
+                val sysfsTemp = thermalNode?.let { readLongFile(it) }?.let(::parseThermalTempMilliOrRaw)
+                val batteryTemp = batteryIntent
+                    ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+                    ?.takeIf { it > 0 }
+                    ?.let { quantizeBatteryTempC(it) }
+                sysfsTemp ?: batteryTemp
+            } else null
 
             // 2. Fan (%): real PWM / cooling_device node if readable, else null (auto-hidden)
-            val fanPct = fanNode?.let { node ->
-                readLongFile(node.valueFile)?.toInt()?.let { raw -> parseFanPercent(raw, node.maxValue) }
-            }
+            val fanPct = if (mask.showFan) {
+                fanNode?.let { node ->
+                    readLongFile(node.valueFile)?.toInt()?.let { raw -> parseFanPercent(raw, node.maxValue) }
+                }
+            } else null
 
             // 3. CPU Clock (GHz): peak live scaling_cur_freq across online cores
-            val cpuGhz = if (cpuFreqNodes.isNotEmpty()) {
+            val cpuGhz = if (mask.showCpu && cpuFreqNodes.isNotEmpty()) {
                 val readings = cpuFreqNodes.mapNotNull { readLongFile(it) }
                 parseCpuFreqKhzToGhz(readings)
-            } else {
-                null
-            }
+            } else null
 
             // 4. GPU Clock (MHz): Adreno/KGSL or devfreq node if readable
-            val gpuMhz = gpuFreqNode?.let { readLongFile(it) }?.let(::parseGpuFreqRawToMhz)
+            val gpuMhz = if (mask.showGpu) {
+                gpuFreqNode?.let { readLongFile(it) }?.let(::parseGpuFreqRawToMhz)
+            } else null
 
             // 5. Power Draw (W): real BatteryManager current × voltage
-            val currentNow = runCatching {
-                batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
-            }.getOrDefault(Int.MIN_VALUE)
-            val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
-            val powerW = if (currentNow != Int.MIN_VALUE && currentNow != 0 && voltageMv > 0) {
-                parsePowerWattsFromBattery(currentNow, voltageMv)
-            } else {
-                null
-            }
+            val powerW = if (mask.showPower) {
+                val currentNow = runCatching {
+                    batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
+                }.getOrDefault(Int.MIN_VALUE)
+                val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+                if (currentNow != Int.MIN_VALUE && currentNow != 0 && voltageMv > 0) {
+                    parsePowerWattsFromBattery(currentNow, voltageMv)
+                } else null
+            } else null
 
             // 6. RAM (GB): live ActivityManager memory info quantized to 0.05 GB
             var ramUsedGb: Float? = null
             var ramTotalGb: Float? = null
-            if (activityManager != null) {
+            if (mask.showRam && activityManager != null) {
                 runCatching {
                     activityManager.getMemoryInfo(memInfo)
                     if (memInfo.totalMem > 0L) {
@@ -436,6 +454,18 @@ enum class TelemetryThermalLevel {
     COOL,
     WARM,
     HOT
+}
+
+data class CompanionTelemetryMask(
+    val showTemp: Boolean = true,
+    val showFan: Boolean = true,
+    val showCpu: Boolean = true,
+    val showGpu: Boolean = true,
+    val showPower: Boolean = true,
+    val showRam: Boolean = true
+) {
+    val hasAnyEnabled: Boolean
+        get() = showTemp || showFan || showCpu || showGpu || showPower || showRam
 }
 
 data class CompanionHardwareTelemetry(

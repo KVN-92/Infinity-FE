@@ -69,12 +69,15 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LaunchFallbackState
 import com.infinityfe.app.display.PageOptionsMenuKind
+import com.infinityfe.app.display.WizardTransitionPhase
 import com.infinityfe.app.display.computeVerticalTestViewports
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
+import com.infinityfe.app.ui.components.SetupWizardIntroOverlay
+import com.infinityfe.app.ui.components.SetupWizardOutroOverlay
 import com.infinityfe.app.ui.components.VirtualThorControllerDeck
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.components.dismissTextEditOnOutsideTap
@@ -107,6 +110,8 @@ import com.infinityfe.app.ui.viewmodel.buildPageOptions
 data class ActivityCallbacks(
     val onPickRomRootTree: () -> Unit,
     val onPickRomRootForVolume: (Uri?) -> Unit = { onPickRomRootTree() },
+    val onPickSecondaryRomRootTree: () -> Unit = {},
+    val onPickSecondaryRomRootForVolume: (Uri?) -> Unit = { onPickSecondaryRomRootTree() },
     val onPickMediaRootTree: () -> Unit,
     val onPickMediaRootForVolume: (Uri?) -> Unit = { onPickMediaRootTree() },
     val onPickPlatformFolder: (String) -> Unit,
@@ -151,7 +156,16 @@ fun TopRoleContent(
     val metrics = LocalThorDisplayMetrics.current
     val topRootFocusRequester = remember { FocusRequester() }
     var topHasFocus by remember { mutableStateOf(false) }
+    var hasPlayedInitialWizardIntro by remember { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
+    val wizardTransitionPhase = uiState.coordinator.setupWizard.transitionPhase
+
+    LaunchedEffect(uiState.isHydrated, uiState.settings.onboardingComplete) {
+        if (uiState.isHydrated && !uiState.settings.onboardingComplete && !hasPlayedInitialWizardIntro) {
+            hasPlayedInitialWizardIntro = true
+            viewModel.startWizardIntroTransition()
+        }
+    }
 
     LaunchedEffect(
         uiState.isDualScreenActive,
@@ -261,6 +275,15 @@ fun TopRoleContent(
                 )
             }
         }
+
+        if (wizardTransitionPhase == WizardTransitionPhase.INTRO) {
+            SetupWizardIntroOverlay(
+                isCompanion = false,
+                onFinished = viewModel::completeWizardIntroTransition
+            )
+        } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
+            SetupWizardOutroOverlay(isCompanion = false)
+        }
     }
 }
 
@@ -299,54 +322,65 @@ fun BottomRoleContent(
         } else null
     }
 
-    if (!uiState.settings.onboardingComplete) {
-        SetupWizardBottomPreview(
-            uiState = uiState,
-            modifier = modifier
-        )
-        return
-    }
+    val wizardTransitionPhase = uiState.coordinator.setupWizard.transitionPhase
 
-    SecondaryCompanionHost(
-        uiState = uiState,
-        resolvedEmulator = resolvedEmu,
-        onToggleBlackout = viewModel::toggleCompanionBlackout,
-        onSaveNotes = viewModel::updateNotes,
-        onEndSession = viewModel::endActiveSession,
-        onTogglePause = viewModel::toggleActiveSessionPaused,
-        onHeartbeat = viewModel::recordActiveSessionHeartbeat,
-        onOpenAppDrawer = { _, slot ->
-            viewModel.openAppDrawer(controllerFocused = false, assignDockSlot = slot)
-        },
-        onCloseAppDrawer = viewModel::closeAppDrawer,
-        onAppDrawerSearchChange = viewModel::setAppDrawerSearchQuery,
-        onSelectAppDrawerPackage = viewModel::selectAppDrawerPackage,
-        onLaunchAppSmart = { pkg -> viewModel.launchAndroidAppSmart(pkg) },
-        onSetBottomDockSlot = viewModel::setBottomDockSlot,
-        onSwapBottomDockSlots = viewModel::swapBottomDockSlots,
-        onSetBottomDockEditMode = viewModel::setBottomDockEditMode,
-        onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
-        onCloseAppActionMenu = viewModel::closeAppDrawerActionMenu,
-        onExecuteAppQuickAction = viewModel::executeAppQuickAction,
-        onSelectSection = viewModel::selectSection,
-        onOpenConsole = viewModel::openConsole,
-        onLaunchGame = viewModel::launchGame,
-        onToggleFavorite = viewModel::toggleFavorite,
-        onOpenDetails = viewModel::openDetails,
-        onLaunchAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
-        onDismissStatus = viewModel::dismissStatus,
-        rommNavigatorContent = null,
-        raNavigatorContent = null,
-        downloadsNavigatorContent = null,
-        settingsNavigatorContent = null,
-        onBeginTextEdit = viewModel::beginTextEdit,
-        onEndTextEdit = viewModel::endTextEdit,
-        onTouchInput = {},
-        modifier = modifier.dismissTextEditOnOutsideTap(
-            activeTextEditId = uiState.coordinator.activeTextEditId,
-            onEndTextEdit = viewModel::endTextEdit
-        )
-    )
+    Box(modifier = modifier.fillMaxSize()) {
+        if (!uiState.settings.onboardingComplete) {
+            SetupWizardBottomPreview(
+                uiState = uiState,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            SecondaryCompanionHost(
+                uiState = uiState,
+                resolvedEmulator = resolvedEmu,
+                onToggleBlackout = viewModel::toggleCompanionBlackout,
+                onSaveNotes = viewModel::updateNotes,
+                onEndSession = viewModel::endActiveSession,
+                onTogglePause = viewModel::toggleActiveSessionPaused,
+                onHeartbeat = viewModel::recordActiveSessionHeartbeat,
+                onOpenAppDrawer = { _, slot ->
+                    viewModel.openAppDrawer(controllerFocused = false, assignDockSlot = slot)
+                },
+                onCloseAppDrawer = viewModel::closeAppDrawer,
+                onAppDrawerSearchChange = viewModel::setAppDrawerSearchQuery,
+                onSelectAppDrawerPackage = viewModel::selectAppDrawerPackage,
+                onLaunchAppSmart = { pkg -> viewModel.launchAndroidAppSmart(pkg) },
+                onSetBottomDockSlot = viewModel::setBottomDockSlot,
+                onSwapBottomDockSlots = viewModel::swapBottomDockSlots,
+                onSetBottomDockEditMode = viewModel::setBottomDockEditMode,
+                onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
+                onCloseAppActionMenu = viewModel::closeAppDrawerActionMenu,
+                onExecuteAppQuickAction = viewModel::executeAppQuickAction,
+                onSelectSection = viewModel::selectSection,
+                onOpenConsole = viewModel::openConsole,
+                onLaunchGame = viewModel::launchGame,
+                onToggleFavorite = viewModel::toggleFavorite,
+                onOpenDetails = viewModel::openDetails,
+                onLaunchAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
+                onDismissStatus = viewModel::dismissStatus,
+                rommNavigatorContent = null,
+                raNavigatorContent = null,
+                downloadsNavigatorContent = null,
+                settingsNavigatorContent = null,
+                onBeginTextEdit = viewModel::beginTextEdit,
+                onEndTextEdit = viewModel::endTextEdit,
+                onTouchInput = {},
+                modifier = Modifier
+                    .fillMaxSize()
+                    .dismissTextEditOnOutsideTap(
+                        activeTextEditId = uiState.coordinator.activeTextEditId,
+                        onEndTextEdit = viewModel::endTextEdit
+                    )
+            )
+        }
+
+        if (wizardTransitionPhase == WizardTransitionPhase.INTRO) {
+            SetupWizardIntroOverlay(isCompanion = true)
+        } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
+            SetupWizardOutroOverlay(isCompanion = true)
+        }
+    }
 }
 
 @Composable
@@ -379,7 +413,16 @@ fun SingleScreenRootHost(
     val coord = uiState.coordinator
     val singleRootFocusRequester = remember { FocusRequester() }
     var singleHasFocus by remember { mutableStateOf(false) }
+    var hasPlayedSingleWizardIntro by remember { mutableStateOf(false) }
     val saveableStateHolder = rememberSaveableStateHolder()
+    val wizardTransitionPhase = coord.setupWizard.transitionPhase
+
+    LaunchedEffect(uiState.isHydrated, uiState.settings.onboardingComplete) {
+        if (uiState.isHydrated && !uiState.settings.onboardingComplete && !hasPlayedSingleWizardIntro) {
+            hasPlayedSingleWizardIntro = true
+            viewModel.startWizardIntroTransition()
+        }
+    }
 
     LaunchedEffect(uiState.isDualScreenActive, uiState.settings.screenMode) {
         if (!singleHasFocus) {
@@ -487,6 +530,15 @@ fun SingleScreenRootHost(
                     gridColumns = 5
                 )
             }
+        }
+
+        if (wizardTransitionPhase == WizardTransitionPhase.INTRO) {
+            SetupWizardIntroOverlay(
+                isCompanion = false,
+                onFinished = viewModel::completeWizardIntroTransition
+            )
+        } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
+            SetupWizardOutroOverlay(isCompanion = false)
         }
     }
 }
@@ -1011,6 +1063,7 @@ fun SharedRaNavigatorContent(
         onUpdatePlanPriority = viewModel::updatePlannedPriority,
         onUpdatePlanNote = viewModel::updatePlannedNote,
         onRemovePlan = viewModel::removePlannedAchievement,
+        onUpdateGridColumns = viewModel::setRaGridColumns,
         onBeginTextEdit = viewModel::beginTextEdit,
         onEndTextEdit = viewModel::endTextEdit,
         onTouchInput = viewModel::onTouchInput
@@ -1079,6 +1132,9 @@ fun rememberSettingsActions(
             onNavigateBack = { viewModel.navigateSettingsBack() },
             onSetSettingsDetailItemCount = viewModel::setSettingsDetailItemCount,
             onPickRomRootTree = callbacks.onPickRomRootTree,
+            onPickSecondaryRomRootTree = callbacks.onPickSecondaryRomRootTree,
+            onClearSecondaryRomRoot = viewModel::clearSecondaryRomRoot,
+            onSetRommDownloadTargetSlot = viewModel::setRommDownloadTargetSlot,
             onPickMediaRootTree = callbacks.onPickMediaRootTree,
             onClearMediaRoot = viewModel::clearMediaRoot,
             onPickPlatformFolder = callbacks.onPickPlatformFolder,
@@ -1115,6 +1171,8 @@ fun rememberSettingsActions(
             onSetAutoYieldDualScreenEmulators = viewModel::setAutoYieldDualScreenEmulators,
             onSetConfirmGameSwitch = viewModel::setConfirmGameSwitch,
             onSetCompanionDimOled = viewModel::setCompanionDimOled,
+            onSetCompanionTelemetryBarEnabled = viewModel::setCompanionTelemetryBarEnabled,
+            onSetCompanionTelemetryMetricEnabled = viewModel::setCompanionTelemetryMetricEnabled,
             onSetAutoImportLocalMedia = viewModel::setAutoImportLocalMedia,
             onSaveScraperCredentials = viewModel::saveScraperCredentials,
             onTestAndSaveSteamGridDb = viewModel::testAndSaveSteamGridDb,

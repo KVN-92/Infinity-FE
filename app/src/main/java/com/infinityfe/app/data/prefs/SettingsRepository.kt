@@ -258,9 +258,21 @@ enum class RommAuthMode {
     API_TOKEN
 }
 
+enum class CompanionTelemetryMetric {
+    TEMP,
+    FAN,
+    CPU,
+    GPU,
+    POWER,
+    RAM
+}
+
 data class AppSettings(
     val romRootPath: String? = null,
     val romRootTreeUri: String? = null,
+    val secondaryRomRootPath: String? = null,
+    val secondaryRomRootTreeUri: String? = null,
+    val rommDownloadTargetSlot: Int = 1,
     val mediaRootPath: String? = null,
     val mediaRootTreeUri: String? = null,
     val useSortedConsolesFolder: Boolean = true,
@@ -289,6 +301,13 @@ data class AppSettings(
     val deckCompactListMode: Boolean = false,
     val showHiddenGames: Boolean = false,
     val companionDimOled: Boolean = false,
+    val companionTelemetryBarEnabled: Boolean = true,
+    val companionTelemetryShowTemp: Boolean = true,
+    val companionTelemetryShowFan: Boolean = true,
+    val companionTelemetryShowCpu: Boolean = true,
+    val companionTelemetryShowGpu: Boolean = true,
+    val companionTelemetryShowPower: Boolean = true,
+    val companionTelemetryShowRam: Boolean = true,
     val rommServerUrl: String = "",
     val rommAuthMode: RommAuthMode = RommAuthMode.CREDENTIALS,
     val rommUsername: String = "",
@@ -307,6 +326,12 @@ data class AppSettings(
 ) {
     val resolvedGlyphGeneration: ButtonGlyphGeneration
         get() = ButtonGlyphGeneration.resolveFor(buttonGlyphStyle, buttonGlyphGeneration)
+
+    val hasSecondaryRomRoot: Boolean
+        get() = !secondaryRomRootPath.isNullOrBlank() || !secondaryRomRootTreeUri.isNullOrBlank()
+
+    val effectiveRommDownloadSlot: Int
+        get() = if (rommDownloadTargetSlot == 2 && hasSecondaryRomRoot) 2 else 1
 }
 
 class SettingsRepository(
@@ -317,6 +342,9 @@ class SettingsRepository(
     private object Keys {
         val ROM_ROOT_PATH = stringPreferencesKey("rom_root_path")
         val ROM_ROOT_TREE_URI = stringPreferencesKey("rom_root_tree_uri")
+        val SECONDARY_ROM_ROOT_PATH = stringPreferencesKey("secondary_rom_root_path")
+        val SECONDARY_ROM_ROOT_TREE_URI = stringPreferencesKey("secondary_rom_root_tree_uri")
+        val ROMM_DOWNLOAD_TARGET_SLOT = intPreferencesKey("romm_download_target_slot")
         val MEDIA_ROOT_PATH = stringPreferencesKey("media_root_path")
         val MEDIA_ROOT_TREE_URI = stringPreferencesKey("media_root_tree_uri")
         val USE_SORTED_CONSOLES_FOLDER = booleanPreferencesKey("use_sorted_consoles_folder")
@@ -345,6 +373,13 @@ class SettingsRepository(
         val DECK_COMPACT_LIST_MODE = booleanPreferencesKey("deck_compact_list_mode")
         val SHOW_HIDDEN_GAMES = booleanPreferencesKey("show_hidden_games")
         val COMPANION_DIM_OLED = booleanPreferencesKey("companion_dim_oled")
+        val COMPANION_TELEMETRY_BAR_ENABLED = booleanPreferencesKey("companion_telemetry_bar_enabled")
+        val COMPANION_TELEMETRY_SHOW_TEMP = booleanPreferencesKey("companion_telemetry_show_temp")
+        val COMPANION_TELEMETRY_SHOW_FAN = booleanPreferencesKey("companion_telemetry_show_fan")
+        val COMPANION_TELEMETRY_SHOW_CPU = booleanPreferencesKey("companion_telemetry_show_cpu")
+        val COMPANION_TELEMETRY_SHOW_GPU = booleanPreferencesKey("companion_telemetry_show_gpu")
+        val COMPANION_TELEMETRY_SHOW_POWER = booleanPreferencesKey("companion_telemetry_show_power")
+        val COMPANION_TELEMETRY_SHOW_RAM = booleanPreferencesKey("companion_telemetry_show_ram")
         val ROMM_SERVER_URL = stringPreferencesKey("romm_server_url")
         val ROMM_AUTH_MODE = stringPreferencesKey("romm_auth_mode")
         val ROMM_USERNAME = stringPreferencesKey("romm_username")
@@ -402,6 +437,9 @@ class SettingsRepository(
         AppSettings(
             romRootPath = prefs[Keys.ROM_ROOT_PATH],
             romRootTreeUri = prefs[Keys.ROM_ROOT_TREE_URI],
+            secondaryRomRootPath = prefs[Keys.SECONDARY_ROM_ROOT_PATH],
+            secondaryRomRootTreeUri = prefs[Keys.SECONDARY_ROM_ROOT_TREE_URI],
+            rommDownloadTargetSlot = (prefs[Keys.ROMM_DOWNLOAD_TARGET_SLOT] ?: 1).coerceIn(1, 2),
             mediaRootPath = prefs[Keys.MEDIA_ROOT_PATH],
             mediaRootTreeUri = prefs[Keys.MEDIA_ROOT_TREE_URI],
             useSortedConsolesFolder = prefs[Keys.USE_SORTED_CONSOLES_FOLDER] ?: true,
@@ -444,6 +482,13 @@ class SettingsRepository(
             deckCompactListMode = prefs[Keys.DECK_COMPACT_LIST_MODE] ?: false,
             showHiddenGames = prefs[Keys.SHOW_HIDDEN_GAMES] ?: false,
             companionDimOled = prefs[Keys.COMPANION_DIM_OLED] ?: false,
+            companionTelemetryBarEnabled = prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] ?: true,
+            companionTelemetryShowTemp = prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] ?: true,
+            companionTelemetryShowFan = prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] ?: true,
+            companionTelemetryShowCpu = prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] ?: true,
+            companionTelemetryShowGpu = prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] ?: true,
+            companionTelemetryShowPower = prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] ?: true,
+            companionTelemetryShowRam = prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] ?: true,
             rommServerUrl = prefs[Keys.ROMM_SERVER_URL] ?: "",
             rommAuthMode = prefs[Keys.ROMM_AUTH_MODE]?.let {
                 runCatching { RommAuthMode.valueOf(it) }.getOrNull()
@@ -474,6 +519,22 @@ class SettingsRepository(
             if (path != null) prefs[Keys.ROM_ROOT_PATH] = path else prefs.remove(Keys.ROM_ROOT_PATH)
             if (treeUri != null) prefs[Keys.ROM_ROOT_TREE_URI] = treeUri else prefs.remove(Keys.ROM_ROOT_TREE_URI)
         }
+    }
+
+    suspend fun setSecondaryRomRoot(path: String?, treeUri: String?) {
+        context.dataStore.edit { prefs ->
+            val hasPath = !path.isNullOrBlank()
+            val hasUri = !treeUri.isNullOrBlank()
+            if (hasPath) prefs[Keys.SECONDARY_ROM_ROOT_PATH] = path!! else prefs.remove(Keys.SECONDARY_ROM_ROOT_PATH)
+            if (hasUri) prefs[Keys.SECONDARY_ROM_ROOT_TREE_URI] = treeUri!! else prefs.remove(Keys.SECONDARY_ROM_ROOT_TREE_URI)
+            if (!hasPath && !hasUri) {
+                prefs[Keys.ROMM_DOWNLOAD_TARGET_SLOT] = 1
+            }
+        }
+    }
+
+    suspend fun setRommDownloadTargetSlot(slot: Int) {
+        context.dataStore.edit { it[Keys.ROMM_DOWNLOAD_TARGET_SLOT] = slot.coerceIn(1, 2) }
     }
 
     suspend fun setMediaRoot(path: String?, treeUri: String?) {
@@ -609,6 +670,22 @@ class SettingsRepository(
 
     suspend fun setCompanionDimOled(dim: Boolean) {
         context.dataStore.edit { it[Keys.COMPANION_DIM_OLED] = dim }
+    }
+
+    suspend fun setCompanionTelemetryBarEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = enabled }
+    }
+
+    suspend fun setCompanionTelemetryMetricEnabled(metric: CompanionTelemetryMetric, enabled: Boolean) {
+        val key = when (metric) {
+            CompanionTelemetryMetric.TEMP -> Keys.COMPANION_TELEMETRY_SHOW_TEMP
+            CompanionTelemetryMetric.FAN -> Keys.COMPANION_TELEMETRY_SHOW_FAN
+            CompanionTelemetryMetric.CPU -> Keys.COMPANION_TELEMETRY_SHOW_CPU
+            CompanionTelemetryMetric.GPU -> Keys.COMPANION_TELEMETRY_SHOW_GPU
+            CompanionTelemetryMetric.POWER -> Keys.COMPANION_TELEMETRY_SHOW_POWER
+            CompanionTelemetryMetric.RAM -> Keys.COMPANION_TELEMETRY_SHOW_RAM
+        }
+        context.dataStore.edit { it[key] = enabled }
     }
 
     suspend fun setRommConfig(
@@ -775,6 +852,14 @@ class SettingsRepository(
             if (!snapshot.romRootPath.isNullOrBlank()) {
                 prefs[Keys.ROM_ROOT_PATH] = snapshot.romRootPath
             }
+            if (!snapshot.secondaryRomRootPath.isNullOrBlank()) {
+                prefs[Keys.SECONDARY_ROM_ROOT_PATH] = snapshot.secondaryRomRootPath
+            } else {
+                prefs.remove(Keys.SECONDARY_ROM_ROOT_PATH)
+                prefs.remove(Keys.SECONDARY_ROM_ROOT_TREE_URI)
+            }
+            prefs[Keys.ROMM_DOWNLOAD_TARGET_SLOT] =
+                if (snapshot.rommDownloadTargetSlot == 2 && !snapshot.secondaryRomRootPath.isNullOrBlank()) 2 else 1
             if (!snapshot.mediaRootPath.isNullOrBlank()) {
                 prefs[Keys.MEDIA_ROOT_PATH] = snapshot.mediaRootPath
             }
@@ -817,6 +902,13 @@ class SettingsRepository(
             prefs[Keys.DECK_COMPACT_LIST_MODE] = snapshot.deckCompactListMode
             prefs[Keys.SHOW_HIDDEN_GAMES] = snapshot.showHiddenGames
             prefs[Keys.COMPANION_DIM_OLED] = snapshot.companionDimOled
+            prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = snapshot.companionTelemetryBarEnabled
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] = snapshot.companionTelemetryShowTemp
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] = snapshot.companionTelemetryShowFan
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] = snapshot.companionTelemetryShowCpu
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] = snapshot.companionTelemetryShowGpu
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = snapshot.companionTelemetryShowPower
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = snapshot.companionTelemetryShowRam
             prefs[Keys.ROMM_SERVER_URL] = snapshot.rommServerUrl
             prefs[Keys.ROMM_AUTH_MODE] = runCatching { RommAuthMode.valueOf(snapshot.rommAuthMode).name }
                 .getOrDefault(RommAuthMode.CREDENTIALS.name)
@@ -846,6 +938,13 @@ class SettingsRepository(
             prefs[Keys.FIXED_ACCENT_HEX] = "AUTO"
             prefs[Keys.DECK_COMPACT_LIST_MODE] = false
             prefs[Keys.COMPANION_DIM_OLED] = false
+            prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
@@ -860,10 +959,20 @@ class SettingsRepository(
         context.dataStore.edit { prefs ->
             prefs[Keys.ROM_ROOT_PATH] = "/storage/emulated/0/Infinity FE/ROMs"
             prefs.remove(Keys.ROM_ROOT_TREE_URI)
+            prefs.remove(Keys.SECONDARY_ROM_ROOT_PATH)
+            prefs.remove(Keys.SECONDARY_ROM_ROOT_TREE_URI)
+            prefs[Keys.ROMM_DOWNLOAD_TARGET_SLOT] = 1
             prefs[Keys.MEDIA_ROOT_PATH] = "/storage/emulated/0/Infinity FE/Media"
             prefs.remove(Keys.MEDIA_ROOT_TREE_URI)
             prefs[Keys.SCREEN_MODE] = ScreenMode.AUTO_DUAL.name
             prefs[Keys.IS_SCREEN_SWAPPED] = false
+            prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = true
+            prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
             prefs[Keys.ONBOARDING_COMPLETE] = false

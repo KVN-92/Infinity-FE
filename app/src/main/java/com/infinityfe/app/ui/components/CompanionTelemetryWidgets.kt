@@ -119,27 +119,30 @@ data class StorageVolumeInfo(
 fun readAllStorageVolumes(
     context: Context,
     romRootPath: String?,
-    romRootTreeUri: String?
+    romRootTreeUri: String?,
+    secondaryRomRootPath: String? = null,
+    secondaryRomRootTreeUri: String? = null
 ): List<StorageVolumeInfo> {
     val results = mutableListOf<StorageVolumeInfo>()
     val seenRoots = mutableSetOf<String>()
 
-    val decodedTreeHint = romRootTreeUri
-        ?.takeIf { it.isNotBlank() }
-        ?.let { runCatching { Uri.decode(it) }.getOrDefault(it) }
-        .orEmpty()
+    val decodedTreeHints = listOfNotNull(romRootTreeUri, secondaryRomRootTreeUri)
+        .filter { it.isNotBlank() }
+        .map { runCatching { Uri.decode(it) }.getOrDefault(it) }
+    val configuredPaths = listOfNotNull(romRootPath, secondaryRomRootPath)
+        .filter { it.isNotBlank() }
 
     fun isMatchingRomRoot(rootPath: String, volumeUuid: String?, isPrimary: Boolean): Boolean {
         val normRoot = rootPath.trimEnd('/')
-        if (!romRootPath.isNullOrBlank()) {
-            val normRom = romRootPath.trimEnd('/')
+        for (path in configuredPaths) {
+            val normRom = path.trimEnd('/')
             if (normRom.equals(normRoot, ignoreCase = true) || normRom.startsWith("$normRoot/", ignoreCase = true)) {
                 return true
             }
         }
-        if (decodedTreeHint.isNotBlank()) {
-            if (isPrimary && decodedTreeHint.contains("primary:", ignoreCase = true)) return true
-            if (!volumeUuid.isNullOrBlank() && decodedTreeHint.contains("$volumeUuid:", ignoreCase = true)) return true
+        for (hint in decodedTreeHints) {
+            if (isPrimary && hint.contains("primary:", ignoreCase = true)) return true
+            if (!volumeUuid.isNullOrBlank() && hint.contains("$volumeUuid:", ignoreCase = true)) return true
         }
         return false
     }

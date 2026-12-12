@@ -30,9 +30,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +59,7 @@ import com.infinityfe.app.romm.ROMM_COLLECTIONS_ID
 import com.infinityfe.app.romm.ROMM_FAVORITES_ID
 import com.infinityfe.app.ui.components.ConsoleSilhouette
 import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
 import com.infinityfe.app.ui.components.MultiStorageVolumesCard
 import com.infinityfe.app.ui.components.StorageVolumeInfo
 import com.infinityfe.app.ui.components.artworkImageRequest
@@ -66,6 +71,7 @@ import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -604,11 +610,17 @@ internal fun CompanionRaOverview(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${highlightedGame.bestEarnedCount} / ${highlightedGame.maxPossible} unlocked (${highlightedGame.completionPercentInt}%)",
+                                text = "${highlightedGame.bestEarnedCount} / ${highlightedGame.maxPossible} unlocked",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InfinityColors.TextSecondary
                             )
                         }
+                        RaMasteryRing(
+                            progress = highlightedGame.completionFraction,
+                            ringColor = if (highlightedGame.completionFraction >= 1f) InfinityColors.TrophyGold else accent,
+                            size = 46.dp,
+                            strokeWidth = 4.dp
+                        )
                     }
 
                     LinearProgressIndicator(
@@ -635,29 +647,59 @@ internal fun CompanionDownloadsOverview(
     val context = LocalContext.current
     val downloads = uiState.downloads
     val scrape = uiState.scrapeProgress
-    val activeList = downloads.filter { it.statusEnum == DownloadStatus.DOWNLOADING || it.statusEnum == DownloadStatus.QUEUED }
-    val completedCount = downloads.count { it.statusEnum == DownloadStatus.COMPLETED }
-    val totalSpeed = downloads
-        .filter { it.statusEnum == DownloadStatus.DOWNLOADING }
-        .sumOf { it.liveProgress?.bytesPerSecond ?: 0L }
-
-    val selectedDownload = downloads.firstOrNull { it.entity.id == uiState.coordinator.selectedDownloadId }
+    val activeList = remember(downloads) {
+        downloads.filter { it.statusEnum == DownloadStatus.DOWNLOADING || it.statusEnum == DownloadStatus.QUEUED }
+    }
+    val completedCount = remember(downloads) {
+        downloads.count { it.statusEnum == DownloadStatus.COMPLETED }
+    }
+    val totalSpeed = remember(downloads) {
+        downloads
+            .filter { it.statusEnum == DownloadStatus.DOWNLOADING }
+            .sumOf { it.liveProgress?.bytesPerSecond ?: 0L }
+    }
+    val isDownloadingActive = activeList.any { it.statusEnum == DownloadStatus.DOWNLOADING }
+    val activeTransfer = activeList.firstOrNull { it.statusEnum == DownloadStatus.DOWNLOADING }
         ?: activeList.firstOrNull()
-        ?: downloads.firstOrNull()
+
+    // Rolling 30-sample transfer speed history sampled at 1Hz ONLY while downloads are active
+    // (or settling back to zero after completion) so idle power cost is zero.
+    var speedSamples by remember { mutableStateOf(List(30) { 0L }) }
+    val latestSpeed by rememberUpdatedState(totalSpeed)
+    val latestActive by rememberUpdatedState(isDownloadingActive)
+    LaunchedEffect(isDownloadingActive) {
+        if (!isDownloadingActive && speedSamples.all { it == 0L }) return@LaunchedEffect
+        var idleTicks = 0
+        while (true) {
+            val current = latestSpeed
+            speedSamples = (speedSamples.drop(1) + current)
+            if (!latestActive && current == 0L) {
+                idleTicks++
+                if (idleTicks >= 3 && speedSamples.all { it == 0L }) break
+            } else {
+                idleTicks = 0
+            }
+            delay(1_000L)
+        }
+    }
 
     val romRootPath = uiState.settings.romRootPath
     val romRootTreeUri = uiState.settings.romRootTreeUri
+    val secondaryRomRootPath = uiState.settings.secondaryRomRootPath
+    val secondaryRomRootTreeUri = uiState.settings.secondaryRomRootTreeUri
     val storageVolumes by produceState<List<StorageVolumeInfo>>(
         initialValue = emptyList(),
-        key1 = romRootPath,
-        key2 = romRootTreeUri,
+        key1 = "$romRootPath|$secondaryRomRootPath",
+        key2 = "$romRootTreeUri|$secondaryRomRootTreeUri",
         key3 = completedCount
     ) {
         value = withContext(Dispatchers.IO) {
             readAllStorageVolumes(
                 context = context,
                 romRootPath = romRootPath,
-                romRootTreeUri = romRootTreeUri
+                romRootTreeUri = romRootTreeUri,
+                secondaryRomRootPath = secondaryRomRootPath,
+                secondaryRomRootTreeUri = secondaryRomRootTreeUri
             )
         }
     }
@@ -665,167 +707,85 @@ internal fun CompanionDownloadsOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
             .focusProperties { canFocus = false },
-        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Active / Selected Download Progress Card
-        if (selectedDownload != null) {
-            val e = selectedDownload.entity
-            val coverReq = remember(e.coverUrl, uiState.rommState.authHeader) {
-                rommImageRequest(context, e.coverUrl, uiState.rommState.authHeader, 144, 144)
-            }
-            val speedSuffix = if (selectedDownload.statusEnum == DownloadStatus.DOWNLOADING && totalSpeed > 0L) {
-                " • ${formatBytes(totalSpeed)}/s"
-            } else ""
-            val statusLabel = when (selectedDownload.statusEnum) {
-                DownloadStatus.DOWNLOADING -> "${(selectedDownload.fraction * 100).toInt()}%"
-                DownloadStatus.QUEUED -> "Queued"
-                DownloadStatus.COMPLETED -> "Done"
-                DownloadStatus.FAILED -> "Failed"
-                DownloadStatus.CANCELLED -> "Cancelled"
-            }
+        // 1. Live Transfer Speed Sparkline Chart
+        LiveDownloadSpeedGraphCard(
+            samples = speedSamples,
+            currentBytesPerSec = totalSpeed,
+            isActive = isDownloadingActive,
+            accent = accent,
+            compact = false
+        )
 
+        // Optional compact active-transfer / scrape status strip
+        if (activeTransfer != null || scrape.isScraping) {
             InfinityCard(
                 accent = accent,
-                isSelected = selectedDownload.statusEnum == DownloadStatus.DOWNLOADING,
-                cornerRadius = 14.dp,
+                isSelected = true,
+                cornerRadius = 12.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (coverReq != null) {
-                            AsyncImage(
-                                model = coverReq,
-                                contentDescription = e.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                            )
-                        } else {
+                    if (activeTransfer != null) {
+                        val e = activeTransfer.entity
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Downloading,
                                 contentDescription = null,
                                 tint = accent,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(16.dp)
                             )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
                             Text(
                                 text = e.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            Text(
-                                text = "${e.platformName} • ${formatBytes(selectedDownload.effectiveDownloaded)} / ${formatBytes(selectedDownload.effectiveTotal)}$speedSuffix",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            CompanionBadge(
+                                text = "${(activeTransfer.fraction * 100f).toInt()}%",
+                                color = accent,
+                                filled = true
                             )
                         }
-                        CompanionBadge(
-                            text = statusLabel,
-                            color = if (selectedDownload.statusEnum == DownloadStatus.COMPLETED) InfinityColors.Success else accent,
-                            filled = selectedDownload.statusEnum == DownloadStatus.DOWNLOADING
-                        )
-                    }
-
-                    if (selectedDownload.statusEnum == DownloadStatus.DOWNLOADING || selectedDownload.statusEnum == DownloadStatus.QUEUED) {
                         LinearProgressIndicator(
-                            progress = { selectedDownload.fraction },
+                            progress = { activeTransfer.fraction },
                             color = accent,
                             trackColor = InfinityColors.TrackGraphite,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
+                                .height(4.dp)
                                 .clip(CircleShape)
                         )
                     }
-                }
-            }
-        } else {
-            InfinityCard(
-                accent = accent,
-                cornerRadius = 14.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Downloading,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
+                    if (scrape.isScraping) {
                         Text(
-                            text = "No Active Downloads",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary
-                        )
-                        Text(
-                            text = "Pick games from your RomM Server to download them in the background.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary
+                            text = "Box Art ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.DownloadsSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         }
 
-        // Optional Artwork Scrape Progress Card (only visible while actively downloading covers)
-        if (scrape.isScraping) {
-            InfinityCard(
-                accent = accent,
-                isSelected = true,
-                cornerRadius = 14.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "Downloading artwork ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val frac = if (scrape.total > 0) (scrape.completed.toFloat() / scrape.total.toFloat()).coerceIn(0f, 1f) else 0f
-                    LinearProgressIndicator(
-                        progress = { frac },
-                        color = accent,
-                        trackColor = InfinityColors.TrackGraphite,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(CircleShape)
-                    )
-                }
-            }
-        }
-
-        // 2. Free Storage Bar
+        // 2. Dual Storage Bars (Internal Storage + SD Card)
         MultiStorageVolumesCard(
             volumes = storageVolumes,
             accent = accent,

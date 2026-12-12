@@ -857,8 +857,8 @@ private fun WizardWelcomeStep(
                     }
             ) {
                 InfinityBrandMark(
-                    width = if (compact) 114.dp else 156.dp,
-                    height = if (compact) 64.dp else 88.dp,
+                    width = if (compact) 98.dp else 138.dp,
+                    height = if (compact) 54.dp else 76.dp,
                     accent = accent,
                     showAmbientHalo = true,
                     contentDescriptionText = "Infinity Dual-Screen Emblem"
@@ -867,17 +867,20 @@ private fun WizardWelcomeStep(
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "Welcome to Infinity",
                     style = if (compact) {
-                        MaterialTheme.typography.headlineMedium
+                        MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 22.sp,
+                            lineHeight = 26.sp
+                        )
                     } else {
                         MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 34.sp,
-                            lineHeight = 40.sp
+                            fontSize = 30.sp,
+                            lineHeight = 35.sp
                         )
                     },
                     fontWeight = FontWeight.ExtraBold,
@@ -888,22 +891,22 @@ private fun WizardWelcomeStep(
                     text = "Your all-in-one home for classic and Android games. Browse your entire collection with automatic box art, view live game guides and quick shortcuts on your second screen, and earn trophies in your favorite retro classics.",
                     style = if (compact) {
                         MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.5.sp
                         )
                     } else {
                         MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 16.5.sp,
-                            lineHeight = 24.5.sp
+                            fontSize = 14.5.sp,
+                            lineHeight = 21.sp
                         )
                     },
                     color = InfinityColors.TextSecondary,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 660.dp)
+                    modifier = Modifier.widthIn(max = 640.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(if (compact) 2.dp else 6.dp))
+            Spacer(modifier = Modifier.height(if (compact) 1.dp else 4.dp))
 
             ConsoleFocusItem(
                 focusKey = "wiz_start_setup",
@@ -1232,11 +1235,14 @@ private fun DisplayModeOptionCard(
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = title,
-                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = if (compact) 13.sp else 14.5.sp,
+                        lineHeight = if (compact) 15.5.sp else 17.sp
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = if (active) InfinityColors.ActiveSelectionLabelTint else InfinityColors.TextPrimary,
                     maxLines = 1,
@@ -1245,7 +1251,8 @@ private fun DisplayModeOptionCard(
                 Text(
                     text = description,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = if (compact) 13.5.sp else 14.5.sp
+                        fontSize = if (compact) 10.sp else 10.5.sp,
+                        lineHeight = if (compact) 12.5.sp else 13.5.sp
                     ),
                     color = InfinityColors.TextSecondary,
                     maxLines = 2,
@@ -1314,7 +1321,8 @@ private fun DefaultHomeLauncherOptionCard(
                 Text(
                     text = "Default Home App",
                     style = MaterialTheme.typography.labelLarge.copy(
-                        lineHeight = if (compact) 14.5.sp else 16.sp
+                        fontSize = if (compact) 11.5.sp else 12.5.sp,
+                        lineHeight = if (compact) 13.5.sp else 15.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = if (isHomeActive) InfinityColors.EnabledLabelTint else InfinityColors.TextPrimary,
@@ -1324,7 +1332,8 @@ private fun DefaultHomeLauncherOptionCard(
                 Text(
                     text = "Pressing Home returns to Infinity FE",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = if (compact) 13.sp else 14.sp
+                        fontSize = if (compact) 9.5.sp else 10.sp,
+                        lineHeight = if (compact) 12.sp else 13.sp
                     ),
                     color = InfinityColors.TextSecondary,
                     maxLines = 2,
@@ -1662,7 +1671,7 @@ private fun PermissionDetailCard(
                 .clickable(onClick = onClick)
                 .padding(
                     horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
-                    vertical = if (compact) 5.dp else 7.dp
+                    vertical = if (compact) 4.dp else 5.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1671,14 +1680,14 @@ private fun PermissionDetailCard(
                 icon = if (granted) Icons.Rounded.CheckCircle else icon,
                 accent = accent,
                 isFocused = isFocused,
-                size = if (compact) 26.dp else 32.dp,
-                iconSize = if (compact) 14.dp else 16.dp
+                size = if (compact) 24.dp else 28.dp,
+                iconSize = if (compact) 13.dp else 15.dp
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1688,8 +1697,8 @@ private fun PermissionDetailCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = if (compact) 12.sp else 13.sp,
-                            lineHeight = if (compact) 14.sp else 15.5.sp
+                            fontSize = if (compact) 11.5.sp else 12.5.sp,
+                            lineHeight = if (compact) 13.5.sp else 14.5.sp
                         ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
@@ -1709,8 +1718,8 @@ private fun PermissionDetailCard(
                 Text(
                     text = detailLine,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (compact) 10.sp else 10.5.sp,
-                        lineHeight = if (compact) 13.sp else 14.sp
+                        fontSize = if (compact) 9.5.sp else 10.sp,
+                        lineHeight = if (compact) 12.sp else 13.sp
                     ),
                     color = if (granted) InfinityColors.Success.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
                     maxLines = 2,
@@ -1758,7 +1767,7 @@ internal fun WizardCompactToggleCard(
                 .clickable(onClick = onToggle)
                 .padding(
                     horizontal = UiTokens.wizardCardHorizontalPadding(compact),
-                    vertical = if (compact) 6.dp else 8.dp
+                    vertical = if (compact) 4.dp else 6.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1767,19 +1776,20 @@ internal fun WizardCompactToggleCard(
                 icon = icon,
                 accent = if (checked) InfinityColors.EnabledGreen else InfinityColors.TextMuted,
                 isFocused = isFocused,
-                size = if (compact) 28.dp else 34.dp,
-                iconSize = if (compact) 14.dp else 17.dp
+                size = if (compact) 26.dp else 30.dp,
+                iconSize = if (compact) 13.dp else 16.dp
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 2.dp, end = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        lineHeight = if (compact) 14.5.sp else 16.sp
+                        fontSize = if (compact) 11.5.sp else 12.5.sp,
+                        lineHeight = if (compact) 13.5.sp else 14.5.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = if (checked) InfinityColors.EnabledLabelTint else InfinityColors.TextPrimary,
@@ -1789,7 +1799,8 @@ internal fun WizardCompactToggleCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        lineHeight = if (compact) 13.sp else 14.sp
+                        fontSize = if (compact) 9.5.sp else 10.sp,
+                        lineHeight = if (compact) 12.sp else 13.sp
                     ),
                     color = InfinityColors.TextSecondary,
                     maxLines = 2,

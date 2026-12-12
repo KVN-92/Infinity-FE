@@ -784,7 +784,8 @@ class RomDownloadManager(
         matchedPlatform?.customFolderPath?.takeIf { it.isNotBlank() }?.let { custom ->
             return File(custom, fileName).absolutePath
         }
-        settings.romRootPath?.takeIf { it.isNotBlank() }?.let { root ->
+        val (targetRootPath, _) = resolveRommDownloadRoot(settings)
+        targetRootPath?.takeIf { it.isNotBlank() }?.let { root ->
             return File(File(root, folderName), fileName).absolutePath
         }
         val fallbackDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "ROMs/$folderName")
@@ -804,7 +805,8 @@ class RomDownloadManager(
             }
         }
 
-        settings.romRootPath?.takeIf { it.isNotBlank() }?.let { rootPath ->
+        val (targetRootPath, targetRootTreeUri) = resolveRommDownloadRoot(settings)
+        targetRootPath?.takeIf { it.isNotBlank() }?.let { rootPath ->
             val dir = File(rootPath, folderName)
             if (ensurePosixDirWritable(dir)) {
                 return DownloadTarget.PosixFile(File(dir, fileName))
@@ -815,7 +817,7 @@ class RomDownloadManager(
             createSafFile(Uri.parse(treeUriStr), null, fileName)?.let { return it }
         }
 
-        settings.romRootTreeUri?.takeIf { it.isNotBlank() }?.let { treeUriStr ->
+        targetRootTreeUri?.takeIf { it.isNotBlank() }?.let { treeUriStr ->
             createSafFile(Uri.parse(treeUriStr), folderName, fileName)?.let { return it }
         }
 
@@ -899,3 +901,12 @@ class RomDownloadManager(
         return match?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 }
+
+fun resolveRommDownloadRoot(settings: AppSettings): Pair<String?, String?> {
+    return if (settings.effectiveRommDownloadSlot == 2) {
+        settings.secondaryRomRootPath to settings.secondaryRomRootTreeUri
+    } else {
+        settings.romRootPath to settings.romRootTreeUri
+    }
+}
+

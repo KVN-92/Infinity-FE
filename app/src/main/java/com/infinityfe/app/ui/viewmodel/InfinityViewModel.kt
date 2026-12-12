@@ -2930,8 +2930,70 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 romRootTreeUri = treeUri,
                 autoImportLocalMedia = s.autoImportLocalMedia,
                 mediaRootPath = s.mediaRootPath,
-                mediaRootTreeUri = s.mediaRootTreeUri
+                mediaRootTreeUri = s.mediaRootTreeUri,
+                secondaryRomRootPath = s.secondaryRomRootPath,
+                secondaryRomRootTreeUri = s.secondaryRomRootTreeUri
             )
+        }
+    }
+
+    fun setSecondaryRomRootAndScan(path: String?, treeUri: String?) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(4)
+        }
+        viewModelScope.launch {
+            val resolvedPosix = path?.takeIf { it.isNotBlank() }
+                ?: treeUri?.let { container.romScanner.resolveTreeUriToPosixPath(Uri.parse(it)) }
+            settingsRepo.setSecondaryRomRoot(resolvedPosix, treeUri)
+            val s = uiState.value.settings
+            if (!s.onboardingComplete) {
+                coordinator.postStatus("Optional 2nd ROM folder updated")
+                return@launch
+            }
+            coordinator.postStatus("2nd ROM folder linked — scanning unified library")
+            container.romScanner.scanLibrary(
+                romRootPath = s.romRootPath,
+                romRootTreeUri = s.romRootTreeUri,
+                autoImportLocalMedia = s.autoImportLocalMedia,
+                mediaRootPath = s.mediaRootPath,
+                mediaRootTreeUri = s.mediaRootTreeUri,
+                secondaryRomRootPath = resolvedPosix,
+                secondaryRomRootTreeUri = treeUri
+            )
+        }
+    }
+
+    fun clearSecondaryRomRoot() {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(4)
+        }
+        viewModelScope.launch {
+            settingsRepo.setSecondaryRomRoot(null, null)
+            coordinator.postStatus("2nd ROM folder cleared (RomM downloads set to Primary Folder 1)")
+            val s = uiState.value.settings
+            if (s.onboardingComplete && (s.romRootPath != null || s.romRootTreeUri != null)) {
+                container.romScanner.scanLibrary(
+                    romRootPath = s.romRootPath,
+                    romRootTreeUri = s.romRootTreeUri,
+                    autoImportLocalMedia = s.autoImportLocalMedia,
+                    mediaRootPath = s.mediaRootPath,
+                    mediaRootTreeUri = s.mediaRootTreeUri,
+                    secondaryRomRootPath = null,
+                    secondaryRomRootTreeUri = null
+                )
+            }
+        }
+    }
+
+    fun setRommDownloadTargetSlot(slot: Int) {
+        viewModelScope.launch {
+            settingsRepo.setRommDownloadTargetSlot(slot)
+            val label = if (slot == 2 && uiState.value.settings.hasSecondaryRomRoot) {
+                "Secondary Folder 2"
+            } else {
+                "Primary Folder 1"
+            }
+            coordinator.postStatus("RomM downloads target: $label")
         }
     }
 
@@ -2945,13 +3007,15 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             settingsRepo.setMediaRoot(resolvedPosix, treeUri)
             val s = uiState.value.settings
             coordinator.postStatus("Scraped Media folder updated")
-            if (s.onboardingComplete && s.autoImportLocalMedia && (s.romRootPath != null || s.romRootTreeUri != null)) {
+            if (s.onboardingComplete && s.autoImportLocalMedia && (s.romRootPath != null || s.romRootTreeUri != null || s.hasSecondaryRomRoot)) {
                 container.romScanner.scanLibrary(
                     romRootPath = s.romRootPath,
                     romRootTreeUri = s.romRootTreeUri,
                     autoImportLocalMedia = true,
                     mediaRootPath = resolvedPosix,
-                    mediaRootTreeUri = treeUri
+                    mediaRootTreeUri = treeUri,
+                    secondaryRomRootPath = s.secondaryRomRootPath,
+                    secondaryRomRootTreeUri = s.secondaryRomRootTreeUri
                 )
             }
         }
@@ -2997,7 +3061,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 autoImportLocalMedia = s.autoImportLocalMedia,
                 mediaRootPath = s.mediaRootPath,
                 mediaRootTreeUri = s.mediaRootTreeUri,
-                forceFullRescan = forceFullRescan
+                forceFullRescan = forceFullRescan,
+                secondaryRomRootPath = s.secondaryRomRootPath,
+                secondaryRomRootTreeUri = s.secondaryRomRootTreeUri
             )
         }
     }
@@ -3138,6 +3204,22 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setCompanionDimOled(dim: Boolean) {
         viewModelScope.launch { settingsRepo.setCompanionDimOled(dim) }
+    }
+
+    fun setCompanionTelemetryBarEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setCompanionTelemetryBarEnabled(enabled) }
+    }
+
+    fun setCompanionTelemetryMetricEnabled(metric: com.infinityfe.app.data.prefs.CompanionTelemetryMetric, enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setCompanionTelemetryMetricEnabled(metric, enabled) }
+    }
+
+    fun setRaGridColumns(columns: Int) {
+        coordinator.setRaGridColumns(columns)
+    }
+
+    fun setDownloadsActionFocusIndex(index: Int?) {
+        coordinator.setDownloadsActionFocusIndex(index)
     }
 
     fun toggleCompanionBlackout() {
@@ -3611,6 +3693,12 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun finishSetupWizard() =
         finishSetupWizardImpl()
+
+    fun startWizardIntroTransition() =
+        startWizardIntroTransitionImpl()
+
+    fun completeWizardIntroTransition() =
+        completeWizardIntroTransitionImpl()
 
     fun devSkipSetupWizardToHome() =
         devSkipSetupWizardToHomeImpl()

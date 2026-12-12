@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
@@ -750,8 +751,9 @@ fun HolographicRommPosterGrid(
                     contentAlignment = Alignment.Center
                 ) {
                     val safeAspect = boxAspect.coerceIn(0.58f, 1.48f)
-                    val targetW = minOf(maxWidth, maxHeight * safeAspect)
-                    val targetH = (targetW / safeAspect).coerceAtMost(maxHeight)
+                    val trimmedMaxHeight = maxHeight * 0.92f
+                    val targetW = minOf(maxWidth, trimmedMaxHeight * safeAspect)
+                    val targetH = (targetW / safeAspect).coerceAtMost(trimmedMaxHeight)
                     Box(
                         modifier = Modifier
                             .width(targetW)
@@ -850,11 +852,15 @@ fun HolographicRommPosterGrid(
                 }
                 Text(
                     text = rom.name,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 13.5.sp
+                    ),
                     color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
+                    minLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
