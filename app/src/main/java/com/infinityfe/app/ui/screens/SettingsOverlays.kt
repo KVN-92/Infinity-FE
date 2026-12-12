@@ -219,7 +219,8 @@ internal fun SettingsSearchOverlay(
     if (!coord.isSettingsSearchOpen) return
 
     val query = coord.settingsSearchQuery
-    val results = remember(query) { SettingsSubcategory.search(query) }
+    val includeDock = uiState.settings.screenMode == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL
+    val results = remember(query, includeDock) { SettingsSubcategory.search(query, includeDock = includeDock) }
     val focusIndex = coord.settingsSearchFocusIndex.coerceIn(0, (results.size - 1).coerceAtLeast(0))
     val listState = rememberLazyListState()
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER

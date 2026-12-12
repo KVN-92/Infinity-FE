@@ -70,6 +70,7 @@ data class BackupSettingsSnapshot(
     val rommUsername: String = "",
     val rommAutoScrapeAfterDownload: Boolean = true,
     val raUsername: String = "",
+    val bottomDockEnabled: Boolean = true,
     val autoHideBottomDock: Boolean = false,
     val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
     val bottomDockPackages: List<String> = emptyList()
@@ -107,6 +108,7 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     rommUsername = rommUsername,
     rommAutoScrapeAfterDownload = rommAutoScrapeAfterDownload,
     raUsername = raUsername,
+    bottomDockEnabled = bottomDockEnabled,
     autoHideBottomDock = autoHideBottomDock,
     bottomDockSlotCount = bottomDockSlotCount,
     bottomDockPackages = bottomDockPackages

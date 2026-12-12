@@ -237,10 +237,12 @@ internal fun SettingsCategoriesView(
                     val isFocused = categoryFocusActive && category == coord.focusedSettingsCategory
                     val cardAccent = settingsCategoryAccentColor(category)
                     val cardSecondary = settingsCategorySecondaryColor(category)
+                    val isSingleMode = uiState.settings.screenMode == ScreenMode.FORCE_SINGLE
+                    val cardLabel = if (isSingleMode && category == SettingsCategory.DISPLAY) "Screens" else category.label
                     SettingsVisualGridCard(
                         focusKey = "settings_category_card_${category.name}",
-                        label = category.label,
-                        contentDescriptionText = "${category.label}. ${category.description}",
+                        label = cardLabel,
+                        contentDescriptionText = "$cardLabel. ${category.description}",
                         cardColor = cardAccent,
                         secondaryCardColor = cardSecondary,
                         isFocused = isFocused,
@@ -490,7 +492,7 @@ internal fun SettingsSubcategoriesView(
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
     val isSingleScreenMode = uiState.settings.screenMode == ScreenMode.FORCE_SINGLE
     val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
-    val subcategories = category.subcategories
+    val subcategories = category.visibleSubcategories(includeDock = !isSingleScreenMode)
     val gridColumns = UiTokens.SettingsGridColumns
     val gridHorizontalSpacing = UiTokens.settingsCategoryGridSpacing(metrics)
     val gridVerticalSpacing = UiTokens.settingsGridVerticalSpacing(metrics)
@@ -575,7 +577,9 @@ internal fun SettingsSubcategoriesView(
             onBackToCategories = {
                 actions.onTouchInput()
                 actions.onNavigateBack()
-            }
+            },
+            visibleCount = subcategories.size,
+            isSingleScreenMode = isSingleScreenMode
         )
 
         BoxWithConstraints(
@@ -670,10 +674,13 @@ private fun SettingsSubcategoriesTopHeader(
     searchGlyph: String,
     isControllerMode: Boolean,
     onOpenSearch: () -> Unit,
-    onBackToCategories: () -> Unit
+    onBackToCategories: () -> Unit,
+    visibleCount: Int = category.subcategories.size,
+    isSingleScreenMode: Boolean = false
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val horizontalPadding = UiTokens.settingsCategoryGridHorizontalPadding(metrics)
+    val headerCategoryLabel = if (isSingleScreenMode && category == SettingsCategory.DISPLAY) "Screens" else category.label
     Surface(
         color = InfinityColors.GlassSurfaceTop,
         modifier = Modifier.fillMaxWidth()
@@ -728,7 +735,7 @@ private fun SettingsSubcategoriesTopHeader(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = category.label,
+                            text = headerCategoryLabel,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = InfinityColors.TextPrimary,
@@ -754,7 +761,7 @@ private fun SettingsSubcategoriesTopHeader(
                 )
                 if (!metrics.isCompactDisplay) {
                     InfinityPillBadge(
-                        text = "${category.subcategories.size} MENUS",
+                        text = "$visibleCount MENUS",
                         accent = categoryAccent,
                         secondaryAccent = categorySecondary,
                         filled = false

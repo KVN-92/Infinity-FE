@@ -137,7 +137,7 @@ internal fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityU
             s.companionDimOled -> "On • Pure Black"
             else -> "On"
         }
-        SettingsSubcategory.SECONDARY_BOTTOM_DOCK -> "$dockPinned/$slotCount pinned"
+        SettingsSubcategory.SECONDARY_BOTTOM_DOCK -> if (!s.bottomDockEnabled) "Off" else "$dockPinned/$slotCount pinned"
 
         SettingsSubcategory.ROMM_ACCOUNT -> if (uiState.rommState.isConnected) "Connected" else "Offline"
         SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT -> if (uiState.raState.isLoggedIn) uiState.raState.username else "Signed Out"

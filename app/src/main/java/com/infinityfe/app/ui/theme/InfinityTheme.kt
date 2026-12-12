@@ -90,42 +90,42 @@ object InfinityColors {
     // Theme mode sentinel for Holographic Auto
     const val AUTO_PER_PAGE_ACCENT_HEX: String = "AUTO"
 
-    // Unified Cyan -> Violet OS Chrome Tokens (mapped cleanly across legacy aliases)
+    // 5-Page Distinct Thematic Palettes (Cyan, RomM Purple, Trophy Gold, Downloads Emerald, Settings Cobalt)
     const val LocalLibraryAccentArgb: Long = HolographicCyanArgb
     const val LocalLibrarySecondaryArgb: Long = HolographicVioletArgb
     val LocalLibraryAccent = HolographicCyan
     val LocalLibrarySecondary = HolographicViolet
 
-    const val RommAccentArgb: Long = HolographicCyanArgb
-    const val RommSecondaryArgb: Long = HolographicVioletArgb
-    val RommAccent = HolographicCyan
-    val RommAccentSecondary = HolographicViolet
-    val RommSecondary = HolographicViolet
-    val RommAccentLight = Color(0xFF67E8F9)
+    const val RommAccentArgb: Long = 0xFFA855F7L
+    const val RommSecondaryArgb: Long = 0xFFE879F9L
+    val RommAccent = Color(RommAccentArgb)
+    val RommAccentSecondary = Color(RommSecondaryArgb)
+    val RommSecondary = Color(RommSecondaryArgb)
+    val RommAccentLight = Color(0xFFD8B4FE)
 
-    const val RaAccentArgb: Long = HolographicCyanArgb
-    const val RaSecondaryArgb: Long = HolographicVioletArgb
-    val RaAccent = HolographicCyan
-    val RaSecondary = HolographicViolet
-    val TrophyGold = Color(0xFFFBBF24)
+    const val RaAccentArgb: Long = 0xFFFBBF24L
+    const val RaSecondaryArgb: Long = 0xFFF59E0BL
+    val RaAccent = Color(RaAccentArgb)
+    val RaSecondary = Color(RaSecondaryArgb)
+    val TrophyGold = Color(RaAccentArgb)
 
-    const val DownloadsAccentArgb: Long = HolographicCyanArgb
-    const val DownloadsSecondaryArgb: Long = HolographicVioletArgb
-    val DownloadsAccent = HolographicCyan
-    val DownloadsSecondary = HolographicViolet
+    const val DownloadsAccentArgb: Long = 0xFF10B981L
+    const val DownloadsSecondaryArgb: Long = 0xFF34D399L
+    val DownloadsAccent = Color(DownloadsAccentArgb)
+    val DownloadsSecondary = Color(DownloadsSecondaryArgb)
 
-    const val SettingsAccentArgb: Long = HolographicCyanArgb
-    const val SettingsSecondaryArgb: Long = HolographicVioletArgb
-    val SettingsAccent = HolographicCyan
-    val SettingsSecondary = HolographicViolet
+    const val SettingsAccentArgb: Long = 0xFF3B82F6L
+    const val SettingsSecondaryArgb: Long = 0xFF38BDF8L
+    val SettingsAccent = Color(SettingsAccentArgb)
+    val SettingsSecondary = Color(SettingsSecondaryArgb)
 
-    // Holographic spectrum gradient ribbon
+    // 5-page spectrum gradient ribbon
     val PrismaticRibbonColors: List<Color> = listOf(
-        HolographicCyan,
-        Color(0xFF38BDF8),
-        Color(0xFF818CF8),
-        HolographicViolet,
-        HolographicCyan
+        LocalLibraryAccent,
+        RommAccent,
+        RaAccent,
+        DownloadsAccent,
+        SettingsAccent
     )
 
     // Primary fallback accent (Holographic Cyan -> Neon Violet)
@@ -146,11 +146,15 @@ object InfinityColors {
     val Success = Color(0xFF10B981)
     val Warning = Color(0xFFF59E0B)
     val Danger = Color(0xFFF43F5E)
+    val EnabledGreen = Color(0xFF10B981)
+    val ActiveSelectionPaleYellow = Color(0xFFFDE68A)
 
     // High-contrast OLED text hierarchy
     val TextPrimary = Color(0xFFF8FAFC)
     val TextSecondary = Color(0xFFB4C0DC)
     val TextMuted = Color(0xFF6E7D9E)
+    val EnabledLabelTint = lerp(TextPrimary, EnabledGreen, 0.36f)
+    val ActiveSelectionLabelTint = lerp(TextPrimary, ActiveSelectionPaleYellow, 0.44f)
 
     // Legacy aliases mapped cleanly to Holographic HUD tokens
     val SpaceBase = ObsidianBase
@@ -173,12 +177,33 @@ object InfinityColors {
     val AuroraLime = Color(0xFF65D670)
     val AuroraCoral = Color(0xFFFB7185)
 
-    fun sectionPalette(@Suppress("UNUSED_PARAMETER") section: FrontendSection): PageThemePalette =
-        PageThemePalette(
-            primaryArgb = HolographicCyanArgb,
-            secondaryArgb = HolographicVioletArgb,
-            label = "Cyan-Violet Hologram"
+    fun sectionPalette(section: FrontendSection): PageThemePalette = when (section) {
+        FrontendSection.LOCAL_LIBRARY -> PageThemePalette(
+            primaryArgb = LocalLibraryAccentArgb,
+            secondaryArgb = LocalLibrarySecondaryArgb,
+            label = "Holographic Cyan"
         )
+        FrontendSection.ROMM_SERVER -> PageThemePalette(
+            primaryArgb = RommAccentArgb,
+            secondaryArgb = RommSecondaryArgb,
+            label = "RomM Purple"
+        )
+        FrontendSection.RETRO_ACHIEVEMENTS -> PageThemePalette(
+            primaryArgb = RaAccentArgb,
+            secondaryArgb = RaSecondaryArgb,
+            label = "Trophy Gold"
+        )
+        FrontendSection.DOWNLOADS -> PageThemePalette(
+            primaryArgb = DownloadsAccentArgb,
+            secondaryArgb = DownloadsSecondaryArgb,
+            label = "Downloads Emerald"
+        )
+        FrontendSection.SETTINGS -> PageThemePalette(
+            primaryArgb = SettingsAccentArgb,
+            secondaryArgb = SettingsSecondaryArgb,
+            label = "Settings Cobalt"
+        )
+    }
 
     fun sectionSignatureColor(section: FrontendSection): Color = sectionPalette(section).primary
 
@@ -195,11 +220,12 @@ object InfinityColors {
 
     fun complementarySecondaryArgb(primaryHex: String?): Long {
         return when (primaryHex?.trim()?.uppercase()) {
-            "#22D3EE", "#22C3E6", "#00E5FF", "#38BDF8" -> HolographicVioletArgb
-            "#A855F7", "#9366E8", "#C084FC", "#E879F9" -> HolographicCyanArgb
+            "#22D3EE", "#22C3E6", "#00E5FF" -> LocalLibrarySecondaryArgb
+            "#A855F7", "#9366E8", "#C084FC", "#E879F9" -> RommSecondaryArgb
+            "#FBBF24", "#F59E0B", "#EAB308", "#FACC15" -> RaSecondaryArgb
+            "#10B981", "#10F29A", "#34D399" -> DownloadsSecondaryArgb
+            "#3B82F6", "#38BDF8" -> SettingsSecondaryArgb
             "#EC4899", "#FB7185", "#F43F5E" -> HolographicCyanArgb
-            "#10B981", "#10F29A" -> HolographicCyanArgb
-            "#F59E0B", "#EAB308", "#FACC15" -> Color(0xFFF97316).value.toLong()
             else -> HolographicVioletArgb
         }
     }
@@ -392,13 +418,13 @@ const val AUTO_PER_PAGE_ACCENT_HEX: String = InfinityColors.AUTO_PER_PAGE_ACCENT
 val PrismaticRibbonColors: List<Color> = InfinityColors.PrismaticRibbonColors
 
 val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = listOf(
-    InfinityColors.AUTO_PER_PAGE_ACCENT_HEX to "Cyan-Violet Hologram",
+    InfinityColors.AUTO_PER_PAGE_ACCENT_HEX to "5-Page Auto Theme",
     "#22D3EE" to "Holographic Cyan",
-    "#A855F7" to "Neon Violet",
-    "#38BDF8" to "Cyber Sky",
-    "#EC4899" to "Plasma Magenta",
-    "#10B981" to "Phosphor Emerald",
-    "#F59E0B" to "Solar Gold"
+    "#A855F7" to "RomM Purple",
+    "#FBBF24" to "Trophy Gold",
+    "#10B981" to "Downloads Emerald",
+    "#3B82F6" to "Settings Cobalt",
+    "#EC4899" to "Plasma Magenta"
 )
 
 val RESTRAINED_THEME_SWATCHES: List<Pair<String, String>> = CYBERPUNK_THEME_SWATCHES

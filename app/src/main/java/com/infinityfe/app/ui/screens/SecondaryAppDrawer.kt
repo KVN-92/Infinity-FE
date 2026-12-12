@@ -1590,61 +1590,63 @@ fun AppQuickActionOverlay(
                     }
                 }
 
-                // Direct 5 Dock Slot Picker Pills
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "Shortcuts:",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextSecondary
-                    )
-                    for (slot in 0 until safeSlotCount) {
-                        val isAssignedHere = dockSlots.getOrNull(slot) == app.packageName
-                        val slotOccupiedByOther = !isAssignedHere && !dockSlots.getOrNull(slot).isNullOrBlank()
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = when {
-                                isAssignedHere -> accent
-                                slotOccupiedByOther -> InfinityColors.SurfaceCard
-                                else -> InfinityColors.SurfaceElevated
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (isAssignedHere) accent else InfinityColors.BorderSubtle
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .focusProperties { canFocus = false }
-                                .clickable {
-                                    if (isAssignedHere) {
-                                        onSetDockSlot(slot, null)
-                                    } else {
-                                        onSetDockSlot(slot, app.packageName)
+                // Direct Dock Slot Picker Pills (Dual-Screen mode only)
+                if (isDualScreenActive) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Shortcuts:",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextSecondary
+                        )
+                        for (slot in 0 until safeSlotCount) {
+                            val isAssignedHere = dockSlots.getOrNull(slot) == app.packageName
+                            val slotOccupiedByOther = !isAssignedHere && !dockSlots.getOrNull(slot).isNullOrBlank()
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = when {
+                                    isAssignedHere -> accent
+                                    slotOccupiedByOther -> InfinityColors.SurfaceCard
+                                    else -> InfinityColors.SurfaceElevated
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isAssignedHere) accent else InfinityColors.BorderSubtle
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .focusProperties { canFocus = false }
+                                    .clickable {
+                                        if (isAssignedHere) {
+                                            onSetDockSlot(slot, null)
+                                        } else {
+                                            onSetDockSlot(slot, app.packageName)
+                                        }
+                                        onDismiss()
                                     }
-                                    onDismiss()
-                                }
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "${slot + 1}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isAssignedHere) InfinityColors.OledBlack else InfinityColors.TextPrimary
-                                )
+                                Box(
+                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${slot + 1}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isAssignedHere) InfinityColors.OledBlack else InfinityColors.TextPrimary
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = InfinityColors.BorderSubtle)
+                    HorizontalDivider(color = InfinityColors.BorderSubtle)
+                }
 
                 // Quick Action Rows
                 Column(

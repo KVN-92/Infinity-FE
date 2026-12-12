@@ -2271,6 +2271,16 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         coordinator.closeAppDrawerActionMenu()
     }
 
+    fun setBottomDockEnabled(enabled: Boolean) {
+        if (!uiState.value.settings.onboardingComplete) {
+            coordinator.markWizardStepEdited(2)
+        }
+        if (!enabled) {
+            coordinator.setBottomDockEditMode(false)
+        }
+        viewModelScope.launch { settingsRepo.setBottomDockEnabled(enabled) }
+    }
+
     fun setAutoHideBottomDock(enabled: Boolean) {
         if (!uiState.value.settings.onboardingComplete) {
             coordinator.markWizardStepEdited(2)
@@ -3008,6 +3018,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         if (mode == ScreenMode.FORCE_SINGLE) {
             coordinator.endTextEdit()
             coordinator.closeAppDrawer()
+            coordinator.setBottomDockEditMode(false)
+            if (coordinator.state.value.selectedSettingsSubcategory == SettingsSubcategory.SECONDARY_BOTTOM_DOCK) {
+                coordinator.selectSettingsSubcategory(null)
+            }
             coordinator.setInputMode(InputMode.CONTROLLER)
         }
         viewModelScope.launch { settingsRepo.setScreenMode(mode) }

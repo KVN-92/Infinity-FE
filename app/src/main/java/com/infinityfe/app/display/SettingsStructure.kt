@@ -244,13 +244,15 @@ enum class SettingsSubcategory(
     );
 
     companion object {
-        fun search(query: String): List<SettingsSubcategory> {
+        fun search(query: String, includeDock: Boolean = true): List<SettingsSubcategory> {
+            val pool = if (includeDock) entries else entries.filterNot { it == SECONDARY_BOTTOM_DOCK }
             val trimmed = query.trim()
-            if (trimmed.isEmpty()) return entries
+            if (trimmed.isEmpty()) return pool
             val tokens = trimmed.lowercase().split(' ').filter { it.isNotBlank() }
-            return entries.filter { sub ->
+            return pool.filter { sub ->
                 val parent = SettingsCategory.parentOf(sub)
-                val haystack = "${sub.label} ${sub.description} ${sub.searchKeywords} ${parent.label}".lowercase()
+                val parentLabel = if (!includeDock && parent == SettingsCategory.DISPLAY) "Screens" else parent.label
+                val haystack = "${sub.label} ${sub.description} ${sub.searchKeywords} $parentLabel".lowercase()
                 tokens.all { token -> haystack.contains(token) }
             }
         }
@@ -321,6 +323,9 @@ enum class SettingsCategory(
             SettingsSubcategory.ABOUT_OVERVIEW
         )
     );
+
+    fun visibleSubcategories(includeDock: Boolean): List<SettingsSubcategory> =
+        if (includeDock) subcategories else subcategories.filterNot { it == SettingsSubcategory.SECONDARY_BOTTOM_DOCK }
 
     companion object {
         fun parentOf(subcategory: SettingsSubcategory): SettingsCategory =

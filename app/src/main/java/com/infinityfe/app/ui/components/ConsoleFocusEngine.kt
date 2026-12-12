@@ -116,7 +116,7 @@ fun ConsoleFocusItem(
     val activeFocus = if (!isControllerMode && hideHighlightInTouchMode) false else isSelected
 
     LaunchedEffect(isControllerMode, composeFocused) {
-        if (!isControllerMode && composeFocused) {
+        if (!isControllerMode && composeFocused && !ActiveTextFieldBoundsRegistry.isAnyEditing) {
             runCatching { focusManager.clearFocus(force = true) }
         }
     }

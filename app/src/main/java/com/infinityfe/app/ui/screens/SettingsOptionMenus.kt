@@ -2044,7 +2044,7 @@ private fun AppearanceAndThemeMenu(
         title = "Color Theme",
         currentValue = currentSwatch.second,
         subtitle = if (isCurrentAuto) {
-            "Violet • Coral • Gold • Cyan • Emerald"
+            "Cyan • Purple • Gold • Emerald • Cobalt"
         } else {
             "Single highlight color across all pages"
         },
@@ -2087,7 +2087,7 @@ private fun AppearanceAndThemeMenu(
                     label = "accentSwatchScale"
                 )
                 val ringColor by animateColorAsState(
-                    targetValue = if (isSelected) InfinityColors.TextPrimary else InfinityColors.HairlineBorder,
+                    targetValue = if (isSelected) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.HairlineBorder,
                     animationSpec = ConsoleMotion.MicroColorSpec,
                     label = "accentSwatchRing"
                 )
@@ -2133,10 +2133,10 @@ private fun AppearanceAndThemeMenu(
                         ) {}
                     }
                     Text(
-                        text = if (isAutoSwatch) "5-Color" else name.substringAfter(' '),
+                        text = if (isAutoSwatch) "5-Page" else name.substringAfter(' '),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                        color = if (isSelected) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.TextMuted,
                         maxLines = 1
                     )
                 }
@@ -2255,7 +2255,7 @@ internal fun SettingsHandheldModeOptionCard(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color = InfinityColors.TextPrimary,
+                    color = if (isSelected) InfinityColors.ActiveSelectionLabelTint else InfinityColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -2266,9 +2266,14 @@ internal fun SettingsHandheldModeOptionCard(
                         activeFocus -> "[$confirmGlyph] USE"
                         else -> "SELECT"
                     },
-                    accent = if (isSelected || activeFocus) accent else InfinityColors.TextMuted,
+                    accent = when {
+                        isSelected -> InfinityColors.ActiveSelectionPaleYellow
+                        activeFocus -> accent
+                        else -> InfinityColors.TextMuted
+                    },
                     secondaryAccent = secondaryAccent,
-                    filled = isSelected
+                    filled = false,
+                    compact = true
                 )
             }
 
@@ -2276,7 +2281,11 @@ internal fun SettingsHandheldModeOptionCard(
                 text = deviceSubtitle,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isSelected || activeFocus) accent else InfinityColors.TextSecondary,
+                color = when {
+                    isSelected -> InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.85f)
+                    activeFocus -> accent
+                    else -> InfinityColors.TextSecondary
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth()

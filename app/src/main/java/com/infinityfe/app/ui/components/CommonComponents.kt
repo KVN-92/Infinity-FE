@@ -325,13 +325,18 @@ fun ConsoleCornerHud(
 
                 FrontendSection.entries.forEach { section ->
                     val isTabSelected = section == activeSection
+                    val sectionTint = InfinityColors.sectionSignatureColor(section)
                     val tabBgColor by animateColorAsState(
                         targetValue = if (isTabSelected) accent else Color.Transparent,
                         animationSpec = ConsoleMotion.MicroColorSpec,
                         label = "topTabBg"
                     )
                     val contentTint by animateColorAsState(
-                        targetValue = if (isTabSelected) InfinityColors.ObsidianBase else InfinityColors.TextSecondary,
+                        targetValue = if (isTabSelected) {
+                            InfinityColors.ObsidianBase
+                        } else {
+                            lerp(InfinityColors.TextSecondary, sectionTint, 0.38f)
+                        },
                         animationSpec = ConsoleMotion.MicroColorSpec,
                         label = "topTabContentTint"
                     )

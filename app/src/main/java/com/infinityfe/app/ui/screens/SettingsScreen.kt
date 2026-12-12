@@ -92,6 +92,7 @@ data class SettingsActions(
     val onOpenDockSlotPicker: (Int) -> Unit = {},
     val onClearBottomDockSlot: (Int) -> Unit = {},
     val onClearAllBottomDockSlots: () -> Unit = {},
+    val onSetBottomDockEnabled: (Boolean) -> Unit = {},
     val onSetAutoHideBottomDock: (Boolean) -> Unit = {},
     val onSetBottomDockSlotCount: (Int) -> Unit = {},
     val onSetPreferredSecondaryDisplayId: (Int?) -> Unit,

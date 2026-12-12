@@ -24,19 +24,19 @@ class ObsidianThemeRedesignTest {
     }
 
     @Test
-    fun calibratedThemeSwatchesExposeSevenPresetsIncludingHologramAuto() {
+    fun calibratedThemeSwatchesExposeSevenPresetsIncludingFivePageAuto() {
         assertEquals(7, CYBERPUNK_THEME_SWATCHES.size)
-        assertEquals("AUTO" to "Cyan-Violet Hologram", CYBERPUNK_THEME_SWATCHES.first())
+        assertEquals("AUTO" to "5-Page Auto Theme", CYBERPUNK_THEME_SWATCHES.first())
         val labels = CYBERPUNK_THEME_SWATCHES.map { it.second }
         assertEquals(
             listOf(
-                "Cyan-Violet Hologram",
+                "5-Page Auto Theme",
                 "Holographic Cyan",
-                "Neon Violet",
-                "Cyber Sky",
-                "Plasma Magenta",
-                "Phosphor Emerald",
-                "Solar Gold"
+                "RomM Purple",
+                "Trophy Gold",
+                "Downloads Emerald",
+                "Settings Cobalt",
+                "Plasma Magenta"
             ),
             labels
         )
@@ -46,14 +46,29 @@ class ObsidianThemeRedesignTest {
     }
 
     @Test
-    fun fiveFrontendPagesShareUnifiedCyanVioletOsChromeAndPlatformGlassIsDistinct() {
-        FrontendSection.entries.forEach { section ->
-            val palette = InfinityColors.sectionPalette(section)
-            assertEquals("Cyan-Violet Hologram", palette.label)
-            assertEquals(0xFF22D3EEL, InfinityColors.sectionSignatureArgb(section))
-            assertEquals(0xFFA855F7L, InfinityColors.sectionSecondaryArgb(section))
-        }
+    fun fiveFrontendPagesExposeDistinctThematicColorsAndSemanticStatusHighlights() {
+        assertEquals(0xFF22D3EEL, InfinityColors.sectionSignatureArgb(FrontendSection.LOCAL_LIBRARY))
+        assertEquals("Holographic Cyan", InfinityColors.sectionPalette(FrontendSection.LOCAL_LIBRARY).label)
+        assertEquals(0xFFA855F7L, InfinityColors.sectionSignatureArgb(FrontendSection.ROMM_SERVER))
+        assertEquals("RomM Purple", InfinityColors.sectionPalette(FrontendSection.ROMM_SERVER).label)
+        assertEquals(0xFFFBBF24L, InfinityColors.sectionSignatureArgb(FrontendSection.RETRO_ACHIEVEMENTS))
+        assertEquals("Trophy Gold", InfinityColors.sectionPalette(FrontendSection.RETRO_ACHIEVEMENTS).label)
+        assertEquals(0xFF10B981L, InfinityColors.sectionSignatureArgb(FrontendSection.DOWNLOADS))
+        assertEquals("Downloads Emerald", InfinityColors.sectionPalette(FrontendSection.DOWNLOADS).label)
+        assertEquals(0xFF3B82F6L, InfinityColors.sectionSignatureArgb(FrontendSection.SETTINGS))
+        assertEquals("Settings Cobalt", InfinityColors.sectionPalette(FrontendSection.SETTINGS).label)
+
+        val uniquePrimaries = FrontendSection.entries.map { InfinityColors.sectionSignatureArgb(it) }.toSet()
+        assertEquals(5, uniquePrimaries.size)
         assertEquals(5, InfinityColors.PrismaticRibbonColors.size)
+        assertEquals(5, InfinityColors.PrismaticRibbonColors.toSet().size)
+
+        // Subtle semantic status highlight tokens for enabled toggles (green) and active selections (pale yellow)
+        assertEquals(0xFF10B981L, InfinityColors.EnabledGreen.value.toLong() ushr 32)
+        assertEquals(0xFFFDE68AL, InfinityColors.ActiveSelectionPaleYellow.value.toLong() ushr 32)
+        assertNotEquals(InfinityColors.TextPrimary, InfinityColors.EnabledLabelTint)
+        assertNotEquals(InfinityColors.TextPrimary, InfinityColors.ActiveSelectionLabelTint)
+
         val glassTopColors = listOf("ps2", "gc", "3ds", "psp", "switch", "n64")
             .map { platformGlassPalette(it).topColor }
             .toSet()
@@ -62,7 +77,7 @@ class ObsidianThemeRedesignTest {
     }
 
     @Test
-    fun settingsMatrixExposesSixCategoriesAndTwentyWorkingSubcategoriesIn3x2Grids() {
+    fun settingsMatrixExposesSixCategoriesAndFiltersDockInSingleScreenMode() {
         assertEquals(6, SettingsCategory.entries.size)
         assertEquals(SettingsCategory.LIBRARY, SettingsCategory.entries.first())
         assertEquals(SettingsCategory.ABOUT, SettingsCategory.entries.last())
@@ -93,8 +108,19 @@ class ObsidianThemeRedesignTest {
         assertEquals(20, assigned.size)
         assertEquals(SettingsSubcategory.entries.toSet(), assigned)
 
-        val dockResults = SettingsSubcategory.search("dock")
-        assertTrue(dockResults.contains(SettingsSubcategory.SECONDARY_BOTTOM_DOCK))
+        // Dual-Screen exposes Bottom Dock; Single-Screen hides Dock category & search hits completely
+        assertEquals(3, SettingsCategory.DISPLAY.visibleSubcategories(includeDock = true).size)
+        assertEquals(2, SettingsCategory.DISPLAY.visibleSubcategories(includeDock = false).size)
+        org.junit.Assert.assertFalse(
+            SettingsCategory.DISPLAY.visibleSubcategories(includeDock = false)
+                .contains(SettingsSubcategory.SECONDARY_BOTTOM_DOCK)
+        )
+
+        val dockResultsDual = SettingsSubcategory.search("dock", includeDock = true)
+        assertTrue(dockResultsDual.contains(SettingsSubcategory.SECONDARY_BOTTOM_DOCK))
+        val dockResultsSingle = SettingsSubcategory.search("dock", includeDock = false)
+        assertTrue(dockResultsSingle.isEmpty())
+
         val errorResults = SettingsSubcategory.search("error")
         assertTrue(errorResults.contains(SettingsSubcategory.ABOUT_OVERVIEW))
     }

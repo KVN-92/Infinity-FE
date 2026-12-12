@@ -962,16 +962,15 @@ private fun InlineEmulatorChoiceRow(
     onClick: () -> Unit
 ) {
     val accent = LocalAccentColor.current
-    val rowAccent = if (selected) InfinityColors.Success else accent
     ConsoleFocusItem(
         focusKey = focusKey,
         isSelected = isFocused,
         isControllerMode = isControllerMode,
-        accent = rowAccent,
+        accent = accent,
         focusedScale = 1.015f,
-        containerColor = if (selected) InfinityColors.semanticGlassTop(InfinityColors.Success, 0.24f) else InfinityColors.GlassSurfaceTop,
-        containerBottomColor = if (selected) InfinityColors.semanticGlassBottom(InfinityColors.Success, strength = 0.15f) else InfinityColors.GlassSurfaceBottom,
-        restingBorderColor = if (selected) InfinityColors.Success.copy(alpha = 0.65f) else null,
+        containerColor = InfinityColors.GlassSurfaceTop,
+        containerBottomColor = InfinityColors.GlassSurfaceBottom,
+        restingBorderColor = if (selected) InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.45f) else null,
         bringIntoViewOnFocus = true,
         onFocused = onFocused,
         modifier = Modifier
@@ -1004,7 +1003,7 @@ private fun InlineEmulatorChoiceRow(
                         lineHeight = if (compact) 15.sp else 16.sp
                     ),
                     fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary
+                    color = if (selected) InfinityColors.ActiveSelectionLabelTint else InfinityColors.TextPrimary
                 )
                 Text(
                     text = subtitle,
@@ -1017,8 +1016,8 @@ private fun InlineEmulatorChoiceRow(
             if (selected) {
                 InfinityPillBadge(
                     text = "SELECTED",
-                    accent = InfinityColors.Success,
-                    filled = true,
+                    accent = InfinityColors.ActiveSelectionPaleYellow,
+                    filled = false,
                     compact = true
                 )
             }
@@ -1658,8 +1657,18 @@ internal fun WizardSummaryStep(
     val launchRowIndex = 3
 
     val displayDetail = buildString {
-        append(if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single-Screen")
-        append(if (settings.autoHideBottomDock) " • Auto-Hide Bar" else " • Bar Always On")
+        if (settings.screenMode == ScreenMode.AUTO_DUAL) {
+            append("Dual-Screen")
+            append(
+                when {
+                    !settings.bottomDockEnabled -> " • Dock Off"
+                    settings.autoHideBottomDock -> " • Dock Auto-Hide"
+                    else -> " • Dock Always On"
+                }
+            )
+        } else {
+            append("Single-Screen")
+        }
         append(if (uiState.isDefaultHomeLauncher) " • Home" else "")
     }
     val permsDetail = "Folder Access: ${if (perms.allFilesAccess) "Allowed" else "Needed"} • ${perms.grantedCount}/${perms.totalCount} total"

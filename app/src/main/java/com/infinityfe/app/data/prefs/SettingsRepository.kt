@@ -299,6 +299,7 @@ data class AppSettings(
     val rommAutoScrapeAfterDownload: Boolean = true,
     val raUsername: String = "",
     val raWebApiKey: String = "",
+    val bottomDockEnabled: Boolean = true,
     val autoHideBottomDock: Boolean = false,
     val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
     val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" },
@@ -354,6 +355,7 @@ class SettingsRepository(
         val ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD = booleanPreferencesKey("romm_auto_scrape_after_download")
         val RA_USERNAME = stringPreferencesKey("ra_username")
         val RA_WEB_API_KEY = stringPreferencesKey("ra_web_api_key")
+        val BOTTOM_DOCK_ENABLED = booleanPreferencesKey("bottom_dock_enabled")
         val AUTO_HIDE_BOTTOM_DOCK = booleanPreferencesKey("auto_hide_bottom_dock")
         val BOTTOM_DOCK_SLOT_COUNT = intPreferencesKey("bottom_dock_slot_count")
         val BOTTOM_DOCK_PACKAGES = stringPreferencesKey("bottom_dock_packages")
@@ -454,6 +456,7 @@ class SettingsRepository(
             rommAutoScrapeAfterDownload = prefs[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] ?: true,
             raUsername = prefs[Keys.RA_USERNAME] ?: "",
             raWebApiKey = readSecret(creds, prefs, Keys.RA_WEB_API_KEY),
+            bottomDockEnabled = prefs[Keys.BOTTOM_DOCK_ENABLED] ?: true,
             autoHideBottomDock = prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] ?: false,
             bottomDockSlotCount = normalizeBottomDockSlotCount(
                 prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] ?: DEFAULT_BOTTOM_DOCK_SLOT_COUNT
@@ -697,6 +700,10 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setBottomDockEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.BOTTOM_DOCK_ENABLED] = enabled }
+    }
+
     suspend fun setAutoHideBottomDock(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_HIDE_BOTTOM_DOCK] = enabled }
     }
@@ -816,6 +823,7 @@ class SettingsRepository(
             prefs[Keys.ROMM_USERNAME] = snapshot.rommUsername
             prefs[Keys.ROMM_AUTO_SCRAPE_AFTER_DOWNLOAD] = snapshot.rommAutoScrapeAfterDownload
             prefs[Keys.RA_USERNAME] = snapshot.raUsername
+            prefs[Keys.BOTTOM_DOCK_ENABLED] = snapshot.bottomDockEnabled
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = snapshot.autoHideBottomDock
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = normalizeBottomDockSlotCount(snapshot.bottomDockSlotCount)
             prefs[Keys.BOTTOM_DOCK_PACKAGES] = encodeBottomDockSlots(snapshot.bottomDockPackages, MAX_BOTTOM_DOCK_SLOT_COUNT)
@@ -835,9 +843,10 @@ class SettingsRepository(
             prefs[Keys.COMPANION_ENABLED] = true
             prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = true
             prefs[Keys.DYNAMIC_ACCENT_ENABLED] = true
-            prefs[Keys.FIXED_ACCENT_HEX] = "#7DD3FC"
+            prefs[Keys.FIXED_ACCENT_HEX] = "AUTO"
             prefs[Keys.DECK_COMPACT_LIST_MODE] = false
             prefs[Keys.COMPANION_DIM_OLED] = false
+            prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
         }
@@ -855,6 +864,7 @@ class SettingsRepository(
             prefs.remove(Keys.MEDIA_ROOT_TREE_URI)
             prefs[Keys.SCREEN_MODE] = ScreenMode.AUTO_DUAL.name
             prefs[Keys.IS_SCREEN_SWAPPED] = false
+            prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
             prefs[Keys.ONBOARDING_COMPLETE] = false
         }

@@ -129,32 +129,34 @@ fun buildAppQuickActions(
         id = "toggle_favorite",
         label = if (app.isFavorite) "Remove from Favorites" else "Add to Favorites"
     )
-    if (contextSlotIndex != null && contextSlotIndex in 0 until safeSlotCount) {
-        actions += AppQuickActionItem(
-            id = "replace_dock_slot",
-            label = "Replace Dock Slot ${contextSlotIndex + 1}",
-            slotIndex = contextSlotIndex
-        )
-        actions += AppQuickActionItem(
-            id = "clear_dock_slot",
-            label = "Remove from Dock Slot ${contextSlotIndex + 1}",
-            slotIndex = contextSlotIndex
-        )
-    } else {
-        val existingSlot = activeDockSlots.indexOf(app.packageName)
-        if (existingSlot >= 0) {
+    if (isDualScreen) {
+        if (contextSlotIndex != null && contextSlotIndex in 0 until safeSlotCount) {
+            actions += AppQuickActionItem(
+                id = "replace_dock_slot",
+                label = "Replace Dock Slot ${contextSlotIndex + 1}",
+                slotIndex = contextSlotIndex
+            )
             actions += AppQuickActionItem(
                 id = "clear_dock_slot",
-                label = "Remove from Dock Slot ${existingSlot + 1}",
-                slotIndex = existingSlot
+                label = "Remove from Dock Slot ${contextSlotIndex + 1}",
+                slotIndex = contextSlotIndex
             )
         } else {
-            val targetSlot = activeDockSlots.indexOfFirst { it.isBlank() }.let { if (it >= 0) it else 0 }
-            actions += AppQuickActionItem(
-                id = "pin_next_dock_slot",
-                label = "Pin to Bottom Dock (Slot ${targetSlot + 1})",
-                slotIndex = targetSlot
-            )
+            val existingSlot = activeDockSlots.indexOf(app.packageName)
+            if (existingSlot >= 0) {
+                actions += AppQuickActionItem(
+                    id = "clear_dock_slot",
+                    label = "Remove from Dock Slot ${existingSlot + 1}",
+                    slotIndex = existingSlot
+                )
+            } else {
+                val targetSlot = activeDockSlots.indexOfFirst { it.isBlank() }.let { if (it >= 0) it else 0 }
+                actions += AppQuickActionItem(
+                    id = "pin_next_dock_slot",
+                    label = "Pin to Bottom Dock (Slot ${targetSlot + 1})",
+                    slotIndex = targetSlot
+                )
+            }
         }
     }
     actions += AppQuickActionItem(

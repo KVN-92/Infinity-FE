@@ -77,6 +77,7 @@ import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.VirtualThorControllerDeck
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.components.dismissTextEditOnOutsideTap
 import com.infinityfe.app.ui.screens.AndroidAppsScreen
 import com.infinityfe.app.ui.screens.AppDrawerSheetContent
 import com.infinityfe.app.ui.screens.AppQuickActionOverlay
@@ -166,6 +167,10 @@ fun TopRoleContent(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .dismissTextEditOnOutsideTap(
+                activeTextEditId = uiState.coordinator.activeTextEditId,
+                onEndTextEdit = viewModel::endTextEdit
+            )
             .focusRequester(topRootFocusRequester)
             .onFocusChanged { topHasFocus = it.hasFocus }
             .focusable()
@@ -337,7 +342,10 @@ fun BottomRoleContent(
         onBeginTextEdit = viewModel::beginTextEdit,
         onEndTextEdit = viewModel::endTextEdit,
         onTouchInput = {},
-        modifier = modifier
+        modifier = modifier.dismissTextEditOnOutsideTap(
+            activeTextEditId = uiState.coordinator.activeTextEditId,
+            onEndTextEdit = viewModel::endTextEdit
+        )
     )
 }
 
@@ -386,6 +394,10 @@ fun SingleScreenRootHost(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .dismissTextEditOnOutsideTap(
+                activeTextEditId = uiState.coordinator.activeTextEditId,
+                onEndTextEdit = viewModel::endTextEdit
+            )
             .focusRequester(singleRootFocusRequester)
             .onFocusChanged { singleHasFocus = it.hasFocus }
             .focusable()
@@ -1094,6 +1106,7 @@ fun rememberSettingsActions(
             },
             onClearBottomDockSlot = { slot -> viewModel.setBottomDockSlot(slot, null) },
             onClearAllBottomDockSlots = viewModel::clearAllBottomDockSlots,
+            onSetBottomDockEnabled = viewModel::setBottomDockEnabled,
             onSetAutoHideBottomDock = viewModel::setAutoHideBottomDock,
             onSetBottomDockSlotCount = viewModel::setBottomDockSlotCount,
             onSetPreferredSecondaryDisplayId = viewModel::setPreferredSecondaryDisplayId,

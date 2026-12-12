@@ -246,7 +246,7 @@ fun SetupWizardScreen(
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(isControllerMode) {
-        if (!isControllerMode) {
+        if (!isControllerMode && uiState.coordinator.activeTextEditId == null) {
             runCatching { focusManager.clearFocus(force = true) }
         }
     }
@@ -376,6 +376,7 @@ fun SetupWizardScreen(
                             glyphConfirm = glyphs.confirm,
                             onTouchInput = viewModel::onTouchInput,
                             onSelectMode = { mode -> viewModel.setScreenMode(mode) },
+                            onToggleBottomDockEnabled = { enabled -> viewModel.setBottomDockEnabled(enabled) },
                             onToggleAutoHideDock = { enabled -> viewModel.setAutoHideBottomDock(enabled) },
                             onRequestHomeRole = {
                                 viewModel.markWizardStepEdited(2)
@@ -940,6 +941,7 @@ private fun WizardDisplayAndHomeStep(
     glyphConfirm: String,
     onTouchInput: () -> Unit,
     onSelectMode: (ScreenMode) -> Unit,
+    onToggleBottomDockEnabled: (Boolean) -> Unit,
     onToggleAutoHideDock: (Boolean) -> Unit,
     onRequestHomeRole: () -> Unit,
     onContinue: () -> Unit
@@ -947,6 +949,7 @@ private fun WizardDisplayAndHomeStep(
     val accent = LocalAccentColor.current
     val isDualSelected = uiState.settings.screenMode == ScreenMode.AUTO_DUAL
     val isHomeActive = uiState.isDefaultHomeLauncher
+    val bottomDockEnabled = uiState.settings.bottomDockEnabled
     val autoHideDock = uiState.settings.autoHideBottomDock
     val isStepEdited = 2 in uiState.coordinator.setupWizard.editedSteps
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
@@ -1051,7 +1054,7 @@ private fun WizardDisplayAndHomeStep(
             )
         }
 
-        // Row 1: Compact 2-column Auto-Hide Bottom Bar + Default Home App cards filling lower stage
+        // Row 1: Dual-Screen Dock On/Off (+ Auto-Hide when Dock is On) + Default Home App; Single-Screen hides all Dock toggles
         Row(
             modifier = Modifier
                 .weight(0.85f)
@@ -1059,31 +1062,65 @@ private fun WizardDisplayAndHomeStep(
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val (idxDock, focusDock) = scope.register("disp_autohide_dock", row = 1, col = 0) {
-                onToggleAutoHideDock(!autoHideDock)
-            }
-            WizardCompactToggleCard(
-                focusKey = "wiz_autohide_dock",
-                title = "Auto-Hide Bottom Bar",
-                subtitle = "Fades away the bottom bar while you play",
-                icon = Icons.Rounded.Layers,
-                checked = autoHideDock,
-                isFocused = focusDock,
-                isControllerMode = scope.isControllerMode,
-                accent = accent,
-                compact = compact,
-                onFocused = { scope.onSelectIndex(idxDock) },
-                onToggle = {
-                    onTouchInput()
-                    scope.onSelectIndex(idxDock)
-                    onToggleAutoHideDock(!autoHideDock)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
+            var nextCol = 0
+            if (isDualSelected) {
+                val colDockEnabled = nextCol++
+                val (idxDockEnabled, focusDockEnabled) = scope.register("disp_dock_enabled", row = 1, col = colDockEnabled) {
+                    onToggleBottomDockEnabled(!bottomDockEnabled)
+                }
+                WizardCompactToggleCard(
+                    focusKey = "wiz_dock_enabled",
+                    title = "Bottom Dock",
+                    subtitle = if (bottomDockEnabled) "Quick app shortcuts on Display 1" else "Off (small corner Apps button only)",
+                    icon = Icons.Rounded.Layers,
+                    checked = bottomDockEnabled,
+                    isFocused = focusDockEnabled,
+                    isControllerMode = scope.isControllerMode,
+                    accent = accent,
+                    compact = compact,
+                    onFocused = { scope.onSelectIndex(idxDockEnabled) },
+                    onToggle = {
+                        onTouchInput()
+                        scope.onSelectIndex(idxDockEnabled)
+                        onToggleBottomDockEnabled(!bottomDockEnabled)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("wizard_dock_enabled_toggle")
+                )
 
-            val (idxHome, focusHome) = scope.register("disp_home_role", row = 1, col = 1) {
+                if (bottomDockEnabled) {
+                    val colAutoHide = nextCol++
+                    val (idxDock, focusDock) = scope.register("disp_autohide_dock", row = 1, col = colAutoHide) {
+                        onToggleAutoHideDock(!autoHideDock)
+                    }
+                    WizardCompactToggleCard(
+                        focusKey = "wiz_autohide_dock",
+                        title = "Auto-Hide Dock",
+                        subtitle = if (autoHideDock) "Slides up as overlay when needed" else "Always on in reserved bottom bar",
+                        icon = Icons.Rounded.Layers,
+                        checked = autoHideDock,
+                        isFocused = focusDock,
+                        isControllerMode = scope.isControllerMode,
+                        accent = accent,
+                        compact = compact,
+                        onFocused = { scope.onSelectIndex(idxDock) },
+                        onToggle = {
+                            onTouchInput()
+                            scope.onSelectIndex(idxDock)
+                            onToggleAutoHideDock(!autoHideDock)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag("wizard_dock_autohide_toggle")
+                    )
+                }
+            }
+
+            val colHome = nextCol
+            val (idxHome, focusHome) = scope.register("disp_home_role", row = 1, col = colHome) {
                 onRequestHomeRole()
             }
             DefaultHomeLauncherOptionCard(
@@ -1137,12 +1174,12 @@ private fun DisplayModeOptionCard(
         isControllerMode = isControllerMode,
         accent = accent,
         focusedScale = 1.025f,
-        containerColor = if (active) InfinityColors.semanticGlassTop(accent, 0.24f) else InfinityColors.GlassSurfaceTop,
-        containerBottomColor = if (active) InfinityColors.semanticGlassBottom(accent, strength = 0.15f) else InfinityColors.GlassSurfaceBottom,
-        focusedContainerColor = InfinityColors.semanticGlassTop(accent, 0.34f),
-        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.22f),
-        restingBorderColor = if (active) accent.copy(alpha = 0.68f) else InfinityColors.HairlineBorder,
-        restingHaloAlpha = if (active) 0.12f else 0f,
+        containerColor = InfinityColors.GlassSurfaceTop,
+        containerBottomColor = InfinityColors.GlassSurfaceBottom,
+        focusedContainerColor = InfinityColors.semanticGlassTop(accent, 0.24f),
+        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.16f),
+        restingBorderColor = if (active) InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.50f) else InfinityColors.HairlineBorder,
+        restingHaloAlpha = if (active) 0.08f else 0f,
         bringIntoViewOnFocus = false,
         onFocused = onFocused,
         modifier = modifier.fillMaxWidth()
@@ -1166,14 +1203,14 @@ private fun DisplayModeOptionCard(
             ) {
                 InfinityPillBadge(
                     text = deviceTag,
-                    accent = if (isLit) accent else InfinityColors.TextMuted,
+                    accent = if (active) InfinityColors.ActiveSelectionPaleYellow else if (isLit) accent else InfinityColors.TextMuted,
                     compact = true,
                     monospace = true
                 )
                 InfinityPillBadge(
                     text = if (active) "ACTIVE" else "SELECT",
-                    accent = if (active) InfinityColors.Success else InfinityColors.TextMuted,
-                    filled = active,
+                    accent = if (active) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.TextMuted,
+                    filled = false,
                     compact = true
                 )
             }
@@ -1201,7 +1238,7 @@ private fun DisplayModeOptionCard(
                     text = title,
                     style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
+                    color = if (active) InfinityColors.ActiveSelectionLabelTint else InfinityColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1232,19 +1269,19 @@ private fun DefaultHomeLauncherOptionCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val cardAccent = if (isHomeActive) InfinityColors.Success else accent
+    val cardAccent = if (isHomeActive) InfinityColors.EnabledGreen else accent
     ConsoleFocusItem(
         focusKey = focusKey,
         isSelected = isFocused,
         isControllerMode = isControllerMode,
         accent = cardAccent,
         focusedScale = 1.02f,
-        containerColor = if (isHomeActive) InfinityColors.semanticGlassTop(InfinityColors.Success, 0.26f) else InfinityColors.GlassSurfaceTop,
-        containerBottomColor = if (isHomeActive) InfinityColors.semanticGlassBottom(InfinityColors.Success, strength = 0.16f) else InfinityColors.GlassSurfaceBottom,
-        focusedContainerColor = InfinityColors.semanticGlassTop(cardAccent, 0.34f),
-        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(cardAccent, strength = 0.22f),
-        restingBorderColor = if (isHomeActive) InfinityColors.Success.copy(alpha = 0.68f) else null,
-        restingHaloAlpha = if (isHomeActive) 0.10f else 0f,
+        containerColor = InfinityColors.GlassSurfaceTop,
+        containerBottomColor = InfinityColors.GlassSurfaceBottom,
+        focusedContainerColor = InfinityColors.semanticGlassTop(cardAccent, 0.24f),
+        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(cardAccent, strength = 0.16f),
+        restingBorderColor = if (isHomeActive) InfinityColors.EnabledGreen.copy(alpha = 0.45f) else null,
+        restingHaloAlpha = 0f,
         bringIntoViewOnFocus = false,
         onFocused = onFocused,
         modifier = modifier.fillMaxWidth()
@@ -1263,7 +1300,7 @@ private fun DefaultHomeLauncherOptionCard(
         ) {
             InfinityIconBadge(
                 icon = Icons.Rounded.Home,
-                accent = if (isHomeActive) InfinityColors.Success else accent,
+                accent = if (isHomeActive) InfinityColors.EnabledGreen else accent,
                 isFocused = isFocused,
                 size = if (compact) 28.dp else 34.dp,
                 iconSize = if (compact) 14.dp else 17.dp
@@ -1280,7 +1317,7 @@ private fun DefaultHomeLauncherOptionCard(
                         lineHeight = if (compact) 14.5.sp else 16.sp
                     ),
                     fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
+                    color = if (isHomeActive) InfinityColors.EnabledLabelTint else InfinityColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1295,9 +1332,9 @@ private fun DefaultHomeLauncherOptionCard(
                 )
             }
             InfinityPillBadge(
-                text = if (isHomeActive) "ACTIVE" else "SET",
-                accent = if (isHomeActive) InfinityColors.Success else InfinityColors.Warning,
-                filled = isHomeActive,
+                text = if (isHomeActive) "ON" else "SET",
+                accent = if (isHomeActive) InfinityColors.EnabledGreen else InfinityColors.Warning,
+                filled = false,
                 compact = true
             )
         }
@@ -1705,11 +1742,11 @@ internal fun WizardCompactToggleCard(
         isControllerMode = isControllerMode,
         accent = accent,
         focusedScale = 1.02f,
-        containerColor = if (checked) InfinityColors.semanticGlassTop(accent, 0.20f) else InfinityColors.GlassSurfaceTop,
-        containerBottomColor = if (checked) InfinityColors.semanticGlassBottom(accent, strength = 0.13f) else InfinityColors.GlassSurfaceBottom,
-        focusedContainerColor = InfinityColors.semanticGlassTop(accent, 0.32f),
-        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.20f),
-        restingBorderColor = if (checked) accent.copy(alpha = 0.54f) else null,
+        containerColor = InfinityColors.GlassSurfaceTop,
+        containerBottomColor = InfinityColors.GlassSurfaceBottom,
+        focusedContainerColor = InfinityColors.semanticGlassTop(accent, 0.24f),
+        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.16f),
+        restingBorderColor = if (checked) InfinityColors.EnabledGreen.copy(alpha = 0.42f) else null,
         bringIntoViewOnFocus = false,
         onFocused = onFocused,
         modifier = modifier.fillMaxWidth()
@@ -1728,7 +1765,7 @@ internal fun WizardCompactToggleCard(
         ) {
             InfinityIconBadge(
                 icon = icon,
-                accent = if (checked) accent else InfinityColors.TextMuted,
+                accent = if (checked) InfinityColors.EnabledGreen else InfinityColors.TextMuted,
                 isFocused = isFocused,
                 size = if (compact) 28.dp else 34.dp,
                 iconSize = if (compact) 14.dp else 17.dp
@@ -1745,7 +1782,7 @@ internal fun WizardCompactToggleCard(
                         lineHeight = if (compact) 14.5.sp else 16.sp
                     ),
                     fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
+                    color = if (checked) InfinityColors.EnabledLabelTint else InfinityColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1759,12 +1796,20 @@ internal fun WizardCompactToggleCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (checked) {
+                InfinityPillBadge(
+                    text = "ON",
+                    accent = InfinityColors.EnabledGreen,
+                    filled = false,
+                    compact = true
+                )
+            }
             Switch(
                 checked = checked,
                 onCheckedChange = null,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = accent,
+                    checkedTrackColor = InfinityColors.EnabledGreen,
                     uncheckedThumbColor = InfinityColors.TextSecondary,
                     uncheckedTrackColor = InfinityColors.ObsidianElevated
                 )

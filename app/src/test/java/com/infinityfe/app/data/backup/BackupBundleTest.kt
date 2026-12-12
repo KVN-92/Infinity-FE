@@ -48,6 +48,7 @@ class BackupBundleTest {
             raUsername = "kvn92_ra",
             raWebApiKey = "SECRET_RA_KEY_DO_NOT_EXPORT",
             bottomDockPackages = listOf("com.discord", "", "com.android.chrome", "", "com.spotify.music"),
+            bottomDockEnabled = false,
             autoHideBottomDock = true,
             bottomDockSlotCount = 6
         )
@@ -144,6 +145,7 @@ class BackupBundleTest {
         assertEquals("http://192.168.1.50:3000", decoded.settings.rommServerUrl)
         assertEquals("kvn92_ra", decoded.settings.raUsername)
         assertEquals(settingsWithSecrets.bottomDockPackages, decoded.settings.bottomDockPackages)
+        assertFalse(decoded.settings.bottomDockEnabled)
         assertTrue(decoded.settings.autoHideBottomDock)
         assertEquals(6, decoded.settings.bottomDockSlotCount)
         assertEquals(1, decoded.platformOverrides.size)
@@ -169,6 +171,7 @@ class BackupBundleTest {
         val decoded = decodeBackupBundle(legacyJson).getOrThrow()
         assertEquals("PLAYSTATION", decoded.settings.buttonGlyphStyle)
         assertEquals("", decoded.settings.buttonGlyphGeneration)
+        assertTrue(decoded.settings.bottomDockEnabled)
         assertEquals(
             ButtonGlyphGeneration.PLAYSTATION_PS5,
             ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.PLAYSTATION, null)

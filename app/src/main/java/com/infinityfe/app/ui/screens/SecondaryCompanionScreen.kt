@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -122,18 +124,40 @@ fun SecondaryCompanionHost(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val context = LocalContext.current
     val coord = uiState.coordinator
     val activeSession = coord.activeSession
     val inActiveCompanion = activeSession != null && !coord.secondarySuppressedForSession
     val isCompanionBlackout = inActiveCompanion && coord.isCompanionBlackout
     val isBottomDrawerVisible = coord.isAppDrawerOpen && !coord.appDrawerOnPrimaryTop && !isCompanionBlackout
+    val isDualMode = uiState.settings.screenMode == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL
+    val dockEnabled = isDualMode && uiState.settings.bottomDockEnabled
     val autoHideDock = uiState.settings.autoHideBottomDock
-    var isDockRevealed by remember(autoHideDock) { mutableStateOf(!autoHideDock) }
+    val dockAlwaysOnReserved = dockEnabled && !autoHideDock && !isCompanionBlackout
+    val dockAutoHideOverlay = dockEnabled && autoHideDock && !isCompanionBlackout
+    var isDockRevealed by remember(autoHideDock, dockEnabled) { mutableStateOf(!autoHideDock) }
     var dockInteractionNonce by remember { mutableIntStateOf(0) }
     val keepDockOpen = !autoHideDock || coord.isBottomDockEditMode || isBottomDrawerVisible
 
-    LaunchedEffect(autoHideDock, isDockRevealed, dockInteractionNonce, keepDockOpen) {
-        if (autoHideDock && isDockRevealed && !keepDockOpen) {
+    // Poll real hardware telemetry every 3s ONLY while Display 1 is active and not in OLED blackout
+    val hardwareMonitor = remember(context) {
+        com.infinityfe.app.display.DeviceTelemetryMonitor(context.applicationContext)
+    }
+    val hardwareTelemetry by produceState(
+        initialValue = com.infinityfe.app.display.CompanionHardwareTelemetry(),
+        key1 = isCompanionBlackout
+    ) {
+        if (isCompanionBlackout) {
+            value = com.infinityfe.app.display.CompanionHardwareTelemetry()
+        } else {
+            hardwareMonitor.observeCompanionHardwareStrip(3_000L).collect { sample ->
+                value = sample
+            }
+        }
+    }
+
+    LaunchedEffect(autoHideDock, dockEnabled, isDockRevealed, dockInteractionNonce, keepDockOpen) {
+        if (dockEnabled && autoHideDock && isDockRevealed && !keepDockOpen) {
             delay(4000L)
             isDockRevealed = false
         }
@@ -168,7 +192,7 @@ fun SecondaryCompanionHost(
         )
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .then(
@@ -179,203 +203,259 @@ fun SecondaryCompanionHost(
                 }
             )
     ) {
-        // Locked full-screen Companion stage across all pages (never shifts vertically when dock or Y-hold bar shows/hides)
-        Box(modifier = Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = inActiveCompanion,
-                transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                modifier = Modifier.fillMaxSize(),
-                label = "companionActiveSessionSwitch"
-            ) { isCompanionMode ->
-                if (isCompanionMode && activeSession != null) {
-                    InGameCompanionScreen(
-                        session = activeSession,
-                        telemetry = uiState.telemetry,
-                        isBlackout = coord.isCompanionBlackout,
-                        inputMode = coord.inputMode,
-                        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                        onToggleBlackout = onToggleBlackout,
-                        onSaveNotes = onSaveNotes,
-                        onEndSession = onEndSession,
-                        onTogglePause = onTogglePause,
-                        onHeartbeat = onHeartbeat,
-                        activeTextEditId = coord.activeTextEditId,
-                        onBeginTextEdit = onBeginTextEdit,
-                        onEndTextEdit = onEndTextEdit,
-                        onTouchInput = onTouchInput,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    SecondaryPageCompanionContent(
-                        uiState = uiState,
-                        onOpenConsole = onOpenConsole,
-                        onOpenDetails = onOpenDetails,
-                        onLaunchAndroidApp = onLaunchAndroidApp,
-                        rommNavigatorContent = rommNavigatorContent,
-                        raNavigatorContent = raNavigatorContent,
-                        downloadsNavigatorContent = downloadsNavigatorContent,
-                        settingsNavigatorContent = settingsNavigatorContent
+        // 1. Dedicated slim Hardware Telemetry Strip at top of Display 1 (never overlaps cards)
+        if (!isCompanionBlackout) {
+            com.infinityfe.app.ui.components.CompanionHardwareTelemetryBar(
+                telemetry = hardwareTelemetry,
+                accent = accent
+            )
+        }
+
+        // 2. Primary Companion stage (fills remaining space above reserved Always-On Dock)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                AnimatedContent(
+                    targetState = inActiveCompanion,
+                    transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                    modifier = Modifier.fillMaxSize(),
+                    label = "companionActiveSessionSwitch"
+                ) { isCompanionMode ->
+                    if (isCompanionMode && activeSession != null) {
+                        InGameCompanionScreen(
+                            session = activeSession,
+                            telemetry = uiState.telemetry,
+                            isBlackout = coord.isCompanionBlackout,
+                            inputMode = coord.inputMode,
+                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                            onToggleBlackout = onToggleBlackout,
+                            onSaveNotes = onSaveNotes,
+                            onEndSession = onEndSession,
+                            onTogglePause = onTogglePause,
+                            onHeartbeat = onHeartbeat,
+                            activeTextEditId = coord.activeTextEditId,
+                            onBeginTextEdit = onBeginTextEdit,
+                            onEndTextEdit = onEndTextEdit,
+                            onTouchInput = onTouchInput,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        SecondaryPageCompanionContent(
+                            uiState = uiState,
+                            onOpenConsole = onOpenConsole,
+                            onOpenDetails = onOpenDetails,
+                            onLaunchAndroidApp = onLaunchAndroidApp,
+                            rommNavigatorContent = rommNavigatorContent,
+                            raNavigatorContent = raNavigatorContent,
+                            downloadsNavigatorContent = downloadsNavigatorContent,
+                            settingsNavigatorContent = settingsNavigatorContent
+                        )
+                    }
+                }
+
+                if (coord.isBottomDockEditMode && !isCompanionBlackout) {
+                    val currentExitEdit by rememberUpdatedState(onSetBottomDockEditMode)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .zIndex(1f)
+                            .pointerInput(Unit) {
+                                detectTapGestures { currentExitEdit(false) }
+                            }
                     )
                 }
             }
 
-            if (coord.isBottomDockEditMode && !isCompanionBlackout) {
-                val currentExitEdit by rememberUpdatedState(onSetBottomDockEditMode)
-                Box(
+            // Top overlay: 2.5dp Y-hold screen-swap progress bar
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !inActiveCompanion && coord.yHoldProgress > 0.01f,
+                enter = fadeIn(tween(80)),
+                exit = fadeOut(tween(80)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .zIndex(2.5f)
+            ) {
+                LinearProgressIndicator(
+                    progress = { coord.yHoldProgress.coerceIn(0f, 1f) },
+                    color = accent,
+                    trackColor = InfinityColors.HairlineBorder,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(1f)
-                        .pointerInput(Unit) {
-                            detectTapGestures { currentExitEdit(false) }
-                        }
+                        .fillMaxWidth()
+                        .height(2.5.dp)
                 )
             }
-        }
 
-        // Top overlay: 2.5dp Y-hold screen-swap progress bar (pure overlay so stage never shifts)
-        AnimatedVisibility(
-            visible = !inActiveCompanion && coord.yHoldProgress > 0.01f,
-            enter = fadeIn(tween(80)),
-            exit = fadeOut(tween(80)),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .zIndex(2.5f)
-        ) {
-            LinearProgressIndicator(
-                progress = { coord.yHoldProgress.coerceIn(0f, 1f) },
-                color = accent,
-                trackColor = InfinityColors.HairlineBorder,
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isBottomDrawerVisible,
+                enter = ConsoleMotion.sheetSlideEnterTransition(),
+                exit = ConsoleMotion.sheetSlideExitTransition(),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-            )
-        }
-
-        AnimatedVisibility(
-            visible = isBottomDrawerVisible,
-            enter = ConsoleMotion.sheetSlideEnterTransition(),
-            exit = ConsoleMotion.sheetSlideExitTransition(),
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(1.5f)
-        ) {
-            AppDrawerSheetContent(
-                uiState = uiState,
-                gridColumns = 4,
-                onSearchQueryChange = onAppDrawerSearchChange,
-                onSelectPackage = onSelectAppDrawerPackage,
-                onLaunchAppSmart = onLaunchAppSmart,
-                onAssignDockSlot = onSetBottomDockSlot,
-                onOpenAppActionMenu = onOpenAppActionMenu,
-                onCloseDrawer = onCloseAppDrawer,
-                onBeginTextEdit = onBeginTextEdit,
-                onEndTextEdit = onEndTextEdit,
-                onTouchInput = onTouchInput,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
-        if (!isCompanionBlackout) {
-            val showOverlayDock = !autoHideDock || isDockRevealed || coord.isBottomDockEditMode || isBottomDrawerVisible
-            AnimatedVisibility(
-                visible = showOverlayDock,
-                enter = slideInVertically { it } + fadeIn(tween(150)),
-                exit = slideOutVertically { it } + fadeOut(tween(120)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .zIndex(2f)
+                    .fillMaxSize()
+                    .zIndex(1.5f)
             ) {
-                renderBottomDock(Modifier)
+                AppDrawerSheetContent(
+                    uiState = uiState,
+                    gridColumns = 4,
+                    onSearchQueryChange = onAppDrawerSearchChange,
+                    onSelectPackage = onSelectAppDrawerPackage,
+                    onLaunchAppSmart = onLaunchAppSmart,
+                    onAssignDockSlot = onSetBottomDockSlot,
+                    onOpenAppActionMenu = onOpenAppActionMenu,
+                    onCloseDrawer = onCloseAppDrawer,
+                    onBeginTextEdit = onBeginTextEdit,
+                    onEndTextEdit = onEndTextEdit,
+                    onTouchInput = onTouchInput,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
 
-            AnimatedVisibility(
-                visible = autoHideDock && !showOverlayDock,
-                enter = fadeIn(tween(160)),
-                exit = fadeOut(tween(100)),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 5.dp)
-                    .zIndex(2f)
-            ) {
-                var revealDrag by remember { mutableFloatStateOf(0f) }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.ObsidianElevated.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            // Overlay Dock ONLY when Dual-Screen + Dock Enabled + Auto-Hide is ON
+            if (dockAutoHideOverlay) {
+                val showOverlayDock = isDockRevealed || coord.isBottomDockEditMode || isBottomDrawerVisible
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showOverlayDock,
+                    enter = slideInVertically { it } + fadeIn(tween(150)),
+                    exit = slideOutVertically { it } + fadeOut(tween(120)),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable {
-                            isDockRevealed = true
-                            dockInteractionNonce++
-                        }
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(
-                                onDragStart = { revealDrag = 0f },
-                                onVerticalDrag = { _, dy ->
-                                    revealDrag += dy
-                                    if (revealDrag < -18f) {
-                                        revealDrag = 0f
-                                        isDockRevealed = true
-                                        dockInteractionNonce++
+                        .align(Alignment.BottomCenter)
+                        .zIndex(2f)
+                ) {
+                    renderBottomDock(Modifier)
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !showOverlayDock,
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(100)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 5.dp)
+                        .zIndex(2f)
+                ) {
+                    var revealDrag by remember { mutableFloatStateOf(0f) }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = InfinityColors.ObsidianElevated.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                isDockRevealed = true
+                                dockInteractionNonce++
+                            }
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { revealDrag = 0f },
+                                    onVerticalDrag = { _, dy ->
+                                        revealDrag += dy
+                                        if (revealDrag < -18f) {
+                                            revealDrag = 0f
+                                            isDockRevealed = true
+                                            dockInteractionNonce++
+                                        }
                                     }
-                                }
+                                )
+                            }
+                            .testTag("dock_reveal_handle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowUp,
+                                contentDescription = "Show Bottom Dock",
+                                tint = accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Dock",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextSecondary
                             )
                         }
-                        .testTag("dock_reveal_handle")
+                    }
+                }
+            }
+
+            // Dual-Screen + Bottom Dock OFF: small corner Apps button only
+            if (isDualMode && !dockEnabled && !isCompanionBlackout && !isBottomDrawerVisible) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.ObsidianElevated.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 10.dp, bottom = 10.dp)
+                        .zIndex(2f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .focusProperties { canFocus = false }
+                        .clickable { onOpenAppDrawer(false, null) }
+                        .testTag("companion_corner_apps_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowUp,
-                            contentDescription = "Show Bottom Dock",
+                            imageVector = Icons.Rounded.Apps,
+                            contentDescription = "Open Apps",
                             tint = accent,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = "Dock",
+                            text = "Apps",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextSecondary
+                            color = InfinityColors.TextPrimary
                         )
                     }
                 }
             }
+
+            val actionMenuPkg = coord.appDrawerActionMenuPackage
+            val currentActionApp = if (!isCompanionBlackout && !coord.appDrawerOnPrimaryTop && actionMenuPkg != null) {
+                uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
+            } else null
+            var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
+            if (currentActionApp != null) {
+                lastActionApp = currentActionApp
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = currentActionApp != null,
+                enter = ConsoleMotion.backdropEnterTransition(),
+                exit = ConsoleMotion.backdropExitTransition(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(3f)
+            ) {
+                val app = lastActionApp
+                if (app != null) {
+                    AppQuickActionOverlay(
+                        app = app,
+                        dockSlots = uiState.settings.bottomDockPackages,
+                        dockSlotCount = uiState.settings.bottomDockSlotCount,
+                        isDualScreenActive = uiState.isDualScreenActive,
+                        isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
+                        focusedIndex = coord.appDrawerActionMenuFocusIndex,
+                        contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
+                        onExecuteAction = onExecuteAppQuickAction,
+                        onSetDockSlot = onSetBottomDockSlot,
+                        onDismiss = onCloseAppActionMenu
+                    )
+                }
+            }
         }
 
-        val actionMenuPkg = coord.appDrawerActionMenuPackage
-        val currentActionApp = if (!isCompanionBlackout && !coord.appDrawerOnPrimaryTop && actionMenuPkg != null) {
-            uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
-        } else null
-        var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
-        if (currentActionApp != null) {
-            lastActionApp = currentActionApp
-        }
-        AnimatedVisibility(
-            visible = currentActionApp != null,
-            enter = ConsoleMotion.backdropEnterTransition(),
-            exit = ConsoleMotion.backdropExitTransition(),
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(3f)
-        ) {
-            val app = lastActionApp
-            if (app != null) {
-                AppQuickActionOverlay(
-                    app = app,
-                    dockSlots = uiState.settings.bottomDockPackages,
-                    dockSlotCount = uiState.settings.bottomDockSlotCount,
-                    isDualScreenActive = uiState.isDualScreenActive,
-                    isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
-                    focusedIndex = coord.appDrawerActionMenuFocusIndex,
-                    contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
-                    onExecuteAction = onExecuteAppQuickAction,
-                    onSetDockSlot = onSetBottomDockSlot,
-                    onDismiss = onCloseAppActionMenu
-                )
-            }
+        // 3. Dedicated Reserved Bottom Dock ONLY when Dual-Screen + Dock Enabled + Always On (zero overlap!)
+        if (dockAlwaysOnReserved) {
+            renderBottomDock(Modifier.fillMaxWidth())
         }
     }
 }

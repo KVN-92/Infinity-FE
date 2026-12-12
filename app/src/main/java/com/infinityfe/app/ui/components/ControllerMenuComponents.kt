@@ -104,6 +104,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -118,10 +119,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.composed
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -354,6 +360,91 @@ object PasswordVisibilityRegistry {
         toggle(target)
         return true
     }
+}
+
+/**
+ * Tracks window bounds of mounted text fields and whether any text box is currently editing.
+ * Prevents controller->touch mode switches from clearing focus mid-tap and powers tap-outside
+ * keyboard dismissal without breaking direct switching from one text box to another.
+ */
+object ActiveTextFieldBoundsRegistry {
+    private val boundsByField = java.util.concurrent.ConcurrentHashMap<String, Rect>()
+
+    @Volatile
+    var activeEditingFieldId: String? = null
+        private set
+
+    val isAnyEditing: Boolean
+        get() = activeEditingFieldId != null
+
+    fun setEditingField(fieldId: String, editing: Boolean) {
+        if (editing) {
+            activeEditingFieldId = fieldId
+        } else if (activeEditingFieldId == fieldId) {
+            activeEditingFieldId = null
+        }
+    }
+
+    fun updateBounds(fieldId: String, boundsInWindow: Rect) {
+        boundsByField[fieldId] = boundsInWindow
+    }
+
+    fun removeField(fieldId: String) {
+        boundsByField.remove(fieldId)
+        if (activeEditingFieldId == fieldId) {
+            activeEditingFieldId = null
+        }
+    }
+
+    fun containsAnyField(windowPoint: Offset, slopPx: Float = 12f): Boolean {
+        for (rect in boundsByField.values) {
+            if (windowPoint.x >= rect.left - slopPx &&
+                windowPoint.x <= rect.right + slopPx &&
+                windowPoint.y >= rect.top - slopPx &&
+                windowPoint.y <= rect.bottom + slopPx
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+/**
+ * Dismisses the active soft keyboard and clears text-edit mode whenever the user taps anywhere
+ * outside registered text boxes, without consuming the tap so buttons remain responsive.
+ */
+fun Modifier.dismissTextEditOnOutsideTap(
+    activeTextEditId: String?,
+    onEndTextEdit: (String?) -> Unit
+): Modifier = composed {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val view = LocalView.current
+    val currentActiveId by rememberUpdatedState(activeTextEditId)
+    val currentOnEndEdit by rememberUpdatedState(onEndTextEdit)
+    var rootOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+
+    this
+        .onGloballyPositioned { coords ->
+            rootOriginInWindow = coords.positionInWindow()
+        }
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val activeId = currentActiveId ?: continue
+                    val down = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() } ?: continue
+                    val windowPoint = rootOriginInWindow + down.position
+                    if (!ActiveTextFieldBoundsRegistry.containsAnyField(windowPoint)) {
+                        keyboardController?.hide()
+                        hideAndroidSoftKeyboard(view)
+                        runCatching { focusManager.clearFocus(force = true) }
+                        currentOnEndEdit(activeId)
+                    }
+                }
+            }
+        }
 }
 
 enum class ConnectionTestPhase {
@@ -990,12 +1081,17 @@ fun ConsoleToggleRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val isEnabledActive = checked && enabled
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (enabled) InfinityColors.TextPrimary else InfinityColors.TextMuted,
+                    color = when {
+                        !enabled -> InfinityColors.TextMuted
+                        isEnabledActive -> InfinityColors.EnabledLabelTint
+                        else -> InfinityColors.TextPrimary
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1009,6 +1105,14 @@ fun ConsoleToggleRow(
                     )
                 }
             }
+            if (isEnabledActive) {
+                InfinityPillBadge(
+                    text = "ON",
+                    accent = InfinityColors.EnabledGreen,
+                    filled = false,
+                    compact = true
+                )
+            }
             if (isFocused && enabled) {
                 ConsoleActionBadge(
                     text = "$resolvedConfirmGlyph ${if (checked) "Off" else "On"}",
@@ -1019,7 +1123,7 @@ fun ConsoleToggleRow(
             AnimatedNeonToggle(
                 checked = checked,
                 enabled = enabled,
-                accent = accent,
+                accent = InfinityColors.EnabledGreen,
                 onCheckedChange = onCheckedChange
             )
         }
@@ -1100,8 +1204,11 @@ fun ConsoleStepperRow(
 
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = if (isFocused) InfinityColors.ObsidianBase.copy(alpha = 0.90f) else InfinityColors.GlassSurfaceTop,
-                border = BorderStroke(1.dp, if (isFocused) accent else InfinityColors.BorderSubtle)
+                color = if (isFocused) InfinityColors.ObsidianBase.copy(alpha = 0.90f) else InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.08f),
+                border = BorderStroke(
+                    1.dp,
+                    if (isFocused) accent else InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.34f)
+                )
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1155,7 +1262,7 @@ fun ConsoleStepperRow(
                                 text = targetVal,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isFocused) accent else InfinityColors.TextPrimary,
+                                color = if (isFocused) accent else InfinityColors.ActiveSelectionPaleYellow,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1545,8 +1652,16 @@ fun ControllerTextFieldRow(
         }
     }
 
+    DisposableEffect(fieldId, isEditing) {
+        ActiveTextFieldBoundsRegistry.setEditingField(fieldId, isEditing)
+        onDispose {
+            ActiveTextFieldBoundsRegistry.removeField(fieldId)
+        }
+    }
+
     LaunchedEffect(isEditing) {
         if (!isEditing) {
+            isTextFieldPositioned = false
             isTextFieldFocused = false
         }
     }
@@ -1601,6 +1716,9 @@ fun ControllerTextFieldRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .onGloballyPositioned { coords ->
+                ActiveTextFieldBoundsRegistry.updateBounds(fieldId, coords.boundsInWindow())
+            }
             .graphicsLayer {
                 val s = rowScaleState.value
                 scaleX = s
@@ -1758,66 +1876,97 @@ fun ControllerTextFieldRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                onTouchInput()
+                                if (!isEditing) {
+                                    onBeginEdit(fieldId)
+                                } else {
+                                    runCatching { focusRequester.requestFocus() }
+                                    keyboardController?.show()
+                                    showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                                }
+                            },
                         contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
                     ) {
-                        if (value.isEmpty()) {
+                        if (!isEditing) {
+                            val displayText = when {
+                                value.isEmpty() -> placeholder.ifBlank { "Tap or press ${glyphs.confirm} to type..." }
+                                isPassword && !showSecret -> "•".repeat(value.length.coerceAtMost(32))
+                                else -> value
+                            }
                             Text(
-                                text = placeholder.ifBlank { "Tap or press ${glyphs.confirm} to type..." },
-                                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
-                                color = InfinityColors.TextMuted,
+                                text = displayText,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 15.5.sp,
+                                    fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.Medium
+                                ),
+                                color = if (value.isEmpty()) InfinityColors.TextMuted else InfinityColors.TextPrimary,
                                 maxLines = if (singleLine) 1 else maxLines,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
                             )
-                        }
-                        BasicTextField(
-                            value = value,
-                            onValueChange = onValueChange,
-                            readOnly = !isEditing,
-                            singleLine = singleLine,
-                            minLines = minLines,
-                            maxLines = maxLines,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = InfinityColors.TextPrimary
-                            ),
-                            cursorBrush = SolidColor(if (isEditing) accent else Color.Transparent),
-                            visualTransformation = if (isPassword && !showSecret) {
-                                PasswordVisualTransformation('•')
-                            } else {
-                                VisualTransformation.None
-                            },
-                            keyboardOptions = KeyboardOptions(
-                                imeAction = resolvedImeAction,
-                                keyboardType = keyboardType
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onNext = {
-                                    if (nextFieldId != null) {
-                                        onBeginEdit(nextFieldId)
-                                    } else {
+                        } else {
+                            if (value.isEmpty()) {
+                                Text(
+                                    text = placeholder.ifBlank { "Tap or press ${glyphs.confirm} to type..." },
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                                    color = InfinityColors.TextMuted,
+                                    maxLines = if (singleLine) 1 else maxLines,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = value,
+                                onValueChange = onValueChange,
+                                singleLine = singleLine,
+                                minLines = minLines,
+                                maxLines = maxLines,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = InfinityColors.TextPrimary
+                                ),
+                                cursorBrush = SolidColor(accent),
+                                visualTransformation = if (isPassword && !showSecret) {
+                                    PasswordVisualTransformation('•')
+                                } else {
+                                    VisualTransformation.None
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    imeAction = resolvedImeAction,
+                                    keyboardType = keyboardType
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = {
+                                        if (nextFieldId != null) {
+                                            onBeginEdit(nextFieldId)
+                                        } else {
+                                            keyboardController?.hide()
+                                            hideAndroidSoftKeyboard(view)
+                                            focusManager.clearFocus(force = true)
+                                            onEndEdit(fieldId)
+                                        }
+                                    },
+                                    onDone = {
                                         keyboardController?.hide()
                                         hideAndroidSoftKeyboard(view)
                                         focusManager.clearFocus(force = true)
                                         onEndEdit(fieldId)
+                                        onDone?.invoke()
                                     }
-                                },
-                                onDone = {
-                                    keyboardController?.hide()
-                                    hideAndroidSoftKeyboard(view)
-                                    focusManager.clearFocus(force = true)
-                                    onEndEdit(fieldId)
-                                    onDone?.invoke()
-                                }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onGloballyPositioned { isTextFieldPositioned = true }
-                                .onFocusChanged { isTextFieldFocused = it.isFocused }
-                                .focusProperties { canFocus = isEditing }
-                                .focusRequester(focusRequester)
-                        )
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { isTextFieldPositioned = true }
+                                    .onFocusChanged { isTextFieldFocused = it.isFocused }
+                                    .focusRequester(focusRequester)
+                            )
+                        }
                     }
 
                     if (isPassword) {
@@ -2141,11 +2290,21 @@ fun ControllerSearchBar(
         onEndEdit(fieldId)
     }
 
+    DisposableEffect(fieldId, isEditing) {
+        ActiveTextFieldBoundsRegistry.setEditingField(fieldId, isEditing)
+        onDispose {
+            ActiveTextFieldBoundsRegistry.removeField(fieldId)
+        }
+    }
+
     val shape = RoundedCornerShape(999.dp)
     val secondaryAccent = LocalSecondaryAccentColor.current
     Box(
         modifier = modifier
             .height(40.dp)
+            .onGloballyPositioned { coords ->
+                ActiveTextFieldBoundsRegistry.updateBounds(fieldId, coords.boundsInWindow())
+            }
             .bringIntoViewRequester(requester)
             .drawBehind {
                 if (isEditing || isFocused || query.isNotEmpty()) {

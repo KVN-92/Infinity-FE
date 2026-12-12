@@ -102,151 +102,191 @@ internal fun SettingsStandardDetailSubcategory(
                         UiTokens.MIN_DOCK_SLOTS,
                         UiTokens.MAX_DOCK_SLOTS
                     )
+                    val dockEnabled = uiState.settings.bottomDockEnabled
                     val autoHide = uiState.settings.autoHideBottomDock
                     ConsoleSettingsSectionHeader(
-                        title = "Bottom App Bar ($slotCount Shortcuts)",
-                        subtitle = "Hide automatically when idle, pick ${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS} shortcut spots, and tap any spot to pick an app"
+                        title = if (dockEnabled) "Bottom App Bar ($slotCount Shortcuts)" else "Bottom App Bar (Off)",
+                        subtitle = if (dockEnabled) {
+                            "Toggle the bottom dock, enable auto-hide, or pick ${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS} shortcut spots"
+                        } else {
+                            "Bottom Dock is off — a small corner Apps button stays available on the Bottom screen"
+                        }
                     )
 
-                    val fAutoHide = focusScope.item(
-                        "dock_auto_hide", 5,
+                    val fDockEnabled = focusScope.item(
+                        "dock_enabled", 2,
                         meta = FocusedSettingsItemMeta(
-                            key = "dock_auto_hide",
-                            title = "Auto-Hide App Bar",
-                            description = "Hides the bottom shortcut bar after a short pause; swipe up or tap the bottom pill to bring it back.",
-                            currentValue = if (autoHide) "Enabled" else "Always Visible",
+                            key = "dock_enabled",
+                            title = "Bottom Dock",
+                            description = "Show or hide the Bottom screen shortcut dock. When turned off, a small corner Apps button opens your App Drawer.",
+                            currentValue = if (dockEnabled) "On" else "Off",
                             kind = SettingsControlKind.TOGGLE,
                             confirmLabel = "Toggle"
                         ),
-                        onStep = { _ -> actions.onSetAutoHideBottomDock(!autoHide) }
-                    ) { actions.onSetAutoHideBottomDock(!autoHide) }
+                        onStep = { _ -> actions.onSetBottomDockEnabled(!dockEnabled) }
+                    ) { actions.onSetBottomDockEnabled(!dockEnabled) }
                     ConsoleToggleRow(
-                        title = "Auto-Hide App Bar",
-                        subtitle = "Fades out the bottom bar when idle; tap or swipe up the edge pill to show it",
-                        checked = autoHide,
+                        title = "Bottom Dock",
+                        subtitle = if (dockEnabled) {
+                            "Shows quick-launch app shortcuts along the bottom of Display 1"
+                        } else {
+                            "Hidden — use the corner Apps button on Display 1 to open your App Drawer"
+                        },
+                        checked = dockEnabled,
                         onCheckedChange = { enabled ->
                             actions.onTouchInput()
-                            actions.onSetAutoHideBottomDock(enabled)
+                            actions.onSetBottomDockEnabled(enabled)
                         },
-                        isFocused = fAutoHide,
+                        isFocused = fDockEnabled,
                         confirmGlyph = glyphs.confirm,
-                        modifier = Modifier.testTag("settings_dock_auto_hide_toggle")
+                        modifier = Modifier.testTag("settings_dock_enabled_toggle")
                     )
 
-                    val fSlotCount = focusScope.item(
-                        "dock_slot_count", 7,
-                        meta = FocusedSettingsItemMeta(
-                            key = "dock_slot_count",
-                            title = "Number of Shortcuts",
-                            description = "Choose between ${UiTokens.MIN_DOCK_SLOTS} and ${UiTokens.MAX_DOCK_SLOTS} quick-launch app spots (default ${UiTokens.DEFAULT_DOCK_SLOTS}).",
-                            currentValue = "$slotCount spots",
-                            kind = SettingsControlKind.STEPPER,
-                            confirmLabel = "+1 Spot"
-                        ),
-                        onStep = { delta ->
-                            val next = (slotCount + delta).coerceIn(
-                                UiTokens.MIN_DOCK_SLOTS,
-                                UiTokens.MAX_DOCK_SLOTS
-                            )
-                            actions.onSetBottomDockSlotCount(next)
-                        }
-                    ) {
-                        val next = if (slotCount >= UiTokens.MAX_DOCK_SLOTS) {
-                            UiTokens.MIN_DOCK_SLOTS
-                        } else {
-                            slotCount + 1
-                        }
-                        actions.onSetBottomDockSlotCount(next)
-                    }
-                    ConsoleStepperRow(
-                        title = "Number of Shortcuts",
-                        currentValue = "$slotCount spots",
-                        subtitle = "Quick-launch circles shown beside Apps (${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS}, default ${UiTokens.DEFAULT_DOCK_SLOTS})",
-                        isFocused = fSlotCount,
-                        onStep = { delta ->
-                            actions.onTouchInput()
-                            val next = (slotCount + delta).coerceIn(
-                                UiTokens.MIN_DOCK_SLOTS,
-                                UiTokens.MAX_DOCK_SLOTS
-                            )
-                            actions.onSetBottomDockSlotCount(next)
-                        },
-                        modifier = Modifier.testTag("settings_dock_slot_count_stepper")
-                    )
-
-                    val appsByPkg = remember(uiState.androidApps) {
-                        uiState.androidApps.associateBy { it.packageName }
-                    }
-                    val dockSlots = uiState.settings.bottomDockPackages.take(slotCount)
-                    for (slot in 0 until slotCount) {
-                        val pkg = dockSlots.getOrNull(slot).orEmpty()
-                        val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
-                        val appLabel = assignedApp?.label ?: pkg.ifBlank { "Empty" }
-                        val fSlot = focusScope.item(
-                            "dock_slot_$slot", 10 + slot * 5,
+                    if (dockEnabled) {
+                        val fAutoHide = focusScope.item(
+                            "dock_auto_hide", 5,
                             meta = FocusedSettingsItemMeta(
-                                key = "dock_slot_$slot",
-                                title = "Bottom Bar Spot ${slot + 1}",
-                                description = "Press ${glyphs.confirm} to pick an app on the Top screen and pin it to Spot ${slot + 1}.",
-                                currentValue = appLabel,
-                                kind = SettingsControlKind.ACTION,
-                                confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
-                                secondaryLabel = if (pkg.isNotBlank()) "Clear Spot" else null
+                                key = "dock_auto_hide",
+                                title = "Auto-Hide App Bar",
+                                description = "Overlays and fades out the bottom shortcut bar after 4s idle. When off, the dock sits in reserved space below companion cards.",
+                                currentValue = if (autoHide) "Auto-Hide" else "Always On (Reserved)",
+                                kind = SettingsControlKind.TOGGLE,
+                                confirmLabel = "Toggle"
                             ),
-                            onSecondary = if (pkg.isNotBlank()) { -> actions.onClearBottomDockSlot(slot) } else null
-                        ) { actions.onOpenDockSlotPicker(slot) }
-
-                        ConsoleActionRow(
-                            title = "Spot ${slot + 1}: $appLabel",
-                            subtitle = if (pkg.isNotBlank()) "Pinned to bottom app bar" else "No shortcut yet • Opens app list on Top screen",
-                            valueBadge = if (pkg.isNotBlank()) "Pinned" else "Empty",
-                            icon = Icons.Rounded.Apps,
-                            isFocused = fSlot,
-                            actionBadgeLabel = "${glyphs.confirm} ${if (pkg.isNotBlank()) "Change" else "Pin"}",
-                            secondaryBadgeLabel = if (pkg.isNotBlank()) "${glyphs.favorite} Clear" else null,
-                            onClick = {
-                                actions.onTouchInput()
-                                actions.onOpenDockSlotPicker(slot)
+                            onStep = { _ -> actions.onSetAutoHideBottomDock(!autoHide) }
+                        ) { actions.onSetAutoHideBottomDock(!autoHide) }
+                        ConsoleToggleRow(
+                            title = "Auto-Hide App Bar",
+                            subtitle = if (autoHide) {
+                                "Slides over content when revealed and fades out after 4s idle"
+                            } else {
+                                "Always visible in reserved space below companion cards (zero overlap)"
                             },
-                            modifier = Modifier.testTag("settings_dock_slot_$slot")
+                            checked = autoHide,
+                            onCheckedChange = { enabled ->
+                                actions.onTouchInput()
+                                actions.onSetAutoHideBottomDock(enabled)
+                            },
+                            isFocused = fAutoHide,
+                            confirmGlyph = glyphs.confirm,
+                            modifier = Modifier.testTag("settings_dock_auto_hide_toggle")
                         )
-                    }
 
-                    if (dockSlots.any { it.isNotBlank() }) {
-                        val confirmClearAll = {
-                            onRequestConfirm(
-                                SettingsConfirmRequest(
-                                    title = "Clear All App Shortcuts",
-                                    message = "Remove every pinned app shortcut from the bottom app bar?",
-                                    confirmLabel = "Clear All",
-                                    isDestructive = true,
-                                    onConfirm = actions.onClearAllBottomDockSlots
+                        val fSlotCount = focusScope.item(
+                            "dock_slot_count", 7,
+                            meta = FocusedSettingsItemMeta(
+                                key = "dock_slot_count",
+                                title = "Number of Shortcuts",
+                                description = "Choose between ${UiTokens.MIN_DOCK_SLOTS} and ${UiTokens.MAX_DOCK_SLOTS} quick-launch app spots (default ${UiTokens.DEFAULT_DOCK_SLOTS}).",
+                                currentValue = "$slotCount spots",
+                                kind = SettingsControlKind.STEPPER,
+                                confirmLabel = "+1 Spot"
+                            ),
+                            onStep = { delta ->
+                                val next = (slotCount + delta).coerceIn(
+                                    UiTokens.MIN_DOCK_SLOTS,
+                                    UiTokens.MAX_DOCK_SLOTS
                                 )
+                                actions.onSetBottomDockSlotCount(next)
+                            }
+                        ) {
+                            val next = if (slotCount >= UiTokens.MAX_DOCK_SLOTS) {
+                                UiTokens.MIN_DOCK_SLOTS
+                            } else {
+                                slotCount + 1
+                            }
+                            actions.onSetBottomDockSlotCount(next)
+                        }
+                        ConsoleStepperRow(
+                            title = "Number of Shortcuts",
+                            currentValue = "$slotCount spots",
+                            subtitle = "Quick-launch circles shown beside Apps (${UiTokens.MIN_DOCK_SLOTS}–${UiTokens.MAX_DOCK_SLOTS}, default ${UiTokens.DEFAULT_DOCK_SLOTS})",
+                            isFocused = fSlotCount,
+                            onStep = { delta ->
+                                actions.onTouchInput()
+                                val next = (slotCount + delta).coerceIn(
+                                    UiTokens.MIN_DOCK_SLOTS,
+                                    UiTokens.MAX_DOCK_SLOTS
+                                )
+                                actions.onSetBottomDockSlotCount(next)
+                            },
+                            modifier = Modifier.testTag("settings_dock_slot_count_stepper")
+                        )
+
+                        val appsByPkg = remember(uiState.androidApps) {
+                            uiState.androidApps.associateBy { it.packageName }
+                        }
+                        val dockSlots = uiState.settings.bottomDockPackages.take(slotCount)
+                        for (slot in 0 until slotCount) {
+                            val pkg = dockSlots.getOrNull(slot).orEmpty()
+                            val assignedApp = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
+                            val appLabel = assignedApp?.label ?: pkg.ifBlank { "Empty" }
+                            val fSlot = focusScope.item(
+                                "dock_slot_$slot", 10 + slot * 5,
+                                meta = FocusedSettingsItemMeta(
+                                    key = "dock_slot_$slot",
+                                    title = "Bottom Bar Spot ${slot + 1}",
+                                    description = "Press ${glyphs.confirm} to pick an app on the Top screen and pin it to Spot ${slot + 1}.",
+                                    currentValue = appLabel,
+                                    kind = SettingsControlKind.ACTION,
+                                    confirmLabel = if (pkg.isNotBlank()) "Change App" else "Pin App",
+                                    secondaryLabel = if (pkg.isNotBlank()) "Clear Spot" else null
+                                ),
+                                onSecondary = if (pkg.isNotBlank()) { -> actions.onClearBottomDockSlot(slot) } else null
+                            ) { actions.onOpenDockSlotPicker(slot) }
+
+                            ConsoleActionRow(
+                                title = "Spot ${slot + 1}: $appLabel",
+                                subtitle = if (pkg.isNotBlank()) "Pinned to bottom app bar" else "No shortcut yet • Opens app list on Top screen",
+                                valueBadge = if (pkg.isNotBlank()) "Pinned" else "Empty",
+                                icon = Icons.Rounded.Apps,
+                                isFocused = fSlot,
+                                actionBadgeLabel = "${glyphs.confirm} ${if (pkg.isNotBlank()) "Change" else "Pin"}",
+                                secondaryBadgeLabel = if (pkg.isNotBlank()) "${glyphs.favorite} Clear" else null,
+                                onClick = {
+                                    actions.onTouchInput()
+                                    actions.onOpenDockSlotPicker(slot)
+                                },
+                                modifier = Modifier.testTag("settings_dock_slot_$slot")
                             )
                         }
-                        val fClearAll = focusScope.item(
-                            "dock_clear_all", 100,
-                            meta = FocusedSettingsItemMeta(
-                                key = "dock_clear_all",
-                                title = "Clear All App Shortcuts",
-                                description = "Empties every shortcut spot on the bottom app bar.",
-                                currentValue = "${dockSlots.count { it.isNotBlank() }} pinned",
-                                kind = SettingsControlKind.ACTION,
-                                confirmLabel = "Clear All"
-                            )
-                        ) { confirmClearAll() }
-                        ConsoleActionRow(
-                            title = "Clear All App Shortcuts",
-                            subtitle = "Remove every pinned shortcut from the bottom bar",
-                            icon = Icons.Rounded.Delete,
-                            isFocused = fClearAll,
-                            isDestructive = true,
-                            actionBadgeLabel = "${glyphs.confirm} Clear All",
-                            onClick = {
-                                actions.onTouchInput()
-                                confirmClearAll()
+
+                        if (dockSlots.any { it.isNotBlank() }) {
+                            val confirmClearAll = {
+                                onRequestConfirm(
+                                    SettingsConfirmRequest(
+                                        title = "Clear All App Shortcuts",
+                                        message = "Remove every pinned app shortcut from the bottom app bar?",
+                                        confirmLabel = "Clear All",
+                                        isDestructive = true,
+                                        onConfirm = actions.onClearAllBottomDockSlots
+                                    )
+                                )
                             }
-                        )
+                            val fClearAll = focusScope.item(
+                                "dock_clear_all", 100,
+                                meta = FocusedSettingsItemMeta(
+                                    key = "dock_clear_all",
+                                    title = "Clear All App Shortcuts",
+                                    description = "Empties every shortcut spot on the bottom app bar.",
+                                    currentValue = "${dockSlots.count { it.isNotBlank() }} pinned",
+                                    kind = SettingsControlKind.ACTION,
+                                    confirmLabel = "Clear All"
+                                )
+                            ) { confirmClearAll() }
+                            ConsoleActionRow(
+                                title = "Clear All App Shortcuts",
+                                subtitle = "Remove every pinned shortcut from the bottom bar",
+                                icon = Icons.Rounded.Delete,
+                                isFocused = fClearAll,
+                                isDestructive = true,
+                                actionBadgeLabel = "${glyphs.confirm} Clear All",
+                                onClick = {
+                                    actions.onTouchInput()
+                                    confirmClearAll()
+                                }
+                            )
+                        }
                     }
                 }
 
