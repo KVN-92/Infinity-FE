@@ -1,6 +1,7 @@
 package com.infinityfe.app.ui.theme
 
-import androidx.compose.animation.animateColorAsState
+import android.util.LruCache
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -9,21 +10,36 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.infinityfe.app.R
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
@@ -488,8 +504,151 @@ private val InfinityTypography = Typography(
 )
 
 /**
- * Restrained OLED backdrop with subtle calibrated atmospheric glow.
- * Keeps card interiors dark and neutral while giving each page a calm signature ambiance.
+ * Small bounded cache of pre-rendered OLED ambient backdrop + blueprint grid textures.
+ * Eliminates 3 full-screen GPU radial/linear shaders + ~45 line draw calls on every vsync frame,
+ * and can be purged cleanly on [android.content.ComponentCallbacks2.onTrimMemory] or game launch.
+ */
+object BackdropBitmapCache {
+    private data class Key(
+        val widthPx: Int,
+        val heightPx: Int,
+        val primaryArgb: Int,
+        val secondaryArgb: Int,
+        val densityBucket: Int
+    )
+
+    private val lock = Any()
+    private val cache = LruCache<Key, ImageBitmap>(3)
+
+    fun getOrRender(
+        viewportWidthPx: Int,
+        viewportHeightPx: Int,
+        density: Float,
+        primary: Color,
+        secondary: Color
+    ): ImageBitmap? {
+        if (viewportWidthPx <= 0 || viewportHeightPx <= 0) return null
+        // Half-resolution texture capped at 960x540 keeps RAM <= ~2 MB per display while preserving smooth glows.
+        val scale = minOf(
+            0.5f,
+            960f / viewportWidthPx.toFloat(),
+            540f / viewportHeightPx.toFloat()
+        ).coerceIn(0.25f, 1f)
+        val bmpW = (viewportWidthPx * scale).roundToInt().coerceAtLeast(32)
+        val bmpH = (viewportHeightPx * scale).roundToInt().coerceAtLeast(32)
+        val key = Key(
+            widthPx = bmpW,
+            heightPx = bmpH,
+            primaryArgb = primary.toArgb(),
+            secondaryArgb = secondary.toArgb(),
+            densityBucket = (density * 10f).roundToInt()
+        )
+        synchronized(lock) {
+            cache.get(key)?.let { return it }
+        }
+
+        val rendered = runCatching {
+            val bitmap = ImageBitmap(bmpW, bmpH, ImageBitmapConfig.Argb8888)
+            val canvas = ComposeCanvas(bitmap)
+            val drawScope = CanvasDrawScope()
+            val w = bmpW.toFloat()
+            val h = bmpH.toFloat()
+            val maxDim = maxOf(w, h).coerceAtLeast(1f)
+            drawScope.draw(
+                density = Density(density = (density * scale).coerceAtLeast(0.5f)),
+                layoutDirection = LayoutDirection.Ltr,
+                canvas = canvas,
+                size = Size(w, h)
+            ) {
+                drawRect(InfinityColors.ObsidianBase)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.14f),
+                            primary.copy(alpha = 0.04f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.28f, h * 0.18f),
+                        radius = maxDim * 0.72f
+                    )
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            secondary.copy(alpha = 0.11f),
+                            secondary.copy(alpha = 0.03f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.80f, h * 0.82f),
+                        radius = maxDim * 0.70f
+                    )
+                )
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.025f),
+                            Color.Transparent,
+                            secondary.copy(alpha = 0.025f)
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(w, h)
+                    )
+                )
+
+                val minorStep = 24f * density * scale
+                val minorColor = lerp(InfinityColors.BlueprintGridLine, primary, 0.30f).copy(alpha = 0.09f)
+                val majorColor = lerp(InfinityColors.BlueprintGridLine, primary, 0.45f).copy(alpha = 0.16f)
+                if (minorStep >= 4f) {
+                    var x = 0f
+                    var colIdx = 0
+                    while (x <= w) {
+                        val isMajor = colIdx % 3 == 0
+                        drawLine(
+                            color = if (isMajor) majorColor else minorColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, h),
+                            strokeWidth = if (isMajor) 1.0f else 0.65f
+                        )
+                        x += minorStep
+                        colIdx++
+                    }
+                    var y = 0f
+                    var rowIdx = 0
+                    while (y <= h) {
+                        val isMajor = rowIdx % 3 == 0
+                        drawLine(
+                            color = if (isMajor) majorColor else minorColor,
+                            start = Offset(0f, y),
+                            end = Offset(w, y),
+                            strokeWidth = if (isMajor) 1.0f else 0.65f
+                        )
+                        y += minorStep
+                        rowIdx++
+                    }
+                }
+            }
+            bitmap
+        }.getOrNull()
+
+        if (rendered != null) {
+            synchronized(lock) {
+                cache.put(key, rendered)
+            }
+        }
+        return rendered
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            cache.evictAll()
+        }
+    }
+}
+
+/**
+ * Restrained OLED backdrop with subtle calibrated atmospheric glow and blueprint grid.
+ * Pre-renders once into a cached [ImageBitmap] texture so idle frames execute a single GPU blit
+ * with zero per-frame shader or grid line work.
  */
 fun Modifier.neonAmbientBackdrop(
     accent: Color = Color.Unspecified,
@@ -504,90 +663,77 @@ fun Modifier.neonAmbientBackdrop(
         } else {
             LocalSecondaryAccentColor.current
         }
-        val animatedPrimary by animateColorAsState(
-            targetValue = resolvedPrimary,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            label = "hologramPrimaryGlow"
-        )
-        val animatedSecondary by animateColorAsState(
-            targetValue = resolvedSecondary,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            label = "hologramSecondaryGlow"
-        )
+        var previousPair by remember { mutableStateOf<Pair<Color, Color>?>(null) }
+        var currentPair by remember { mutableStateOf(resolvedPrimary to resolvedSecondary) }
+        val crossfade = remember { Animatable(1f) }
+
+        LaunchedEffect(resolvedPrimary, resolvedSecondary) {
+            val next = resolvedPrimary to resolvedSecondary
+            if (next != currentPair) {
+                previousPair = currentPair
+                currentPair = next
+                crossfade.snapTo(0f)
+                crossfade.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                )
+                previousPair = null
+            }
+        }
 
         Modifier
             .background(InfinityColors.ObsidianBase)
-            .drawBehind {
-                val w = size.width
-                val h = size.height
-                val maxDim = maxOf(w, h).coerceAtLeast(1f)
-
-                // Deep holographic radial atmosphere
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            animatedPrimary.copy(alpha = 0.14f),
-                            animatedPrimary.copy(alpha = 0.04f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.28f, h * 0.18f),
-                        radius = maxDim * 0.72f
-                    )
+            .drawWithCache {
+                val wPx = size.width.roundToInt()
+                val hPx = size.height.roundToInt()
+                val dstSize = IntSize(wPx.coerceAtLeast(1), hPx.coerceAtLeast(1))
+                val activeBitmap = BackdropBitmapCache.getOrRender(
+                    viewportWidthPx = wPx,
+                    viewportHeightPx = hPx,
+                    density = density,
+                    primary = currentPair.first,
+                    secondary = currentPair.second
                 )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            animatedSecondary.copy(alpha = 0.11f),
-                            animatedSecondary.copy(alpha = 0.03f),
-                            Color.Transparent
-                        ),
-                        center = Offset(w * 0.80f, h * 0.82f),
-                        radius = maxDim * 0.70f
+                val prev = previousPair
+                val previousBitmap = if (prev != null) {
+                    BackdropBitmapCache.getOrRender(
+                        viewportWidthPx = wPx,
+                        viewportHeightPx = hPx,
+                        density = density,
+                        primary = prev.first,
+                        secondary = prev.second
                     )
-                )
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            animatedPrimary.copy(alpha = 0.025f),
-                            Color.Transparent,
-                            animatedSecondary.copy(alpha = 0.025f)
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(w, h)
-                    )
-                )
+                } else {
+                    null
+                }
 
-                // Orthogonal blueprint cyber-grid overlay matching the holographic mockup
-                val minorStep = 24f * density
-                val minorColor = lerp(InfinityColors.BlueprintGridLine, animatedPrimary, 0.30f).copy(alpha = 0.09f)
-                val majorColor = lerp(InfinityColors.BlueprintGridLine, animatedPrimary, 0.45f).copy(alpha = 0.16f)
-
-                if (minorStep >= 8f) {
-                    var x = 0f
-                    var colIdx = 0
-                    while (x <= w) {
-                        val isMajor = colIdx % 3 == 0
-                        drawLine(
-                            color = if (isMajor) majorColor else minorColor,
-                            start = Offset(x, 0f),
-                            end = Offset(x, h),
-                            strokeWidth = if (isMajor) 1.1f else 0.7f
+                onDrawBehind {
+                    val blend = crossfade.value.coerceIn(0f, 1f)
+                    if (previousBitmap != null && blend < 0.995f) {
+                        drawImage(
+                            image = previousBitmap,
+                            dstOffset = IntOffset.Zero,
+                            dstSize = dstSize,
+                            alpha = 1f,
+                            filterQuality = FilterQuality.Medium
                         )
-                        x += minorStep
-                        colIdx++
-                    }
-                    var y = 0f
-                    var rowIdx = 0
-                    while (y <= h) {
-                        val isMajor = rowIdx % 3 == 0
-                        drawLine(
-                            color = if (isMajor) majorColor else minorColor,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = if (isMajor) 1.1f else 0.7f
+                        if (activeBitmap != null && blend > 0.005f) {
+                            drawImage(
+                                image = activeBitmap,
+                                dstOffset = IntOffset.Zero,
+                                dstSize = dstSize,
+                                alpha = blend,
+                                filterQuality = FilterQuality.Medium
+                            )
+                        }
+                    } else if (activeBitmap != null) {
+                        drawImage(
+                            image = activeBitmap,
+                            dstOffset = IntOffset.Zero,
+                            dstSize = dstSize,
+                            alpha = 1f,
+                            filterQuality = FilterQuality.Medium
                         )
-                        y += minorStep
-                        rowIdx++
                     }
                 }
             }

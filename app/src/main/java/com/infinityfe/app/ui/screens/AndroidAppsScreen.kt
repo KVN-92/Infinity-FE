@@ -53,6 +53,7 @@ import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.rememberAppIconBitmap
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -254,9 +255,7 @@ private fun AndroidAppRow(
     onLaunchBottom: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
-    val iconBitmap = remember(app.packageName, app.icon) {
-        app.icon?.let(::drawableToBitmap)?.asImageBitmap()
-    }
+    val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
 
     ConsoleFocusItem(
         focusKey = app.packageName,

@@ -23,7 +23,7 @@ data class AndroidAppInfo(
     val label: String,
     val isAutoDetectedGame: Boolean,
     val isGame: Boolean,
-    val icon: Drawable?,
+    val icon: Drawable? = null,
     val isFavorite: Boolean,
     val isHidden: Boolean,
     val isPinnedGame: Boolean,
@@ -102,7 +102,6 @@ class AndroidAppsRepository(
             if (pkg == selfPkg || !seen.add(pkg)) continue
 
             val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(pkg)
-            val icon = runCatching { ri.loadIcon(pm) }.getOrNull()
             val isGame = appInfo.category == ApplicationInfo.CATEGORY_GAME ||
                 @Suppress("DEPRECATION")
                 ((appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0)
@@ -111,7 +110,7 @@ class AndroidAppsRepository(
                 packageName = pkg,
                 label = label,
                 isGame = isGame,
-                icon = icon
+                icon = null
             )
         }
 

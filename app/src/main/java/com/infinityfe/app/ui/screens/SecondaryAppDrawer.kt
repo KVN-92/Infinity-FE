@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import com.infinityfe.app.ui.components.rememberAppIconBitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -816,9 +817,7 @@ fun SecondaryBottomDock(
                                             modifier = Modifier.fillMaxSize(),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            val iconBitmap = remember(app.packageName, app.icon) {
-                                                app.icon?.let { drawableToImageBitmap(it) }
-                                            }
+                                            val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
                                             if (iconBitmap != null) {
                                                 Image(
                                                     bitmap = iconBitmap,
@@ -1235,9 +1234,7 @@ fun AppDrawerSheetContent(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        val iconBitmap = remember(app.packageName, app.icon) {
-                                            app.icon?.let { drawableToImageBitmap(it) }
-                                        }
+                                        val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
                                         if (iconBitmap != null) {
                                             Image(
                                                 bitmap = iconBitmap,
@@ -1400,9 +1397,7 @@ fun AppDrawerSheetContent(
                                                 ),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            val iconBitmap = remember(app.packageName, app.icon) {
-                                                app.icon?.let { drawableToImageBitmap(it) }
-                                            }
+                                            val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
                                             if (iconBitmap != null) {
                                                 Image(
                                                     bitmap = iconBitmap,
@@ -1556,9 +1551,7 @@ fun AppQuickActionOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val iconBitmap = remember(app.packageName, app.icon) {
-                        app.icon?.let { drawableToImageBitmap(it) }
-                    }
+                    val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
                     if (iconBitmap != null) {
                         Image(
                             bitmap = iconBitmap,

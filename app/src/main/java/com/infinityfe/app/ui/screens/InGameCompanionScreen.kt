@@ -67,7 +67,10 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
+import com.infinityfe.app.InfinityApplication
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -93,6 +96,17 @@ fun InGameCompanionScreen(
     val metrics = LocalThorDisplayMetrics.current
     val isCompact = metrics.isCompactHeight
     val isControllerMode = inputMode == InputMode.CONTROLLER
+    val context = LocalContext.current
+    val hardwareMonitor = remember(context) {
+        (context.applicationContext as? InfinityApplication)?.container?.deviceTelemetryMonitor
+    }
+    val liveTelemetry by produceState(initialValue = telemetry, hardwareMonitor) {
+        if (hardwareMonitor != null) {
+            hardwareMonitor.observeLiveHardwareTelemetry(intervalMs = 5_000L).collect { sample ->
+                value = sample
+            }
+        }
+    }
     var elapsedSec by remember(
         session.gameId,
         session.isPaused,
@@ -330,23 +344,23 @@ fun InGameCompanionScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             TelemetryTile(
-                icon = if (telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                icon = if (liveTelemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
                 label = "Battery",
-                value = "${telemetry.batteryPercent}%",
+                value = "${liveTelemetry.batteryPercent}%",
                 compact = isCompact,
                 modifier = Modifier.weight(1f)
             )
             TelemetryTile(
                 icon = Icons.Rounded.Thermostat,
                 label = "Temp",
-                value = if (telemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius) else "—",
+                value = if (liveTelemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C", liveTelemetry.batteryTempCelsius) else "—",
                 compact = isCompact,
                 modifier = Modifier.weight(1f)
             )
             TelemetryTile(
                 icon = Icons.Rounded.Memory,
                 label = "Memory Used",
-                value = if (telemetry.ramTotalMb > 0L) "${telemetry.ramUsedMb / 1024} / ${telemetry.ramTotalMb / 1024} GB" else "—",
+                value = if (liveTelemetry.ramTotalMb > 0L) "${liveTelemetry.ramUsedMb / 1024} / ${liveTelemetry.ramTotalMb / 1024} GB" else "—",
                 compact = isCompact,
                 modifier = Modifier.weight(1f)
             )

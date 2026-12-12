@@ -58,6 +58,7 @@ import com.infinityfe.app.display.HomeLauncherManager
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.isHomeOrSecondaryHomeIntent
+import com.infinityfe.app.display.apply60HzDisplayMode
 import com.infinityfe.app.display.launchDisplayActivityOptionsCompat
 import com.infinityfe.app.display.shouldSecondaryActivityFinish
 import com.infinityfe.app.display.shouldSecondaryConsumeControllerKey
@@ -278,8 +279,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if ((application as InfinityApplication).redirectToCrashRecoveryIfNeeded(this)) {
             return
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersiveLandscapeSystemBars(window)
+        apply60HzDisplayMode(this)
 
         appContainer.displayTopologyManager.refresh()
         val topology = appContainer.displayTopologyManager.topology.value
@@ -422,15 +424,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 }
             }
 
-            // Keep bottom OLED active unless companion blackout dim curtain is engaged
-            LaunchedEffect(coord.isCompanionBlackout) {
-                if (coord.isCompanionBlackout) {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                }
-            }
-
             // Hide secondary display when yielding to dual-screen emulators OR when user leaves MainActivity (unless default Home)
             val isDefaultHome = uiState.systemPermissions.defaultHomeLauncher
             val shouldMoveToBack = shouldSecondaryMoveToBackground(coord, isDefaultHomeLauncher = isDefaultHome)
@@ -568,6 +561,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         viewModel.refreshSystemPermissions()
         applyImmersiveLandscapeSystemBars(window)
+        apply60HzDisplayMode(this)
     }
 
     override fun onPause() {

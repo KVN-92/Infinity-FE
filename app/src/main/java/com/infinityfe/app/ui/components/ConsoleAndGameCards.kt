@@ -50,11 +50,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -261,8 +264,9 @@ fun GameCoverCard(
         label = "cardFocusProgress"
     )
 
+    val context = LocalContext.current
     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
-    val model = remember(artPath) { artworkModel(artPath) }
+    val model = remember(artPath, context) { artworkImageRequest(context, artPath, 220, 220) }
     var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
     val boxAspect = remember(game.platformId, imageNaturalAspect) {
         resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
@@ -612,7 +616,11 @@ fun ConsoleCard(
                         accentColor = glass.rimGlow,
                         isFocused = isSelected,
                         kind = console.kind,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            }
                     )
                 }
 

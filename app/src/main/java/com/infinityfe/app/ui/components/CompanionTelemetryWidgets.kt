@@ -251,20 +251,6 @@ fun LiveDownloadSpeedGraphCard(
     val effectivePeak = maxOf(summary.peakBytesPerSec, effectiveCurrent)
     val scaleCeiling = maxOf(effectivePeak, 1024L * 1024L).toFloat() // Minimum 1 MB/s scale ceiling for calm baseline
     val hasLiveSamples = effectiveCurrent > 0L || effectivePeak > 0L
-    val idleWavePhaseState: State<Float> = if (!hasLiveSamples) {
-        val transition = rememberInfiniteTransition(label = "idleDownloadWaveTransition")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (Math.PI * 2.0).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3800, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "idleDownloadWavePhase"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
 
     val secondaryAccent = LocalSecondaryAccentColor.current
 
@@ -396,15 +382,14 @@ fun LiveDownloadSpeedGraphCard(
                     }
 
                     val stepX = w / (plotSamples.size - 1).coerceAtLeast(1)
-                    val idlePhase = idleWavePhaseState.value.toDouble()
                     val points = plotSamples.mapIndexed { idx, bps ->
                         val norm = if (hasLiveSamples) {
                             (bps.toFloat() / scaleCeiling).coerceIn(0f, 1f)
                         } else {
                             val t = idx.toFloat() / (plotSamples.size - 1).coerceAtLeast(1).toFloat()
-                            val wave = kotlin.math.sin(t * Math.PI * 2.4 - idlePhase).toFloat() * 0.14f +
-                                kotlin.math.cos(t * Math.PI * 1.2 - idlePhase * 0.5).toFloat() * 0.08f
-                            (0.28f + wave).coerceIn(0.10f, 0.52f)
+                            val wave = kotlin.math.sin(t * Math.PI * 2.4).toFloat() * 0.10f +
+                                kotlin.math.cos(t * Math.PI * 1.2).toFloat() * 0.06f
+                            (0.26f + wave).coerceIn(0.10f, 0.48f)
                         }
                         val x = idx * stepX
                         val y = h - (norm * (h - 4.dp.toPx())) - 2.dp.toPx()

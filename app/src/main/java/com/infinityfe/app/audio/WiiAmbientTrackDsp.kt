@@ -1,7 +1,6 @@
 package com.infinityfe.app.audio
 
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
@@ -107,8 +106,27 @@ class WiiAmbientTrackDsp(
         internal const val HAS_SETUP_WIZARD_SUBTLE_LEAD = true
         internal const val HAS_HOME_MENU_LEAD_MELODY = false
 
-        fun midiToHz(midi: Int): Float =
+        // Precomputed lookup tables eliminating ~2M transcendental calls/sec in the inner render loop
+        private const val SINE_LUT_SIZE = 4_096
+        private const val SINE_LUT_MASK = SINE_LUT_SIZE - 1
+        private val SINE_LUT = FloatArray(SINE_LUT_SIZE + 1) { i ->
+            sin(2.0 * PI * i.toDouble() / SINE_LUT_SIZE.toDouble()).toFloat()
+        }
+        private val MIDI_HZ_LUT = FloatArray(128) { midi ->
             (440.0 * 2.0.pow((midi - 69) / 12.0)).toFloat()
+        }
+
+        internal fun fastSin01(phase01: Float): Float {
+            val scaled = phase01 * SINE_LUT_SIZE
+            val idx0 = scaled.toInt()
+            val frac = scaled - idx0
+            val i0 = idx0 and SINE_LUT_MASK
+            val s0 = SINE_LUT[i0]
+            return s0 + (SINE_LUT[i0 + 1] - s0) * frac
+        }
+
+        fun midiToHz(midi: Int): Float =
+            if (midi in 0..127) MIDI_HZ_LUT[midi] else (440.0 * 2.0.pow((midi - 69) / 12.0)).toFloat()
 
         internal fun wizardLeadMidiAt(step: Int): Int =
             WIZARD_SUBTLE_LEAD_MELODY[step.mod(WIZARD_LOOP_SIXTEENTHS)]
@@ -121,7 +139,8 @@ class WiiAmbientTrackDsp(
 
         private fun gentleRippleAttack(age: Int, attackFrames: Float): Float {
             if (age >= attackFrames) return 1f
-            return 0.5f * (1f - cos(PI.toFloat() * age.toFloat() / attackFrames))
+            // 0.5 * (1 - cos(pi * u)) == 0.5 * (1 - sin(2*pi*(0.25 + 0.5*u)))
+            return 0.5f * (1f - fastSin01(0.25f + 0.5f * (age.toFloat() / attackFrames)))
         }
     }
 
@@ -134,6 +153,14 @@ class WiiAmbientTrackDsp(
         var timbre: VoiceTimbre = VoiceTimbre.FELT_ACCOMP_MARIMBA,
         var phaseA: Double = 0.0,
         var phaseB: Double = 0.0,
+        var env1: Float = 1f,
+        var decay1: Float = 1f,
+        var env2: Float = 1f,
+        var decay2: Float = 1f,
+        var env3: Float = 1f,
+        var decay3: Float = 1f,
+        var pitchEnv: Float = 1f,
+        var pitchDecay: Float = 1f,
         var active: Boolean = false
     )
 
@@ -352,6 +379,30 @@ class WiiAmbientTrackDsp(
         brushNoiseLp = 0f
     }
 
+    /**
+     * Immediately snaps master & stem gains to steady-state targets at the start of Bar 16 so
+     * pre-rendering 1 warmup bar fills the stereo echo tail and wraps cleanly to exact frame 0 (Bar 1).
+     */
+    internal fun snapSteadyStateForLoopPreRender(scene: AmbientMusicScene) {
+        resetTransport()
+        setMasterVolume(1.0f)
+        setScene(scene)
+        currentMasterVolume = targetMasterVolume
+        currentPadGain = targetPadGain
+        currentSetupLeadGain = targetSetupLeadGain
+        currentRippleGain = targetRippleGain
+        currentBassGain = targetBassGain
+        currentWarmLayerGain = targetWarmLayerGain
+        if (scene.isHomeScene) {
+            loopFrameCursor = HOME_LOOP_TOTAL_FRAMES - (FRAMES_PER_BEAT * 4)
+            lastTriggeredStep = (loopFrameCursor / FRAMES_PER_SIXTEENTH) - 1
+            val bar16Chord = HOME_PAD_CHORDS[15]
+            for (c in 0 until 5) {
+                padCurrentFreqs[c] = midiToHz(bar16Chord[c])
+            }
+        }
+    }
+
     private fun switchTrackTransport(newTrack: AmbientTrackKind) {
         activeTrack = newTrack
         loopFrameCursor = 0
@@ -452,8 +503,9 @@ class WiiAmbientTrackDsp(
         val masterSmoothCoeff = 0.00040f
         val stemSmoothCoeff = if (activeTrack == AmbientTrackKind.HOME_LOUNGE) 0.00018f else 0.00038f
         val outroFastStemCoeff = 0.0016f
-        val twoPi = 2.0 * PI
         val invSampleRate = 1.0 / sampleRate.toDouble()
+        val invBarFrames = 1f / (16f * FRAMES_PER_SIXTEENTH)
+        val barFrames = 16 * FRAMES_PER_SIXTEENTH
 
         for (frame in 0 until frameCount) {
             val activeStemCoeff = if (isOutroArmed || isOutroPlaying) outroFastStemCoeff else stemSmoothCoeff
@@ -563,9 +615,8 @@ class WiiAmbientTrackDsp(
                     val bar = (step / 16).coerceIn(0, 7)
                     WIZARD_PAD_CHORDS[bar]
                 }
-                val posInBar = (loopFrameCursor % (16 * FRAMES_PER_SIXTEENTH)).toFloat() /
-                    (16f * FRAMES_PER_SIXTEENTH)
-                padEnvelope = 0.88f + 0.12f * sin(posInBar * PI.toFloat())
+                val posInBar = (loopFrameCursor % barFrames).toFloat() * invBarFrames
+                padEnvelope = 0.88f + 0.12f * fastSin01(posInBar * 0.5f)
                 loopFrameCursor++
                 if (loopFrameCursor >= totalLoopFrames) {
                     loopFrameCursor = 0
@@ -576,32 +627,35 @@ class WiiAmbientTrackDsp(
                 padEnvelope = 0f
             }
 
-            // 3. Synthesize primary warm stereo Rhodes lounge pad blanket
+            // 3. Synthesize primary warm stereo Rhodes lounge pad blanket (100% LUT-driven)
             var padL = 0f
             var padR = 0f
             if (currentPadGain > 0.001f && padEnvelope > 0.001f) {
                 padLfoPhase += 1.15 * invSampleRate
                 if (padLfoPhase >= 1.0) padLfoPhase -= 1.0
-                val chorusMod = (0.0016 * sin(twoPi * padLfoPhase)).toFloat()
+                val chorusMod = 0.0016f * fastSin01(padLfoPhase.toFloat())
                 val padGlide = if (isOutroPlaying) 0.0032f else 0.0012f
+                val harmonicBrightness = if (isOutroPlaying) 0.18f else 0.12f
+                val oneMinusChorus = 1f - chorusMod
+                val onePlusChorus = 1f + chorusMod
 
                 for (c in 0 until 5) {
                     val desiredHz = midiToHz(targetChord[c])
                     padCurrentFreqs[c] += (desiredHz - padCurrentFreqs[c]) * padGlide
                     val baseHz = padCurrentFreqs[c]
 
-                    val incA = (baseHz * (1f - chorusMod)) * invSampleRate
-                    val incB = (baseHz * (1f + chorusMod)) * invSampleRate
-                    padPhasesA[c] += incA
-                    if (padPhasesA[c] >= 1.0) padPhasesA[c] -= 1.0
-                    padPhasesB[c] += incB
-                    if (padPhasesB[c] >= 1.0) padPhasesB[c] -= 1.0
+                    var pA = padPhasesA[c] + (baseHz * oneMinusChorus) * invSampleRate
+                    if (pA >= 1.0) pA -= 1.0
+                    padPhasesA[c] = pA
 
-                    val harmonicBrightness = if (isOutroPlaying) 0.18f else 0.12f
-                    val oscA = sin(twoPi * padPhasesA[c]).toFloat() +
-                        harmonicBrightness * sin(2.0 * twoPi * padPhasesA[c]).toFloat()
-                    val oscB = sin(twoPi * padPhasesB[c]).toFloat() +
-                        harmonicBrightness * sin(2.0 * twoPi * padPhasesB[c]).toFloat()
+                    var pB = padPhasesB[c] + (baseHz * onePlusChorus) * invSampleRate
+                    if (pB >= 1.0) pB -= 1.0
+                    padPhasesB[c] = pB
+
+                    val pAf = pA.toFloat()
+                    val pBf = pB.toFloat()
+                    val oscA = fastSin01(pAf) + harmonicBrightness * fastSin01(2f * pAf)
+                    val oscB = fastSin01(pBf) + harmonicBrightness * fastSin01(2f * pBf)
 
                     val noteWeight = if (c == 0) 0.25f else 0.185f
                     val stereoSpread = (c - 2) * 0.14f
@@ -632,7 +686,6 @@ class WiiAmbientTrackDsp(
                     v.active = false
                     continue
                 }
-                val t = age.toFloat() / sampleRate.toFloat()
                 val remaining = v.maxFrames - age
                 val tailFade = if (remaining < 520) remaining / 520f else 1f
 
@@ -641,17 +694,16 @@ class WiiAmbientTrackDsp(
 
                 when (v.timbre) {
                     VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA -> {
-                        // Soft felt marimba with a rounded ~4.4ms rubber/felt mallet tap, tucked subtly into Rhodes
                         val tapBloom = gentleRippleAttack(age, 195f)
                         val malletTipBloom = gentleRippleAttack(age, 130f)
-                        val malletPitchEnv = 1.0f + 0.008f * exp(-t * 140.0f)
+                        val malletPitchEnv = 1.0f + 0.008f * v.pitchEnv
                         v.phaseA += (v.freqHz * malletPitchEnv) * invSampleRate
                         if (v.phaseA >= 1.0) v.phaseA -= 1.0
+                        val pA = v.phaseA.toFloat()
 
-                        val fundamental = sin(twoPi * v.phaseA).toFloat() * exp(-t * 4.7f) * tapBloom
-                        val warmOctave = 0.17f * sin(2.0 * twoPi * v.phaseA).toFloat() * exp(-t * 13.5f) * tapBloom
-                        // Acoustic arch-cut marimba 4th-harmonic wooden tap (2 octaves above fundamental)
-                        val roundedMalletTap = 0.058f * sin(4.0 * twoPi * v.phaseA).toFloat() * exp(-t * 32.0f) * malletTipBloom
+                        val fundamental = fastSin01(pA) * v.env1 * tapBloom
+                        val warmOctave = 0.17f * fastSin01(2f * pA) * v.env2 * tapBloom
+                        val roundedMalletTap = 0.058f * fastSin01(4f * pA) * v.env3 * malletTipBloom
                         val sample = (fundamental + warmOctave + roundedMalletTap) *
                             v.velocity * tailFade * 0.168f * currentSetupLeadGain
                         val sL = sample * leftPan * 1.26f
@@ -660,22 +712,26 @@ class WiiAmbientTrackDsp(
                         feltLeadVoicesR += sR
                         echoSendL += sL * 0.68f
                         echoSendR += sR * 0.68f
+
+                        v.env1 *= v.decay1
+                        v.env2 *= v.decay2
+                        v.env3 *= v.decay3
+                        v.pitchEnv *= v.pitchDecay
                     }
                     VoiceTimbre.CELEBRATION_CHIME_SHIMMER -> {
-                        // Warm stereo chorus-detuned celebratory celesta/Rhodes chime bloom for Setup-Complete outro
                         val bloom = gentleRippleAttack(age, 250f)
                         v.phaseA += (v.freqHz * 0.9983f) * invSampleRate
                         if (v.phaseA >= 1.0) v.phaseA -= 1.0
                         v.phaseB += (v.freqHz * 1.0017f) * invSampleRate
                         if (v.phaseB >= 1.0) v.phaseB -= 1.0
+                        val pA = v.phaseA.toFloat()
+                        val pB = v.phaseB.toFloat()
 
-                        val env = exp(-t * 2.15f) * bloom * tailFade
-                        val bodyA = sin(twoPi * v.phaseA).toFloat() +
-                            0.22f * sin(2.0 * twoPi * v.phaseA).toFloat() * exp(-t * 4.2f) +
-                            0.07f * sin(3.0 * twoPi * v.phaseA).toFloat() * exp(-t * 9.5f)
-                        val bodyB = sin(twoPi * v.phaseB).toFloat() +
-                            0.22f * sin(2.0 * twoPi * v.phaseB).toFloat() * exp(-t * 4.2f) +
-                            0.07f * sin(3.0 * twoPi * v.phaseB).toFloat() * exp(-t * 9.5f)
+                        val env = v.env1 * bloom * tailFade
+                        val h2 = 0.22f * v.env2
+                        val h3 = 0.07f * v.env3
+                        val bodyA = fastSin01(pA) + h2 * fastSin01(2f * pA) + h3 * fastSin01(3f * pA)
+                        val bodyB = fastSin01(pB) + h2 * fastSin01(2f * pB) + h3 * fastSin01(3f * pB)
 
                         val gainScale = v.velocity * env * 0.145f * currentSetupLeadGain
                         val sL = (bodyA * leftPan * 0.92f + bodyB * 0.28f) * gainScale
@@ -684,14 +740,21 @@ class WiiAmbientTrackDsp(
                         waterRippleVoicesR += sR
                         echoSendL += sL * 1.05f
                         echoSendR += sR * 1.05f
+
+                        v.env1 *= v.decay1
+                        v.env2 *= v.decay2
+                        v.env3 *= v.decay3
                     }
                     VoiceTimbre.FELT_ACCOMP_MARIMBA -> {
                         val bloom = gentleRippleAttack(age, 380f)
                         val harmBloom = gentleRippleAttack(age, 450f)
-                        val w = (twoPi * v.freqHz * t).toFloat()
-                        val body = sin(w) * exp(-t * 6.0f) * bloom
-                        val hollowOctave = 0.13f * sin(w * 2.0f) * exp(-t * 15.5f) * harmBloom
-                        val gentleTip = 0.040f * sin(w * 3.0f) * exp(-t * 26.0f) * harmBloom
+                        val pA = v.phaseA.toFloat()
+                        v.phaseA += v.freqHz * invSampleRate
+                        if (v.phaseA >= 1.0) v.phaseA -= 1.0
+
+                        val body = fastSin01(pA) * v.env1 * bloom
+                        val hollowOctave = 0.13f * fastSin01(2f * pA) * v.env2 * harmBloom
+                        val gentleTip = 0.040f * fastSin01(3f * pA) * v.env3 * harmBloom
                         val sample = (body + hollowOctave + gentleTip) *
                             v.velocity * tailFade * 0.180f * currentRippleGain
                         val sL = sample * leftPan * 1.28f
@@ -700,12 +763,19 @@ class WiiAmbientTrackDsp(
                         warmVoicesR += sR
                         echoSendL += sL * 0.85f
                         echoSendR += sR * 0.85f
+
+                        v.env1 *= v.decay1
+                        v.env2 *= v.decay2
+                        v.env3 *= v.decay3
                     }
                     VoiceTimbre.WARM_COUNTER_MARIMBA -> {
                         val bloom = gentleRippleAttack(age, 500f)
-                        val w = (twoPi * v.freqHz * t).toFloat()
-                        val fundamental = sin(w) * exp(-t * 4.5f)
-                        val warmSecond = 0.10f * sin(w * 2.0f) * exp(-t * 12.0f)
+                        val pA = v.phaseA.toFloat()
+                        v.phaseA += v.freqHz * invSampleRate
+                        if (v.phaseA >= 1.0) v.phaseA -= 1.0
+
+                        val fundamental = fastSin01(pA) * v.env1
+                        val warmSecond = 0.10f * fastSin01(2f * pA) * v.env2
                         val sample = (fundamental + warmSecond) *
                             v.velocity * bloom * tailFade * 0.170f * currentWarmLayerGain
                         val sL = sample * leftPan * 1.28f
@@ -714,19 +784,22 @@ class WiiAmbientTrackDsp(
                         warmVoicesR += sR
                         echoSendL += sL * 0.78f
                         echoSendR += sR * 0.78f
+
+                        v.env1 *= v.decay1
+                        v.env2 *= v.decay2
                     }
                     VoiceTimbre.WATER_DROP_PLUCK -> {
-                        // Subtle background glassy water-drop ripples over the warm Rhodes pads & bass
                         val attackFrames = 300f + (1f - v.velocity) * 90f
                         val bloom = gentleRippleAttack(age, attackFrames)
                         val harmBloom = gentleRippleAttack(age, attackFrames * 1.18f)
-                        val dropletPitch = 1.0f - 0.024f * exp(-t * 110.0f)
+                        val dropletPitch = 1.0f - 0.024f * v.pitchEnv
                         v.phaseA += (v.freqHz * dropletPitch) * invSampleRate
                         if (v.phaseA >= 1.0) v.phaseA -= 1.0
+                        val pA = v.phaseA.toFloat()
 
-                        val dropBody = sin(twoPi * v.phaseA).toFloat() * exp(-t * 6.8f) * bloom
-                        val glassySecond = 0.16f * sin(2.0 * twoPi * v.phaseA).toFloat() * exp(-t * 18.0f) * harmBloom
-                        val dropletSheen = 0.060f * sin(3.0 * twoPi * v.phaseA).toFloat() * exp(-t * 32.0f) * harmBloom
+                        val dropBody = fastSin01(pA) * v.env1 * bloom
+                        val glassySecond = 0.16f * fastSin01(2f * pA) * v.env2 * harmBloom
+                        val dropletSheen = 0.060f * fastSin01(3f * pA) * v.env3 * harmBloom
                         val sample = (dropBody + glassySecond + dropletSheen) *
                             v.velocity * tailFade * 0.175f * currentRippleGain
                         val sL = sample * leftPan * 1.30f
@@ -735,28 +808,42 @@ class WiiAmbientTrackDsp(
                         waterRippleVoicesR += sR
                         echoSendL += sL * 1.18f
                         echoSendR += sR * 1.18f
+
+                        v.env1 *= v.decay1
+                        v.env2 *= v.decay2
+                        v.env3 *= v.decay3
+                        v.pitchEnv *= v.pitchDecay
                     }
                     VoiceTimbre.BOUNCY_BASS -> {
                         val bloom = gentleRippleAttack(age, 260f)
-                        val pitchEnv = 1f + 0.09f * exp(-t * 54.0f)
-                        val w = (twoPi * v.freqHz * pitchEnv * t).toFloat()
-                        val sub = sin(w) * exp(-t * 4.2f)
-                        val warm2nd = 0.24f * sin(w * 2.0f) * exp(-t * 7.6f)
-                        val soft3rd = 0.06f * sin(w * 3.0f) * exp(-t * 14.0f)
+                        val pitchEnv = 1f + 0.09f * v.pitchEnv
+                        val pA = v.phaseA.toFloat()
+                        v.phaseA += (v.freqHz * pitchEnv) * invSampleRate
+                        if (v.phaseA >= 1.0) v.phaseA -= 1.0
+
+                        val sub = fastSin01(pA) * v.env1
+                        val warm2nd = 0.24f * fastSin01(2f * pA) * v.env2
+                        val soft3rd = 0.06f * fastSin01(3f * pA) * v.env3
                         val sample = (sub + warm2nd + soft3rd) *
                             v.velocity * bloom * tailFade * 0.29f * currentBassGain
                         warmVoicesL += sample * 0.66f
                         warmVoicesR += sample * 0.66f
+
+                        v.env1 *= v.decay1
+                        v.env2 *= v.decay2
+                        v.env3 *= v.decay3
+                        v.pitchEnv *= v.pitchDecay
                     }
                     VoiceTimbre.SOFT_BRUSH -> {
                         val bloom = gentleRippleAttack(age, 180f)
                         noiseState = (noiseState * 6364136223846793005L + 1442695040888963407L)
                         val white = ((noiseState ushr 33).toInt() / 1073741824f) - 1f
                         brushNoiseLp += (white - brushNoiseLp) * 0.15f
-                        val env = exp(-t * 48.0f)
-                        val sample = brushNoiseLp * env * v.velocity * bloom * tailFade * 0.038f * currentWarmLayerGain
+                        val sample = brushNoiseLp * v.env1 * v.velocity * bloom * tailFade * 0.038f * currentWarmLayerGain
                         warmVoicesL += sample * leftPan * 1.28f
                         warmVoicesR += sample * rightPan * 1.28f
+
+                        v.env1 *= v.decay1
                     }
                 }
 
@@ -1004,6 +1091,7 @@ class WiiAmbientTrackDsp(
     ) {
         val slot = voices[nextVoiceCursor]
         nextVoiceCursor = (nextVoiceCursor + 1) % voices.size
+        val invSr = 1.0 / sampleRate.toDouble()
         slot.freqHz = midiToHz(midi)
         slot.ageFrames = 0
         slot.maxFrames = durationFrames.coerceAtLeast(256)
@@ -1012,6 +1100,54 @@ class WiiAmbientTrackDsp(
         slot.timbre = timbre
         slot.phaseA = 0.0
         slot.phaseB = 0.25 // gentle 90-degree stereo chorus quadrature offset
+        slot.env1 = 1f
+        slot.env2 = 1f
+        slot.env3 = 1f
+        slot.pitchEnv = 1f
+        when (timbre) {
+            VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA -> {
+                slot.decay1 = exp(-4.7 * invSr).toFloat()
+                slot.decay2 = exp(-13.5 * invSr).toFloat()
+                slot.decay3 = exp(-32.0 * invSr).toFloat()
+                slot.pitchDecay = exp(-140.0 * invSr).toFloat()
+            }
+            VoiceTimbre.CELEBRATION_CHIME_SHIMMER -> {
+                slot.decay1 = exp(-2.15 * invSr).toFloat()
+                slot.decay2 = exp(-4.2 * invSr).toFloat()
+                slot.decay3 = exp(-9.5 * invSr).toFloat()
+                slot.pitchDecay = 1f
+            }
+            VoiceTimbre.FELT_ACCOMP_MARIMBA -> {
+                slot.decay1 = exp(-6.0 * invSr).toFloat()
+                slot.decay2 = exp(-15.5 * invSr).toFloat()
+                slot.decay3 = exp(-26.0 * invSr).toFloat()
+                slot.pitchDecay = 1f
+            }
+            VoiceTimbre.WARM_COUNTER_MARIMBA -> {
+                slot.decay1 = exp(-4.5 * invSr).toFloat()
+                slot.decay2 = exp(-12.0 * invSr).toFloat()
+                slot.decay3 = 1f
+                slot.pitchDecay = 1f
+            }
+            VoiceTimbre.WATER_DROP_PLUCK -> {
+                slot.decay1 = exp(-6.8 * invSr).toFloat()
+                slot.decay2 = exp(-18.0 * invSr).toFloat()
+                slot.decay3 = exp(-32.0 * invSr).toFloat()
+                slot.pitchDecay = exp(-110.0 * invSr).toFloat()
+            }
+            VoiceTimbre.BOUNCY_BASS -> {
+                slot.decay1 = exp(-4.2 * invSr).toFloat()
+                slot.decay2 = exp(-7.6 * invSr).toFloat()
+                slot.decay3 = exp(-14.0 * invSr).toFloat()
+                slot.pitchDecay = exp(-54.0 * invSr).toFloat()
+            }
+            VoiceTimbre.SOFT_BRUSH -> {
+                slot.decay1 = exp(-48.0 * invSr).toFloat()
+                slot.decay2 = 1f
+                slot.decay3 = 1f
+                slot.pitchDecay = 1f
+            }
+        }
         slot.active = true
         totalSpawnedVoiceCount++
     }

@@ -10,6 +10,7 @@ import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
+import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.scanner.RomNameParser
 import com.infinityfe.app.scraper.ScrapeBackoffPolicy
 import com.infinityfe.app.workers.BackgroundWorkScheduler
@@ -320,6 +321,7 @@ class MetadataScraperManager(
         try {
             for ((index, game) in targets.withIndex()) {
                 currentCoroutineContext().ensureActive()
+                UserInteractionThrottle.awaitIdleIfScrolling()
                 val platform = platformsById[game.platformId] ?: continue
 
                 updateBatchItemStatus(game.id, ScrapeItemStatus.SCRAPING, detail = "Searching providers...")

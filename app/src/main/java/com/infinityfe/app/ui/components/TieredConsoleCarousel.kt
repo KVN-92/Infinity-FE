@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
@@ -262,11 +263,8 @@ fun TieredConsolesCarouselView(
                             val console = render.item
                             val isCentered = render.isCentered
                             val projection = render.projection
-                            val floatBobDp = render.floatBobDp
-                            val floatTiltXDeg = render.floatTiltXDeg
-                            val floatTiltYDeg = render.floatTiltYDeg
-                            val floatTiltZDeg = render.floatTiltZDeg
-                            val hoverDamp = render.hoverDamp
+                            val hoverStates = render.hoverStates
+                            val applyHover = abs(projection.signedOffset) < 0.95f
                             val requestCenterOrActivate = render.requestCenterOrActivate
                             val cardFocusRequester = remember(console.id) { FocusRequester() }
                             val glass = remember(console.silhouetteId, console.accentHex) {
@@ -286,18 +284,25 @@ fun TieredConsolesCarouselView(
                                     .width(heroCardSize)
                                     .height(heroCardSize)
                                     .graphicsLayer {
-                                        val absOff = abs(projection.signedOffset)
-                                        val focusFraction = (1f - absOff.coerceIn(0f, 1f))
-                                        val floatWeight = focusFraction * focusFraction * hoverDamp
-
                                         cameraDistance = 14f * density.density
-                                        rotationY = projection.rotationYDeg + (floatTiltYDeg * floatWeight)
-                                        rotationZ = floatTiltZDeg * floatWeight
-                                        rotationX = floatTiltXDeg * floatWeight
                                         scaleX = projection.scale
                                         scaleY = projection.scale
-                                        translationY = floatBobDp * density.density * floatWeight
                                         alpha = projection.alpha
+                                        if (applyHover) {
+                                            val absOff = abs(projection.signedOffset)
+                                            val focusFraction = (1f - absOff.coerceIn(0f, 1f))
+                                            val floatWeight = focusFraction * focusFraction * hoverStates.damp.value
+                                            rotationY = projection.rotationYDeg + (hoverStates.tiltYDeg.value * floatWeight)
+                                            rotationZ = hoverStates.tiltZDeg.value * floatWeight
+                                            rotationX = hoverStates.tiltXDeg.value * floatWeight
+                                            translationY = hoverStates.bobDp.value * density.density * floatWeight
+                                            compositingStrategy = CompositingStrategy.Offscreen
+                                        } else {
+                                            rotationY = projection.rotationYDeg
+                                            rotationZ = 0f
+                                            rotationX = 0f
+                                            translationY = 0f
+                                        }
                                     }
                                     .drawExtruded3DBoxSpine(
                                         extrudedSpinePxProvider = { projection.extrudedSpinePx },

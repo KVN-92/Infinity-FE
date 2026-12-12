@@ -380,4 +380,57 @@ class InfinityAudioTest {
         assertTrue("Setup Wizard song must retain subtle felt ripples", WiiAmbientTrackDsp.VoiceTimbre.FELT_ACCOMP_MARIMBA in observedWizTimbres)
         assertTrue("Setup Wizard song must retain round lounge bass", WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS in observedWizTimbres)
     }
+
+    @Test
+    fun sineLutAndPreRenderedHomeLoopMixerStayAccurateAndClickFree() {
+        // 1. Verify 4096-entry interpolated sine LUT matches kotlin.math.sin tightly across negative, wrap, and positive phases
+        var maxErr = 0.0
+        for (i in -500..2500) {
+            val phase01 = i / 1000.0f
+            val expected = kotlin.math.sin(phase01 * 2.0 * Math.PI)
+            val actual = WiiAmbientTrackDsp.fastSin01(phase01).toDouble()
+            maxErr = maxOf(maxErr, abs(expected - actual))
+        }
+        assertTrue("Expected LUT sine max error < 1e-4, got $maxErr", maxErr < 1e-4)
+
+        // 2. Pre-render seamless 16-bar Home loop into RAM and verify non-silent, wrap-smooth output
+        val browsingLoop = renderSeamlessHomeLoopPcm(AmbientMusicScene.HOME_BROWSING)
+        assertTrue("Pre-rendered Home browsing loop must not be null", browsingLoop != null)
+        val loop = browsingLoop!!
+        assertEquals(WiiAmbientTrackDsp.HOME_LOOP_TOTAL_FRAMES * 2, loop.size)
+        var peak = 0
+        for (sample in loop) {
+            peak = maxOf(peak, abs(sample.toInt()))
+        }
+        assertTrue("Pre-rendered loop should be clearly audible and unclipped (peak=$peak)", peak in 2_000..32_700)
+
+        val headL = loop[0].toInt()
+        val tailL = loop[(WiiAmbientTrackDsp.HOME_LOOP_TOTAL_FRAMES - 1) * 2].toInt()
+        assertTrue(
+            "Seam crossfade must keep wrap discontinuity small (head=$headL, tail=$tailL)",
+            abs(headL - tailL) < 2_500
+        )
+
+        // 3. Verify HomeLoopStreamMixer live volume scaling, UI micro-duck, and wraparound cursor continuity
+        val mixer = HomeLoopStreamMixer()
+        mixer.syncCursor(WiiAmbientTrackDsp.HOME_LOOP_TOTAL_FRAMES - 128)
+        mixer.primeState(volume = 0.6f, soften = false)
+        val out = ShortArray(2048 * 2)
+        mixer.triggerUiMicroDuck()
+        mixer.mixChunk(
+            outStereoPcm = out,
+            frameCount = 2048,
+            browsingLoop = loop,
+            focusedPadsLoop = null,
+            targetVolume = 0.6f,
+            softenToPads = false
+        )
+        assertEquals(2048 - 128, mixer.frameCursor)
+        assertTrue(
+            "RAM loop mixer should dip softly during UI micro-duck (${mixer.currentUiDuckMultiplier})",
+            mixer.currentUiDuckMultiplier in 0.895f..0.92f
+        )
+        assertTrue("RAM loop mixer should emit audible stereo audio", out.any { abs(it.toInt()) > 150 })
+    }
 }
+

@@ -123,6 +123,10 @@ class InfinityAudioEngine(
         )
     }
 
+    fun trimMemory() {
+        ambientMusicPlayer.trimMemory()
+    }
+
     fun release() {
         uiSoundPlayer.release()
         ambientMusicPlayer.release()

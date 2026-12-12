@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -168,11 +169,8 @@ fun HolographicGameCoverflowStage(
                     val game = render.item
                     val isCentered = render.isCentered
                     val projection = render.projection
-                    val floatBobDp = render.floatBobDp
-                    val floatTiltXDeg = render.floatTiltXDeg
-                    val floatTiltYDeg = render.floatTiltYDeg
-                    val floatTiltZDeg = render.floatTiltZDeg
-                    val hoverDamp = render.hoverDamp
+                    val hoverStates = render.hoverStates
+                    val applyHover = abs(projection.signedOffset) < 0.95f
                     val requestCenterOrActivate = render.requestCenterOrActivate
                     val platform = platformsById[game.platformId]
                     val glass = remember(game.platformId, platform?.accentHex) {
@@ -180,7 +178,7 @@ fun HolographicGameCoverflowStage(
                     }
                     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
                     val coverModel = remember(artPath, context) {
-                        artworkImageRequest(context, artPath, 520, 520)
+                        artworkImageRequest(context, artPath, 384, 384)
                     }
                     var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
                     val boxAspect = remember(game.platformId, imageNaturalAspect) {
@@ -195,18 +193,25 @@ fun HolographicGameCoverflowStage(
                             .width(boxWidth)
                             .height(boxHeight)
                             .graphicsLayer {
-                                val absOff = abs(projection.signedOffset)
-                                val focusFraction = (1f - absOff.coerceIn(0f, 1f))
-                                val floatWeight = focusFraction * focusFraction * hoverDamp
-
                                 cameraDistance = 14f * density.density
-                                rotationY = projection.rotationYDeg + (floatTiltYDeg * floatWeight)
-                                rotationZ = floatTiltZDeg * floatWeight
-                                rotationX = floatTiltXDeg * floatWeight
                                 scaleX = projection.scale
                                 scaleY = projection.scale
-                                translationY = floatBobDp * density.density * floatWeight
                                 alpha = projection.alpha
+                                if (applyHover) {
+                                    val absOff = abs(projection.signedOffset)
+                                    val focusFraction = (1f - absOff.coerceIn(0f, 1f))
+                                    val floatWeight = focusFraction * focusFraction * hoverStates.damp.value
+                                    rotationY = projection.rotationYDeg + (hoverStates.tiltYDeg.value * floatWeight)
+                                    rotationZ = hoverStates.tiltZDeg.value * floatWeight
+                                    rotationX = hoverStates.tiltXDeg.value * floatWeight
+                                    translationY = hoverStates.bobDp.value * density.density * floatWeight
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                } else {
+                                    rotationY = projection.rotationYDeg
+                                    rotationZ = 0f
+                                    rotationX = 0f
+                                    translationY = 0f
+                                }
                             }
                             .drawExtruded3DBoxSpine(
                                 extrudedSpinePxProvider = { projection.extrudedSpinePx },
@@ -432,18 +437,15 @@ fun HolographicRommCoverflowStage(
                     val rom = render.item
                     val isCentered = render.isCentered
                     val projection = render.projection
-                    val floatBobDp = render.floatBobDp
-                    val floatTiltXDeg = render.floatTiltXDeg
-                    val floatTiltYDeg = render.floatTiltYDeg
-                    val floatTiltZDeg = render.floatTiltZDeg
-                    val hoverDamp = render.hoverDamp
+                    val hoverStates = render.hoverStates
+                    val applyHover = abs(projection.signedOffset) < 0.95f
                     val requestCenterOrActivate = render.requestCenterOrActivate
                     val localMatch = matchedLocalGameByRomId[rom.id]
                     val glass = remember(rom.platformSlug) {
                         platformGlassPalette(rom.platformSlug, null)
                     }
                     val coverModel = remember(rom.coverUrl, authHeader, context) {
-                        rommImageRequest(context, rom.coverUrl, authHeader, 520, 520)
+                        rommImageRequest(context, rom.coverUrl, authHeader, 384, 384)
                     }
                     var imageNaturalAspect by remember(rom.coverUrl) { mutableStateOf<Float?>(null) }
                     val boxAspect = remember(rom.platformSlug, imageNaturalAspect) {
@@ -458,18 +460,25 @@ fun HolographicRommCoverflowStage(
                             .width(boxWidth)
                             .height(boxHeight)
                             .graphicsLayer {
-                                val absOff = abs(projection.signedOffset)
-                                val focusFraction = (1f - absOff.coerceIn(0f, 1f))
-                                val floatWeight = focusFraction * focusFraction * hoverDamp
-
                                 cameraDistance = 14f * density.density
-                                rotationY = projection.rotationYDeg + (floatTiltYDeg * floatWeight)
-                                rotationZ = floatTiltZDeg * floatWeight
-                                rotationX = floatTiltXDeg * floatWeight
                                 scaleX = projection.scale
                                 scaleY = projection.scale
-                                translationY = floatBobDp * density.density * floatWeight
                                 alpha = projection.alpha
+                                if (applyHover) {
+                                    val absOff = abs(projection.signedOffset)
+                                    val focusFraction = (1f - absOff.coerceIn(0f, 1f))
+                                    val floatWeight = focusFraction * focusFraction * hoverStates.damp.value
+                                    rotationY = projection.rotationYDeg + (hoverStates.tiltYDeg.value * floatWeight)
+                                    rotationZ = hoverStates.tiltZDeg.value * floatWeight
+                                    rotationX = hoverStates.tiltXDeg.value * floatWeight
+                                    translationY = hoverStates.bobDp.value * density.density * floatWeight
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                } else {
+                                    rotationY = projection.rotationYDeg
+                                    rotationZ = 0f
+                                    rotationX = 0f
+                                    translationY = 0f
+                                }
                             }
                             .drawExtruded3DBoxSpine(
                                 extrudedSpinePxProvider = { projection.extrudedSpinePx },
@@ -721,7 +730,7 @@ fun HolographicRommPosterGrid(
                 it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
             }
             val coverModel = remember(rom.coverUrl, authHeader, context) {
-                rommImageRequest(context, rom.coverUrl, authHeader, 360, 360)
+                rommImageRequest(context, rom.coverUrl, authHeader, 220, 220)
             }
             var imageNaturalAspect by remember(rom.coverUrl) { mutableStateOf<Float?>(null) }
             val boxAspect = remember(rom.platformSlug, imageNaturalAspect) {

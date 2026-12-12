@@ -74,6 +74,7 @@ import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
+import com.infinityfe.app.ui.components.blurredAmbientBackdropRequest
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -513,13 +514,7 @@ private fun CompanionLocalGameShowcase(
     ) {
         val bgPath = game.heroArtPath ?: game.screenshotPath ?: game.coverArtPath
         val bgRequest = remember(context, bgPath) {
-            artworkModel(bgPath)?.let { model ->
-                ImageRequest.Builder(context)
-                    .data(model)
-                    .size(256, 256)
-                    .crossfade(160)
-                    .build()
-            }
+            blurredAmbientBackdropRequest(context, bgPath)
         }
         if (bgRequest != null) {
             AsyncImage(
@@ -528,8 +523,7 @@ private fun CompanionLocalGameShowcase(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(20.dp)
-                    .alpha(0.30f)
+                    .alpha(0.32f)
             )
         }
         Box(

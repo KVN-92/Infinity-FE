@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -33,14 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -51,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.zIndex
+import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -163,16 +168,26 @@ data class CylindricalSlotProjection(
     val zIndex: Float
 )
 
+/**
+ * Deferred [State] holders for the nonstop zero-G hero hover animation.
+ * Passing [State] handles instead of raw [Float] values keeps composition 100% static (0 recompositions
+ * per vsync) because `.value` is read exclusively inside the centered hero's `graphicsLayer` block.
+ */
+@Stable
+class CylindricalHoverStates(
+    val bobDp: State<Float>,
+    val tiltXDeg: State<Float>,
+    val tiltYDeg: State<Float>,
+    val tiltZDeg: State<Float>,
+    val damp: State<Float>
+)
+
 data class CylindricalItemRenderState<T>(
     val item: T,
     val itemIndex: Int,
     val isCentered: Boolean,
     val projection: CylindricalSlotProjection,
-    val floatBobDp: Float,
-    val floatTiltXDeg: Float,
-    val floatTiltYDeg: Float,
-    val floatTiltZDeg: Float,
-    val hoverDamp: Float,
+    val hoverStates: CylindricalHoverStates,
     val requestCenterOrActivate: (onAlreadyCentered: () -> Unit) -> Unit
 )
 
@@ -417,9 +432,10 @@ fun <T> Cylindrical3DBoxCarouselStage(
     }
     var isTouchDragging by remember { mutableStateOf(false) }
 
-    // Zero-gravity floating + subtle 3D sway focused on the centered hero box
+    // Zero-gravity floating + subtle 3D sway focused strictly on the centered hero box.
+    // Stored as State<Float> (never delegated via `by`) so composition runs 0 times per frame at idle.
     val hoverTransition = rememberInfiniteTransition(label = "${pagerTestTag}_zeroG")
-    val floatBobDp by hoverTransition.animateFloat(
+    val floatBobState = hoverTransition.animateFloat(
         initialValue = -5.0f,
         targetValue = 5.0f,
         animationSpec = infiniteRepeatable(
@@ -428,7 +444,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
         ),
         label = "${pagerTestTag}_floatY"
     )
-    val floatTiltYDeg by hoverTransition.animateFloat(
+    val floatTiltYState = hoverTransition.animateFloat(
         initialValue = -4.5f,
         targetValue = 4.5f,
         animationSpec = infiniteRepeatable(
@@ -437,7 +453,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
         ),
         label = "${pagerTestTag}_tiltY"
     )
-    val floatTiltZDeg by hoverTransition.animateFloat(
+    val floatTiltZState = hoverTransition.animateFloat(
         initialValue = -1.4f,
         targetValue = 1.4f,
         animationSpec = infiniteRepeatable(
@@ -446,7 +462,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
         ),
         label = "${pagerTestTag}_tiltZ"
     )
-    val floatTiltXDeg by hoverTransition.animateFloat(
+    val floatTiltXState = hoverTransition.animateFloat(
         initialValue = -2.0f,
         targetValue = 2.0f,
         animationSpec = infiniteRepeatable(
@@ -457,11 +473,38 @@ fun <T> Cylindrical3DBoxCarouselStage(
     )
 
     val isMoving = isTouchDragging || ringPosition.isRunning
-    val hoverDamp by animateFloatAsState(
+    val hoverDampState = animateFloatAsState(
         targetValue = if (isMoving) 0.12f else 1f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
         label = "${pagerTestTag}_damp"
     )
+    val hoverStates = remember(
+        floatBobState,
+        floatTiltXState,
+        floatTiltYState,
+        floatTiltZState,
+        hoverDampState
+    ) {
+        CylindricalHoverStates(
+            bobDp = floatBobState,
+            tiltXDeg = floatTiltXState,
+            tiltYDeg = floatTiltYState,
+            tiltZDeg = floatTiltZState,
+            damp = hoverDampState
+        )
+    }
+
+    DisposableEffect(isTouchDragging) {
+        if (isTouchDragging) {
+            UserInteractionThrottle.onScrollStart()
+        }
+        onDispose {
+            if (isTouchDragging) {
+                UserInteractionThrottle.onScrollEnd()
+            }
+        }
+    }
+
     val animatedSpotlightPrimary by animateColorAsState(
         targetValue = spotlightPrimaryColor,
         animationSpec = tween(durationMillis = 360),
@@ -580,8 +623,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
             secondaryColor = animatedSpotlightSecondary,
             heroSlotWidthPx = heroSlotWidthPx,
             heroHeightPx = with(density) { maxCardHeight.toPx() }.coerceAtLeast(1f),
-            floatBobDp = floatBobDp,
-            hoverDamp = hoverDamp,
+            hoverStates = hoverStates,
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(0f)
@@ -636,11 +678,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
                                 itemIndex = slot.itemIndex,
                                 isCentered = isCentered,
                                 projection = projection,
-                                floatBobDp = floatBobDp,
-                                floatTiltXDeg = floatTiltXDeg,
-                                floatTiltYDeg = floatTiltYDeg,
-                                floatTiltZDeg = floatTiltZDeg,
-                                hoverDamp = hoverDamp,
+                                hoverStates = hoverStates,
                                 requestCenterOrActivate = requestCenterOrActivate
                             )
                         )
@@ -651,8 +689,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
                     CylindricalFloorShadow(
                         projection = projection,
                         isCentered = isCentered,
-                        floatBobDp = floatBobDp,
-                        hoverDamp = hoverDamp,
+                        hoverStates = hoverStates,
                         rimTint = if (isCentered) animatedSpotlightPrimary else null,
                         modifier = Modifier
                             .width((heroSlotWidth * 0.90f).coerceAtLeast(52.dp))
@@ -670,103 +707,134 @@ private fun CylindricalHeroSpotlightBackdrop(
     secondaryColor: Color,
     heroSlotWidthPx: Float,
     heroHeightPx: Float,
-    floatBobDp: Float,
-    hoverDamp: Float,
+    hoverStates: CylindricalHoverStates,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val cx = size.width * 0.5f
-        val cy = size.height * 0.47f
-        val breathe = 1f + (floatBobDp / 5.0f) * 0.03f * hoverDamp
-        val outerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 1.18f * breathe)
-            .coerceAtLeast(120f)
-        val innerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 0.72f * breathe)
-            .coerceAtLeast(72f)
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                val breathe = 1f + (hoverStates.bobDp.value / 5.0f) * 0.03f * hoverStates.damp.value
+                scaleX = breathe
+                scaleY = breathe
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithCache {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.47f
+                val outerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 1.18f)
+                    .coerceAtLeast(120f)
+                val innerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 0.72f)
+                    .coerceAtLeast(72f)
+                val center = Offset(cx, cy)
 
-        // Wide atmospheric violet/secondary bloom behind the giant hero centerpiece
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0.0f to secondaryColor.copy(alpha = 0.22f),
-                    0.46f to primaryColor.copy(alpha = 0.11f),
-                    0.78f to secondaryColor.copy(alpha = 0.03f),
-                    1.0f to Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = outerRadius
-            ),
-            radius = outerRadius,
-            center = Offset(cx, cy)
-        )
+                val outerBrush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to secondaryColor.copy(alpha = 0.22f),
+                        0.46f to primaryColor.copy(alpha = 0.11f),
+                        0.78f to secondaryColor.copy(alpha = 0.03f),
+                        1.0f to Color.Transparent
+                    ),
+                    center = center,
+                    radius = outerRadius
+                )
+                val innerBrush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to primaryColor.copy(alpha = 0.28f),
+                        0.52f to primaryColor.copy(alpha = 0.10f),
+                        1.0f to Color.Transparent
+                    ),
+                    center = center,
+                    radius = innerRadius
+                )
 
-        // Tighter, crisper platform-tinted core spotlight directly cradling the hero silhouette
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0.0f to primaryColor.copy(alpha = 0.28f),
-                    0.52f to primaryColor.copy(alpha = 0.10f),
-                    1.0f to Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = innerRadius
-            ),
-            radius = innerRadius,
-            center = Offset(cx, cy)
-        )
-    }
+                onDrawBehind {
+                    drawCircle(
+                        brush = outerBrush,
+                        radius = outerRadius,
+                        center = center
+                    )
+                    drawCircle(
+                        brush = innerBrush,
+                        radius = innerRadius,
+                        center = center
+                    )
+                }
+            }
+    )
 }
 
 @Composable
 fun CylindricalFloorShadow(
     projection: CylindricalSlotProjection,
     isCentered: Boolean,
-    floatBobDp: Float,
-    hoverDamp: Float,
+    hoverStates: CylindricalHoverStates,
     rimTint: Color? = null,
     modifier: Modifier = Modifier
 ) {
-    Canvas(
-        modifier = modifier.graphicsLayer {
-            val focusFraction = (1f - abs(projection.signedOffset).coerceIn(0f, 1f))
-            val floatWeight = focusFraction * focusFraction * hoverDamp
-            val normalizedBob = (floatBobDp / 5.0f) * floatWeight
-            scaleX = projection.shadowScale * (1f + normalizedBob * 0.08f)
-            scaleY = (0.72f + 0.28f * projection.shadowScale) * (1f + normalizedBob * 0.05f)
-            alpha = (projection.shadowAlpha * (1f + normalizedBob * 0.12f)).coerceIn(0f, 1f)
-        }
-    ) {
-        val cx = size.width * 0.5f
-        val cy = size.height * 0.50f
-        val rx = (size.width * 0.48f).coerceAtLeast(1f)
-        val ry = (size.height * 0.42f).coerceAtLeast(1f)
+    val applyHover = abs(projection.signedOffset) < 0.95f
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                if (applyHover) {
+                    val focusFraction = (1f - abs(projection.signedOffset).coerceIn(0f, 1f))
+                    val floatWeight = focusFraction * focusFraction * hoverStates.damp.value
+                    val normalizedBob = (hoverStates.bobDp.value / 5.0f) * floatWeight
+                    scaleX = projection.shadowScale * (1f + normalizedBob * 0.08f)
+                    scaleY = (0.72f + 0.28f * projection.shadowScale) * (1f + normalizedBob * 0.05f)
+                    alpha = (projection.shadowAlpha * (1f + normalizedBob * 0.12f)).coerceIn(0f, 1f)
+                } else {
+                    scaleX = projection.shadowScale
+                    scaleY = 0.72f + 0.28f * projection.shadowScale
+                    alpha = projection.shadowAlpha.coerceIn(0f, 1f)
+                }
+            }
+            .drawWithCache {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.50f
+                val rx = (size.width * 0.48f).coerceAtLeast(1f)
+                val ry = (size.height * 0.42f).coerceAtLeast(1f)
+                val center = Offset(cx, cy)
 
-        drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.88f),
-                    Color.Black.copy(alpha = 0.42f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = rx
-            ),
-            topLeft = Offset(cx - rx, cy - ry),
-            size = Size(rx * 2f, ry * 2f)
-        )
-
-        if (isCentered && rimTint != null) {
-            drawOval(
-                brush = Brush.radialGradient(
+                val darkBrush = Brush.radialGradient(
                     colors = listOf(
-                        rimTint.copy(alpha = 0.12f),
+                        Color.Black.copy(alpha = 0.88f),
+                        Color.Black.copy(alpha = 0.42f),
                         Color.Transparent
                     ),
-                    center = Offset(cx, cy),
-                    radius = rx * 0.72f
-                ),
-                topLeft = Offset(cx - rx * 0.72f, cy - ry * 0.65f),
-                size = Size(rx * 1.44f, ry * 1.30f)
-            )
-        }
-    }
+                    center = center,
+                    radius = rx
+                )
+                val rimBrush = if (isCentered && rimTint != null) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            rimTint.copy(alpha = 0.12f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = rx * 0.72f
+                    )
+                } else {
+                    null
+                }
+                val darkTopLeft = Offset(cx - rx, cy - ry)
+                val darkSize = Size(rx * 2f, ry * 2f)
+                val rimTopLeft = Offset(cx - rx * 0.72f, cy - ry * 0.65f)
+                val rimSize = Size(rx * 1.44f, ry * 1.30f)
+
+                onDrawBehind {
+                    drawOval(
+                        brush = darkBrush,
+                        topLeft = darkTopLeft,
+                        size = darkSize
+                    )
+                    if (rimBrush != null) {
+                        drawOval(
+                            brush = rimBrush,
+                            topLeft = rimTopLeft,
+                            size = rimSize
+                        )
+                    }
+                }
+            }
+    )
 }

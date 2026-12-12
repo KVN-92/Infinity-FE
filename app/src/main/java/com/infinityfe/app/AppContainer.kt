@@ -3,8 +3,13 @@ package com.infinityfe.app
 import android.app.Activity
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.view.Display
+import coil.Coil
+import com.infinityfe.app.ui.components.AppIconCache
+import com.infinityfe.app.ui.theme.BackdropBitmapCache
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicLong
 import com.infinityfe.app.audio.InfinityAudioEngine
 import com.infinityfe.app.data.backup.BackupManager
 import com.infinityfe.app.data.db.InfinityDatabase
@@ -31,6 +36,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -151,6 +157,9 @@ class AppContainer(val appContext: Context) {
     private var resumedMainActivityRef: WeakReference<Activity>? = null
     private var resumedSecondaryActivityRef: WeakReference<Activity>? = null
 
+    private val lastInstalledRefreshElapsedMs = AtomicLong(0L)
+    private val installedRefreshMinIntervalMs = 15_000L
+
     fun updateResumedActivity(activity: Activity) {
         synchronized(activityLock) {
             when (activity) {
@@ -168,7 +177,29 @@ class AppContainer(val appContext: Context) {
                 is SecondaryDisplayActivity -> if (resumedSecondaryActivityRef?.get() === activity) resumedSecondaryActivityRef = null
             }
         }
-        audioEngine.onForegroundChanged(isMainActivityResumed() || isSecondaryActivityResumed())
+        val anyResumed = isMainActivityResumed() || isSecondaryActivityResumed()
+        audioEngine.onForegroundChanged(anyResumed)
+        if (!anyResumed) {
+            appScope.launch(Dispatchers.IO) {
+                runCatching { sharedHttpClient.connectionPool.evictAll() }
+            }
+        }
+    }
+
+    fun trimMemoryCaches(aggressive: Boolean) {
+        AppIconCache.evictAll()
+        BackdropBitmapCache.clear()
+        runCatching { Coil.imageLoader(appContext).memoryCache?.clear() }
+        if (aggressive) {
+            audioEngine.trimMemory()
+        }
+        appScope.launch(Dispatchers.IO) {
+            runCatching { sharedHttpClient.connectionPool.evictAll() }
+        }
+    }
+
+    fun onExternalGameLaunched() {
+        trimMemoryCaches(aggressive = true)
     }
 
     fun isMainActivityResumed(): Boolean = synchronized(activityLock) {
@@ -217,7 +248,7 @@ class AppContainer(val appContext: Context) {
     }
 
     init {
-        appScope.launch {
+        appScope.launch(Dispatchers.IO) {
             runCatching { libraryRepository.ensureSeeded() }.onFailure { err ->
                 diagnosticsLogStore.error(
                     category = LogCategory.SYSTEM,
@@ -236,9 +267,12 @@ class AppContainer(val appContext: Context) {
                         if (recovered.wasClamped) " (clamped at 4h max)" else ""
                 )
             }
-            runCatching { refreshInstalledPackagesAndApps() }
-        }
-        appScope.launch {
+
+            // Stagger heavy startup scans and remote session restores so CPU/thermals stay cool at launch.
+            delay(350L)
+            runCatching { refreshInstalledPackagesAndApps(force = true) }
+
+            delay(450L)
             val migrated = runCatching {
                 settingsRepository.migrateLegacyPlaintextSecretsIfNeeded()
             }.getOrDefault(0)
@@ -249,10 +283,13 @@ class AppContainer(val appContext: Context) {
                     message = "Migrated $migrated legacy secret field(s) to Keystore-encrypted vault"
                 )
             }
+
             val initialSettings = runCatching { settingsRepository.settingsFlow.first() }.getOrNull()
             if (initialSettings != null) {
-                launch { runCatching { rommRepository.restoreSessionIfConfigured(initialSettings) } }
-                launch { runCatching { raRepository.restoreSessionIfConfigured(initialSettings) } }
+                delay(350L)
+                runCatching { rommRepository.restoreSessionIfConfigured(initialSettings) }
+                delay(350L)
+                runCatching { raRepository.restoreSessionIfConfigured(initialSettings) }
             }
         }
         appScope.launch {
@@ -293,7 +330,18 @@ class AppContainer(val appContext: Context) {
         }
     }
 
-    suspend fun refreshInstalledPackagesAndApps() {
+    suspend fun refreshInstalledPackagesAndApps(force: Boolean = false) {
+        val now = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(System.currentTimeMillis())
+        val previous = lastInstalledRefreshElapsedMs.get()
+        if (!force &&
+            _installedPackages.value.isNotEmpty() &&
+            previous > 0L &&
+            (now - previous) in 0L until installedRefreshMinIntervalMs
+        ) {
+            return
+        }
+        lastInstalledRefreshElapsedMs.set(now)
+
         val installed = kotlinx.coroutines.withContext(Dispatchers.IO) {
             runCatching {
                 emulatorLauncher.queryInstalledPackages(appContext)

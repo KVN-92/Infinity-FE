@@ -72,3 +72,73 @@ internal fun startExternalActivityOnDisplay(
         false
     }
 }
+
+internal data class DisplayModeCandidate(
+    val modeId: Int,
+    val physicalWidth: Int,
+    val physicalHeight: Int,
+    val refreshRateHz: Float
+)
+
+/**
+ * Picks the supported display mode matching the active physical resolution closest to [targetHz]
+ * (preferring <= [targetHz] + 1f when available) so 120Hz panels drop cleanly to 60Hz.
+ */
+internal fun selectPreferred60HzDisplayModeId(
+    modes: List<DisplayModeCandidate>,
+    currentWidth: Int,
+    currentHeight: Int,
+    targetHz: Float = 60f
+): Int? {
+    if (modes.isEmpty()) return null
+    val matchingResolution = modes.filter {
+        it.physicalWidth == currentWidth && it.physicalHeight == currentHeight
+    }.ifEmpty { modes }
+    val nearOrBelowCap = matchingResolution.filter { it.refreshRateHz in 45f..(targetHz + 1.5f) }
+    val pool = nearOrBelowCap.ifEmpty { matchingResolution }
+    return pool.minByOrNull { kotlin.math.abs(it.refreshRateHz - targetHz) }?.modeId
+}
+
+/**
+ * Caps an Activity window to 60Hz at its native resolution to slash OLED display driver & GPU wattage.
+ */
+internal fun apply60HzDisplayMode(activity: Activity, targetHz: Float = 60f) {
+    runCatching {
+        val window = activity.window ?: return
+        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            @Suppress("DEPRECATION")
+            activity.windowManager.defaultDisplay
+        } ?: return
+        val currentMode = display.mode
+        val candidates = display.supportedModes.map { mode ->
+            DisplayModeCandidate(
+                modeId = mode.modeId,
+                physicalWidth = mode.physicalWidth,
+                physicalHeight = mode.physicalHeight,
+                refreshRateHz = mode.refreshRate
+            )
+        }
+        val preferredModeId = selectPreferred60HzDisplayModeId(
+            modes = candidates,
+            currentWidth = currentMode.physicalWidth,
+            currentHeight = currentMode.physicalHeight,
+            targetHz = targetHz
+        )
+        val params = window.attributes
+        var changed = false
+        if (preferredModeId != null && params.preferredDisplayModeId != preferredModeId) {
+            params.preferredDisplayModeId = preferredModeId
+            changed = true
+        }
+        if (kotlin.math.abs(params.preferredRefreshRate - targetHz) > 0.1f) {
+            params.preferredRefreshRate = targetHz
+            changed = true
+        }
+        if (changed) {
+            window.attributes = params
+        }
+    }
+}
+

@@ -25,12 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -117,9 +117,6 @@ fun SettingsTopShowcasePane(
                 is CompanionBackdropArt.CategoryArt -> categoryColorTriad(targetArt.category)
                 is CompanionBackdropArt.SubcategoryArt -> subcategoryColorTriad(targetArt.subcategory)
             }
-            val blurRadius = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 5.5.dp else 0.dp
-            val artAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.20f else 0.14f
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -145,9 +142,9 @@ fun SettingsTopShowcasePane(
                         .graphicsLayer {
                             scaleX = 1.74f
                             scaleY = 1.74f
+                            compositingStrategy = CompositingStrategy.Offscreen
                         }
-                        .blur(radius = blurRadius)
-                        .alpha(artAlpha),
+                        .alpha(0.14f),
                     contentAlignment = Alignment.Center
                 ) {
                     when (targetArt) {

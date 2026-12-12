@@ -60,6 +60,7 @@ import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
 import com.infinityfe.app.display.applySystemBars
 import com.infinityfe.app.display.isHomeOrSecondaryHomeIntent
 import com.infinityfe.app.display.isWithinExternalLaunchGrace
+import com.infinityfe.app.display.apply60HzDisplayMode
 import com.infinityfe.app.display.launchDisplayActivityOptionsCompat
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.display.shouldAutoLaunchSecondaryDisplay
@@ -295,6 +296,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         applyImmersiveLandscapeSystemBars(window)
+        apply60HzDisplayMode(this)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hostDisplayIdState = currentDisplayId()
         if (isHomeIntent(intent)) {
             if (!relocateToPrimaryDisplayIfMisplaced()) {
@@ -417,14 +420,6 @@ class MainActivity : ComponentActivity() {
                 if (!uiState.isHydrated) return@LaunchedEffect
                 if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR) {
                     requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                }
-            }
-
-            LaunchedEffect(isMainResumed, uiState.isDualScreenActive) {
-                if (isMainResumed && uiState.isDualScreenActive) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
 
@@ -769,6 +764,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        apply60HzDisplayMode(this)
         hostDisplayIdState = currentDisplayId()
         userLeftMain = false
         val returningFromInternalExternalIntent =

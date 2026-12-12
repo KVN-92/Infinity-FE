@@ -58,6 +58,7 @@ import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.SuspendedEmulatorSession
 import com.infinityfe.app.display.SuspendedLaunchDecision
 import com.infinityfe.app.display.SystemPermissionsStatus
+import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.display.buildRommConsoleTiles
 import com.infinityfe.app.display.classifyBrandTier
 import com.infinityfe.app.display.customFolderTileId
@@ -542,14 +543,28 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val openedConsoleId: String? = null,
         val highlightedConsoleId: String? = null,
         val selectedPlatformId: String? = null,
-        val selectedGameId: Long? = null,
-        val detailModalGameId: Long? = null,
         val searchQuery: String = "",
         val filterOnlyFavorites: Boolean = false,
         val filterRegion: String? = null,
         val sortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
         val recentFolderSortOverridden: Boolean = false,
         val androidAppSortDescending: Boolean = false
+    )
+
+    private data class LibrarySelectionSlice(
+        val selectedGameId: Long? = null,
+        val detailModalGameId: Long? = null
+    )
+
+    private data class SortedDisplayedLibrary(
+        val highlightedConsole: ConsoleTileInfo? = null,
+        val openedFolderTile: ConsoleTileInfo? = null,
+        val currentAndroidFolderApps: List<AndroidAppInfo> = emptyList(),
+        val effectivePlatformId: String? = null,
+        val selectedPlatform: PlatformEntity? = null,
+        val availableRegions: List<String> = emptyList(),
+        val displayedGames: List<GameEntity> = emptyList(),
+        val displayedGamesById: Map<Long, GameEntity> = emptyMap()
     )
 
     private data class DerivedDisplayedLibrary(
@@ -571,7 +586,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val effectiveSelectedRomId: Int? = null
     )
 
-    private val libraryViewSliceFlow: Flow<LibraryViewSlice> = coordinator.state
+    private val libraryFilterSortSliceFlow: Flow<LibraryViewSlice> = coordinator.state
         .map { coord ->
             LibraryViewSlice(
                 activeSection = coord.activeSection,
@@ -579,8 +594,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 openedConsoleId = coord.openedConsoleId,
                 highlightedConsoleId = coord.highlightedConsoleId,
                 selectedPlatformId = coord.selectedPlatformId,
-                selectedGameId = coord.selectedGameId,
-                detailModalGameId = coord.detailModalGameId,
                 searchQuery = coord.searchQuery,
                 filterOnlyFavorites = coord.filterOnlyFavorites,
                 filterRegion = coord.filterRegion,
@@ -591,11 +604,20 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         }
         .distinctUntilChanged()
 
-    private val derivedDisplayedLibraryFlow: StateFlow<DerivedDisplayedLibrary> = combine(
+    private val librarySelectionSliceFlow: Flow<LibrarySelectionSlice> = coordinator.state
+        .map { coord ->
+            LibrarySelectionSlice(
+                selectedGameId = coord.selectedGameId,
+                detailModalGameId = coord.detailModalGameId
+            )
+        }
+        .distinctUntilChanged()
+
+    private val sortedDisplayedLibraryFlow: StateFlow<SortedDisplayedLibrary> = combine(
         allGamesFlow,
         derivedLibraryIndexFlow,
         collectionGamesFlow,
-        libraryViewSliceFlow
+        libraryFilterSortSliceFlow
     ) { allGames, index, collectionGames, slice ->
         val consoleTiles = index.consoleTiles
 
@@ -729,14 +751,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             )
         }
 
-        val selectedGame = sorted.firstOrNull { it.id == slice.selectedGameId }
-            ?: sorted.firstOrNull()
-
-        val detailGame = slice.detailModalGameId?.let { id ->
-            allGames.firstOrNull { it.id == id }
-        }
-
-        DerivedDisplayedLibrary(
+        SortedDisplayedLibrary(
             highlightedConsole = highlightedConsole,
             openedFolderTile = openedFolderTile,
             currentAndroidFolderApps = currentAndroidFolderApps,
@@ -744,11 +759,40 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             selectedPlatform = selectedPlatform,
             availableRegions = availableRegions,
             displayedGames = sorted,
+            displayedGamesById = sorted.associateBy { it.id }
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = SortedDisplayedLibrary()
+        )
+
+    private val derivedDisplayedLibraryFlow: StateFlow<DerivedDisplayedLibrary> = combine(
+        sortedDisplayedLibraryFlow,
+        allGamesFlow,
+        librarySelectionSliceFlow
+    ) { sortedLib, allGames, selection ->
+        val selectedGame = selection.selectedGameId?.let { sortedLib.displayedGamesById[it] }
+            ?: sortedLib.displayedGames.firstOrNull()
+
+        val detailGame = selection.detailModalGameId?.let { id ->
+            sortedLib.displayedGamesById[id] ?: allGames.firstOrNull { it.id == id }
+        }
+
+        DerivedDisplayedLibrary(
+            highlightedConsole = sortedLib.highlightedConsole,
+            openedFolderTile = sortedLib.openedFolderTile,
+            currentAndroidFolderApps = sortedLib.currentAndroidFolderApps,
+            effectivePlatformId = sortedLib.effectivePlatformId,
+            selectedPlatform = sortedLib.selectedPlatform,
+            availableRegions = sortedLib.availableRegions,
+            displayedGames = sortedLib.displayedGames,
             selectedGame = selectedGame,
             detailGame = detailGame
         )
     }
-        .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
@@ -866,7 +910,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     private val opsDataFlow = combine(
         container.romScanner.progress,
         container.metadataScraperManager.progress,
-        container.deviceTelemetryMonitor.observeTelemetry(),
+        container.deviceTelemetryMonitor.observeHudTelemetry(),
         container.diagnosticsLogStore.entries
     ) { scan, scrape, telemetry, diagLogs ->
         OpsBundle(scan, scrape, telemetry, diagLogs)
@@ -1477,8 +1521,20 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         openSearchFromControllerImpl()
 
     @Suppress("UNUSED_PARAMETER")
-    fun handleGamepadAction(action: GamepadAction, gridColumns: Int = 4): Boolean =
-        handleGamepadActionImpl(action)
+    fun handleGamepadAction(action: GamepadAction, gridColumns: Int = 4): Boolean {
+        when (action) {
+            GamepadAction.UP,
+            GamepadAction.DOWN,
+            GamepadAction.LEFT,
+            GamepadAction.RIGHT,
+            GamepadAction.PREV_PLATFORM,
+            GamepadAction.NEXT_PLATFORM,
+            GamepadAction.PREV_SECTION,
+            GamepadAction.NEXT_SECTION -> UserInteractionThrottle.markNavigationBurst()
+            else -> Unit
+        }
+        return handleGamepadActionImpl(action)
+    }
 
     fun setSearchQuery(query: String) {
         val coord = uiState.value.coordinator
@@ -1816,6 +1872,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             )
             if (broughtToFront) {
                 InfinityAudioBridge.onGameLaunching()
+                container.onExternalGameLaunched()
                 coordinator.closeLaunchFallback()
                 val nowWall = System.currentTimeMillis()
                 val nowElapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(nowWall)
@@ -1905,6 +1962,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         when (result) {
             is LaunchResult.Success -> {
                 InfinityAudioBridge.onGameLaunching()
+                container.onExternalGameLaunched()
                 coordinator.closeLaunchFallback()
                 val pkg = result.packageName.orEmpty()
                 if (pkg.isNotBlank()) {
@@ -2154,7 +2212,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun refreshAndroidApps() {
         viewModelScope.launch {
-            container.refreshInstalledPackagesAndApps()
+            container.refreshInstalledPackagesAndApps(force = true)
         }
     }
 
@@ -2302,6 +2360,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         if (launched) {
             InfinityAudioBridge.onGameLaunching()
             if (!onBottomScreen) {
+                container.onExternalGameLaunched()
                 coordinator.markExternalLaunchHandoff()
             }
             viewModelScope.launch { appsRepo.recordLaunch(packageName) }

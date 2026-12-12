@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
@@ -40,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
@@ -48,8 +46,9 @@ import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.ui.components.ConsoleSilhouette
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.artworkImageRequest
-import com.infinityfe.app.ui.components.artworkModel
+import com.infinityfe.app.ui.components.blurredAmbientBackdropRequest
 import com.infinityfe.app.ui.components.formatPlaytime
+import com.infinityfe.app.ui.components.rememberAppIconBitmap
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -99,13 +98,7 @@ internal fun CompanionConsoleOverview(
         val bgPath = console?.previewCovers?.firstOrNull()
             ?: recentGames.firstOrNull { !it.coverArtPath.isNullOrBlank() }?.coverArtPath
         val bgRequest = remember(context, bgPath) {
-            artworkModel(bgPath)?.let { model ->
-                ImageRequest.Builder(context)
-                    .data(model)
-                    .size(256, 256)
-                    .crossfade(160)
-                    .build()
-            }
+            blurredAmbientBackdropRequest(context, bgPath)
         }
         if (bgRequest != null) {
             AsyncImage(
@@ -114,8 +107,7 @@ internal fun CompanionConsoleOverview(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(22.dp)
-                    .alpha(0.22f)
+                    .alpha(0.24f)
             )
         }
         Box(
@@ -516,9 +508,7 @@ internal fun CompanionAndroidFolderOverview(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        val bitmap = remember(selected.packageName, selected.icon) {
-                            selected.icon?.let { drawableToImageBitmap(it) }
-                        }
+                        val bitmap = rememberAppIconBitmap(selected.packageName, selected.icon)
                         if (bitmap != null) {
                             Image(
                                 bitmap = bitmap,
