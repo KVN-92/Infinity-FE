@@ -596,39 +596,75 @@ fun contextButtonPromptsFor(
             }
         }
 
-        FrontendSection.DOWNLOADS -> listOf(
-            ButtonPrompt(l1r1Key, "Tab"),
-            ButtonPrompt(selectKey, "Apps"),
-            ButtonPrompt(glyphs.favorite, "Clear"),
-            ButtonPrompt(glyphs.confirm, "Select", highlighted = true)
-        )
+        FrontendSection.DOWNLOADS -> {
+            val activeAction = coord.downloadsActionFocusIndex != null
+            val selectedDl = if (!activeAction && coord.selectedScrapeGameId == null) {
+                uiState.downloads.firstOrNull { it.entity.id == coord.selectedDownloadId }
+                    ?: uiState.downloads.firstOrNull()
+            } else null
+            val confirmLabel = when {
+                activeAction -> "Run"
+                selectedDl != null -> when (selectedDl.statusEnum) {
+                    com.infinityfe.app.downloads.DownloadStatus.DOWNLOADING,
+                    com.infinityfe.app.downloads.DownloadStatus.QUEUED -> "Pause"
+                    com.infinityfe.app.downloads.DownloadStatus.PAUSED -> "Resume"
+                    com.infinityfe.app.downloads.DownloadStatus.FAILED,
+                    com.infinityfe.app.downloads.DownloadStatus.CANCELLED -> "Retry"
+                    com.infinityfe.app.downloads.DownloadStatus.COMPLETED -> "Play"
+                }
+                coord.selectedScrapeGameId != null -> if (uiState.scrapeProgress.isScraping) "Stop" else "Remove"
+                else -> "Select"
+            }
+            val xLabel = when {
+                selectedDl != null && selectedDl.statusEnum in listOf(
+                    com.infinityfe.app.downloads.DownloadStatus.DOWNLOADING,
+                    com.infinityfe.app.downloads.DownloadStatus.QUEUED,
+                    com.infinityfe.app.downloads.DownloadStatus.PAUSED
+                ) -> "Stop"
+                coord.selectedScrapeGameId != null -> if (uiState.scrapeProgress.isScraping) "Stop" else "Remove"
+                else -> "Delete"
+            }
+            listOf(
+                ButtonPrompt(l1r1Key, "Tab"),
+                ButtonPrompt(selectKey, if (activeAction) "Apps" else "Delete"),
+                ButtonPrompt(glyphs.favorite, xLabel),
+                ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true)
+            )
+        }
 
         FrontendSection.SETTINGS -> buildList {
             val meta = coord.focusedSettingsItemMeta
             val isOptionsMenu = coord.selectedSettingsSubcategory != null
             val isCategoriesLevel = !coord.settingsDetailFocused && !isOptionsMenu
-            val confirmText = when {
-                isCategoriesLevel -> "Open"
-                !isOptionsMenu -> "Open"
-                meta == null -> "Select"
-                meta.kind == SettingsControlKind.TEXT_FIELD -> "Type"
-                meta.kind == SettingsControlKind.TOGGLE -> "Toggle"
-                meta.kind == SettingsControlKind.STEPPER -> "Step"
-                meta.opensSubpage -> "Open"
-                else -> "Select"
+            val isTwoColumnGrid = coord.settingsGridPositions?.values?.any { it.second > 0 } == true
+            if (isOptionsMenu && coord.isAdjustingSettingsControl) {
+                add(ButtonPrompt("◄ ►", "Adjust"))
+                add(ButtonPrompt(glyphs.back, "Done"))
+                add(ButtonPrompt(glyphs.confirm, "Done", highlighted = true))
+            } else {
+                val confirmText = when {
+                    isCategoriesLevel -> "Open"
+                    !isOptionsMenu -> "Open"
+                    meta == null -> "Select"
+                    meta.kind == SettingsControlKind.TEXT_FIELD -> "Type"
+                    meta.kind == SettingsControlKind.TOGGLE -> "Toggle"
+                    meta.kind == SettingsControlKind.STEPPER -> if (isTwoColumnGrid) "Adjust" else "Step"
+                    meta.opensSubpage -> "Open"
+                    else -> "Select"
+                }
+                if (isOptionsMenu && coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
+                    add(ButtonPrompt(l1r1Key, if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) "Child Tab" else "Filter"))
+                }
+                add(ButtonPrompt(selectKey, "Apps"))
+                add(ButtonPrompt(glyphs.search, "Search"))
+                if (isOptionsMenu) {
+                    meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it.substringBefore(" "))) }
+                    add(ButtonPrompt(glyphs.back, "Back"))
+                } else if (!isCategoriesLevel) {
+                    add(ButtonPrompt(glyphs.back, "Back"))
+                }
+                add(ButtonPrompt(glyphs.confirm, confirmText, highlighted = true))
             }
-            if (isOptionsMenu && coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
-                add(ButtonPrompt(l1r1Key, "Filter"))
-            }
-            add(ButtonPrompt(selectKey, "Apps"))
-            add(ButtonPrompt(glyphs.search, "Search"))
-            if (isOptionsMenu) {
-                meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it.substringBefore(" "))) }
-                add(ButtonPrompt(glyphs.back, "Back"))
-            } else if (!isCategoriesLevel) {
-                add(ButtonPrompt(glyphs.back, "Back"))
-            }
-            add(ButtonPrompt(glyphs.confirm, confirmText, highlighted = true))
         }
     }
 }

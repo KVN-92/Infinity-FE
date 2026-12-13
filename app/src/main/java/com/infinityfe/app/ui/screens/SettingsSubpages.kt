@@ -93,9 +93,13 @@ internal fun SettingsStandardDetailSubcategory(
                 .padding(
                     horizontal = UiTokens.SettingsListHorizontalPadding,
                     vertical = UiTokens.SettingsListVerticalPadding
-                ),
-            verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
+                )
         ) {
+            SettingsResponsiveTwoColumnContainer(
+                paneKey = subcategory,
+                isActivePane = isActivePane,
+                onGridPositionsChanged = actions.onUpdateSettingsGridPositions
+            ) {
             when (subcategory) {
                 SettingsSubcategory.SECONDARY_BOTTOM_DOCK -> {
                     val slotCount = uiState.settings.bottomDockSlotCount.coerceIn(
@@ -402,7 +406,9 @@ internal fun SettingsStandardDetailSubcategory(
                         ) { actions.onBeginTextEdit("settings_romm_pass") }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .settingsFullWidthSpan(focusableSlots = 2)
+                                .fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             ControllerTextFieldRow(
@@ -491,7 +497,8 @@ internal fun SettingsStandardDetailSubcategory(
                         onConnect = {
                             actions.onTouchInput()
                             connectAction()
-                        }
+                        },
+                        modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
                     )
 
                     if (romm.isConnected || uiState.settings.rommServerUrl.isNotBlank()) {
@@ -647,7 +654,9 @@ internal fun SettingsStandardDetailSubcategory(
                     ) { actions.onBeginTextEdit("settings_ra_key") }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .settingsFullWidthSpan(focusableSlots = 2)
+                            .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ControllerTextFieldRow(
@@ -705,7 +714,8 @@ internal fun SettingsStandardDetailSubcategory(
                         onConnect = {
                             actions.onTouchInput()
                             loginAction()
-                        }
+                        },
+                        modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
                     )
 
                     if (ra.isLoggedIn || uiState.settings.raUsername.isNotBlank()) {
@@ -790,7 +800,9 @@ internal fun SettingsStandardDetailSubcategory(
                     ) { actions.onBeginTextEdit("settings_ss_pass") }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .settingsFullWidthSpan(focusableSlots = 2)
+                            .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ControllerTextFieldRow(
@@ -848,7 +860,8 @@ internal fun SettingsStandardDetailSubcategory(
                         onConnect = {
                             actions.onTouchInput()
                             testSsAction()
-                        }
+                        },
+                        modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
                     )
 
                     ConsoleSettingsSectionHeader(
@@ -906,11 +919,13 @@ internal fun SettingsStandardDetailSubcategory(
                         onConnect = {
                             actions.onTouchInput()
                             testSgdbAction()
-                        }
+                        },
+                        modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
                     )
                 }
 
                 else -> Unit
+            }
             }
             Spacer(Modifier.height(10.dp))
         }

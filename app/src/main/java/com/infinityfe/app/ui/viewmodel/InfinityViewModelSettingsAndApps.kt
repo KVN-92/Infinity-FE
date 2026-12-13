@@ -328,20 +328,34 @@ internal fun InfinityViewModel.deleteAppFolderImpl(folderId: Long) {
 }
 
 internal fun InfinityViewModel.setScreenModeImpl(mode: ScreenMode) {
+    val previousMode = uiState.value.settings.screenMode
     if (!uiState.value.settings.onboardingComplete) {
         coordinator.markWizardStepEdited(2)
     }
-    container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
-    if (mode == ScreenMode.FORCE_SINGLE) {
-        coordinator.endTextEdit()
-        coordinator.closeAppDrawer()
-        coordinator.setBottomDockEditMode(false)
-        if (coordinator.state.value.selectedSettingsSubcategory == SettingsSubcategory.SECONDARY_BOTTOM_DOCK) {
-            coordinator.selectSettingsSubcategory(null)
-        }
-        coordinator.setInputMode(InputMode.CONTROLLER)
+    if (previousMode == mode) {
+        container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
+        viewModelScope.launch { settingsRepo.setScreenMode(mode) }
+        return
     }
-    viewModelScope.launch { settingsRepo.setScreenMode(mode) }
+    viewModelScope.launch {
+        coordinator.setScreenModeTransitionTarget(mode)
+        delay(240L)
+        container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
+        if (mode == ScreenMode.FORCE_SINGLE) {
+            coordinator.endTextEdit()
+            coordinator.closeAppDrawer()
+            coordinator.setBottomDockEditMode(false)
+            if (coordinator.state.value.selectedSettingsSubcategory == SettingsSubcategory.SECONDARY_BOTTOM_DOCK) {
+                coordinator.selectSettingsSubcategory(null)
+            }
+            coordinator.setInputMode(InputMode.CONTROLLER)
+        }
+        settingsRepo.setScreenMode(mode)
+        delay(360L)
+        if (coordinator.state.value.screenModeTransitionTarget == mode) {
+            coordinator.setScreenModeTransitionTarget(null)
+        }
+    }
 }
 
 internal fun InfinityViewModel.toggleScreenSwapImpl() {

@@ -162,12 +162,14 @@ class RommArtworkScraper(
             publisher = publisher,
             releaseDate = rom.releaseYear?.toString(),
             genre = rom.genres.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            ageRating = rom.ageRating,
             sourceLabel = "RomM"
         )
         if (scrapeResult.coverUrl == null &&
             scrapeResult.synopsis == null &&
             scrapeResult.developer == null &&
-            scrapeResult.genre == null
+            scrapeResult.genre == null &&
+            scrapeResult.ageRating == null
         ) {
             return null
         }

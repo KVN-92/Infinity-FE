@@ -109,7 +109,7 @@ fun TieredConsolesCarouselView(
     onHighlightTile: (String) -> Unit,
     onOpenTile: (String) -> Unit,
     testTagPrefix: String = "consoles",
-    headerEndInset: Dp = 104.dp,
+    headerEndInset: Dp = 88.dp,
     accentOverride: Color? = null,
     secondaryAccentOverride: Color = LocalSecondaryAccentColor.current,
     activeBrandFilterId: String? = null,
@@ -159,7 +159,7 @@ fun TieredConsolesCarouselView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = headerEndInset, top = 4.dp, bottom = 4.dp),
+                    .padding(horizontal = headerEndInset.coerceAtLeast(20.dp), vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {

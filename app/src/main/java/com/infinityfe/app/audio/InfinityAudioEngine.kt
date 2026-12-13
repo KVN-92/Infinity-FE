@@ -119,13 +119,14 @@ class InfinityAudioEngine(
     private fun syncMusicPlayer() {
         val settings = latestSettings
         val coord = latestCoordinator
-        val kidOsActive = settings.activeChildProfile?.usesKidOsChrome == true
-        uiSoundPlayer.setKidBubblyMode(kidOsActive)
+        val isChildMode = settings.isChildModeActive
+        val kidBubblySfx = settings.activeChildProfile?.usesKidOsChrome == true
+        uiSoundPlayer.setKidBubblyMode(kidBubblySfx)
         val externalGameRunning = coord.activeSession != null && !anyActivityForeground
         val mutedByBlackout = coord.isAmoledBlackoutActive
         val soften = coord.shouldSoftenHomeMusicToWarmPads()
         val customFolder = settings.customMusicFolderPath.orEmpty()
-        val useCustomFolder = !kidOsActive &&
+        val useCustomFolder = !isChildMode &&
             isSettingsHydrated &&
             settings.onboardingComplete &&
             settings.homeMusicEnabled &&
@@ -157,16 +158,26 @@ class InfinityAudioEngine(
                 musicVolume = 0f,
                 softenForOverlayOrSettings = soften
             )
+            val effectiveMusicEnabled = if (isChildMode) {
+                settings.kidMusicEnabled && !mutedByBlackout
+            } else {
+                settings.homeMusicEnabled && !mutedByBlackout
+            }
+            val effectiveMusicVolume = if (isChildMode) {
+                settings.kidMusicVolume
+            } else {
+                settings.musicVolume
+            }
             ambientMusicPlayer.updateState(
                 isHydrated = isSettingsHydrated,
                 appInForeground = anyActivityForeground && !mutedByBlackout,
                 onboardingComplete = settings.onboardingComplete,
                 currentWizardStep = coord.setupWizard.currentStep,
-                musicVolume = settings.musicVolume,
-                homeMusicEnabled = settings.homeMusicEnabled && !mutedByBlackout,
+                musicVolume = effectiveMusicVolume,
+                homeMusicEnabled = effectiveMusicEnabled,
                 softenHomeForOverlayOrSettings = soften,
                 externalGameRunning = externalGameRunning,
-                kidToyboxMode = kidOsActive
+                kidToyboxMode = isChildMode
             )
         }
     }

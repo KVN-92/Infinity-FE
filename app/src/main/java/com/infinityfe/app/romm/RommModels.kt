@@ -62,6 +62,7 @@ data class RommRom(
     val companies: List<String> = emptyList(),
     val releaseYear: Int? = null,
     val raGameId: Int? = null,
+    val ageRating: String? = null,
     val isMultiFile: Boolean = false
 )
 

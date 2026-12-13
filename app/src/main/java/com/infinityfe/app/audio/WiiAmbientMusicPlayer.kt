@@ -219,7 +219,7 @@ class WiiAmbientMusicPlayer {
                 else -> AmbientMusicScene.forHome(softenHomeForOverlayOrSettings)
             }
 
-            if (!homeMusicEnabled || clampedVol <= 0.005f) {
+            if (!homeMusicEnabled || clampedVol <= 0.005f || kidToyboxMode) {
                 releasePreRenderedBuffersLocked()
             }
 

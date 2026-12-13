@@ -213,8 +213,8 @@ fun CompanionHardwareTelemetryBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             slots.forEach { slot ->
@@ -223,9 +223,9 @@ fun CompanionHardwareTelemetryBar(
                 } else {
                     slot.statColor.copy(alpha = 0.48f)
                 }
-                val borderWidth = if (slot.isHot) 1.6.dp else 1.dp
+                val borderWidth = if (slot.isHot) 1.5.dp else 0.9.dp
                 Surface(
-                    shape = RoundedCornerShape(9.dp),
+                    shape = RoundedCornerShape(7.dp),
                     color = InfinityColors.ObsidianBase.copy(alpha = 0.88f),
                     border = BorderStroke(borderWidth, borderColor),
                     modifier = Modifier
@@ -243,16 +243,16 @@ fun CompanionHardwareTelemetryBar(
                                     )
                                 )
                             )
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(1.5.dp)
                     ) {
-                        // Large stacked live readout in the stat's fixed signature color
+                        // Compact stacked live readout in the stat's fixed signature color
                         Text(
                             text = slot.valueText,
                             style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 14.sp,
-                                lineHeight = 16.sp,
+                                fontSize = 11.5.sp,
+                                lineHeight = 13.sp,
                                 letterSpacing = (-0.2).sp
                             ),
                             fontFamily = InfinityMonoFont,
@@ -265,20 +265,20 @@ fun CompanionHardwareTelemetryBar(
                         // Crisp icon + label row underneath
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.5.dp)
                         ) {
                             Icon(
                                 imageVector = slot.icon,
                                 contentDescription = slot.label,
                                 tint = slot.statColor.copy(alpha = 0.92f),
-                                modifier = Modifier.size(11.dp)
+                                modifier = Modifier.size(9.5.dp)
                             )
                             Text(
                                 text = slot.label,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.5.sp,
-                                    lineHeight = 11.sp,
-                                    letterSpacing = 0.45.sp
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.5.sp,
+                                    letterSpacing = 0.4.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextSecondary,
@@ -286,18 +286,18 @@ fun CompanionHardwareTelemetryBar(
                                 softWrap = false
                             )
                         }
-                        // Slim mini progress bar underneath each tile
+                        // Thin mini progress bar underneath each tile
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(2.5.dp)
+                                .height(2.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(InfinityColors.TrackGraphite)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(slot.fillFraction)
-                                    .height(2.5.dp)
+                                    .height(2.dp)
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(slot.statColor)
                             )

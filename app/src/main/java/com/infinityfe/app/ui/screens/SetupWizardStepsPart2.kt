@@ -3,6 +3,7 @@ package com.infinityfe.app.ui.screens
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +56,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -1320,7 +1329,6 @@ internal fun WizardOnlineServicesStep(
                 } else {
                     "Browse your collections and download games directly from your home RomM server."
                 },
-                icon = Icons.Rounded.CloudQueue,
                 accent = InfinityColors.CyberPurple,
                 secondaryTint = InfinityColors.CyberIndigo,
                 connected = rommConnected,
@@ -1335,6 +1343,15 @@ internal fun WizardOnlineServicesStep(
                     viewModel.onTouchInput()
                     scope.onSelectIndex(iRomm)
                     viewModel.openWizardOnlineEditor("romm")
+                },
+                illustration = { artModifier ->
+                    RommServerWizardIllustration(
+                        accent = InfinityColors.CyberPurple,
+                        secondaryAccent = InfinityColors.NeonCyan,
+                        connected = rommConnected,
+                        isLit = fRomm || rommConnected,
+                        modifier = artModifier
+                    )
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -1352,7 +1369,6 @@ internal fun WizardOnlineServicesStep(
                 } else {
                     "Track classic console achievements, completion badges, and games you want to play next."
                 },
-                icon = Icons.Rounded.EmojiEvents,
                 accent = InfinityColors.TrophyGold,
                 secondaryTint = InfinityColors.TrophyAmber,
                 connected = raConnected,
@@ -1368,6 +1384,15 @@ internal fun WizardOnlineServicesStep(
                     scope.onSelectIndex(iRa)
                     viewModel.openWizardOnlineEditor("ra")
                 },
+                illustration = { artModifier ->
+                    RetroAchievementsWizardIllustration(
+                        accent = InfinityColors.TrophyGold,
+                        secondaryAccent = InfinityColors.TrophyAmber,
+                        connected = raConnected,
+                        isLit = fRa || raConnected,
+                        modifier = artModifier
+                    )
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -1381,7 +1406,6 @@ private fun OnlineServiceWizardCard(
     focusKey: String,
     title: String,
     description: String,
-    icon: ImageVector,
     accent: Color,
     secondaryTint: Color,
     connected: Boolean,
@@ -1393,6 +1417,7 @@ private fun OnlineServiceWizardCard(
     compact: Boolean,
     onFocused: () -> Unit,
     onClick: () -> Unit,
+    illustration: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Keep Cyber Purple (RomM) and Trophy Gold (RetroAchievements) box colors even when signed in,
@@ -1419,21 +1444,18 @@ private fun OnlineServiceWizardCard(
                 .fillMaxSize()
                 .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
-                .padding(if (compact) 11.dp else 16.dp),
+                .padding(
+                    horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth) + 2.dp,
+                    vertical = if (compact) 9.dp else 13.dp
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InfinityIconBadge(
-                    icon = icon,
-                    accent = accent,
-                    isFocused = true,
-                    size = if (compact) 34.dp else 44.dp,
-                    iconSize = if (compact) 17.dp else 22.dp
-                )
                 InfinityPillBadge(
                     text = if (connected) "CONNECTED" else "OPTIONAL",
                     accent = if (connected) InfinityColors.Success else accent,
@@ -1441,11 +1463,28 @@ private fun OnlineServiceWizardCard(
                     compact = true
                 )
             }
+
+            // Large centered custom vector illustration above title & button
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = if (compact) 2.dp else 4.dp)
+            ) {
+                illustration(
+                    Modifier
+                        .fillMaxSize()
+                        .testTag("${focusKey}_illustration")
+                )
+            }
+
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 5.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(bottom = if (compact) 4.dp else 6.dp)
             ) {
                 Text(
                     text = title,
@@ -1453,27 +1492,457 @@ private fun OnlineServiceWizardCard(
                         fontSize = if (compact) 14.5.sp else 17.sp,
                         lineHeight = if (compact) 17.sp else 20.sp
                     ),
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = InfinityColors.TextPrimary,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = if (compact) 11.sp else 12.sp,
-                        lineHeight = if (compact) 14.5.sp else 16.sp
+                        fontSize = if (compact) 10.5.sp else 11.5.sp,
+                        lineHeight = if (compact) 14.sp else 15.5.sp
                     ),
                     color = if (connected) Color(0xFFD1FAE5) else InfinityColors.TextSecondary,
-                    maxLines = 3,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
             InfinityPillBadge(
                 text = "$glyphConfirm $actionLabel",
                 accent = accent,
                 filled = isFocused,
                 compact = compact
+            )
+        }
+    }
+}
+
+/**
+ * Custom neon server-rack vector illustration for the RomM Setup Wizard card.
+ */
+@Composable
+private fun RommServerWizardIllustration(
+    accent: Color,
+    secondaryAccent: Color,
+    connected: Boolean,
+    isLit: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val glowAlpha = if (isLit) 1f else 0.78f
+    val ledPrimary = if (connected) InfinityColors.Success else secondaryAccent
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val unit = minOf(w, h)
+        if (unit <= 1f) return@Canvas
+        val cx = w * 0.5f
+        val cy = h * 0.54f
+
+        // Ambient cyber aura behind the server rack
+        val auraR = unit * 0.58f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accent.copy(alpha = 0.34f * glowAlpha),
+                    secondaryAccent.copy(alpha = 0.16f * glowAlpha),
+                    Color.Transparent
+                ),
+                center = Offset(cx, cy),
+                radius = auraR
+            ),
+            radius = auraR,
+            center = Offset(cx, cy)
+        )
+
+        // Glowing cloud node floating above the rack
+        val cloudY = cy - unit * 0.33f
+        val cloudW = unit * 0.34f
+        val cloudH = unit * 0.14f
+        val cloudPath = Path().apply {
+            moveTo(cx - cloudW * 0.36f, cloudY + cloudH * 0.45f)
+            lineTo(cx + cloudW * 0.38f, cloudY + cloudH * 0.45f)
+            cubicTo(
+                cx + cloudW * 0.54f, cloudY + cloudH * 0.45f,
+                cx + cloudW * 0.54f, cloudY - cloudH * 0.10f,
+                cx + cloudW * 0.30f, cloudY - cloudH * 0.16f
+            )
+            cubicTo(
+                cx + cloudW * 0.24f, cloudY - cloudH * 0.68f,
+                cx - cloudW * 0.18f, cloudY - cloudH * 0.72f,
+                cx - cloudW * 0.24f, cloudY - cloudH * 0.20f
+            )
+            cubicTo(
+                cx - cloudW * 0.50f, cloudY - cloudH * 0.20f,
+                cx - cloudW * 0.54f, cloudY + cloudH * 0.45f,
+                cx - cloudW * 0.36f, cloudY + cloudH * 0.45f
+            )
+            close()
+        }
+        drawPath(
+            path = cloudPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    secondaryAccent.copy(alpha = 0.30f * glowAlpha),
+                    accent.copy(alpha = 0.18f * glowAlpha)
+                ),
+                startY = cloudY - cloudH,
+                endY = cloudY + cloudH
+            )
+        )
+        drawPath(
+            path = cloudPath,
+            color = secondaryAccent.copy(alpha = 0.90f * glowAlpha),
+            style = Stroke(width = (unit * 0.022f).coerceAtLeast(1.4f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        // Vertical neon data beams linking cloud to rack chassis
+        val rackW = unit * 0.62f
+        val rackH = unit * 0.56f
+        val rackLeft = cx - rackW * 0.5f
+        val rackTop = cy - rackH * 0.32f
+        val beamStroke = (unit * 0.018f).coerceAtLeast(1.2f)
+        for (offsetFrac in listOf(-0.12f, 0f, 0.12f)) {
+            val bx = cx + rackW * offsetFrac
+            drawLine(
+                brush = Brush.verticalGradient(
+                    colors = listOf(secondaryAccent.copy(alpha = 0.85f * glowAlpha), accent.copy(alpha = 0.35f * glowAlpha)),
+                    startY = cloudY + cloudH * 0.45f,
+                    endY = rackTop
+                ),
+                start = Offset(bx, cloudY + cloudH * 0.45f),
+                end = Offset(bx, rackTop),
+                strokeWidth = beamStroke,
+                cap = StrokeCap.Round
+            )
+        }
+
+        // Main OLED server rack chassis
+        val rackCorner = CornerRadius(unit * 0.06f, unit * 0.06f)
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF1A1730), Color(0xFF0C0E1A)),
+                startY = rackTop,
+                endY = rackTop + rackH
+            ),
+            topLeft = Offset(rackLeft, rackTop),
+            size = Size(rackW, rackH),
+            cornerRadius = rackCorner
+        )
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    secondaryAccent.copy(alpha = 0.88f * glowAlpha),
+                    accent.copy(alpha = 0.92f * glowAlpha)
+                ),
+                start = Offset(rackLeft, rackTop),
+                end = Offset(rackLeft + rackW, rackTop + rackH)
+            ),
+            topLeft = Offset(rackLeft, rackTop),
+            size = Size(rackW, rackH),
+            cornerRadius = rackCorner,
+            style = Stroke(width = (unit * 0.022f).coerceAtLeast(1.5f))
+        )
+
+        // 3 stacked server blades with ventilation grilles + neon LEDs
+        val padX = rackW * 0.09f
+        val padY = rackH * 0.10f
+        val bladeGap = rackH * 0.06f
+        val bladeH = (rackH - padY * 2f - bladeGap * 2f) / 3f
+        val bladeW = rackW - padX * 2f
+        val bladeCorner = CornerRadius(unit * 0.03f, unit * 0.03f)
+
+        for (i in 0 until 3) {
+            val by = rackTop + padY + i * (bladeH + bladeGap)
+            drawRoundRect(
+                color = Color(0xFF13182B),
+                topLeft = Offset(rackLeft + padX, by),
+                size = Size(bladeW, bladeH),
+                cornerRadius = bladeCorner
+            )
+            drawRoundRect(
+                color = accent.copy(alpha = 0.45f * glowAlpha),
+                topLeft = Offset(rackLeft + padX, by),
+                size = Size(bladeW, bladeH),
+                cornerRadius = bladeCorner,
+                style = Stroke(width = (unit * 0.012f).coerceAtLeast(1f))
+            )
+
+            // Drive bay vents on left side of each blade
+            val ventStartX = rackLeft + padX + bladeW * 0.08f
+            val ventY = by + bladeH * 0.5f
+            for (v in 0 until 4) {
+                val vx = ventStartX + v * (bladeW * 0.085f)
+                drawLine(
+                    color = InfinityColors.TextSecondary.copy(alpha = 0.45f * glowAlpha),
+                    start = Offset(vx, ventY - bladeH * 0.20f),
+                    end = Offset(vx, ventY + bladeH * 0.20f),
+                    strokeWidth = (unit * 0.015f).coerceAtLeast(1.1f),
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Glowing activity bar + twin status LEDs on right side
+            val barStartX = rackLeft + padX + bladeW * 0.48f
+            val barEndX = rackLeft + padX + bladeW * (0.68f + (i % 2) * 0.06f)
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(accent.copy(alpha = 0.85f * glowAlpha), secondaryAccent.copy(alpha = 0.92f * glowAlpha)),
+                    startX = barStartX,
+                    endX = barEndX
+                ),
+                start = Offset(barStartX, ventY),
+                end = Offset(barEndX, ventY),
+                strokeWidth = (unit * 0.024f).coerceAtLeast(1.6f),
+                cap = StrokeCap.Round
+            )
+
+            val ledR = (unit * 0.022f).coerceAtLeast(1.8f)
+            val led1X = rackLeft + padX + bladeW * 0.84f
+            val led2X = rackLeft + padX + bladeW * 0.92f
+            drawCircle(
+                color = (if (i == 0) ledPrimary else accent).copy(alpha = 0.95f * glowAlpha),
+                radius = ledR,
+                center = Offset(led1X, ventY)
+            )
+            drawCircle(
+                color = ledPrimary.copy(alpha = 0.95f * glowAlpha),
+                radius = ledR,
+                center = Offset(led2X, ventY)
+            )
+        }
+    }
+}
+
+/**
+ * Custom glowing golden winged trophy vector illustration for the RetroAchievements Setup Wizard card.
+ */
+@Composable
+private fun RetroAchievementsWizardIllustration(
+    accent: Color,
+    secondaryAccent: Color,
+    connected: Boolean,
+    isLit: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val glowAlpha = if (isLit) 1f else 0.78f
+    val goldBright = Color(0xFFFFF3B0)
+    val goldMid = accent
+    val goldDeep = secondaryAccent
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val unit = minOf(w, h)
+        if (unit <= 1f) return@Canvas
+        val cx = w * 0.5f
+        val cy = h * 0.50f
+
+        // Warm golden radial glory halo
+        val auraR = unit * 0.58f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    goldBright.copy(alpha = 0.28f * glowAlpha),
+                    goldMid.copy(alpha = 0.22f * glowAlpha),
+                    goldDeep.copy(alpha = 0.08f * glowAlpha),
+                    Color.Transparent
+                ),
+                center = Offset(cx, cy - unit * 0.04f),
+                radius = auraR
+            ),
+            radius = auraR,
+            center = Offset(cx, cy - unit * 0.04f)
+        )
+
+        // Subtle laurel aura ring behind the trophy
+        drawCircle(
+            brush = Brush.sweepGradient(
+                colors = listOf(
+                    goldMid.copy(alpha = 0.45f * glowAlpha),
+                    goldBright.copy(alpha = 0.70f * glowAlpha),
+                    goldDeep.copy(alpha = 0.35f * glowAlpha),
+                    goldMid.copy(alpha = 0.45f * glowAlpha)
+                ),
+                center = Offset(cx, cy - unit * 0.04f)
+            ),
+            radius = unit * 0.40f,
+            center = Offset(cx, cy - unit * 0.04f),
+            style = Stroke(width = (unit * 0.014f).coerceAtLeast(1.1f))
+        )
+
+        // Symmetric glowing feathered wings behind the chalice
+        val wingBrush = Brush.verticalGradient(
+            colors = listOf(
+                goldBright.copy(alpha = 0.85f * glowAlpha),
+                goldMid.copy(alpha = 0.52f * glowAlpha),
+                goldDeep.copy(alpha = 0.22f * glowAlpha)
+            ),
+            startY = cy - unit * 0.32f,
+            endY = cy + unit * 0.16f
+        )
+        for (sign in listOf(-1f, 1f)) {
+            val wingPath = Path().apply {
+                moveTo(cx + sign * unit * 0.16f, cy - unit * 0.16f)
+                cubicTo(
+                    cx + sign * unit * 0.34f, cy - unit * 0.34f,
+                    cx + sign * unit * 0.50f, cy - unit * 0.26f,
+                    cx + sign * unit * 0.48f, cy - unit * 0.08f
+                )
+                cubicTo(
+                    cx + sign * unit * 0.44f, cy + unit * 0.02f,
+                    cx + sign * unit * 0.36f, cy + unit * 0.04f,
+                    cx + sign * unit * 0.28f, cy + unit * 0.04f
+                )
+                cubicTo(
+                    cx + sign * unit * 0.36f, cy + unit * 0.10f,
+                    cx + sign * unit * 0.28f, cy + unit * 0.18f,
+                    cx + sign * unit * 0.15f, cy + unit * 0.08f
+                )
+                close()
+            }
+            drawPath(path = wingPath, brush = wingBrush)
+            drawPath(
+                path = wingPath,
+                color = goldBright.copy(alpha = 0.82f * glowAlpha),
+                style = Stroke(width = (unit * 0.015f).coerceAtLeast(1.1f), join = StrokeJoin.Round)
+            )
+        }
+
+        // Curved trophy handles
+        val handleStroke = (unit * 0.032f).coerceAtLeast(2.2f)
+        for (sign in listOf(-1f, 1f)) {
+            val handlePath = Path().apply {
+                moveTo(cx + sign * unit * 0.19f, cy - unit * 0.23f)
+                cubicTo(
+                    cx + sign * unit * 0.34f, cy - unit * 0.23f,
+                    cx + sign * unit * 0.34f, cy + unit * 0.02f,
+                    cx + sign * unit * 0.15f, cy + unit * 0.04f
+                )
+            }
+            drawPath(
+                path = handlePath,
+                color = goldMid.copy(alpha = 0.94f * glowAlpha),
+                style = Stroke(width = handleStroke, cap = StrokeCap.Round)
+            )
+        }
+
+        // Golden chalice bowl with metallic gradient
+        val cupTop = cy - unit * 0.30f
+        val cupBottom = cy + unit * 0.11f
+        val cupPath = Path().apply {
+            moveTo(cx - unit * 0.22f, cupTop)
+            lineTo(cx + unit * 0.22f, cupTop)
+            cubicTo(
+                cx + unit * 0.22f, cy - unit * 0.02f,
+                cx + unit * 0.13f, cupBottom,
+                cx, cupBottom
+            )
+            cubicTo(
+                cx - unit * 0.13f, cupBottom,
+                cx - unit * 0.22f, cy - unit * 0.02f,
+                cx - unit * 0.22f, cupTop
+            )
+            close()
+        }
+        drawPath(
+            path = cupPath,
+            brush = Brush.linearGradient(
+                colors = listOf(goldBright, goldMid, goldDeep),
+                start = Offset(cx - unit * 0.20f, cupTop),
+                end = Offset(cx + unit * 0.22f, cupBottom)
+            )
+        )
+        drawPath(
+            path = cupPath,
+            color = goldBright.copy(alpha = 0.92f * glowAlpha),
+            style = Stroke(width = (unit * 0.018f).coerceAtLeast(1.3f), join = StrokeJoin.Round)
+        )
+
+        // Trophy rim highlight
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(goldMid, goldBright, goldMid)),
+            topLeft = Offset(cx - unit * 0.24f, cupTop - unit * 0.035f),
+            size = Size(unit * 0.48f, unit * 0.055f),
+            cornerRadius = CornerRadius(unit * 0.028f, unit * 0.028f)
+        )
+
+        // Specular highlight arc inside the cup
+        drawLine(
+            color = Color.White.copy(alpha = 0.55f * glowAlpha),
+            start = Offset(cx - unit * 0.13f, cupTop + unit * 0.06f),
+            end = Offset(cx - unit * 0.09f, cy - unit * 0.02f),
+            strokeWidth = (unit * 0.024f).coerceAtLeast(1.5f),
+            cap = StrokeCap.Round
+        )
+
+        // Trophy stem & tiered pedestal base
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(goldDeep, goldMid, goldDeep)),
+            topLeft = Offset(cx - unit * 0.048f, cupBottom - unit * 0.01f),
+            size = Size(unit * 0.096f, unit * 0.16f),
+            cornerRadius = CornerRadius(unit * 0.02f, unit * 0.02f)
+        )
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(goldDeep, goldBright, goldDeep)),
+            topLeft = Offset(cx - unit * 0.15f, cupBottom + unit * 0.13f),
+            size = Size(unit * 0.30f, unit * 0.06f),
+            cornerRadius = CornerRadius(unit * 0.025f, unit * 0.025f)
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color(0xFF2B2214), Color(0xFF15121A))),
+            topLeft = Offset(cx - unit * 0.21f, cupBottom + unit * 0.185f),
+            size = Size(unit * 0.42f, unit * 0.095f),
+            cornerRadius = CornerRadius(unit * 0.03f, unit * 0.03f)
+        )
+        drawRoundRect(
+            color = goldMid.copy(alpha = 0.80f * glowAlpha),
+            topLeft = Offset(cx - unit * 0.21f, cupBottom + unit * 0.185f),
+            size = Size(unit * 0.42f, unit * 0.095f),
+            cornerRadius = CornerRadius(unit * 0.03f, unit * 0.03f),
+            style = Stroke(width = (unit * 0.016f).coerceAtLeast(1.2f))
+        )
+
+        // Center star emblem on the chalice
+        val starY = cy - unit * 0.11f
+        val starR = unit * 0.075f
+        val starPath = Path().apply {
+            for (p in 0 until 10) {
+                val r = if (p % 2 == 0) starR else starR * 0.44f
+                val angle = Math.toRadians((-90.0 + p * 36.0))
+                val sx = cx + (kotlin.math.cos(angle) * r).toFloat()
+                val sy = starY + (kotlin.math.sin(angle) * r).toFloat()
+                if (p == 0) moveTo(sx, sy) else lineTo(sx, sy)
+            }
+            close()
+        }
+        drawPath(
+            path = starPath,
+            color = if (connected) InfinityColors.Success else Color.White.copy(alpha = 0.92f * glowAlpha)
+        )
+
+        // Crisp 4-point sparkle glints around the trophy
+        val glints = listOf(
+            Triple(cx - unit * 0.34f, cy - unit * 0.32f, unit * 0.042f),
+            Triple(cx + unit * 0.36f, cy - unit * 0.28f, unit * 0.036f),
+            Triple(cx + unit * 0.30f, cy + unit * 0.20f, unit * 0.028f)
+        )
+        glints.forEach { (gx, gy, gr) ->
+            drawLine(
+                color = goldBright.copy(alpha = 0.90f * glowAlpha),
+                start = Offset(gx - gr, gy),
+                end = Offset(gx + gr, gy),
+                strokeWidth = (unit * 0.014f).coerceAtLeast(1.1f),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = goldBright.copy(alpha = 0.90f * glowAlpha),
+                start = Offset(gx, gy - gr),
+                end = Offset(gx, gy + gr),
+                strokeWidth = (unit * 0.014f).coerceAtLeast(1.1f),
+                cap = StrokeCap.Round
             )
         }
     }

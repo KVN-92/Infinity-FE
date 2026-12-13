@@ -28,13 +28,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.SdStorage
@@ -495,7 +495,7 @@ fun GameDetailPowerSections(
                 val destLabel = if (storageTier == RomStorageTier.SD_CARD) "Move to Internal" else "Move to 2nd Folder / SD"
                 ConsoleOsActionButton(
                     label = if (isBusyStorageOperation) "Moving..." else destLabel,
-                    leadingIcon = Icons.Rounded.DriveFileMove,
+                    leadingIcon = Icons.AutoMirrored.Rounded.DriveFileMove,
                     accent = accent,
                     primary = false,
                     compact = true,

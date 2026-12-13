@@ -1,5 +1,6 @@
 package com.infinityfe.app.scraper
 
+import com.infinityfe.app.data.prefs.normalizeAgeRatingCode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -137,6 +138,7 @@ class ScreenScraperClient(
             val players = jeu["joueurs"]?.jsonObject?.get("text")?.jsonPrimitive?.contentOrNull
             val ratingRaw = jeu["note"]?.jsonObject?.get("text")?.jsonPrimitive?.contentOrNull?.toFloatOrNull()
             val rating = ratingRaw?.let { (it / 20f).coerceIn(0f, 1f) }
+            val ageRating = extractCanonicalAgeRating(jeu)
 
             val medias = jeu["medias"]?.jsonArray?.mapNotNull { it.jsonObject }.orEmpty()
             val coverUrl = findMediaUrl(medias, "box-2D") ?: findMediaUrl(medias, "box-3D")
@@ -156,9 +158,28 @@ class ScreenScraperClient(
                 genre = genre,
                 players = players,
                 rating = rating,
+                ageRating = ageRating,
                 sourceLabel = "ScreenScraper"
             )
         }.getOrNull()
+    }
+
+    private fun extractCanonicalAgeRating(jeu: JsonObject): String? {
+        val entries = jeu["classifications"]?.jsonArray
+            ?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }
+            .orEmpty()
+        if (entries.isEmpty()) return null
+        val preferredTypes = listOf("ESRB", "PEGI", "USK", "CERO")
+        for (preferred in preferredTypes) {
+            val match = entries.firstOrNull {
+                it["type"]?.jsonPrimitive?.contentOrNull?.equals(preferred, ignoreCase = true) == true
+            }
+            val normalized = normalizeAgeRatingCode(match?.get("text")?.jsonPrimitive?.contentOrNull)
+            if (normalized != null) return normalized
+        }
+        return entries.firstNotNullOfOrNull { entry ->
+            normalizeAgeRatingCode(entry["text"]?.jsonPrimitive?.contentOrNull)
+        }
     }
 
     private fun findMediaUrl(medias: List<JsonObject>, type: String): String? {

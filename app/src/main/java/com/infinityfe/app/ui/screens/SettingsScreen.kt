@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -155,6 +156,7 @@ data class SettingsActions(
     val onEndTextEdit: (String?) -> Unit = {},
     val onUpdateFocusedSettingsMeta: (FocusedSettingsItemMeta?) -> Unit = {},
     val onUpdateSettingsGridPositions: (Map<Int, Pair<Int, Int>>?) -> Unit = {},
+    val onUpdateAsymmetricSettingsGridPositions: (Map<Int, Pair<Int, Int>>?) -> Unit = onUpdateSettingsGridPositions,
     val onSetActiveOverlayModal: (String?) -> Unit = {},
     val onResetAndRerunWizard: () -> Unit = {},
     val onOpenSettingsSearch: () -> Unit = {},
@@ -182,6 +184,9 @@ data class SettingsActions(
     val onAddChildProfileBonusMinutes: (Int, Int) -> Unit = { _, _ -> },
     val onResetChildProfileStats: (Int) -> Unit = {},
     val onUpdateChildProfileConfig: (Int, com.infinityfe.app.data.prefs.ChildProfileConfig) -> Unit = { _, _ -> },
+    val onSetKidMusicEnabled: (Boolean) -> Unit = {},
+    val onSetKidMusicVolume: (Float) -> Unit = {},
+    val onAutoFillChildGamesByRating: (Int) -> Unit = {},
     val onSetGuestModeLocked: (Boolean) -> Unit = {},
     val onSetHomeMusicSource: (com.infinityfe.app.data.prefs.HomeMusicSource) -> Unit = {},
     val onPickCustomMusicFolder: () -> Unit = {},
@@ -261,6 +266,10 @@ internal class SettingsDetailFocusRegistry {
     fun indexOf(key: String): Int {
         // Read Compose state `version` so callers recomposing on registry changes stay in sync.
         return if (version >= 0) sortedKeys.indexOf(key) else -1
+    }
+
+    fun sortedOrders(): List<Int> {
+        return if (version >= 0) sortedKeys.mapNotNull { entries[it]?.order } else emptyList()
     }
 
     fun metaAt(index: Int): FocusedSettingsItemMeta? {
@@ -479,6 +488,7 @@ fun SettingsHostScreen(
         else -> SettingsDrillTarget.Categories
     }
 
+    CompositionLocalProvider(LocalSettingsAdjustingControl provides coord.isAdjustingSettingsControl) {
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -572,6 +582,7 @@ fun SettingsHostScreen(
             onDismissConfirm = { pendingConfirm = null }
         )
     }
+    }
 }
 
 @Composable
@@ -605,6 +616,7 @@ fun SettingsSubcategoryDetailPane(
         pendingConfirm != null ||
         uiState.coordinator.isSettingsSearchOpen
 
+    CompositionLocalProvider(LocalSettingsAdjustingControl provides uiState.coordinator.isAdjustingSettingsControl) {
     Box(modifier = modifier.fillMaxSize()) {
         SettingsSubcategoryContent(
             subcategory = targetSub,
@@ -636,6 +648,7 @@ fun SettingsSubcategoryDetailPane(
             onDismissRowOptions = { rowOptions = null },
             onDismissConfirm = { pendingConfirm = null }
         )
+    }
     }
 }
 

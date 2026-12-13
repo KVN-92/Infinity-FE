@@ -196,6 +196,22 @@ interface GameDao {
     @Query("UPDATE games SET childAllowedMask = :mask WHERE id = :gameId")
     suspend fun setChildAllowedMask(gameId: Long, mask: Int)
 
+    @Query(
+        """
+        UPDATE games
+        SET childAllowedMask = :allowedMask,
+            childManualAllowMask = :manualAllowMask,
+            childManualBlockMask = :manualBlockMask
+        WHERE id = :gameId
+        """
+    )
+    suspend fun setChildGameMasks(
+        gameId: Long,
+        allowedMask: Int,
+        manualAllowMask: Int,
+        manualBlockMask: Int
+    )
+
     @Query("UPDATE games SET childFavoriteMask = :mask WHERE id = :gameId")
     suspend fun setChildFavoriteMask(gameId: Long, mask: Int)
 
@@ -272,7 +288,8 @@ interface GameDao {
             releaseDate = CASE WHEN isMetadataCustomized = 1 AND releaseDate IS NOT NULL AND releaseDate != '' THEN releaseDate ELSE COALESCE(:releaseDate, releaseDate) END,
             genre = CASE WHEN isMetadataCustomized = 1 AND genre IS NOT NULL AND genre != '' THEN genre ELSE COALESCE(:genre, genre) END,
             players = COALESCE(:players, players),
-            rating = COALESCE(:rating, rating)
+            rating = COALESCE(:rating, rating),
+            ageRating = COALESCE(:ageRating, ageRating)
         WHERE id = :gameId
         """
     )
@@ -284,7 +301,8 @@ interface GameDao {
         releaseDate: String?,
         genre: String?,
         players: String?,
-        rating: Float?
+        rating: Float?,
+        ageRating: String? = null
     )
 
     @Query(
@@ -416,6 +434,7 @@ internal fun mergeScannedGame(existing: GameEntity, scanned: GameEntity): GameEn
         genre = if (locked && !existing.genre.isNullOrBlank()) existing.genre else (existing.genre ?: scanned.genre),
         players = existing.players ?: scanned.players,
         rating = existing.rating ?: scanned.rating,
+        ageRating = existing.ageRating ?: scanned.ageRating,
         fileSizeBytes = scanned.fileSizeBytes,
         fileLastModifiedMs = scanned.fileLastModifiedMs
     )
@@ -539,7 +558,7 @@ interface DownloadDao {
     @Query("SELECT * FROM download_items WHERE status IN ('QUEUED', 'DOWNLOADING') ORDER BY createdAt ASC")
     suspend fun getPendingDownloads(): List<DownloadItemEntity>
 
-    @Query("SELECT * FROM download_items WHERE rommRomId = :rommRomId AND status IN ('QUEUED', 'DOWNLOADING') LIMIT 1")
+    @Query("SELECT * FROM download_items WHERE rommRomId = :rommRomId AND status IN ('QUEUED', 'DOWNLOADING', 'PAUSED') LIMIT 1")
     suspend fun getActiveByRomId(rommRomId: Int): DownloadItemEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

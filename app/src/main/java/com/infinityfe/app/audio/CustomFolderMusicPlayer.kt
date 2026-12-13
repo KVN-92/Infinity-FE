@@ -21,6 +21,7 @@ class CustomFolderMusicPlayer(
     private var trackUris: List<Uri> = emptyList()
     private var currentTrackIndex: Int = 0
     private var isPrepared: Boolean = false
+    private var shouldBePlaying: Boolean = false
     private var targetGain: Float = 0f
 
     fun hasPlayableTracks(folderPath: String): Boolean {
@@ -45,14 +46,17 @@ class CustomFolderMusicPlayer(
         synchronized(lock) {
             targetGain = gain
             if (trimmed.isEmpty() || !shouldPlay || gain <= 0.005f) {
+                shouldBePlaying = false
                 pauseLocked()
                 return
             }
             ensureScannedLocked(trimmed)
             if (trackUris.isEmpty()) {
+                shouldBePlaying = false
                 pauseLocked()
                 return
             }
+            shouldBePlaying = true
 
             val existing = mediaPlayer
             if (existing != null && isPrepared) {
@@ -65,18 +69,22 @@ class CustomFolderMusicPlayer(
                 return
             }
 
-            startTrackAtIndexLocked(currentTrackIndex.coerceIn(0, trackUris.lastIndex))
+            if (existing == null) {
+                startTrackAtIndexLocked(currentTrackIndex.coerceIn(0, trackUris.lastIndex))
+            }
         }
     }
 
     fun pauseImmediatelyForGameLaunch() {
         synchronized(lock) {
+            shouldBePlaying = false
             pauseLocked()
         }
     }
 
     fun release() {
         synchronized(lock) {
+            shouldBePlaying = false
             releasePlayerLocked()
             trackUris = emptyList()
             scannedFolderKey = ""
@@ -121,7 +129,7 @@ class CustomFolderMusicPlayer(
                     if (mediaPlayer === prepared) {
                         isPrepared = true
                         prepared.setVolume(targetGain, targetGain)
-                        if (targetGain > 0.005f) {
+                        if (shouldBePlaying && targetGain > 0.005f) {
                             runCatching { prepared.start() }
                         }
                     }
@@ -129,7 +137,7 @@ class CustomFolderMusicPlayer(
             }
             mp.setOnCompletionListener {
                 synchronized(lock) {
-                    if (trackUris.isNotEmpty()) {
+                    if (shouldBePlaying && trackUris.isNotEmpty()) {
                         val nextIdx = (currentTrackIndex + 1).mod(trackUris.size)
                         startTrackAtIndexLocked(nextIdx)
                     }

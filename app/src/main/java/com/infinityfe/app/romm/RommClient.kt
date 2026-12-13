@@ -1,6 +1,8 @@
 package com.infinityfe.app.romm
 
 import com.infinityfe.app.data.prefs.RommAuthMode
+import com.infinityfe.app.data.prefs.normalizeAgeRatingCode
+import com.infinityfe.app.data.prefs.normalizeIgdbAgeRatingEnum
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -609,6 +611,10 @@ class RommClient(
                 ?: metaObj?.get("first_release_date")?.asYearSafe()
             val raGameId = obj["ra_id"]?.asIntSafe()
                 ?: metaObj?.get("ra_id")?.asIntSafe()
+            val ageRating = extractCanonicalAgeRating(obj["age_ratings"])
+                ?: extractCanonicalAgeRating(metaObj?.get("age_ratings"))
+                ?: normalizeAgeRatingCode(obj["age_rating"]?.asStringSafe())
+                ?: normalizeAgeRatingCode(metaObj?.get("age_rating")?.asStringSafe())
             val isMultiFile = obj["multi"]?.asBooleanSafe() ?: false
 
             RommRom(
@@ -628,6 +634,7 @@ class RommClient(
                 companies = companies,
                 releaseYear = releaseYear,
                 raGameId = raGameId,
+                ageRating = ageRating,
                 isMultiFile = isMultiFile
             )
         }
@@ -638,6 +645,49 @@ class RommClient(
             offset = offset,
             limit = limit
         )
+    }
+
+    private fun extractCanonicalAgeRating(element: JsonElement?): String? {
+        if (element == null) return null
+        val candidates = when (element) {
+            is JsonArray -> element.toList()
+            else -> listOf(element)
+        }
+        var firstFallback: String? = null
+        for (item in candidates) {
+            when (item) {
+                is JsonPrimitive -> {
+                    val asInt = item.intOrNull
+                    val parsed = if (asInt != null) {
+                        normalizeIgdbAgeRatingEnum(asInt) ?: normalizeAgeRatingCode(item.contentOrNull)
+                    } else {
+                        normalizeAgeRatingCode(item.contentOrNull)
+                    }
+                    if (parsed != null) {
+                        if (asInt != null && asInt in 7..12) return parsed // ESRB preferred
+                        if (firstFallback == null) firstFallback = parsed
+                    }
+                }
+                is JsonObject -> {
+                    val categoryInt = item["category"]?.asIntSafe()
+                    val ratingInt = item["rating"]?.asIntSafe()
+                    val ratingText = item["rating"]?.asStringSafe()
+                        ?: item["rating_cover_url"]?.asStringSafe()
+                        ?: item["name"]?.asStringSafe()
+                        ?: item["label"]?.asStringSafe()
+                    val parsed = ratingInt?.let(::normalizeIgdbAgeRatingEnum)
+                        ?: normalizeAgeRatingCode(ratingText)
+                    if (parsed != null) {
+                        if (categoryInt == 1 || item["category"]?.asStringSafe()?.equals("ESRB", ignoreCase = true) == true) {
+                            return parsed
+                        }
+                        if (firstFallback == null) firstFallback = parsed
+                    }
+                }
+                else -> Unit
+            }
+        }
+        return firstFallback
     }
 
     private fun extractNameList(element: JsonElement?): List<String> {

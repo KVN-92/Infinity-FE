@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.Close
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -147,7 +147,7 @@ fun PreLaunchPromptHostModal(
                     } + PreLaunchOptionUi(
                         title = "Generate & Launch .M3U Multi-Disc Playlist",
                         subtitle = "Create a unified .m3u playlist for seamless in-emulator disc swapping",
-                        icon = Icons.Rounded.PlaylistAddCheck,
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAddCheck,
                         accent = InfinityColors.EnabledGreen
                     )
                     PromptHeaderBundle(

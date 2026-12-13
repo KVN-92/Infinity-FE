@@ -21,6 +21,8 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.ChildProfileConfig
 import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.DEFAULT_HOME_MUSIC_ENABLED
+import com.infinityfe.app.data.prefs.DEFAULT_KID_MUSIC_ENABLED
+import com.infinityfe.app.data.prefs.DEFAULT_KID_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
 import com.infinityfe.app.data.prefs.DualScreenPreset
@@ -61,6 +63,8 @@ data class BackupSettingsSnapshot(
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val homeMusicEnabled: Boolean = DEFAULT_HOME_MUSIC_ENABLED,
+    val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
+    val kidMusicVolume: Float = DEFAULT_KID_MUSIC_VOLUME,
     val analogDeadzone: Float = 0.55f,
     val dynamicAccentEnabled: Boolean = true,
     val fixedAccentHex: String = "AUTO",
@@ -118,6 +122,8 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     uiSoundVolume = uiSoundVolume,
     musicVolume = musicVolume,
     homeMusicEnabled = homeMusicEnabled,
+    kidMusicEnabled = kidMusicEnabled,
+    kidMusicVolume = kidMusicVolume,
     analogDeadzone = analogDeadzone,
     dynamicAccentEnabled = dynamicAccentEnabled,
     fixedAccentHex = fixedAccentHex,
@@ -199,7 +205,10 @@ data class BackupGameUserState(
     val retroArchConfigPath: String? = null,
     val referenceImagePathsCsv: String = "",
     val childAllowedMask: Int = 0,
-    val childFavoriteMask: Int = 0
+    val childManualAllowMask: Int = 0,
+    val childManualBlockMask: Int = 0,
+    val childFavoriteMask: Int = 0,
+    val ageRating: String? = null
 )
 
 @Serializable
@@ -354,7 +363,10 @@ class BackupManager(
                     !game.retroArchConfigPath.isNullOrBlank() ||
                     game.referenceImagePathsCsv.isNotBlank() ||
                     game.childAllowedMask != 0 ||
-                    game.childFavoriteMask != 0
+                    game.childManualAllowMask != 0 ||
+                    game.childManualBlockMask != 0 ||
+                    game.childFavoriteMask != 0 ||
+                    !game.ageRating.isNullOrBlank()
                 if (!game.isDemo && hasState) {
                     BackupGameUserState(
                         uniqueKey = game.uniqueKey,
@@ -377,7 +389,10 @@ class BackupManager(
                         retroArchConfigPath = game.retroArchConfigPath,
                         referenceImagePathsCsv = game.referenceImagePathsCsv,
                         childAllowedMask = game.childAllowedMask,
-                        childFavoriteMask = game.childFavoriteMask
+                        childManualAllowMask = game.childManualAllowMask,
+                        childManualBlockMask = game.childManualBlockMask,
+                        childFavoriteMask = game.childFavoriteMask,
+                        ageRating = game.ageRating
                     )
                 } else {
                     null
@@ -548,7 +563,10 @@ class BackupManager(
                             retroArchConfigPath = state.retroArchConfigPath ?: existing.retroArchConfigPath,
                             referenceImagePathsCsv = state.referenceImagePathsCsv.ifBlank { existing.referenceImagePathsCsv },
                             childAllowedMask = existing.childAllowedMask or state.childAllowedMask,
-                            childFavoriteMask = existing.childFavoriteMask or state.childFavoriteMask
+                            childManualAllowMask = existing.childManualAllowMask or state.childManualAllowMask,
+                            childManualBlockMask = existing.childManualBlockMask or state.childManualBlockMask,
+                            childFavoriteMask = existing.childFavoriteMask or state.childFavoriteMask,
+                            ageRating = existing.ageRating ?: state.ageRating
                         )
                     )
                     gameStatesRestored++

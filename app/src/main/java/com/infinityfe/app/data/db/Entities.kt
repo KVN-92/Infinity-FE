@@ -81,7 +81,10 @@ data class GameEntity(
     val retroArchConfigPath: String? = null,
     @ColumnInfo(defaultValue = "''") val referenceImagePathsCsv: String = "",
     @ColumnInfo(defaultValue = "0") val childAllowedMask: Int = 0,
-    @ColumnInfo(defaultValue = "0") val childFavoriteMask: Int = 0
+    @ColumnInfo(defaultValue = "0") val childFavoriteMask: Int = 0,
+    val ageRating: String? = null,
+    @ColumnInfo(defaultValue = "0") val childManualAllowMask: Int = 0,
+    @ColumnInfo(defaultValue = "0") val childManualBlockMask: Int = 0
 )
 
 @Entity(tableName = "collections")

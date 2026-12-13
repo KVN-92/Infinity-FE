@@ -92,6 +92,7 @@ import com.infinityfe.app.ui.input.FavoriteHoldReleaseOutcome
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.GamepadKeyMapper
 import com.infinityfe.app.ui.input.KeyHoldRepeatTracker
+import com.infinityfe.app.ui.input.SharedTriggerDebounceGate
 import com.infinityfe.app.ui.screens.SetupWizardScreen
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -116,7 +117,7 @@ class MainActivity : ComponentActivity() {
         InfinityViewModel.Factory(appContainer)
     }
 
-    private val analogRepeater = AnalogStickRepeater()
+    private val analogRepeater = AnalogStickRepeater(triggerGate = SharedTriggerDebounceGate.Global)
     private val keyHoldTracker = KeyHoldRepeatTracker()
     private var keyHoldJob: Job? = null
     private var analogHoldJob: Job? = null

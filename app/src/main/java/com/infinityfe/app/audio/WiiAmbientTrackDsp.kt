@@ -93,12 +93,16 @@ class WiiAmbientTrackDsp(
 
         const val WIZARD_LOOP_SIXTEENTHS = 128 // 8 bars * 16 sixteenth-notes
         const val HOME_LOOP_SIXTEENTHS = 256   // 16 bars * 16 sixteenth-notes (A/B aquatic chord progression)
-        const val KID_LOOP_SIXTEENTHS = 128    // 8 bars * 16 sixteenth-notes cheerful 3DS-style toybox melody
+        const val KID_LOOP_SIXTEENTHS = 128    // 8 bars * 16 sixteenth-notes calm 72 BPM lullaby music-box
         const val LOOP_SIXTEENTHS = WIZARD_LOOP_SIXTEENTHS
+
+        // 9,188 frames per 16th-note = 36,752 frames/beat ≈ 72.00 BPM calm lullaby tempo
+        const val KID_FRAMES_PER_SIXTEENTH = 9_188
+        const val KID_BPM = 72
 
         const val WIZARD_LOOP_TOTAL_FRAMES = WIZARD_LOOP_SIXTEENTHS * FRAMES_PER_SIXTEENTH
         const val HOME_LOOP_TOTAL_FRAMES = HOME_LOOP_SIXTEENTHS * FRAMES_PER_SIXTEENTH
-        const val KID_LOOP_TOTAL_FRAMES = KID_LOOP_SIXTEENTHS * FRAMES_PER_SIXTEENTH
+        const val KID_LOOP_TOTAL_FRAMES = KID_LOOP_SIXTEENTHS * KID_FRAMES_PER_SIXTEENTH
         const val LOOP_TOTAL_FRAMES = WIZARD_LOOP_TOTAL_FRAMES
 
         // Near-instant 16th-note grid quantization (~0..172ms) so finishing setup celebrates immediately
@@ -189,7 +193,9 @@ class WiiAmbientTrackDsp(
         /** Steady on-beat round lounge bass shared across both tracks. */
         BOUNCY_BASS,
         /** Whisper-soft on-beat low-passed brush pulse. */
-        SOFT_BRUSH
+        SOFT_BRUSH,
+        /** Gentle, airy 72 BPM lullaby music-box celesta tone for Kid OS. */
+        LULLABY_MUSIC_BOX
     }
 
     private val voices = Array(24) { ActiveNote() }
@@ -506,19 +512,19 @@ class WiiAmbientTrackDsp(
                 targetWarmLayerGain = 0.0f
             }
             AmbientMusicScene.KID_TOYBOX_BROWSING -> {
-                // Cheerful 3DS-style sunny toybox marimba + celesta sparkle + bouncy bass
-                targetPadGain = 0.88f
-                targetSetupLeadGain = 0.96f
-                targetRippleGain = 0.90f
-                targetBassGain = 0.88f
-                targetWarmLayerGain = 0.72f
+                // Calm 72 BPM lullaby music-box celesta + warm low-passed Rhodes pads + whisper sub bass (no percussion)
+                targetPadGain = 0.72f
+                targetSetupLeadGain = 0.62f
+                targetRippleGain = 0.34f
+                targetBassGain = 0.36f
+                targetWarmLayerGain = 0.0f
             }
             AmbientMusicScene.KID_TOYBOX_SOFT -> {
-                targetPadGain = 0.76f
-                targetSetupLeadGain = 0.38f
-                targetRippleGain = 0.30f
-                targetBassGain = 0.42f
-                targetWarmLayerGain = 0.15f
+                targetPadGain = 0.56f
+                targetSetupLeadGain = 0.28f
+                targetRippleGain = 0.16f
+                targetBassGain = 0.22f
+                targetWarmLayerGain = 0.0f
             }
         }
     }
@@ -621,12 +627,19 @@ class WiiAmbientTrackDsp(
                     }
                 }
             } else if (!isOutroCompleted && (currentScene != AmbientMusicScene.SILENT || currentPadGain > 0.01f || currentRippleGain > 0.01f)) {
+                val activeFramesPerSixteenth = if (activeTrack == AmbientTrackKind.KID_TOYBOX) {
+                    KID_FRAMES_PER_SIXTEENTH
+                } else {
+                    FRAMES_PER_SIXTEENTH
+                }
+                val activeBarFrames = 16 * activeFramesPerSixteenth
+                val activeInvBarFrames = 1f / activeBarFrames.toFloat()
                 val totalLoopFrames = when (activeTrack) {
                     AmbientTrackKind.HOME_LOUNGE -> HOME_LOOP_TOTAL_FRAMES
                     AmbientTrackKind.KID_TOYBOX -> KID_LOOP_TOTAL_FRAMES
                     AmbientTrackKind.SETUP_WIZARD -> WIZARD_LOOP_TOTAL_FRAMES
                 }
-                val step = loopFrameCursor / FRAMES_PER_SIXTEENTH
+                val step = loopFrameCursor / activeFramesPerSixteenth
                 if (step != lastTriggeredStep) {
                     lastTriggeredStep = step
                     when (activeTrack) {
@@ -649,7 +662,7 @@ class WiiAmbientTrackDsp(
                         WIZARD_PAD_CHORDS[bar]
                     }
                 }
-                val posInBar = (loopFrameCursor % barFrames).toFloat() * invBarFrames
+                val posInBar = (loopFrameCursor % activeBarFrames).toFloat() * activeInvBarFrames
                 padEnvelope = 0.88f + 0.12f * fastSin01(posInBar * 0.5f)
                 loopFrameCursor++
                 if (loopFrameCursor >= totalLoopFrames) {
@@ -668,8 +681,8 @@ class WiiAmbientTrackDsp(
                 padLfoPhase += 1.15 * invSampleRate
                 if (padLfoPhase >= 1.0) padLfoPhase -= 1.0
                 val chorusMod = 0.0016f * fastSin01(padLfoPhase.toFloat())
-                val padGlide = if (isOutroPlaying) 0.0032f else 0.0012f
-                val harmonicBrightness = if (isOutroPlaying) 0.18f else 0.12f
+                val padGlide = if (isOutroPlaying) 0.0032f else if (activeTrack == AmbientTrackKind.KID_TOYBOX) 0.0008f else 0.0012f
+                val harmonicBrightness = if (isOutroPlaying) 0.18f else if (activeTrack == AmbientTrackKind.KID_TOYBOX) 0.06f else 0.12f
                 val oneMinusChorus = 1f - chorusMod
                 val onePlusChorus = 1f + chorusMod
 
@@ -879,6 +892,32 @@ class WiiAmbientTrackDsp(
 
                         v.env1 *= v.decay1
                     }
+                    VoiceTimbre.LULLABY_MUSIC_BOX -> {
+                        val bloom = gentleRippleAttack(age, 280f)
+                        v.phaseA += (v.freqHz * 0.9992f) * invSampleRate
+                        if (v.phaseA >= 1.0) v.phaseA -= 1.0
+                        v.phaseB += (v.freqHz * 1.0008f) * invSampleRate
+                        if (v.phaseB >= 1.0) v.phaseB -= 1.0
+                        val pA = v.phaseA.toFloat()
+                        val pB = v.phaseB.toFloat()
+
+                        val env = v.env1 * bloom * tailFade
+                        val h2 = 0.13f * v.env2
+                        val h3 = 0.025f * v.env3
+                        val bodyA = fastSin01(pA) + h2 * fastSin01(2f * pA) + h3 * fastSin01(3f * pA)
+                        val bodyB = fastSin01(pB) + h2 * fastSin01(2f * pB) + h3 * fastSin01(3f * pB)
+                        val gainScale = v.velocity * env * 0.135f * currentSetupLeadGain
+                        val sL = (bodyA * leftPan * 0.90f + bodyB * 0.22f) * gainScale
+                        val sR = (bodyB * rightPan * 0.90f + bodyA * 0.22f) * gainScale
+                        feltLeadVoicesL += sL
+                        feltLeadVoicesR += sR
+                        echoSendL += sL * 0.92f
+                        echoSendR += sR * 0.92f
+
+                        v.env1 *= v.decay1
+                        v.env2 *= v.decay2
+                        v.env3 *= v.decay3
+                    }
                 }
 
                 v.ageFrames = age + 1
@@ -888,16 +927,17 @@ class WiiAmbientTrackDsp(
             // - Warm Accompaniment Bus (~1.85 kHz LPF keeps accompaniment, bass & brush velvety)
             warmBusLpL += (warmVoicesL - warmBusLpL) * 0.24f
             warmBusLpR += (warmVoicesR - warmBusLpR) * 0.24f
-            // - Subtle Felt-Marimba Lead Bus (~2.55 kHz rounded wooden clarity)
-            feltLeadLpL += (feltLeadVoicesL - feltLeadLpL) * 0.34f
-            feltLeadLpR += (feltLeadVoicesR - feltLeadLpR) * 0.34f
+            // - Subtle Felt-Marimba / Lullaby Music-Box Lead Bus
+            val leadLpCoeff = if (activeTrack == AmbientTrackKind.KID_TOYBOX) 0.26f else 0.34f
+            feltLeadLpL += (feltLeadVoicesL - feltLeadLpL) * leadLpCoeff
+            feltLeadLpR += (feltLeadVoicesR - feltLeadLpR) * leadLpCoeff
             // - Sheen Bus (~3.5 kHz gentle shimmer for Home water droplets & Outro celebratory chime bloom)
             waterRippleLpL += (waterRippleVoicesL - waterRippleLpL) * 0.48f
             waterRippleLpR += (waterRippleVoicesR - waterRippleLpR) * 0.48f
 
             // 5. Even quarter-note stereo room / aquatic water-reflection echo
-            val echoLpCoeff = if (activeTrack == AmbientTrackKind.HOME_LOUNGE || isOutroPlaying) 0.30f else 0.25f
-            val echoFeedback = if (activeTrack == AmbientTrackKind.HOME_LOUNGE || isOutroPlaying) 0.28f else 0.22f
+            val echoLpCoeff = if (activeTrack == AmbientTrackKind.HOME_LOUNGE || isOutroPlaying) 0.30f else 0.22f
+            val echoFeedback = if (activeTrack == AmbientTrackKind.HOME_LOUNGE || isOutroPlaying) 0.28f else 0.24f
             val echoOutL = delayLeft[delayWriteIdx]
             val echoOutR = delayRight[delayWriteIdx]
             echoLpLeft += ((echoSendR * 0.32f + echoOutR * echoFeedback) - echoLpLeft) * echoLpCoeff
@@ -908,7 +948,8 @@ class WiiAmbientTrackDsp(
             if (delayWriteIdx >= delayFrames) delayWriteIdx = 0
 
             // 6. Calibrated master mix + subtle 10% transient UI micro-duck + soft saturator
-            val gain = currentMasterVolume * REFERENCE_GAIN_SCALE * currentUiDuckMultiplier
+            val kidCalmScale = if (activeTrack == AmbientTrackKind.KID_TOYBOX) 0.78f else 1.0f
+            val gain = currentMasterVolume * REFERENCE_GAIN_SCALE * kidCalmScale * currentUiDuckMultiplier
             val mixL = (padL + warmBusLpL + feltLeadLpL + waterRippleLpL + echoOutL * 0.50f) * gain
             val mixR = (padR + warmBusLpR + feltLeadLpR + waterRippleLpR + echoOutR * 0.50f) * gain
 
@@ -1049,9 +1090,9 @@ class WiiAmbientTrackDsp(
     }
 
     /**
-     * Cheerful 3DS-style Toybox Groove for Kid OS (8 bars in sunny C major / F major):
-     * Playful staccato marimba melody, sparkling celesta bell accents on sunny phrase peaks,
-     * bouncy off-beat water-drop plucks, and happy root-fifth bass bounce.
+     * Calming 72 BPM Lullaby Music-Box & Warm Rhodes theme for Kid OS (8 bars in cozy C major):
+     * Sparse, unhurried music-box celesta melody with generous breathing space, soft felt chord
+     * swells on Beats 2 & 4, and a whisper-soft whole-note sub-bass cradle (zero percussion).
      */
     private fun triggerKidToyboxLoopStep(step: Int) {
         val clampedStep = step.coerceIn(0, KID_LOOP_SIXTEENTHS - 1)
@@ -1059,59 +1100,39 @@ class WiiAmbientTrackDsp(
         val stepInBar = clampedStep % 16
         val arpChord = KID_TOYBOX_ARP_VOICINGS[bar]
 
-        // 1. Playful 3DS-style Toybox Marimba Melody + Sparkling Celesta Bell Doubles
+        // 1. Soft Lullaby Music-Box Celesta Melody (airy & spacious)
         val leadMidi = KID_TOYBOX_MELODY[clampedStep]
         if (leadMidi > 0) {
-            val leadPan = if ((stepInBar / 2) % 2 == 0) -0.14f else 0.14f
+            val leadPan = if ((stepInBar / 4) % 2 == 0) -0.10f else 0.10f
             spawnVoice(
                 midi = leadMidi,
-                durationFrames = (sampleRate * 0.54f).toInt(),
-                velocity = if (stepInBar % 4 == 0) 0.62f else 0.54f,
+                durationFrames = (sampleRate * 1.45f).toInt(),
+                velocity = if (stepInBar == 0) 0.48f else 0.40f,
                 pan = leadPan,
-                timbre = VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA
-            )
-            // Add delicate toybox celesta bell sparkle on phrase accents
-            if (stepInBar == 0 || stepInBar == 6 || stepInBar == 12) {
-                spawnVoice(
-                    midi = (leadMidi + 12).coerceAtMost(88),
-                    durationFrames = (sampleRate * 0.92f).toInt(),
-                    velocity = 0.34f,
-                    pan = -leadPan * 1.3f,
-                    timbre = VoiceTimbre.CELEBRATION_CHIME_SHIMMER
-                )
-            }
-        }
-
-        // 2. Bouncy Off-Beat Toybox Plucks (steps 2, 6, 10, 14)
-        if (stepInBar == 2 || stepInBar == 6 || stepInBar == 10 || stepInBar == 14) {
-            val chordToneIdx = (stepInBar / 4) % arpChord.size
-            val pan = ((chordToneIdx % 3) - 1) * 0.25f
-            spawnVoice(
-                midi = arpChord[chordToneIdx],
-                durationFrames = (sampleRate * 0.42f).toInt(),
-                velocity = if (leadMidi > 0) 0.26f else 0.38f,
-                pan = pan,
-                timbre = VoiceTimbre.WATER_DROP_PLUCK
+                timbre = VoiceTimbre.LULLABY_MUSIC_BOX
             )
         }
 
-        // 3. Cheerful Two-Beat Toybox Root-Fifth Bounce Bass
-        val bassRoot = KID_TOYBOX_BASS_ROOTS[bar]
-        val bassFifth = KID_TOYBOX_BASS_FIFTHS[bar]
-        when (stepInBar) {
-            0 -> spawnVoice(bassRoot, (sampleRate * 0.50f).toInt(), 0.78f, 0f, VoiceTimbre.BOUNCY_BASS)
-            4 -> spawnVoice(bassFifth, (sampleRate * 0.42f).toInt(), 0.56f, 0f, VoiceTimbre.BOUNCY_BASS)
-            8 -> spawnVoice(bassRoot, (sampleRate * 0.48f).toInt(), 0.72f, 0f, VoiceTimbre.BOUNCY_BASS)
-            12 -> {
-                val walkNote = if (bar == 7) 55 else bassFifth
-                spawnVoice(walkNote, (sampleRate * 0.42f).toInt(), 0.58f, 0f, VoiceTimbre.BOUNCY_BASS)
-            }
-        }
-
-        // 4. Light Toy Shaker Brush on Off-Beats
-        if (stepInBar == 4 || stepInBar == 12) {
+        // 2. Gentle Warm Felt-Chord Cradle Notes on Beat 2 & Beat 4 (only when lead rests)
+        if ((stepInBar == 4 || stepInBar == 12) && leadMidi <= 0) {
+            val toneIdx = if (stepInBar == 4) 0 else 1
             val pan = if (stepInBar == 4) -0.18f else 0.18f
-            spawnVoice(64, (sampleRate * 0.07f).toInt(), 0.42f, pan, VoiceTimbre.SOFT_BRUSH)
+            spawnVoice(
+                midi = arpChord[toneIdx % arpChord.size],
+                durationFrames = (sampleRate * 1.15f).toInt(),
+                velocity = 0.24f,
+                pan = pan,
+                timbre = VoiceTimbre.FELT_ACCOMP_MARIMBA
+            )
+        }
+
+        // 3. Whisper-Soft Lullaby Whole-Note / Half-Note Bass Cradle (zero bounce/percussion)
+        val bassRoot = KID_TOYBOX_BASS_ROOTS[bar]
+        when (stepInBar) {
+            0 -> spawnVoice(bassRoot, (sampleRate * 1.65f).toInt(), 0.46f, 0f, VoiceTimbre.BOUNCY_BASS)
+            8 -> if (bar % 2 == 1) {
+                spawnVoice(KID_TOYBOX_BASS_FIFTHS[bar], (sampleRate * 1.25f).toInt(), 0.30f, 0f, VoiceTimbre.BOUNCY_BASS)
+            }
         }
     }
 
@@ -1246,6 +1267,12 @@ class WiiAmbientTrackDsp(
                 slot.decay1 = exp(-48.0 * invSr).toFloat()
                 slot.decay2 = 1f
                 slot.decay3 = 1f
+                slot.pitchDecay = 1f
+            }
+            VoiceTimbre.LULLABY_MUSIC_BOX -> {
+                slot.decay1 = exp(-2.25 * invSr).toFloat()
+                slot.decay2 = exp(-6.2 * invSr).toFloat()
+                slot.decay3 = exp(-14.0 * invSr).toFloat()
                 slot.pitchDecay = 1f
             }
         }
@@ -1390,25 +1417,25 @@ private val HOME_BASS_FIFTHS = intArrayOf(
     57, 52, 53, 55, 53, 57, 48, 48
 )
 
-// ── Track 3: 8-Bar Cheerful 3DS-Style Kid Toybox Groove in Sunny C Major ───────────────────────────
+// ── Track 3: 8-Bar Calm 72 BPM Lullaby Music-Box & Warm Rhodes for Kid OS (Cozy C Major) ──────────
 
 private val KID_TOYBOX_MELODY = intArrayOf(
-    // Bar 1 (Cmaj9): E5 -> G5 -> C6 -> A5 -> G5
-    76, -1, 79, -1,  84, -1, 81, -1,  79, -1, -1, -1,  76, -1, -1, -1,
-    // Bar 2 (Am9): E5 -> G5 -> A5 -> E5
-    76, -1, 79, -1,  -1, -1, 81, -1,  -1, -1, 76, -1,  -1, -1, -1, -1,
-    // Bar 3 (Fmaj9): F5 -> A5 -> C6 -> A5
-    77, -1, 81, -1,  84, -1, 81, -1,  79, -1, 77, -1,  -1, -1, -1, -1,
-    // Bar 4 (G13sus4): D5 -> G5 -> B5 -> G5
-    74, -1, 79, -1,  -1, -1, 83, -1,  -1, -1, 79, -1,  -1, -1, -1, -1,
-    // Bar 5 (Cmaj9): E5 -> G5 -> C6 -> D6 -> C6
-    76, -1, 79, -1,  84, -1, 86, -1,  84, -1, -1, -1,  79, -1, -1, -1,
-    // Bar 6 (Fmaj9): A5 -> C6 -> A5 -> F5
-    81, -1, -1, -1,  84, -1, 81, -1,  -1, -1, 77, -1,  -1, -1, -1, -1,
-    // Bar 7 (Dm9 -> G13): F5 -> G5 -> A5 -> B5
-    77, -1, -1, -1,  79, -1, -1, -1,  81, -1, -1, -1,  83, -1, -1, -1,
-    // Bar 8 (Cmaj9): Sunny C6 resolution + cheerful breath
-    84, -1, -1, -1,  -1, -1, 79, -1,  76, -1, -1, -1,  -1, -1, -1, -1
+    // Bar 1 (Cmaj9): Soft lullaby cradle E5 -> G5 -> C6
+    76, -1, -1, -1,  79, -1, -1, -1,  84, -1, -1, -1,  -1, -1, -1, -1,
+    // Bar 2 (Am9): Gentle downward sigh B5 -> G5
+    -1, -1, 83, -1,  -1, -1, -1, -1,  79, -1, -1, -1,  -1, -1, -1, -1,
+    // Bar 3 (Fmaj9): Floating lullaby F5 -> A5 -> G5
+    77, -1, -1, -1,  81, -1, -1, -1,  79, -1, -1, -1,  -1, -1, -1, -1,
+    // Bar 4 (G13sus4): Soft starlight pause E5 -> D5
+    -1, -1, 76, -1,  -1, -1, -1, -1,  74, -1, -1, -1,  -1, -1, -1, -1,
+    // Bar 5 (Cmaj9): Warm music-box echo E5 -> G5 -> A5
+    76, -1, -1, -1,  79, -1, -1, -1,  81, -1, -1, -1,  -1, -1, -1, -1,
+    // Bar 6 (Fmaj6/9): Dreamy lift C6 -> A5
+    -1, -1, 84, -1,  -1, -1, -1, -1,  81, -1, -1, -1,  -1, -1, -1, -1,
+    // Bar 7 (Dm9/G13): Gentle bedtime cadence G5 -> F5 -> E5
+    79, -1, -1, -1,  -1, -1, 77, -1,  -1, -1, 76, -1,  -1, -1, -1, -1,
+    // Bar 8 (Cmaj9): Peaceful tonic C5 rest + open quiet tail
+    72, -1, -1, -1,  -1, -1, -1, -1,  -1, -1, -1, -1,  -1, -1, -1, -1
 )
 
 private val KID_TOYBOX_PAD_CHORDS: Array<IntArray> = arrayOf(

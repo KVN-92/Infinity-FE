@@ -1,9 +1,21 @@
 package com.infinityfe.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,12 +24,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.InfinityCard
+import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.display.GameSwitchPromptState
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LaunchFallbackState
 import com.infinityfe.app.display.PageOptionsMenuKind
+import com.infinityfe.app.display.ParentalPinPurpose
 import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.domain.isSmartCollectionId
 import com.infinityfe.app.ui.components.AlphabetQuickJumpHostModal
@@ -33,6 +52,7 @@ import com.infinityfe.app.ui.components.FavoriteHoldHeartOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.GameDetailPowerSections
 import com.infinityfe.app.ui.components.GameSwitchConfirmDialog
+import com.infinityfe.app.ui.components.KidFriendlyLaunchErrorModal
 import com.infinityfe.app.ui.components.LaunchCommandInspectorHostModal
 import com.infinityfe.app.ui.components.LaunchFallbackDialog
 import com.infinityfe.app.ui.components.LibraryStatsHostModal
@@ -45,6 +65,7 @@ import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import com.infinityfe.app.ui.viewmodel.requestParentalPinModal
 import com.infinityfe.app.ui.viewmodel.attachGameReferenceImageFromUri
 import com.infinityfe.app.ui.viewmodel.buildPageOptions
 import com.infinityfe.app.ui.viewmodel.deleteGameRomAndRecord
@@ -191,6 +212,7 @@ fun InfinityPowerOverlaysHost(
                 onRequestDefaultHomeRole = callbacks.onRequestDefaultHomeRole
             )
             ChildBatchAllowlistHostModal(uiState = uiState, viewModel = viewModel)
+            CompletedDownloadDeleteConfirmHostModal(uiState = uiState, viewModel = viewModel)
             CoverZoomLaunchIgnitionOverlay(overlay = uiState.coordinator.launchIgnitionOverlay)
         }
 
@@ -267,14 +289,28 @@ fun LaunchFallbackHostModal(
         exit = ConsoleMotion.backdropExitTransition()
     ) {
         val fallback = lastFallback ?: return@AnimatedVisibility
-        LaunchFallbackDialog(
-            fallback = fallback,
-            focusIndex = uiState.coordinator.launchFallbackFocusIndex,
-            isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            onExecuteAction = viewModel::executeLaunchFallbackAction,
-            onDismiss = viewModel::dismissLaunchFallback
-        )
+        if (uiState.settings.isChildModeActive && !uiState.coordinator.kidErrorParentFixAuthorized) {
+            KidFriendlyLaunchErrorModal(
+                fallback = fallback,
+                childProfile = uiState.settings.activeChildProfile,
+                onGoBack = viewModel::dismissLaunchFallback,
+                onRequestParentFix = {
+                    viewModel.requestParentalPinModal(
+                        purpose = ParentalPinPurpose.UNLOCK_KID_LAUNCH_ERROR_FIX,
+                        targetProfileIndex = uiState.settings.activeChildProfileIndex.coerceAtLeast(0)
+                    )
+                }
+            )
+        } else {
+            LaunchFallbackDialog(
+                fallback = fallback,
+                focusIndex = uiState.coordinator.launchFallbackFocusIndex,
+                isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER,
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                onExecuteAction = viewModel::executeLaunchFallbackAction,
+                onDismiss = viewModel::dismissLaunchFallback
+            )
+        }
     }
 }
 
@@ -337,4 +373,79 @@ fun FavoriteHoldHeartHostOverlay(
     FavoriteHoldHeartOverlay(
         overlay = uiState.coordinator.favoriteHoldOverlay
     )
+}
+
+@Composable
+private fun CompletedDownloadDeleteConfirmHostModal(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val pendingId = uiState.coordinator.pendingCompletedDownloadDeleteId
+    val entry = pendingId?.let { id -> uiState.downloads.firstOrNull { it.entity.id == id } }
+    AnimatedVisibility(
+        visible = entry != null,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val dl = entry ?: return@AnimatedVisibility
+        val accent = LocalAccentColor.current
+        val focusIdx = uiState.coordinator.pendingCompletedDownloadDeleteFocusIndex
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.78f))
+                .clickable(onClick = viewModel::dismissDeleteCompletedDownload),
+            contentAlignment = Alignment.Center
+        ) {
+            InfinityCard(
+                isHighlighted = true,
+                accent = accent,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth(0.88f)
+                    .clickable(enabled = false) {}
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Remove Completed Download?",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = InfinityColors.TextPrimary
+                    )
+                    Text(
+                        text = "${dl.entity.title} (${dl.entity.fileName}) is already saved on your device. Choose whether to keep the ROM file or delete it too.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextSecondary
+                    )
+                    ConsoleOsActionButton(
+                        label = "Remove from List Only (Keep ROM)",
+                        leadingIcon = Icons.Rounded.DeleteOutline,
+                        accent = accent,
+                        primary = focusIdx == 0,
+                        onClick = { viewModel.confirmDeleteCompletedDownload(deleteLocalFile = false) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ConsoleOsActionButton(
+                        label = "Also Delete ROM File from Storage",
+                        leadingIcon = Icons.Rounded.DeleteForever,
+                        accent = InfinityColors.Danger,
+                        primary = focusIdx == 1,
+                        onClick = { viewModel.confirmDeleteCompletedDownload(deleteLocalFile = true) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ConsoleOsActionButton(
+                        label = "Cancel",
+                        accent = InfinityColors.TextSecondary,
+                        primary = focusIdx == 2,
+                        onClick = viewModel::dismissDeleteCompletedDownload,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
 }

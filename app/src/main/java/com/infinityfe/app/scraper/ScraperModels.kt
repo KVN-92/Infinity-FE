@@ -12,6 +12,7 @@ data class ScrapeResult(
     val genre: String? = null,
     val players: String? = null,
     val rating: Float? = null,
+    val ageRating: String? = null,
     val sourceLabel: String = ""
 )
 

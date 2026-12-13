@@ -24,11 +24,13 @@ class DatabaseSchemaMigrationTest {
     }
 
     @Test
-    fun `current schema v5 JSON is exported with power and child sandbox columns and preserves v3 and v4`() {
+    fun `current schema v6 JSON is exported with child rating auto-fill columns and preserves v3 to v5`() {
         val v3File = locateSchemaFile(3)
         assertTrue("Expected preserved Room schema v3 at ${v3File.path}", v3File.exists())
         val v4File = locateSchemaFile(4)
         assertTrue("Expected preserved Room schema v4 at ${v4File.path}", v4File.exists())
+        val v5File = locateSchemaFile(5)
+        assertTrue("Expected preserved Room schema v5 at ${v5File.path}", v5File.exists())
 
         val schemaFile = locateSchemaFile(InfinityDatabase.CURRENT_SCHEMA_VERSION)
         assertTrue(
@@ -37,7 +39,7 @@ class DatabaseSchemaMigrationTest {
         )
         val root = Json.parseToJsonElement(schemaFile.readText()).jsonObject
         val db = root["database"]!!.jsonObject
-        assertEquals(5, db["version"]!!.jsonPrimitive.int)
+        assertEquals(6, db["version"]!!.jsonPrimitive.int)
 
         val entities = db["entities"]!!.jsonArray.map { it.jsonObject }
         val tableNames = entities
@@ -73,12 +75,15 @@ class DatabaseSchemaMigrationTest {
         assertTrue("Expected referenceImagePathsCsv column on games", "referenceImagePathsCsv" in gameColumns)
         assertTrue("Expected childAllowedMask column on games", "childAllowedMask" in gameColumns)
         assertTrue("Expected childFavoriteMask column on games", "childFavoriteMask" in gameColumns)
+        assertTrue("Expected ageRating column on games", "ageRating" in gameColumns)
+        assertTrue("Expected childManualAllowMask column on games", "childManualAllowMask" in gameColumns)
+        assertTrue("Expected childManualBlockMask column on games", "childManualBlockMask" in gameColumns)
     }
 
     @Test
-    fun `migration registry covers contiguous chain from v1 to current v5`() {
+    fun `migration registry covers contiguous chain from v1 to current v6`() {
         val migrations = InfinityDatabase.allMigrations().sortedBy { it.startVersion }
-        assertEquals(4, migrations.size)
+        assertEquals(5, migrations.size)
         assertEquals(1, migrations[0].startVersion)
         assertEquals(2, migrations[0].endVersion)
         assertEquals(2, migrations[1].startVersion)
@@ -86,11 +91,13 @@ class DatabaseSchemaMigrationTest {
         assertEquals(3, migrations[2].startVersion)
         assertEquals(4, migrations[2].endVersion)
         assertEquals(4, migrations[3].startVersion)
-        assertEquals(InfinityDatabase.CURRENT_SCHEMA_VERSION, migrations[3].endVersion)
+        assertEquals(5, migrations[3].endVersion)
+        assertEquals(5, migrations[4].startVersion)
+        assertEquals(InfinityDatabase.CURRENT_SCHEMA_VERSION, migrations[4].endVersion)
     }
 
     @Test
-    fun `migration 1 to 2, 2 to 3, 3 to 4, and 4 to 5 issue expected DDL without errors`() {
+    fun `migration 1 to 2, 2 to 3, 3 to 4, 4 to 5, and 5 to 6 issue expected DDL without errors`() {
         val executedSql = mutableListOf<String>()
         val fakeDb = Proxy.newProxyInstance(
             SupportSQLiteDatabase::class.java.classLoader,
@@ -144,5 +151,11 @@ class DatabaseSchemaMigrationTest {
         assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `referenceImagePathsCsv` TEXT NOT NULL DEFAULT ''") })
         assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `childAllowedMask` INTEGER NOT NULL DEFAULT 0") })
         assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `childFavoriteMask` INTEGER NOT NULL DEFAULT 0") })
+
+        executedSql.clear()
+        InfinityDatabase.MIGRATION_5_6.migrate(fakeDb)
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `ageRating` TEXT") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `childManualAllowMask` INTEGER NOT NULL DEFAULT 0") })
+        assertTrue(executedSql.any { it.contains("ALTER TABLE `games` ADD COLUMN `childManualBlockMask` INTEGER NOT NULL DEFAULT 0") })
     }
 }

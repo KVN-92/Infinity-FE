@@ -74,6 +74,22 @@ fun summarizeDownloadSpeeds(samples: List<Long>): DownloadSpeedSummary {
     )
 }
 
+data class ScrapeRateSummary(
+    val currentItemsPerMin: Int,
+    val peakItemsPerMin: Int,
+    val averageItemsPerMin: Int
+)
+
+fun summarizeScrapeRates(samples: List<Int>): ScrapeRateSummary {
+    if (samples.isEmpty()) return ScrapeRateSummary(0, 0, 0)
+    val safe = samples.map { it.coerceAtLeast(0) }
+    val current = safe.last()
+    val peak = safe.maxOrNull() ?: 0
+    val nonZero = safe.filter { it > 0 }
+    val avg = if (nonZero.isNotEmpty()) nonZero.sum() / nonZero.size else 0
+    return ScrapeRateSummary(current, peak, avg)
+}
+
 enum class StorageHealthLevel {
     NORMAL,
     WARNING,
@@ -240,27 +256,54 @@ fun LiveDownloadSpeedGraphCard(
     isActive: Boolean,
     accent: Color,
     compact: Boolean = false,
+    etaSeconds: Long? = null,
+    downloadedBytes: Long = 0L,
+    totalBytes: Long = 0L,
+    isScraping: Boolean = false,
+    scrapeRateSamples: List<Int> = emptyList(),
+    scrapeCompleted: Int = 0,
+    scrapeTotal: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val plotSamples = if (samples.size >= 2) samples else List(36) { 0L }
-    val summary = summarizeDownloadSpeeds(plotSamples)
-    val effectiveCurrent = if (currentBytesPerSec > 0L) currentBytesPerSec else summary.currentBytesPerSec
-    val effectivePeak = maxOf(summary.peakBytesPerSec, effectiveCurrent)
-    val scaleCeiling = maxOf(effectivePeak, 1024L * 1024L).toFloat() // Minimum 1 MB/s scale ceiling for calm baseline
-    val hasLiveSamples = effectiveCurrent > 0L || effectivePeak > 0L
-
     val secondaryAccent = LocalSecondaryAccentColor.current
+    val scrapeMode = isScraping && !isActive && currentBytesPerSec <= 0L
+
+    val plotSamples: List<Long> = if (scrapeMode) {
+        if (scrapeRateSamples.size >= 2) scrapeRateSamples.map { it.toLong() } else List(36) { 0L }
+    } else {
+        if (samples.size >= 2) samples else List(36) { 0L }
+    }
+    val summary = summarizeDownloadSpeeds(plotSamples)
+    val scrapeSummary = summarizeScrapeRates(scrapeRateSamples)
+
+    val effectiveCurrent = if (scrapeMode) {
+        scrapeSummary.currentItemsPerMin.coerceAtLeast(1).toLong()
+    } else if (currentBytesPerSec > 0L) {
+        currentBytesPerSec
+    } else {
+        summary.currentBytesPerSec
+    }
+    val effectivePeak = maxOf(summary.peakBytesPerSec, effectiveCurrent)
+    val effectiveAvg = summary.averageActiveBytesPerSec
+    val scaleCeiling = if (scrapeMode) {
+        maxOf(effectivePeak, 10L).toFloat()
+    } else {
+        maxOf(effectivePeak, 1024L * 1024L).toFloat()
+    }
+    val activeGlow = isActive || scrapeMode
+    val cardAccent = if (scrapeMode) InfinityColors.DownloadsSecondary else accent
+    val hasLiveSamples = scrapeMode || effectiveCurrent > 0L || effectivePeak > 0L
 
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
         border = BorderStroke(
-            width = if (isActive) 1.4.dp else 1.dp,
+            width = if (activeGlow) 1.4.dp else 1.dp,
             brush = Brush.linearGradient(
-                colors = if (isActive) {
-                    listOf(accent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.80f))
+                colors = if (activeGlow) {
+                    listOf(cardAccent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.80f))
                 } else {
-                    listOf(accent.copy(alpha = 0.44f), secondaryAccent.copy(alpha = 0.24f))
+                    listOf(cardAccent.copy(alpha = 0.44f), secondaryAccent.copy(alpha = 0.24f))
                 }
             )
         ),
@@ -270,8 +313,8 @@ fun LiveDownloadSpeedGraphCard(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.tintedGlassTop(accent, focused = isActive),
-                        InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = isActive)
+                        InfinityColors.tintedGlassTop(cardAccent, focused = activeGlow),
+                        InfinityColors.tintedGlassBottom(cardAccent, secondaryAccent, focused = activeGlow)
                     )
                 )
             )
@@ -293,11 +336,11 @@ fun LiveDownloadSpeedGraphCard(
                     Icon(
                         imageVector = Icons.Rounded.Speed,
                         contentDescription = null,
-                        tint = if (isActive) accent else InfinityColors.BrushedSilverMid,
+                        tint = if (activeGlow) cardAccent else InfinityColors.BrushedSilverMid,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Live Download Speed",
+                        text = if (scrapeMode) "Live Artwork Scraping" else "Live Download Speed",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
@@ -305,38 +348,36 @@ fun LiveDownloadSpeedGraphCard(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (effectivePeak > 0L) {
-                        Text(
-                            text = "Peak ${formatBytes(effectivePeak)}/s",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontFamily = InfinityMonoFont,
-                            color = InfinityColors.TextMuted
-                        )
+                    val statusBadgeText = when {
+                        scrapeMode -> "SCRAPING • ${effectiveCurrent}/min"
+                        effectiveCurrent > 0L -> "${formatBytes(effectiveCurrent)}/s"
+                        isActive -> "STARTING…"
+                        else -> "IDLE"
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (effectiveCurrent > 0L) {
-                            accent.copy(alpha = 0.16f)
+                        color = if (activeGlow || effectiveCurrent > 0L) {
+                            cardAccent.copy(alpha = 0.18f)
                         } else {
                             InfinityColors.GlassSurfaceTop
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (effectiveCurrent > 0L) {
-                                accent.copy(alpha = 0.65f)
+                            if (activeGlow || effectiveCurrent > 0L) {
+                                cardAccent.copy(alpha = 0.68f)
                             } else {
                                 InfinityColors.HairlineBorder
                             }
                         )
                     ) {
                         Text(
-                            text = if (effectiveCurrent > 0L) "${formatBytes(effectiveCurrent)}/s" else "Idle",
+                            text = statusBadgeText,
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.Bold,
-                            color = if (effectiveCurrent > 0L) accent else InfinityColors.TextSecondary,
+                            color = if (activeGlow || effectiveCurrent > 0L) cardAccent else InfinityColors.TextSecondary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -356,7 +397,6 @@ fun LiveDownloadSpeedGraphCard(
                     val h = size.height
                     if (w <= 1f || h <= 1f) return@Canvas
 
-                    // Precision graphite reference grid mesh
                     val gridColor = InfinityColors.TrackGraphite.copy(alpha = 0.85f)
                     listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { frac ->
                         val y = h * frac
@@ -379,9 +419,9 @@ fun LiveDownloadSpeedGraphCard(
                     }
 
                     val stepX = w / (plotSamples.size - 1).coerceAtLeast(1)
-                    val points = plotSamples.mapIndexed { idx, bps ->
+                    val points = plotSamples.mapIndexed { idx, value ->
                         val norm = if (hasLiveSamples) {
-                            (bps.toFloat() / scaleCeiling).coerceIn(0f, 1f)
+                            (value.toFloat() / scaleCeiling).coerceIn(0f, 1f)
                         } else {
                             val t = idx.toFloat() / (plotSamples.size - 1).coerceAtLeast(1).toFloat()
                             val wave = kotlin.math.sin(t * Math.PI * 2.4).toFloat() * 0.10f +
@@ -410,7 +450,7 @@ fun LiveDownloadSpeedGraphCard(
                         close()
                     }
 
-                    val waveColor = if (hasLiveSamples) accent else accent.copy(alpha = 0.62f)
+                    val waveColor = if (hasLiveSamples) cardAccent else cardAccent.copy(alpha = 0.62f)
                     val waveSecondary = if (hasLiveSamples) secondaryAccent else secondaryAccent.copy(alpha = 0.50f)
                     drawPath(
                         path = fillPath,
@@ -435,16 +475,65 @@ fun LiveDownloadSpeedGraphCard(
                     )
 
                     val head = points.last()
-                    if (effectiveCurrent > 0L) {
+                    if (activeGlow || effectiveCurrent > 0L) {
                         drawCircle(
-                            color = accent.copy(alpha = 0.25f),
+                            color = cardAccent.copy(alpha = 0.25f),
                             radius = 5.5.dp.toPx(),
                             center = head
                         )
                         drawCircle(
-                            color = accent,
+                            color = cardAccent,
                             radius = 3.dp.toPx(),
                             center = head
+                        )
+                    }
+                }
+            }
+
+            // Bottom telemetry metrics strip: Peak • Avg • ETA • Progress
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (scrapeMode) {
+                    Text(
+                        text = "Peak ${effectivePeak}/m  •  Avg ${scrapeSummary.averageItemsPerMin}/m",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontFamily = InfinityMonoFont,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$scrapeCompleted / $scrapeTotal games",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cardAccent,
+                        maxLines = 1
+                    )
+                } else {
+                    val peakLabel = if (effectivePeak > 0L) "${formatBytes(effectivePeak)}/s" else "--"
+                    val avgLabel = if (effectiveAvg > 0L) "${formatBytes(effectiveAvg)}/s" else "--"
+                    val etaLabel = if (etaSeconds != null && etaSeconds > 0L) formatDurationTimer(etaSeconds) else "--:--"
+                    Text(
+                        text = "Peak $peakLabel • Avg $avgLabel • ETA $etaLabel",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontFamily = InfinityMonoFont,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (totalBytes > 0L) {
+                        Text(
+                            text = "${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cardAccent,
+                            maxLines = 1
                         )
                     }
                 }

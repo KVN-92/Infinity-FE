@@ -117,6 +117,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 const val CURRENTLY_PLAYING_FOLDER_ID = "__currently_playing__"
@@ -170,6 +171,7 @@ private data class AuxUiBundle(
     val isVerifyingDetailRom: Boolean,
     val systemPermissions: SystemPermissionsStatus,
     val downloadSpeedHistory: List<Long>,
+    val scrapeRateHistory: List<Int>,
     val emulatorScanResult: SystemEmulatorScanResult,
     val isScanningEmulators: Boolean,
     val steamGridDbTestStatus: ServiceConnectionStatus,
@@ -687,6 +689,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     internal val _isVerifyingDetailRom = MutableStateFlow(false)
     internal val _systemPermissions = MutableStateFlow(SystemPermissionsStatus())
     private val _downloadSpeedHistory = MutableStateFlow<List<Long>>(List(36) { 0L })
+    private val _scrapeRateHistory = MutableStateFlow<List<Int>>(List(36) { 0 })
     internal val _steamGridDbTestStatus = MutableStateFlow(
         ServiceConnectionStatus(
             phase = ConnectionTestPhase.IDLE,
@@ -701,6 +704,11 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     )
     internal var verifyRomJob: Job? = null
 
+    private val telemetryHistoryPairFlow = combine(
+        _downloadSpeedHistory,
+        _scrapeRateHistory
+    ) { dlHist, scrapeHist -> dlHist to scrapeHist }
+
     private val emulatorScanAndScraperPairFlow = combine(
         container.emulatorScanResult,
         container.isScanningEmulators,
@@ -714,15 +722,16 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         _detailRomVerification,
         _isVerifyingDetailRom,
         _systemPermissions,
-        _downloadSpeedHistory,
+        telemetryHistoryPairFlow,
         emulatorScanAndScraperPairFlow
-    ) { report, verifying, permissions, speedHistory, pairs ->
+    ) { report, verifying, permissions, historyPair, pairs ->
         val (scanPair, scraperPair) = pairs
         AuxUiBundle(
             detailRomVerification = report,
             isVerifyingDetailRom = verifying,
             systemPermissions = permissions,
-            downloadSpeedHistory = speedHistory,
+            downloadSpeedHistory = historyPair.first,
+            scrapeRateHistory = historyPair.second,
             emulatorScanResult = scanPair.first,
             isScanningEmulators = scanPair.second,
             steamGridDbTestStatus = scraperPair.first,
@@ -1320,6 +1329,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             isDefaultHomeLauncher = aux.systemPermissions.defaultHomeLauncher,
             systemPermissions = aux.systemPermissions,
             downloadSpeedHistory = aux.downloadSpeedHistory,
+            scrapeRateHistory = aux.scrapeRateHistory,
             emulatorScanResult = aux.emulatorScanResult,
             isScanningEmulators = aux.isScanningEmulators,
             steamGridDbTestStatus = aux.steamGridDbTestStatus,
@@ -1353,6 +1363,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 isDefaultHomeLauncher = _systemPermissions.value.defaultHomeLauncher,
                 systemPermissions = _systemPermissions.value,
                 downloadSpeedHistory = _downloadSpeedHistory.value,
+                scrapeRateHistory = _scrapeRateHistory.value,
                 emulatorScanResult = container.emulatorScanResult.value,
                 isScanningEmulators = container.isScanningEmulators.value,
                 steamGridDbTestStatus = _steamGridDbTestStatus.value,
@@ -1360,26 +1371,94 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             )
         )
 
-    // Side effects: permissions snapshot, dynamic accent color & event-driven live download throughput history
+    // Side effects: permissions snapshot, dynamic accent color & event-driven live download + scrape telemetry history
     init {
         refreshSystemPermissions()
         initializePowerFeatureWatchers()
         viewModelScope.launch {
-            downloadManager.downloads
-                .map { list -> list.any { it.statusEnum == DownloadStatus.DOWNLOADING } }
-                .distinctUntilChanged()
-                .collectLatest { hasActiveDownload ->
-                    while (hasActiveDownload || _downloadSpeedHistory.value.any { it > 0L }) {
-                        val activeSpeed = uiState.value.downloads
+            var latestDownloads: List<DownloadUiEntry> = emptyList()
+            var samplerJob: Job? = null
+            downloadManager.downloads.collect { list ->
+                latestDownloads = list
+                val hasActiveDownload = list.any {
+                    it.statusEnum == DownloadStatus.DOWNLOADING || it.statusEnum == DownloadStatus.QUEUED
+                }
+                if (hasActiveDownload && samplerJob?.isActive != true) {
+                    samplerJob = launch {
+                        var prevTotalBytes = latestDownloads
                             .filter { it.statusEnum == DownloadStatus.DOWNLOADING }
-                            .sumOf { it.liveProgress?.bytesPerSecond ?: 0L }
-                        val current = _downloadSpeedHistory.value
-                        if (activeSpeed > 0L || current.any { it > 0L }) {
-                            _downloadSpeedHistory.value = current.drop(1) + activeSpeed
-                        } else {
-                            break
+                            .sumOf { it.effectiveDownloaded }
+                        var prevSampleMs = System.currentTimeMillis()
+                        var idleAfterFinishTicks = 0
+                        while (isActive) {
+                            val nowMs = System.currentTimeMillis()
+                            val snapshot = latestDownloads
+                            val downloading = snapshot.filter { it.statusEnum == DownloadStatus.DOWNLOADING }
+                            val stillActive = snapshot.any {
+                                it.statusEnum == DownloadStatus.DOWNLOADING || it.statusEnum == DownloadStatus.QUEUED
+                            }
+                            val liveBps = downloading.sumOf { it.liveProgress?.bytesPerSecond ?: 0L }
+                            val curTotalBytes = downloading.sumOf { it.effectiveDownloaded }
+                            val deltaMs = (nowMs - prevSampleMs).coerceAtLeast(1L)
+                            val deltaBytes = (curTotalBytes - prevTotalBytes).coerceAtLeast(0L)
+                            val fallbackBps = if (deltaBytes > 0L) (deltaBytes * 1000L) / deltaMs else 0L
+                            val sampleBps = if (liveBps > 0L) liveBps else fallbackBps
+                            prevTotalBytes = curTotalBytes
+                            prevSampleMs = nowMs
+
+                            if (stillActive) {
+                                idleAfterFinishTicks = 0
+                                _downloadSpeedHistory.value = _downloadSpeedHistory.value.drop(1) + sampleBps
+                            } else if (_downloadSpeedHistory.value.any { it > 0L }) {
+                                // Keep curve populated briefly between queued ROMs, then settle smoothly
+                                if (idleAfterFinishTicks < 2) {
+                                    _downloadSpeedHistory.value = _downloadSpeedHistory.value.drop(1) + 0L
+                                    idleAfterFinishTicks++
+                                } else {
+                                    break
+                                }
+                            } else {
+                                break
+                            }
+                            delay(750L)
                         }
-                        delay(500L)
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            container.metadataScraperManager.progress
+                .map { it.isScraping }
+                .distinctUntilChanged()
+                .collectLatest { isScraping ->
+                    if (!isScraping) return@collectLatest
+                    val window = ArrayDeque<Pair<Long, Int>>()
+                    val startMs = System.currentTimeMillis()
+                    val startCompleted = container.metadataScraperManager.progress.value.completed
+                    window.addLast(startMs to startCompleted)
+                    while (container.metadataScraperManager.progress.value.isScraping) {
+                        val nowMs = System.currentTimeMillis()
+                        val completed = container.metadataScraperManager.progress.value.completed
+                        window.addLast(nowMs to completed)
+                        while (window.size > 2 && nowMs - window.first().first > 15_000L) {
+                            window.removeFirst()
+                        }
+                        val oldest = window.first()
+                        val elapsedMs = (nowMs - oldest.first).coerceAtLeast(1_000L)
+                        val deltaItems = (completed - oldest.second).coerceAtLeast(0)
+                        val itemsPerMin = if (deltaItems > 0) {
+                            ((deltaItems.toDouble() * 60_000.0) / elapsedMs.toDouble()).toInt().coerceAtLeast(1)
+                        } else if (completed > 0) {
+                            val totalElapsed = (nowMs - startMs).coerceAtLeast(1_000L)
+                            (((completed - startCompleted).coerceAtLeast(1).toDouble() * 60_000.0) / totalElapsed.toDouble())
+                                .toInt()
+                                .coerceAtLeast(1)
+                        } else {
+                            // Active warm-up pulse while first cover request is in flight
+                            1
+                        }
+                        _scrapeRateHistory.value = _scrapeRateHistory.value.drop(1) + itemsPerMin
+                        delay(1_000L)
                     }
                 }
         }
@@ -2230,10 +2309,48 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setDownloadTab(tab: DownloadsFilterTab) = coordinator.setDownloadTab(tab)
     fun selectDownloadItem(downloadId: Long?) = coordinator.selectDownloadItem(downloadId)
-    fun cancelDownload(downloadId: Long) = downloadManager.cancelDownload(downloadId)
+    fun selectScrapeItem(gameId: Long?) = coordinator.selectScrapeItem(gameId)
+    fun pauseDownload(downloadId: Long) {
+        downloadManager.pauseDownload(downloadId)
+        coordinator.postStatus("Download paused — partial file kept to resume")
+    }
+    fun resumeDownload(downloadId: Long) = resumeDownloadImpl(downloadId)
+    fun cancelDownload(downloadId: Long) {
+        downloadManager.cancelDownload(downloadId)
+        coordinator.postStatus("Download stopped")
+    }
     fun retryDownload(downloadId: Long) = retryDownloadImpl(downloadId)
     fun clearFinishedDownloads() = downloadManager.clearFinishedDownloads()
-    fun deleteDownloadRecord(downloadId: Long) = downloadManager.deleteDownloadRecord(downloadId)
+    fun deleteDownloadRecord(downloadId: Long, deleteLocalFile: Boolean = false) =
+        downloadManager.deleteDownloadRecord(downloadId, deleteLocalFile)
+
+    fun requestDeleteDownload(downloadId: Long) {
+        val entry = uiState.value.downloads.firstOrNull { it.entity.id == downloadId }
+        if (entry != null && entry.statusEnum == DownloadStatus.COMPLETED) {
+            coordinator.openCompletedDownloadDeletePrompt(downloadId)
+        } else {
+            downloadManager.deleteDownloadRecord(downloadId, deleteLocalFile = false)
+            coordinator.postStatus("Removed from Downloads")
+        }
+    }
+
+    fun confirmDeleteCompletedDownload(deleteLocalFile: Boolean) {
+        val id = coordinator.state.value.pendingCompletedDownloadDeleteId ?: return
+        coordinator.closeCompletedDownloadDeletePrompt()
+        downloadManager.deleteDownloadRecord(id, deleteLocalFile = deleteLocalFile)
+        coordinator.postStatus(
+            if (deleteLocalFile) "Removed entry and deleted ROM file" else "Removed from Downloads list"
+        )
+    }
+
+    fun dismissDeleteCompletedDownload() = coordinator.closeCompletedDownloadDeletePrompt()
+
+    fun removeScrapeItem(gameId: Long) {
+        container.metadataScraperManager.removeScrapeItem(gameId)
+        if (coordinator.state.value.selectedScrapeGameId == gameId) {
+            coordinator.selectScrapeItem(null)
+        }
+    }
 
     fun loginRetroAchievements(username: String, webApiKey: String) =
         loginRetroAchievementsImpl(username, webApiKey)
@@ -2328,7 +2445,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun beginTextEdit(fieldId: String) = coordinator.beginTextEdit(fieldId)
     fun endTextEdit(fieldId: String? = null) = coordinator.endTextEdit(fieldId)
     fun setFocusedSettingsItemMeta(meta: FocusedSettingsItemMeta?) = coordinator.setFocusedSettingsItemMeta(meta)
-    fun setSettingsGridPositions(positions: Map<Int, Pair<Int, Int>>?) = coordinator.setSettingsGridPositions(positions)
+    fun setSettingsGridPositions(
+        positions: Map<Int, Pair<Int, Int>>?,
+        allowCrossRowColumnJump: Boolean = false
+    ) = coordinator.setSettingsGridPositions(positions, allowCrossRowColumnJump)
     fun setPageSearchBarFocused(focused: Boolean) = coordinator.setPageSearchBarFocused(focused)
     fun openPageOptionsMenu(kind: PageOptionsMenuKind) = coordinator.openPageOptionsMenu(kind)
     fun closePageOptionsMenu() = coordinator.closePageOptionsMenu()
@@ -2393,6 +2513,30 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
     fun setHomeMusicEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setHomeMusicEnabled(enabled) }
+    }
+    fun setKidMusicEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setKidMusicEnabled(enabled) }
+    }
+    fun setKidMusicVolume(volume: Float) {
+        viewModelScope.launch { settingsRepo.setKidMusicVolume(volume.coerceIn(0f, 1f)) }
+    }
+    fun autoFillChildGamesByRating(profileIndex: Int) {
+        val profile = uiState.value.settings.childProfiles
+            .firstOrNull { it.index == profileIndex }
+            ?: uiState.value.settings.childProfiles.getOrNull(profileIndex)
+            ?: return
+        viewModelScope.launch {
+            val summary = libraryRepo.applyAutoFillByRatingForChild(
+                profileIndex = profileIndex,
+                maxTier = profile.resolvedAutoFillMaxRating,
+                allowUnratedKidGenres = profile.autoFillAllowUnratedKidGenres
+            )
+            val keptManual = summary.keptManualAllowCount + summary.keptManualBlockCount
+            coordinator.postStatus(
+                "Auto-Filled ${profile.name} (${profile.resolvedAutoFillMaxRating.canonicalCode}): " +
+                    "${summary.matchedTotalCount} matched (+${summary.addedCount} added, ${summary.removedCount} removed, $keptManual manual kept)"
+            )
+        }
     }
     fun setAnalogDeadzone(deadzone: Float) {
         viewModelScope.launch { settingsRepo.setAnalogDeadzone(deadzone) }

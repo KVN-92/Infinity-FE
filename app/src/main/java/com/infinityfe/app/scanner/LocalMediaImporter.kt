@@ -1,5 +1,6 @@
 package com.infinityfe.app.scanner
 
+import com.infinityfe.app.data.prefs.normalizeAgeRatingCode
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
 import java.io.File
@@ -21,6 +22,7 @@ data class GamelistEntry(
     val genre: String? = null,
     val players: String? = null,
     val rating: Float? = null,
+    val ageRating: String? = null,
     val isFavorite: Boolean = false
 )
 
@@ -62,6 +64,12 @@ object LocalMediaImporter {
                     genre = element.firstChildText("genre"),
                     players = element.firstChildText("players"),
                     rating = element.firstChildText("rating")?.toFloatOrNull()?.coerceIn(0f, 1f),
+                    ageRating = normalizeAgeRatingCode(
+                        element.firstChildText("ageRating")
+                            ?: element.firstChildText("agerating")
+                            ?: element.firstChildText("esrb")
+                            ?: element.firstChildText("pegi")
+                    ) ?: if (element.firstChildText("kidgame")?.lowercase() in setOf("true", "1", "yes")) "E" else null,
                     isFavorite = element.firstChildText("favorite")
                         ?.lowercase() in setOf("true", "1", "yes")
                 )

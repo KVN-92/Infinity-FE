@@ -994,7 +994,7 @@ private fun WizardDisplayAndHomeStep(
             }
         }
     ) {
-        // Row 0: Tall Hero Dual-Screen (AYN Thor) & Single-Screen (AYN Odin 3) cards filling upper stage
+        // Row 0: Tall Hero Dual-Screen & Single-Screen cards filling upper stage
         Row(
             modifier = Modifier
                 .weight(1.75f)
@@ -1008,8 +1008,7 @@ private fun WizardDisplayAndHomeStep(
             DisplayModeOptionCard(
                 focusKey = "wiz_disp_dual",
                 title = "Dual-Screen Mode",
-                deviceTag = "AYN THOR",
-                description = "Top 6.0\" game showcase + Bottom 3.92\" touch guide",
+                description = "Top game showcase + Bottom touch companion deck",
                 isDual = true,
                 active = isDualSelected,
                 isFocused = focusDual,
@@ -1035,7 +1034,6 @@ private fun WizardDisplayAndHomeStep(
             DisplayModeOptionCard(
                 focusKey = "wiz_disp_single",
                 title = "Single-Screen Mode",
-                deviceTag = "AYN ODIN 3",
                 description = "Game art & details side-by-side on one screen",
                 isDual = false,
                 active = !isDualSelected,
@@ -1151,7 +1149,6 @@ private fun WizardDisplayAndHomeStep(
 private fun DisplayModeOptionCard(
     focusKey: String,
     title: String,
-    deviceTag: String,
     description: String,
     isDual: Boolean,
     active: Boolean,
@@ -1201,15 +1198,9 @@ private fun DisplayModeOptionCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InfinityPillBadge(
-                    text = deviceTag,
-                    accent = if (active) InfinityColors.ActiveSelectionPaleYellow else if (isLit) accent else InfinityColors.TextMuted,
-                    compact = true,
-                    monospace = true
-                )
                 InfinityPillBadge(
                     text = if (active) "ACTIVE" else "SELECT",
                     accent = if (active) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.TextMuted,

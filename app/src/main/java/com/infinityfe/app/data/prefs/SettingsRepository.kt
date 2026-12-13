@@ -30,6 +30,8 @@ const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
 const val DEFAULT_UI_SOUND_VOLUME = 0.55f
 const val DEFAULT_MUSIC_VOLUME = 0.45f
 const val DEFAULT_HOME_MUSIC_ENABLED = true
+const val DEFAULT_KID_MUSIC_ENABLED = true
+const val DEFAULT_KID_MUSIC_VOLUME = 0.25f
 
 fun normalizeBottomDockSlotCount(count: Int): Int =
     count.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
@@ -291,6 +293,8 @@ data class AppSettings(
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val homeMusicEnabled: Boolean = DEFAULT_HOME_MUSIC_ENABLED,
+    val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
+    val kidMusicVolume: Float = DEFAULT_KID_MUSIC_VOLUME,
     val analogDeadzone: Float = 0.55f,
     val dynamicAccentEnabled: Boolean = true,
     val fixedAccentHex: String = "AUTO",
@@ -398,6 +402,8 @@ class SettingsRepository(
         val UI_SOUND_VOLUME = floatPreferencesKey("ui_sound_volume")
         val MUSIC_VOLUME = floatPreferencesKey("music_volume")
         val HOME_MUSIC_ENABLED = booleanPreferencesKey("home_music_enabled")
+        val KID_MUSIC_ENABLED = booleanPreferencesKey("kid_music_enabled")
+        val KID_MUSIC_VOLUME = floatPreferencesKey("kid_music_volume")
         val ANALOG_DEADZONE = floatPreferencesKey("analog_deadzone")
         val DYNAMIC_ACCENT_ENABLED = booleanPreferencesKey("dynamic_accent_enabled")
         val FIXED_ACCENT_HEX = stringPreferencesKey("fixed_accent_hex")
@@ -524,6 +530,8 @@ class SettingsRepository(
             uiSoundVolume = (prefs[Keys.UI_SOUND_VOLUME] ?: DEFAULT_UI_SOUND_VOLUME).coerceIn(0f, 1f),
             musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: DEFAULT_MUSIC_VOLUME).coerceIn(0f, 1f),
             homeMusicEnabled = prefs[Keys.HOME_MUSIC_ENABLED] ?: DEFAULT_HOME_MUSIC_ENABLED,
+            kidMusicEnabled = prefs[Keys.KID_MUSIC_ENABLED] ?: DEFAULT_KID_MUSIC_ENABLED,
+            kidMusicVolume = (prefs[Keys.KID_MUSIC_VOLUME] ?: DEFAULT_KID_MUSIC_VOLUME).coerceIn(0f, 1f),
             analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: 0.55f).coerceIn(0.20f, 0.85f),
             dynamicAccentEnabled = prefs[Keys.DYNAMIC_ACCENT_ENABLED] ?: true,
             fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX] ?: "AUTO",
@@ -693,6 +701,15 @@ class SettingsRepository(
 
     suspend fun setHomeMusicEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.HOME_MUSIC_ENABLED] = enabled }
+    }
+
+    suspend fun setKidMusicEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.KID_MUSIC_ENABLED] = enabled }
+    }
+
+    suspend fun setKidMusicVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        context.dataStore.edit { it[Keys.KID_MUSIC_VOLUME] = clamped }
     }
 
     suspend fun setAnalogDeadzone(deadzone: Float) {
@@ -1145,6 +1162,8 @@ class SettingsRepository(
             prefs[Keys.UI_SOUND_VOLUME] = snapshot.uiSoundVolume.coerceIn(0f, 1f)
             prefs[Keys.MUSIC_VOLUME] = snapshot.musicVolume.coerceIn(0f, 1f)
             prefs[Keys.HOME_MUSIC_ENABLED] = snapshot.homeMusicEnabled
+            prefs[Keys.KID_MUSIC_ENABLED] = snapshot.kidMusicEnabled
+            prefs[Keys.KID_MUSIC_VOLUME] = snapshot.kidMusicVolume.coerceIn(0f, 1f)
             prefs[Keys.ANALOG_DEADZONE] = snapshot.analogDeadzone.coerceIn(0.20f, 0.85f)
             prefs[Keys.DYNAMIC_ACCENT_ENABLED] = snapshot.dynamicAccentEnabled
             if (snapshot.fixedAccentHex.isNotBlank()) {

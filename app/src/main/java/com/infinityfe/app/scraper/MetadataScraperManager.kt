@@ -100,6 +100,17 @@ class MetadataScraperManager(
         _progress.value = ScrapeProgress()
     }
 
+    fun removeScrapeItem(gameId: Long) {
+        val current = _progress.value
+        val target = current.items.firstOrNull { it.gameId == gameId } ?: return
+        if (target.status == ScrapeItemStatus.SCRAPING || target.status == ScrapeItemStatus.QUEUED) {
+            cancelBatch()
+            return
+        }
+        val remaining = current.items.filterNot { it.gameId == gameId }
+        _progress.value = current.copy(items = remaining)
+    }
+
     suspend fun verifySteamGridDbKey(apiKey: String): Result<String> = withContext(Dispatchers.IO) {
         steamGridDbScraper.verifyApiKey(apiKey)
     }
@@ -168,6 +179,7 @@ class MetadataScraperManager(
             var genre: String? = null
             var players: String? = null
             var rating: Float? = null
+            var ageRating: String? = null
             val matchedSources = LinkedHashSet<String>()
 
             // 1. Optional SteamGridDB for crisp vertical covers, 16:9 heroes, and logos
@@ -203,6 +215,7 @@ class MetadataScraperManager(
                     genre = ss.genre
                     players = ss.players
                     rating = ss.rating
+                    ageRating = ss.ageRating ?: ageRating
                     matchedSources += "ScreenScraper"
                 }
             }
@@ -248,6 +261,10 @@ class MetadataScraperManager(
                     }
                     if (genre == null && rs.genre != null) {
                         genre = rs.genre
+                        usedRomm = true
+                    }
+                    if (ageRating == null && rs.ageRating != null) {
+                        ageRating = rs.ageRating
                         usedRomm = true
                     }
                     if (usedRomm) {
@@ -315,7 +332,7 @@ class MetadataScraperManager(
                 )
             }
 
-            if (synopsis != null || developer != null || publisher != null || releaseDate != null || genre != null) {
+            if (synopsis != null || developer != null || publisher != null || releaseDate != null || genre != null || ageRating != null) {
                 gameDao.updateMetadata(
                     gameId = game.id,
                     synopsis = synopsis,
@@ -324,11 +341,12 @@ class MetadataScraperManager(
                     releaseDate = releaseDate,
                     genre = genre,
                     players = players,
-                    rating = rating
+                    rating = rating,
+                    ageRating = ageRating
                 )
             }
 
-            val ok = localCover != null || localHero != null || localSnap != null || synopsis != null
+            val ok = localCover != null || localHero != null || localSnap != null || synopsis != null || ageRating != null
             SingleScrapeOutcome(
                 updated = ok,
                 sourceLabel = matchedSources.joinToString(" + ")

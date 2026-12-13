@@ -220,6 +220,7 @@ data class InfinityUiState(
     val isDefaultHomeLauncher: Boolean = false,
     val systemPermissions: SystemPermissionsStatus = SystemPermissionsStatus(),
     val downloadSpeedHistory: List<Long> = emptyList(),
+    val scrapeRateHistory: List<Int> = emptyList(),
     val emulatorScanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
     val isScanningEmulators: Boolean = false,
     val steamGridDbTestStatus: ServiceConnectionStatus = ServiceConnectionStatus(),

@@ -3,6 +3,7 @@ package com.infinityfe.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -252,11 +253,10 @@ fun CollectionsHeaderStrip(
     var showCreate by remember { mutableStateOf(false) }
     var editingTarget by remember { mutableStateOf<CollectionWithCount?>(null) }
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         if (!isEditLocked) {
             Surface(
@@ -264,6 +264,7 @@ fun CollectionsHeaderStrip(
                 color = accent.copy(alpha = 0.16f),
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
                 modifier = Modifier
+                    .align(Alignment.CenterStart)
                     .clip(RoundedCornerShape(10.dp))
                     .focusProperties { canFocus = false }
                     .clickable {
@@ -280,8 +281,6 @@ fun CollectionsHeaderStrip(
                     Text("New", style = MaterialTheme.typography.labelLarge, color = accent)
                 }
             }
-
-            Spacer(Modifier.width(8.dp))
         }
 
         val deduplicatedCollections = remember(collections) { collections.distinctBy { it.collection.id } }
@@ -295,119 +294,127 @@ fun CollectionsHeaderStrip(
             }
         }
 
-        if (deduplicatedCollections.isNotEmpty()) {
-            ShoulderBumperStepCap(
-                isLeft = true,
-                canStep = selectedIndex > 0,
-                accent = accent,
-                glyphStyle = buttonGlyphStyle,
-                onStep = {
-                    if (selectedIndex > 0) {
-                        onSelectCollection(deduplicatedCollections[selectedIndex - 1].collection.id)
-                    }
-                },
-                testTag = "collections_strip_lb"
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-
-        LazyRow(
-            state = pillListState,
-            contentPadding = PaddingValues(end = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .focusProperties { canFocus = false }
+                .align(Alignment.Center)
+                .padding(horizontal = if (!isEditLocked) 78.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            items(deduplicatedCollections, key = { LazyLayoutKeys.collectionPill(it.collection.id) }, contentType = { "collection_pill" }) { item ->
-                val selected = item.collection.id == selectedCollectionId
-                val isSmart = com.infinityfe.app.domain.isSmartCollectionId(item.collection.id)
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (selected) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
-                    border = BorderStroke(
-                        if (selected) 1.5.dp else 1.dp,
-                        if (selected) accent else InfinityColors.BorderSubtle
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .focusProperties { canFocus = false }
-                        .clickable {
-                            onTouchInput()
-                            onSelectCollection(item.collection.id)
+            if (deduplicatedCollections.isNotEmpty()) {
+                ShoulderBumperStepCap(
+                    isLeft = true,
+                    canStep = selectedIndex > 0,
+                    accent = accent,
+                    glyphStyle = buttonGlyphStyle,
+                    onStep = {
+                        if (selectedIndex > 0) {
+                            onSelectCollection(deduplicatedCollections[selectedIndex - 1].collection.id)
                         }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FolderSpecial,
-                            contentDescription = null,
-                            tint = if (selected) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = "${item.collection.name} (${item.gameCount})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = InfinityColors.TextPrimary,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                        if (selected && !isEditLocked && !isSmart) {
-                            Spacer(Modifier.width(4.dp))
-                            IconButton(
-                                onClick = {
-                                    onTouchInput()
-                                    editingTarget = item
-                                },
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .focusProperties { canFocus = false }
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Edit,
-                                    contentDescription = "Rename",
-                                    tint = InfinityColors.TextSecondary,
-                                    modifier = Modifier.size(13.dp)
-                                )
+                    },
+                    testTag = "collections_strip_lb"
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+
+            LazyRow(
+                state = pillListState,
+                contentPadding = PaddingValues(horizontal = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .focusProperties { canFocus = false }
+            ) {
+                items(deduplicatedCollections, key = { LazyLayoutKeys.collectionPill(it.collection.id) }, contentType = { "collection_pill" }) { item ->
+                    val selected = item.collection.id == selectedCollectionId
+                    val isSmart = com.infinityfe.app.domain.isSmartCollectionId(item.collection.id)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
+                        border = BorderStroke(
+                            if (selected) 1.5.dp else 1.dp,
+                            if (selected) accent else InfinityColors.BorderSubtle
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .focusProperties { canFocus = false }
+                            .clickable {
+                                onTouchInput()
+                                onSelectCollection(item.collection.id)
                             }
-                            IconButton(
-                                onClick = {
-                                    onTouchInput()
-                                    onDeleteCollection(item.collection.id)
-                                },
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .focusProperties { canFocus = false }
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Delete,
-                                    contentDescription = "Delete",
-                                    tint = InfinityColors.Danger,
-                                    modifier = Modifier.size(13.dp)
-                                )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FolderSpecial,
+                                contentDescription = null,
+                                tint = if (selected) accent else InfinityColors.TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "${item.collection.name} (${item.gameCount})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = InfinityColors.TextPrimary,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            )
+                            if (selected && !isEditLocked && !isSmart) {
+                                Spacer(Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = {
+                                        onTouchInput()
+                                        editingTarget = item
+                                    },
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .focusProperties { canFocus = false }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Edit,
+                                        contentDescription = "Rename",
+                                        tint = InfinityColors.TextSecondary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        onTouchInput()
+                                        onDeleteCollection(item.collection.id)
+                                    },
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .focusProperties { canFocus = false }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Delete,
+                                        contentDescription = "Delete",
+                                        tint = InfinityColors.Danger,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        if (deduplicatedCollections.isNotEmpty()) {
-            Spacer(Modifier.width(6.dp))
-            ShoulderBumperStepCap(
-                isLeft = false,
-                canStep = selectedIndex < deduplicatedCollections.lastIndex,
-                accent = accent,
-                glyphStyle = buttonGlyphStyle,
-                onStep = {
-                    if (selectedIndex < deduplicatedCollections.lastIndex) {
-                        onSelectCollection(deduplicatedCollections[selectedIndex + 1].collection.id)
-                    }
-                },
-                testTag = "collections_strip_rb"
-            )
+            if (deduplicatedCollections.isNotEmpty()) {
+                Spacer(Modifier.width(6.dp))
+                ShoulderBumperStepCap(
+                    isLeft = false,
+                    canStep = selectedIndex < deduplicatedCollections.lastIndex,
+                    accent = accent,
+                    glyphStyle = buttonGlyphStyle,
+                    onStep = {
+                        if (selectedIndex < deduplicatedCollections.lastIndex) {
+                            onSelectCollection(deduplicatedCollections[selectedIndex + 1].collection.id)
+                        }
+                    },
+                    testTag = "collections_strip_rb"
+                )
+            }
         }
     }
 

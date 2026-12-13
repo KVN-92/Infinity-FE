@@ -660,26 +660,11 @@ internal fun CompanionDownloadsOverview(
     val isDownloadingActive = activeList.any { it.statusEnum == DownloadStatus.DOWNLOADING }
     val activeTransfer = activeList.firstOrNull { it.statusEnum == DownloadStatus.DOWNLOADING }
         ?: activeList.firstOrNull()
-
-    // Rolling 30-sample transfer speed history sampled at 1Hz ONLY while downloads are active
-    // (or settling back to zero after completion) so idle power cost is zero.
-    var speedSamples by remember { mutableStateOf(List(30) { 0L }) }
-    val latestSpeed by rememberUpdatedState(totalSpeed)
-    val latestActive by rememberUpdatedState(isDownloadingActive)
-    LaunchedEffect(isDownloadingActive) {
-        if (!isDownloadingActive && speedSamples.all { it == 0L }) return@LaunchedEffect
-        var idleTicks = 0
-        while (true) {
-            val current = latestSpeed
-            speedSamples = (speedSamples.drop(1) + current)
-            if (!latestActive && current == 0L) {
-                idleTicks++
-                if (idleTicks >= 3 && speedSamples.all { it == 0L }) break
-            } else {
-                idleTicks = 0
-            }
-            delay(1_000L)
-        }
+    val latestHistorySpeed = uiState.downloadSpeedHistory.lastOrNull() ?: 0L
+    val effectiveCurrentSpeed = when {
+        totalSpeed > 0L -> totalSpeed
+        isDownloadingActive -> latestHistorySpeed
+        else -> 0L
     }
 
     val romRootPath = uiState.settings.romRootPath
@@ -713,13 +698,20 @@ internal fun CompanionDownloadsOverview(
             .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Live Transfer Speed Sparkline Chart
+        // 1. Live Transfer Speed / Scraping Rate Sparkline Chart (backed by shared ViewModel history)
         LiveDownloadSpeedGraphCard(
-            samples = speedSamples,
-            currentBytesPerSec = totalSpeed,
-            isActive = isDownloadingActive,
+            samples = uiState.downloadSpeedHistory,
+            currentBytesPerSec = effectiveCurrentSpeed,
+            isActive = isDownloadingActive || activeTransfer != null,
             accent = accent,
-            compact = false
+            compact = false,
+            etaSeconds = activeTransfer?.liveProgress?.etaSeconds,
+            downloadedBytes = activeTransfer?.effectiveDownloaded ?: 0L,
+            totalBytes = activeTransfer?.effectiveTotal ?: 0L,
+            isScraping = scrape.isScraping,
+            scrapeRateSamples = uiState.scrapeRateHistory,
+            scrapeCompleted = scrape.completed,
+            scrapeTotal = scrape.total
         )
 
         // Optional compact active-transfer / scrape status strip

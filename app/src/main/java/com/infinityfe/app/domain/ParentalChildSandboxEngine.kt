@@ -75,7 +75,9 @@ object ParentalChildSandboxEngine {
 
         return games.mapNotNull { game ->
             if (game.isHidden) return@mapNotNull null
-            val allowed = game.platformId in allowedPlatformIds ||
+            if (game.childManualBlockMask.hasChildProfile(profileIndex)) return@mapNotNull null
+            val allowed = game.childManualAllowMask.hasChildProfile(profileIndex) ||
+                game.platformId in allowedPlatformIds ||
                 game.id in gameIdsInAllowedCollections ||
                 game.childAllowedMask.hasChildProfile(profileIndex)
             if (!allowed) return@mapNotNull null

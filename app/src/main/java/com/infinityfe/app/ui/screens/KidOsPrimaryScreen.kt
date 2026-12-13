@@ -9,8 +9,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -291,152 +294,185 @@ private fun KidOsTopShelfBar(
         label = "kidMysterySpinRotation"
     )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag("kid_os_top_shelf_bar"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        ShoulderBumperStepCap(
-            isLeft = true,
-            canStep = tabIndex > 0,
-            onStep = { onStepTab(-1) },
-            accent = palette.primaryAccent,
-            testTag = "kid_shelf_lb_cap"
-        )
+    val tabsContent: @Composable (Modifier) -> Unit = { rowModifier ->
+        Row(
+            modifier = rowModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            ShoulderBumperStepCap(
+                isLeft = true,
+                canStep = tabIndex > 0,
+                onStep = { onStepTab(-1) },
+                accent = palette.primaryAccent,
+                testTag = "kid_shelf_lb_cap"
+            )
 
-        tabs.forEach { tab ->
-            val selected = tab == activeTab
-            val (icon, count, accent) = when (tab) {
-                KidShelfTab.ALL_GAMES -> Triple(Icons.Rounded.SportsEsports, allGamesCount, palette.primaryAccent)
-                KidShelfTab.FAVORITES -> Triple(Icons.Rounded.Star, favoritesCount, palette.starGold)
-                KidShelfTab.APPS -> Triple(Icons.Rounded.Apps, appsCount, palette.secondaryAccent)
-            }
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (selected) accent.copy(alpha = 0.26f) else palette.surfaceTop.copy(alpha = 0.78f),
-                border = BorderStroke(
-                    width = if (selected) 2.5.dp else 1.5.dp,
-                    color = if (selected) accent else Color.White.copy(alpha = 0.16f)
-                ),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { onSelectTab(tab) }
-                    .testTag("kid_shelf_tab_${tab.name.lowercase()}")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+            tabs.forEach { tab ->
+                val selected = tab == activeTab
+                val (icon, count, accent) = when (tab) {
+                    KidShelfTab.ALL_GAMES -> Triple(Icons.Rounded.SportsEsports, allGamesCount, palette.primaryAccent)
+                    KidShelfTab.FAVORITES -> Triple(Icons.Rounded.Star, favoritesCount, palette.starGold)
+                    KidShelfTab.APPS -> Triple(Icons.Rounded.Apps, appsCount, palette.secondaryAccent)
+                }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (selected) accent.copy(alpha = 0.26f) else palette.surfaceTop.copy(alpha = 0.78f),
+                    border = BorderStroke(
+                        width = if (selected) 2.dp else 1.25.dp,
+                        color = if (selected) accent else Color.White.copy(alpha = 0.16f)
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelectTab(tab) }
+                        .testTag("kid_shelf_tab_${tab.name.lowercase()}")
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) accent else Color.White.copy(alpha = 0.78f),
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) accent else Color.White.copy(alpha = 0.14f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (selected) accent else Color.White.copy(alpha = 0.78f),
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text(
-                            text = count.toString(),
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) accent else Color.White.copy(alpha = 0.14f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = count.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = if (selected) Color(0xFF06101B) else Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
+            ShoulderBumperStepCap(
+                isLeft = false,
+                canStep = tabIndex < tabs.lastIndex,
+                onStep = { onStepTab(1) },
+                accent = palette.primaryAccent,
+                testTag = "kid_shelf_rb_cap"
+            )
+        }
+    }
+
+    val actionsContent: @Composable (Modifier) -> Unit = { rowModifier ->
+        Row(
+            modifier = rowModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (allGamesCount > 1) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.starGold.copy(alpha = 0.22f),
+                    border = BorderStroke(1.5.dp, palette.starGold.copy(alpha = 0.80f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSpinMystery() }
+                        .testTag("kid_os_mystery_game_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Casino,
+                            contentDescription = "Mystery Game Spinner",
+                            tint = palette.starGold,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(mysterySpinAngle)
+                        )
+                        Text(
+                            text = "Mystery",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+
+            if (activeTab != KidShelfTab.APPS && allGamesCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.surfaceTop.copy(alpha = 0.85f),
+                    border = BorderStroke(1.25.dp, palette.secondaryAccent.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onToggleBrowseMode() }
+                        .testTag("kid_os_browse_mode_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (browseMode == KidBrowseMode.BIG_GRID_3X2) {
+                                Icons.Rounded.ViewCarousel
+                            } else {
+                                Icons.Rounded.GridView
+                            },
+                            contentDescription = "Switch shelf view",
+                            tint = palette.secondaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (browseMode == KidBrowseMode.BIG_GRID_3X2) "Carousel" else "Grid",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Black,
-                            color = if (selected) Color(0xFF06101B) else Color.White
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                     }
                 }
             }
         }
+    }
 
-        ShoulderBumperStepCap(
-            isLeft = false,
-            canStep = tabIndex < tabs.lastIndex,
-            onStep = { onStepTab(1) },
-            accent = palette.primaryAccent,
-            testTag = "kid_shelf_rb_cap"
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        // Kid-Safe Mystery Game Spinner Button
-        if (allGamesCount > 1) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = palette.starGold.copy(alpha = 0.22f),
-                border = BorderStroke(2.dp, palette.starGold.copy(alpha = 0.80f)),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { onSpinMystery() }
-                    .testTag("kid_os_mystery_game_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Casino,
-                        contentDescription = "Mystery Game Spinner",
-                        tint = palette.starGold,
-                        modifier = Modifier
-                            .size(19.dp)
-                            .rotate(mysterySpinAngle)
-                    )
-                    Text(
-                        text = "Mystery!",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("kid_os_top_shelf_bar")
+    ) {
+        if (maxWidth >= 680.dp) {
+            // Wide viewport: true screen-centered [LB] All Games | Favorites | Apps [RB]
+            Box(modifier = Modifier.fillMaxWidth()) {
+                tabsContent(Modifier.align(Alignment.Center))
+                actionsContent(Modifier.align(Alignment.CenterEnd))
             }
-        }
-
-        // Big Cards vs. Giant Carousel Toggle
-        if (activeTab != KidShelfTab.APPS && allGamesCount > 0) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = palette.surfaceTop.copy(alpha = 0.85f),
-                border = BorderStroke(1.5.dp, palette.secondaryAccent.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { onToggleBrowseMode() }
-                    .testTag("kid_os_browse_mode_toggle")
+        } else {
+            // Compact/narrow viewport: balanced non-overlapping row with scrollable tabs
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (browseMode == KidBrowseMode.BIG_GRID_3X2) {
-                            Icons.Rounded.ViewCarousel
-                        } else {
-                            Icons.Rounded.GridView
-                        },
-                        contentDescription = "Switch shelf view",
-                        tint = palette.secondaryAccent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = if (browseMode == KidBrowseMode.BIG_GRID_3X2) "Carousel" else "Big Cards",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
+                tabsContent(
+                    Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                )
+                actionsContent(Modifier)
             }
         }
     }
@@ -460,17 +496,17 @@ private fun KidOversized3x2GameGrid(
 
     LaunchedEffect(selectedIndex, games.size) {
         if (games.isNotEmpty() && selectedIndex in games.indices) {
-            val targetRowStart = ((selectedIndex / 3) * 3).coerceAtLeast(0)
+            val targetRowStart = ((selectedIndex / 4) * 4).coerceAtLeast(0)
             runCatching { gridState.animateScrollToItem(targetRowStart) }
         }
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(4),
         state = gridState,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("kid_os_3x2_game_grid")
@@ -502,7 +538,7 @@ private fun KidChunkyPictureGameCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = RoundedCornerShape(18.dp)
     val artPath = game.coverArtPath ?: game.heroArtPath ?: game.screenshotPath
     val artReq = remember(context, artPath) {
         artworkImageRequest(context, artPath, 420, 320)
@@ -515,14 +551,14 @@ private fun KidChunkyPictureGameCard(
         accent = palette.primaryAccent,
         secondaryAccent = palette.secondaryAccent,
         shape = cardShape,
-        focusedScale = 1.05f,
+        focusedScale = 1.045f,
         containerColor = palette.surfaceTop,
         containerBottomColor = palette.surfaceBottom,
         restingBorderColor = palette.cardBorderResting,
         onFocused = onSelect,
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1.42f)
+            .aspectRatio(1.38f)
             .clickable {
                 if (isSelected || !isControllerMode) {
                     onSelect()
@@ -563,7 +599,7 @@ private fun KidChunkyPictureGameCard(
                         imageVector = Icons.Rounded.SportsEsports,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.30f),
-                        modifier = Modifier.size(56.dp)
+                        modifier = Modifier.size(44.dp)
                     )
                 }
             }
@@ -582,11 +618,11 @@ private fun KidChunkyPictureGameCard(
                             )
                         )
                     )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
             ) {
                 Text(
                     text = game.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
                     maxLines = 1,
@@ -598,14 +634,14 @@ private fun KidChunkyPictureGameCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(34.dp)
+                    .padding(8.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
                     .background(
                         if (game.isFavorite) palette.starGold else palette.baseBackground.copy(alpha = 0.65f)
                     )
                     .border(
-                        width = 1.5.dp,
+                        width = 1.25.dp,
                         color = if (game.isFavorite) Color.White else Color.White.copy(alpha = 0.28f),
                         shape = CircleShape
                     )
@@ -617,7 +653,7 @@ private fun KidChunkyPictureGameCard(
                     imageVector = if (game.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = if (game.isFavorite) "Starred Favorite" else "Add Star",
                     tint = if (game.isFavorite) Color(0xFF1A1100) else Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
@@ -645,10 +681,10 @@ private fun KidGiantBouncyCarousel(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 10.dp)
+            .padding(horizontal = 24.dp, vertical = 8.dp)
             .testTag("kid_os_giant_carousel"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier
@@ -657,11 +693,11 @@ private fun KidGiantBouncyCarousel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally)
         ) {
-            // Left neighbor preview
+            // Left neighbor preview (cozy 56% height)
             Box(
                 modifier = Modifier
-                    .weight(0.65f)
-                    .fillMaxHeight(0.76f),
+                    .weight(0.60f)
+                    .fillMaxHeight(0.56f),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 if (prevGame != null) {
@@ -677,11 +713,11 @@ private fun KidGiantBouncyCarousel(
                 }
             }
 
-            // Center giant hero card
+            // Center hero card (cozy 72% height instead of oversized 96%)
             Box(
                 modifier = Modifier
-                    .weight(1.25f)
-                    .fillMaxHeight(0.96f),
+                    .weight(1.05f)
+                    .fillMaxHeight(0.72f),
                 contentAlignment = Alignment.Center
             ) {
                 KidChunkyPictureGameCard(
@@ -695,11 +731,11 @@ private fun KidGiantBouncyCarousel(
                 )
             }
 
-            // Right neighbor preview
+            // Right neighbor preview (cozy 56% height)
             Box(
                 modifier = Modifier
-                    .weight(0.65f)
-                    .fillMaxHeight(0.76f),
+                    .weight(0.60f)
+                    .fillMaxHeight(0.56f),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (nextGame != null) {

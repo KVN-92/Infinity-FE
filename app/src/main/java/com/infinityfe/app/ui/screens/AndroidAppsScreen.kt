@@ -125,57 +125,63 @@ fun AndroidAppsScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .focusProperties { canFocus = false },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .focusProperties { canFocus = false }
         ) {
-            ShoulderBumperStepCap(
-                isLeft = true,
-                canStep = effectiveTab != AndroidAppFilterTab.ALL,
-                accent = accent,
-                glyphStyle = buttonGlyphStyle,
-                onStep = { onSelectTab(AndroidAppFilterTab.ALL) },
-                testTag = "android_apps_tab_lb"
-            )
-            ConsoleOsPill(
-                label = "All (${apps.size})",
-                selected = effectiveTab == AndroidAppFilterTab.ALL,
-                accent = accent,
-                onClick = {
-                    onTouchInput()
-                    onSelectTab(AndroidAppFilterTab.ALL)
-                }
-            )
-            ConsoleOsPill(
-                label = "Favorites",
-                selected = effectiveTab == AndroidAppFilterTab.FAVORITES,
-                accent = accent,
-                onClick = {
-                    onTouchInput()
-                    onSelectTab(AndroidAppFilterTab.FAVORITES)
-                }
-            )
-            ShoulderBumperStepCap(
-                isLeft = false,
-                canStep = effectiveTab != AndroidAppFilterTab.FAVORITES,
-                accent = accent,
-                glyphStyle = buttonGlyphStyle,
-                onStep = { onSelectTab(AndroidAppFilterTab.FAVORITES) },
-                testTag = "android_apps_tab_rb"
-            )
-            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ShoulderBumperStepCap(
+                    isLeft = true,
+                    canStep = effectiveTab != AndroidAppFilterTab.ALL,
+                    accent = accent,
+                    glyphStyle = buttonGlyphStyle,
+                    onStep = { onSelectTab(AndroidAppFilterTab.ALL) },
+                    testTag = "android_apps_tab_lb"
+                )
+                ConsoleOsPill(
+                    label = "All (${apps.size})",
+                    selected = effectiveTab == AndroidAppFilterTab.ALL,
+                    accent = accent,
+                    onClick = {
+                        onTouchInput()
+                        onSelectTab(AndroidAppFilterTab.ALL)
+                    }
+                )
+                ConsoleOsPill(
+                    label = "Favorites",
+                    selected = effectiveTab == AndroidAppFilterTab.FAVORITES,
+                    accent = accent,
+                    onClick = {
+                        onTouchInput()
+                        onSelectTab(AndroidAppFilterTab.FAVORITES)
+                    }
+                )
+                ShoulderBumperStepCap(
+                    isLeft = false,
+                    canStep = effectiveTab != AndroidAppFilterTab.FAVORITES,
+                    accent = accent,
+                    glyphStyle = buttonGlyphStyle,
+                    onStep = { onSelectTab(AndroidAppFilterTab.FAVORITES) },
+                    testTag = "android_apps_tab_rb"
+                )
+            }
             if (!isControllerMode) {
                 IconButton(
                     onClick = {
                         onTouchInput()
                         onRefresh()
                     },
-                    modifier = Modifier.size(32.dp).focusProperties { canFocus = false }
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(30.dp)
+                        .focusProperties { canFocus = false }
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh apps", tint = accent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh apps", tint = accent, modifier = Modifier.size(16.dp))
                 }
             }
         }

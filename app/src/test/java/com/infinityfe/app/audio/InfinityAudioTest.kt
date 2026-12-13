@@ -307,7 +307,8 @@ class InfinityAudioTest {
             WiiAmbientTrackDsp.VoiceTimbre.WARM_COUNTER_MARIMBA,
             WiiAmbientTrackDsp.VoiceTimbre.WATER_DROP_PLUCK,
             WiiAmbientTrackDsp.VoiceTimbre.BOUNCY_BASS,
-            WiiAmbientTrackDsp.VoiceTimbre.SOFT_BRUSH
+            WiiAmbientTrackDsp.VoiceTimbre.SOFT_BRUSH,
+            WiiAmbientTrackDsp.VoiceTimbre.LULLABY_MUSIC_BOX
         )
         assertEquals(allowedTimbres, WiiAmbientTrackDsp.VoiceTimbre.entries.toSet())
 

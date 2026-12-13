@@ -713,6 +713,7 @@ class RomScanner(
             genre = xmlMatch?.genre,
             players = xmlMatch?.players,
             rating = xmlMatch?.rating,
+            ageRating = xmlMatch?.ageRating,
             fileSizeBytes = entry.sizeBytes,
             fileLastModifiedMs = entry.lastModifiedMs
         )

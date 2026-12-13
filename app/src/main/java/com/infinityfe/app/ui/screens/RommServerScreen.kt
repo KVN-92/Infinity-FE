@@ -643,7 +643,7 @@ fun RommCollectionsHeaderStrip(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ShoulderBumperStepCap(
@@ -660,9 +660,9 @@ fun RommCollectionsHeaderStrip(
         LazyRow(
             state = pillListState,
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .focusProperties { canFocus = false },
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items(

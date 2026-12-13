@@ -424,6 +424,7 @@ class DualScreenCoordinator(
             current.copy(
                 launchFallback = fallback,
                 launchFallbackFocusIndex = 0,
+                kidErrorParentFixAuthorized = false,
                 activeTextEditId = null,
                 activePageOptionsMenu = null,
                 statusMessage = fallback.failureReason
@@ -432,7 +433,17 @@ class DualScreenCoordinator(
     }
 
     fun closeLaunchFallback() {
-        _state.update { it.copy(launchFallback = null, launchFallbackFocusIndex = 0) }
+        _state.update {
+            it.copy(
+                launchFallback = null,
+                launchFallbackFocusIndex = 0,
+                kidErrorParentFixAuthorized = false
+            )
+        }
+    }
+
+    fun setKidErrorParentFixAuthorized(authorized: Boolean) {
+        _state.update { it.copy(kidErrorParentFixAuthorized = authorized) }
     }
 
     fun moveLaunchFallbackFocus(delta: Int, itemCount: Int) {
@@ -1235,8 +1246,23 @@ class DualScreenCoordinator(
         }
     }
 
-    fun setSettingsGridPositions(positions: Map<Int, Pair<Int, Int>>?) {
-        _state.update { it.copy(settingsGridPositions = positions) }
+    fun setSettingsGridPositions(
+        positions: Map<Int, Pair<Int, Int>>?,
+        allowCrossRowColumnJump: Boolean = false
+    ) {
+        _state.update {
+            it.copy(
+                settingsGridPositions = positions,
+                settingsGridAllowCrossRowColumnJump = positions != null && allowCrossRowColumnJump
+            )
+        }
+    }
+
+    fun setAdjustingSettingsControl(adjusting: Boolean) {
+        _state.update { current ->
+            if (current.isAdjustingSettingsControl == adjusting) current
+            else current.copy(isAdjustingSettingsControl = adjusting)
+        }
     }
 
     fun moveSettingsGridFocus(deltaRow: Int, deltaCol: Int, columns: Int = 3) {
@@ -1251,9 +1277,20 @@ class DualScreenCoordinator(
                 val (curRow, curCol) = currentPos
                 if (deltaCol != 0) {
                     val targetCol = curCol + deltaCol
-                    val match = positions.entries
+                    val sameRowMatch = positions.entries
                         .filter { it.value.first == curRow && it.value.second == targetCol }
                         .minByOrNull { it.key }
+                    val match = sameRowMatch ?: if (current.settingsGridAllowCrossRowColumnJump) {
+                        positions.entries
+                            .filter { it.value.second == targetCol }
+                            .minWithOrNull(
+                                compareBy<Map.Entry<Int, Pair<Int, Int>>> {
+                                    kotlin.math.abs(it.value.first - curRow)
+                                }.thenBy { it.key }
+                            )
+                    } else {
+                        null
+                    }
                     nextIdx = match?.key ?: currentIdx
                 } else if (deltaRow != 0) {
                     val existingRows = positions.values.map { it.first }.distinct().sorted()
@@ -1317,6 +1354,7 @@ class DualScreenCoordinator(
             }
             current.copy(
                 focusedSettingsItemIndex = nextIdx,
+                isAdjustingSettingsControl = false,
                 rememberedDetailIndexByCategory = updatedCatMem,
                 rememberedDetailIndexBySubcategory = updatedSubMem
             )
@@ -1427,15 +1465,67 @@ class DualScreenCoordinator(
     }
 
     fun setDownloadTab(tab: DownloadsFilterTab) {
-        _state.update { it.copy(selectedDownloadTab = tab, downloadsActionFocusIndex = null) }
+        _state.update {
+            it.copy(
+                selectedDownloadTab = tab,
+                downloadsActionFocusIndex = null
+            )
+        }
     }
 
     fun selectDownloadItem(downloadId: Long?) {
-        _state.update { it.copy(selectedDownloadId = downloadId) }
+        _state.update {
+            it.copy(
+                selectedDownloadId = downloadId,
+                selectedScrapeGameId = if (downloadId != null) null else it.selectedScrapeGameId
+            )
+        }
+    }
+
+    fun selectScrapeItem(gameId: Long?) {
+        _state.update {
+            it.copy(
+                selectedScrapeGameId = gameId,
+                selectedDownloadId = if (gameId != null) null else it.selectedDownloadId
+            )
+        }
     }
 
     fun setDownloadsActionFocusIndex(index: Int?) {
         _state.update { it.copy(downloadsActionFocusIndex = index) }
+    }
+
+    fun openCompletedDownloadDeletePrompt(downloadId: Long) {
+        _state.update {
+            it.copy(
+                pendingCompletedDownloadDeleteId = downloadId,
+                pendingCompletedDownloadDeleteFocusIndex = 0
+            )
+        }
+    }
+
+    fun closeCompletedDownloadDeletePrompt() {
+        _state.update {
+            it.copy(
+                pendingCompletedDownloadDeleteId = null,
+                pendingCompletedDownloadDeleteFocusIndex = 0
+            )
+        }
+    }
+
+    fun moveCompletedDownloadDeleteFocus(delta: Int, itemCount: Int = 3) {
+        if (itemCount <= 0) return
+        _state.update { current ->
+            val next = (current.pendingCompletedDownloadDeleteFocusIndex + delta).mod(itemCount)
+            current.copy(pendingCompletedDownloadDeleteFocusIndex = next)
+        }
+    }
+
+    fun setScreenModeTransitionTarget(mode: com.infinityfe.app.data.prefs.ScreenMode?) {
+        _state.update { current ->
+            if (current.screenModeTransitionTarget == mode) current
+            else current.copy(screenModeTransitionTarget = mode)
+        }
     }
 
     fun setRaGridColumns(columns: Int) {

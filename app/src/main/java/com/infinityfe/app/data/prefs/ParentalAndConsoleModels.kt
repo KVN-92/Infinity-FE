@@ -115,6 +115,115 @@ val CHILD_PROFILE_COLOR_SWATCHES: List<Pair<String, String>> = listOf(
     "#38BDF8" to "Sky Blue"
 )
 
+enum class KidAgeRatingTier(
+    val canonicalCode: String,
+    val displayLabel: String,
+    val shortLabel: String,
+    val maxRank: Int
+) {
+    EARLY_CHILDHOOD("EC", "Early Childhood (EC)", "EC • Ages 3+", 1),
+    EVERYONE("E", "Everyone (E)", "E • All Ages", 2),
+    EVERYONE_10_PLUS("E10+", "Everyone 10+ (E10+)", "E10+ • Ages 10+", 3),
+    TEEN("T", "Teen (T)", "T • Ages 13+", 4);
+
+    fun next(): KidAgeRatingTier {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): KidAgeRatingTier {
+            if (raw.isNullOrBlank()) return EVERYONE
+            val trimmed = raw.trim()
+            return entries.firstOrNull {
+                it.name.equals(trimmed, ignoreCase = true) ||
+                    it.canonicalCode.equals(trimmed, ignoreCase = true)
+            } ?: EVERYONE
+        }
+    }
+}
+
+/**
+ * Normalizes ESRB, PEGI, CERO, USK, IGDB rating codes, and ES-DE kid-game flags into canonical
+ * age rating buckets: `"EC"`, `"E"`, `"E10+"`, `"T"`, `"M"`, `"AO"` (or `null` if unknown).
+ */
+fun normalizeAgeRatingCode(raw: String?): String? {
+    val clean = raw?.trim()?.uppercase()?.replace("_", " ")?.replace("-", " ")?.takeIf { it.isNotEmpty() }
+        ?: return null
+    return when {
+        clean in setOf("EC", "EARLY CHILDHOOD", "PEGI 3", "3", "3+", "CERO A 3", "USK 0", "0", "0+", "KID", "KIDGAME", "KIDS") -> "EC"
+        clean in setOf("E", "EVERYONE", "KA", "K A", "KIDS TO ADULTS", "CERO A", "PEGI 7", "7", "7+", "USK 6", "6", "6+", "G") -> "E"
+        clean in setOf("E10+", "E10", "E 10+", "E 10", "EVERYONE 10+", "EVERYONE 10", "10+", "10", "PEGI 12", "12", "12+", "USK 12", "CERO B") -> "E10+"
+        clean in setOf("T", "TEEN", "13+", "13", "PEGI 16", "16", "16+", "USK 16", "CERO C", "PG", "PG13", "PG 13") -> "T"
+        clean in setOf("M", "MATURE", "MATURE 17+", "17+", "17", "PEGI 18", "18", "18+", "USK 18", "CERO D", "R") -> "M"
+        clean in setOf("AO", "ADULTS ONLY", "ADULTS ONLY 18+", "CERO Z", "NC 17", "NC17") -> "AO"
+        clean.contains("EARLY CHILDHOOD") -> "EC"
+        clean.contains("EVERYONE 10") || clean.contains("E10") -> "E10+"
+        clean.contains("EVERYONE") -> "E"
+        clean.contains("ADULTS ONLY") -> "AO"
+        clean.contains("MATURE") -> "M"
+        clean.contains("TEEN") -> "T"
+        else -> null
+    }
+}
+
+fun ageRatingSeverityRank(canonicalRating: String?): Int? = when (normalizeAgeRatingCode(canonicalRating)) {
+    "EC" -> 1
+    "E" -> 2
+    "E10+" -> 3
+    "T" -> 4
+    "M" -> 5
+    "AO" -> 6
+    else -> null
+}
+
+/**
+ * Maps IGDB integer rating enum IDs (used by RomM `metadatum.age_ratings`) to canonical codes.
+ * IGDB ratings: 1=PEGI3, 2=PEGI7, 3=PEGI12, 4=PEGI16, 5=PEGI18, 6=RP, 7=EC, 8=E, 9=E10+, 10=T, 11=M, 12=AO.
+ */
+fun normalizeIgdbAgeRatingEnum(ratingId: Int): String? = when (ratingId) {
+    1, 7 -> "EC"
+    2, 8 -> "E"
+    3, 9 -> "E10+"
+    4, 10 -> "T"
+    5, 11 -> "M"
+    12 -> "AO"
+    else -> null
+}
+
+object KidRatingAutoFillEngine {
+    private val safeGenreTokens = listOf(
+        "family", "kid", "child", "educational", "edutainment", "puzzle", "platform",
+        "racing", "sports", "party", "music", "rhythm", "pinball", "board", "card",
+        "quiz", "trivia", "cartoon", "animal", "pet", "coloring", "mini-game", "minigame"
+    )
+    private val blockedGenreTokens = listOf(
+        "horror", "survival horror", "mature", "adult", "erotic", "gore", "gambling",
+        "casino", "crime", "shooter", "fps", "first-person shooter", "beat 'em up",
+        "fighting", "slasher", "zombie", "war"
+    )
+
+    fun isKidFriendlyGenre(genre: String?): Boolean {
+        val normalized = genre?.trim()?.lowercase().orEmpty()
+        if (normalized.isEmpty()) return false
+        if (blockedGenreTokens.any { normalized.contains(it) }) return false
+        return safeGenreTokens.any { normalized.contains(it) }
+    }
+
+    fun matchesAutoFillRule(
+        ageRating: String?,
+        genre: String?,
+        maxTier: KidAgeRatingTier,
+        allowUnratedKidGenres: Boolean
+    ): Boolean {
+        val rank = ageRatingSeverityRank(ageRating)
+        if (rank != null) {
+            return rank <= maxTier.maxRank
+        }
+        return allowUnratedKidGenres && isKidFriendlyGenre(genre)
+    }
+}
+
 enum class GameCompletionStatus(
     val displayLabel: String,
     val shortBadge: String,
@@ -182,7 +291,9 @@ data class ChildProfileConfig(
     val lastResetEpochDay: Long = 0L,
     val maxVolumePercent: Int = 75, // 0 or 100 = Uncapped, 10..95 = Capped
     val lockBrightnessSlider: Boolean = false,
-    val nightDimEnabled: Boolean = false
+    val nightDimEnabled: Boolean = false,
+    val autoFillMaxRatingKey: String = KidAgeRatingTier.EVERYONE.name,
+    val autoFillAllowUnratedKidGenres: Boolean = false
 ) {
     val hasPlaytimeLimit: Boolean
         get() = playtimeLimitMinutes > 0
@@ -195,6 +306,9 @@ data class ChildProfileConfig(
 
     val resolvedKidWorld: KidOsWorld
         get() = KidOsWorld.fromRaw(kidWorldKey)
+
+    val resolvedAutoFillMaxRating: KidAgeRatingTier
+        get() = KidAgeRatingTier.fromRaw(autoFillMaxRatingKey)
 
     val usesKidOsChrome: Boolean
         get() = resolvedKidWorld.isKidThemed
@@ -333,7 +447,9 @@ fun normalizeChildProfiles(input: List<ChildProfileConfig>): List<ChildProfileCo
             lastResetEpochDay = existing.lastResetEpochDay.coerceAtLeast(0L),
             maxVolumePercent = existing.maxVolumePercent.coerceIn(0, 100),
             lockBrightnessSlider = existing.lockBrightnessSlider,
-            nightDimEnabled = existing.nightDimEnabled
+            nightDimEnabled = existing.nightDimEnabled,
+            autoFillMaxRatingKey = KidAgeRatingTier.fromRaw(existing.autoFillMaxRatingKey).name,
+            autoFillAllowUnratedKidGenres = existing.autoFillAllowUnratedKidGenres
         )
     }
 }

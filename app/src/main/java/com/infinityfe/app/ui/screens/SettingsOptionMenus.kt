@@ -166,9 +166,13 @@ internal fun SettingsOptionMenuPane(
                 .padding(
                     horizontal = UiTokens.SettingsListHorizontalPadding,
                     vertical = UiTokens.SettingsListVerticalPadding
-                ),
-            verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
+                )
         ) {
+            SettingsResponsiveTwoColumnContainer(
+                paneKey = subcategory,
+                isActivePane = isActivePane,
+                onGridPositionsChanged = actions.onUpdateSettingsGridPositions
+            ) {
             when (subcategory) {
                 SettingsSubcategory.STORAGE_AND_FOLDERS -> StorageAndFoldersMenu(
                     uiState = uiState,
@@ -269,7 +273,8 @@ internal fun SettingsOptionMenuPane(
 
                 else -> Unit
             }
-            Spacer(Modifier.height(6.dp))
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -586,6 +591,7 @@ private fun LibraryScanningMenu(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .settingsFullWidthSpan(focusableSlots = 0)
                 .focusProperties { canFocus = false }
         ) {
             Column(
@@ -751,6 +757,7 @@ private fun ArtworkAndScrapingMenu(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .settingsFullWidthSpan(focusableSlots = 0)
                 .focusProperties { canFocus = false }
         ) {
             Column(
@@ -950,8 +957,8 @@ private fun DisplayModeMenu(
         order = 10,
         meta = FocusedSettingsItemMeta(
             key = "disp_screen_mode_dual",
-            title = "Dual-Screen Mode (AYN Thor)",
-            description = "Showcase games on the 6\" top screen while browsing details, trophies, and shortcuts on the 3.92\" bottom screen.",
+            title = "Dual-Screen Mode",
+            description = "Showcase games on the top screen while browsing details, trophies, and shortcuts on the bottom screen.",
             currentValue = if (isDualScreenMode) "Active" else "Available",
             kind = SettingsControlKind.ACTION,
             confirmLabel = if (isDualScreenMode) "Selected" else "Use Dual-Screen"
@@ -966,8 +973,8 @@ private fun DisplayModeMenu(
         order = 15,
         meta = FocusedSettingsItemMeta(
             key = "disp_screen_mode_single",
-            title = "Single-Screen Mode (AYN Odin 3)",
-            description = "Shows your full game library, artwork, and details together on one widescreen display and switches Android to the Odin 3.",
+            title = "Single-Screen Mode",
+            description = "Shows your full game library, artwork, and details together on one widescreen display.",
             currentValue = if (isSingleScreenMode) "Active" else "Available",
             kind = SettingsControlKind.ACTION,
             confirmLabel = if (isSingleScreenMode) "Selected" else "Use Single-Screen"
@@ -979,13 +986,14 @@ private fun DisplayModeMenu(
 
     Row(
         modifier = Modifier
+            .settingsFullWidthSpan(focusableSlots = 2)
             .fillMaxWidth()
             .testTag("settings_display_mode_toggle"),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SettingsHandheldModeOptionCard(
             title = "Dual-Screen Mode",
-            deviceSubtitle = "AYN Thor • Top + Bottom",
+            deviceSubtitle = "Top Showcase • Bottom Companion",
             description = "Cinematic game wall on top with live companion details & dock below.",
             isDualThor = true,
             isSelected = isDualScreenMode,
@@ -1005,8 +1013,8 @@ private fun DisplayModeMenu(
         )
         SettingsHandheldModeOptionCard(
             title = "Single-Screen Mode",
-            deviceSubtitle = "AYN Odin 3 • Split Widescreen",
-            description = "Everything together on one screen with Odin 3 single-screen Android art.",
+            deviceSubtitle = "Unified Split Widescreen",
+            description = "Browse games, box art, and details side-by-side on one display.",
             isDualThor = false,
             isSelected = isSingleScreenMode,
             isFocused = fSingleCard,
@@ -1350,6 +1358,7 @@ private fun EmulatorAutoSetupMenu(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .settingsFullWidthSpan(focusableSlots = 0)
                 .focusProperties { canFocus = false }
         ) {
             Column(
@@ -1923,6 +1932,7 @@ private fun ControllerMappingMenu(
         border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
         modifier = Modifier
             .fillMaxWidth()
+            .settingsFullWidthSpan(focusableSlots = 0)
             .focusProperties { canFocus = false }
             .testTag("settings_glyph_preview_card")
     ) {

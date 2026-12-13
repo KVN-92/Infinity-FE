@@ -29,7 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
@@ -41,7 +42,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreTime
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -152,6 +152,7 @@ fun ParentPinPadHostModal(
                 ParentalPinPurpose.CHANGE_PIN -> "VERIFY CURRENT PARENT PIN" to "Enter your existing 4-digit PIN first"
                 ParentalPinPurpose.EXIT_CHILD_MODE -> "PARENT PIN TO EXIT CHILD MODE" to "Enter 4-digit Parent PIN to unlock full library & settings"
                 ParentalPinPurpose.EXTEND_TIME_LOCK -> "PARENT PIN TO ADD SCREEN TIME" to "Unlock +${req.targetProfileIndex} minutes for Child Mode"
+                ParentalPinPurpose.UNLOCK_KID_LAUNCH_ERROR_FIX -> "PARENT PIN TO FIX LAUNCH" to "Unlock emulator & ROM troubleshooting options"
                 ParentalPinPurpose.ENTER_CHILD_HANDOFF,
                 ParentalPinPurpose.UNLOCK_SETTINGS -> "ENTER 4-DIGIT PARENT PIN" to "Verify parent access"
             }
@@ -287,7 +288,7 @@ fun ParentPinPadHostModal(
                                         ) {
                                             when (label) {
                                                 "CLR" -> Icon(
-                                                    imageVector = Icons.Rounded.Backspace,
+                                                    imageVector = Icons.AutoMirrored.Rounded.Backspace,
                                                     contentDescription = "Backspace",
                                                     tint = InfinityColors.Warning,
                                                     modifier = Modifier.size(18.dp)
@@ -598,7 +599,7 @@ fun ChildModeHandoffHostModal(
                                     .padding(vertical = 11.dp, horizontal = 12.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PlaylistAddCheck,
+                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAddCheck,
                                     contentDescription = null,
                                     tint = InfinityColors.HolographicCyan,
                                     modifier = Modifier.size(18.dp)

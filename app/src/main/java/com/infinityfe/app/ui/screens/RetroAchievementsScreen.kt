@@ -227,51 +227,54 @@ fun RaNavigatorPane(
             onLogout = onLogout
         )
 
-        // Sub-tabs (LB / RB)
+        // Sub-tabs (LB / RB) — true screen centered
         val subTabs = RaSubTab.entries
         val activeSubTabIndex = subTabs.indexOf(ra.activeSubTab).coerceAtLeast(0)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
-            ShoulderBumperStepCap(
-                isLeft = true,
-                canStep = activeSubTabIndex > 0,
-                accent = accent,
-                glyphStyle = uiState.settings.buttonGlyphStyle,
-                onStep = {
-                    if (activeSubTabIndex > 0) {
-                        onSelectSubTab(subTabs[activeSubTabIndex - 1])
-                    }
-                },
-                testTag = "ra_subtab_lb"
-            )
-            subTabs.forEach { tab ->
-                val countSuffix = if (tab == RaSubTab.PLANNER && ra.activePlannedCount > 0) {
-                    " (${ra.activePlannedCount})"
-                } else ""
-                ConsoleOsPill(
-                    label = "${tab.label}$countSuffix",
-                    selected = ra.activeSubTab == tab,
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ShoulderBumperStepCap(
+                    isLeft = true,
+                    canStep = activeSubTabIndex > 0,
                     accent = accent,
-                    onClick = { onSelectSubTab(tab) }
+                    glyphStyle = uiState.settings.buttonGlyphStyle,
+                    onStep = {
+                        if (activeSubTabIndex > 0) {
+                            onSelectSubTab(subTabs[activeSubTabIndex - 1])
+                        }
+                    },
+                    testTag = "ra_subtab_lb"
+                )
+                subTabs.forEach { tab ->
+                    val countSuffix = if (tab == RaSubTab.PLANNER && ra.activePlannedCount > 0) {
+                        " (${ra.activePlannedCount})"
+                    } else ""
+                    ConsoleOsPill(
+                        label = "${tab.label}$countSuffix",
+                        selected = ra.activeSubTab == tab,
+                        accent = accent,
+                        onClick = { onSelectSubTab(tab) }
+                    )
+                }
+                ShoulderBumperStepCap(
+                    isLeft = false,
+                    canStep = activeSubTabIndex < subTabs.lastIndex,
+                    accent = accent,
+                    glyphStyle = uiState.settings.buttonGlyphStyle,
+                    onStep = {
+                        if (activeSubTabIndex < subTabs.lastIndex) {
+                            onSelectSubTab(subTabs[activeSubTabIndex + 1])
+                        }
+                    },
+                    testTag = "ra_subtab_rb"
                 )
             }
-            ShoulderBumperStepCap(
-                isLeft = false,
-                canStep = activeSubTabIndex < subTabs.lastIndex,
-                accent = accent,
-                glyphStyle = uiState.settings.buttonGlyphStyle,
-                onStep = {
-                    if (activeSubTabIndex < subTabs.lastIndex) {
-                        onSelectSubTab(subTabs[activeSubTabIndex + 1])
-                    }
-                },
-                testTag = "ra_subtab_rb"
-            )
         }
 
         if (!ra.errorMessage.isNullOrBlank()) {

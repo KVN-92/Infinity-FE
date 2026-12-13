@@ -185,15 +185,14 @@ internal fun InfinityViewModel.finishSetupWizardImpl() {
                 writeWizardConfigBackupToDefaultFolder()
             }
         }
-        // Flip onboardingComplete slightly into the glow bloom so the Fmaj9 outro chime plays in sync
-        // while Home reveals smoothly behind the expanding radial burst across both displays
-        delay(220L)
+        // Flip onboardingComplete smoothly into the glow bloom so Home reveals behind the slow ~2.0s fade
+        delay(450L)
         settingsRepo.setOnboardingComplete(true)
         if (wiz.scanAndScrapeOnLaunch) {
             triggerLibraryScan(forceFullRescan = false)
             container.metadataScraperManager.enqueueBatchScrape(onlyMissingCover = true)
         }
-        delay(780L)
+        delay(1_550L)
         coordinator.resetWizardState()
     }
 }

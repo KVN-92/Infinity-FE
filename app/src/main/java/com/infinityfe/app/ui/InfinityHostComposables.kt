@@ -71,6 +71,7 @@ import com.infinityfe.app.display.computeVerticalTestViewports
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
+import com.infinityfe.app.ui.components.ScreenModeTransitionOverlay
 import com.infinityfe.app.ui.components.SetupWizardIntroOverlay
 import com.infinityfe.app.ui.components.SetupWizardOutroOverlay
 import com.infinityfe.app.ui.components.VirtualThorControllerDeck
@@ -173,7 +174,8 @@ fun TopRoleContent(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
     callbacks: ActivityCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showScreenModeTransition: Boolean = true
 ) {
     val selectedGame = uiState.selectedGame
     val selectedPlatform = remember(uiState.platforms, selectedGame?.platformId, uiState.selectedPlatform) {
@@ -335,6 +337,10 @@ fun TopRoleContent(
         } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
             SetupWizardOutroOverlay(isCompanion = false)
         }
+
+        if (showScreenModeTransition) {
+            ScreenModeTransitionOverlay(targetMode = uiState.coordinator.screenModeTransitionTarget)
+        }
     }
 }
 
@@ -343,7 +349,8 @@ fun BottomRoleContent(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
     callbacks: ActivityCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showScreenModeTransition: Boolean = true
 ) {
     if (!uiState.isHydrated) {
         Box(
@@ -440,6 +447,10 @@ fun BottomRoleContent(
         } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
             SetupWizardOutroOverlay(isCompanion = true)
         }
+
+        if (showScreenModeTransition) {
+            ScreenModeTransitionOverlay(targetMode = uiState.coordinator.screenModeTransitionTarget)
+        }
     }
 }
 
@@ -448,7 +459,8 @@ fun SingleScreenRootHost(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
     callbacks: ActivityCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showScreenModeTransition: Boolean = true
 ) {
     val selectedGame = uiState.selectedGame
     val selectedPlatform = remember(uiState.platforms, selectedGame?.platformId, uiState.selectedPlatform) {
@@ -609,6 +621,10 @@ fun SingleScreenRootHost(
             )
         } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
             SetupWizardOutroOverlay(isCompanion = false)
+        }
+
+        if (showScreenModeTransition) {
+            ScreenModeTransitionOverlay(targetMode = uiState.coordinator.screenModeTransitionTarget)
         }
     }
 }
@@ -829,7 +845,12 @@ fun VerticalTestHost(
                                     .fillMaxSize()
                                     .clipToBounds()
                             ) {
-                                SingleScreenRootHost(uiState, viewModel, callbacks)
+                                SingleScreenRootHost(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    callbacks = callbacks,
+                                    showScreenModeTransition = false
+                                )
                             }
                         } else {
                             AnimatedContent(
@@ -846,9 +867,19 @@ fun VerticalTestHost(
                                         .clipToBounds()
                                 ) {
                                     if (swapped) {
-                                        BottomRoleContent(uiState, viewModel, callbacks)
+                                        BottomRoleContent(
+                                            uiState = uiState,
+                                            viewModel = viewModel,
+                                            callbacks = callbacks,
+                                            showScreenModeTransition = false
+                                        )
                                     } else {
-                                        TopRoleContent(uiState, viewModel, callbacks)
+                                        TopRoleContent(
+                                            uiState = uiState,
+                                            viewModel = viewModel,
+                                            callbacks = callbacks,
+                                            showScreenModeTransition = false
+                                        )
                                     }
                                 }
                             }
@@ -917,9 +948,19 @@ fun VerticalTestHost(
                                         .clipToBounds()
                                 ) {
                                     if (swapped) {
-                                        TopRoleContent(uiState, viewModel, callbacks)
+                                        TopRoleContent(
+                                            uiState = uiState,
+                                            viewModel = viewModel,
+                                            callbacks = callbacks,
+                                            showScreenModeTransition = false
+                                        )
                                     } else {
-                                        BottomRoleContent(uiState, viewModel, callbacks)
+                                        BottomRoleContent(
+                                            uiState = uiState,
+                                            viewModel = viewModel,
+                                            callbacks = callbacks,
+                                            showScreenModeTransition = false
+                                        )
                                     }
                                 }
                             }
@@ -927,6 +968,8 @@ fun VerticalTestHost(
                     }
                 }
             }
+
+            ScreenModeTransitionOverlay(targetMode = uiState.coordinator.screenModeTransitionTarget)
 
             // Render active modals strictly inside the upper screen area so the gamepad stays reachable
             GameDetailHostModal(uiState, viewModel, callbacks)
@@ -1177,12 +1220,16 @@ fun SharedDownloadsNavigatorContent(
         onSelectDownload = viewModel::selectDownloadItem,
         onCancelDownload = viewModel::cancelDownload,
         onRetryDownload = viewModel::retryDownload,
-        onDeleteDownload = viewModel::deleteDownloadRecord,
+        onDeleteDownload = viewModel::requestDeleteDownload,
         onClearFinishedDownloads = viewModel::clearFinishedDownloads,
         onLaunchLocalGame = viewModel::launchLocalGameById,
         onTriggerBatchScrape = viewModel::triggerBatchScrape,
         onCancelBatchScrape = viewModel::cancelBatchScrape,
-        onClearScrapeHistory = viewModel::clearScrapeHistory
+        onClearScrapeHistory = viewModel::clearScrapeHistory,
+        onPauseDownload = viewModel::pauseDownload,
+        onResumeDownload = viewModel::resumeDownload,
+        onSelectScrapeItem = viewModel::selectScrapeItem,
+        onRemoveScrapeItem = viewModel::removeScrapeItem
     )
 }
 
@@ -1304,6 +1351,9 @@ fun rememberSettingsActions(
             onEndTextEdit = viewModel::endTextEdit,
             onUpdateFocusedSettingsMeta = viewModel::setFocusedSettingsItemMeta,
             onUpdateSettingsGridPositions = viewModel::setSettingsGridPositions,
+            onUpdateAsymmetricSettingsGridPositions = { positions ->
+                viewModel.setSettingsGridPositions(positions, allowCrossRowColumnJump = true)
+            },
             onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
             onResetAndRerunWizard = viewModel::resetAndRerunSetupWizard,
             onOpenSettingsSearch = viewModel::openSettingsSearch,
@@ -1333,6 +1383,9 @@ fun rememberSettingsActions(
             onUpdateChildProfileConfig = { idx, updated ->
                 viewModel.updateChildProfileConfig(idx) { updated }
             },
+            onSetKidMusicEnabled = viewModel::setKidMusicEnabled,
+            onSetKidMusicVolume = viewModel::setKidMusicVolume,
+            onAutoFillChildGamesByRating = viewModel::autoFillChildGamesByRating,
             onSetGuestModeLocked = viewModel::setGuestModeLocked,
             onSetHomeMusicSource = viewModel::setHomeMusicSource,
             onPickCustomMusicFolder = callbacks.onPickCustomMusicFolder,

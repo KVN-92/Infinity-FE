@@ -13,12 +13,23 @@ import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.db.deduplicateGameList
+import com.infinityfe.app.data.prefs.KidAgeRatingTier
+import com.infinityfe.app.data.prefs.KidRatingAutoFillEngine
+import com.infinityfe.app.data.prefs.childProfileBit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+
+data class ChildRatingAutoFillSummary(
+    val addedCount: Int,
+    val removedCount: Int,
+    val matchedTotalCount: Int,
+    val keptManualAllowCount: Int,
+    val keptManualBlockCount: Int
+)
 
 class LibraryRepository(
     private val platformDao: PlatformDao,
@@ -158,9 +169,10 @@ class LibraryRepository(
         releaseDate: String?,
         genre: String?,
         players: String?,
-        rating: Float?
+        rating: Float?,
+        ageRating: String? = null
     ) {
-        gameDao.updateMetadata(gameId, synopsis, developer, publisher, releaseDate, genre, players, rating)
+        gameDao.updateMetadata(gameId, synopsis, developer, publisher, releaseDate, genre, players, rating, ageRating)
     }
 
     suspend fun recordGameLaunch(gameId: Long, launchedAt: Long = System.currentTimeMillis()) {
@@ -232,6 +244,99 @@ class LibraryRepository(
 
     suspend fun setGameChildAllowedMask(gameId: Long, mask: Int) {
         gameDao.setChildAllowedMask(gameId, mask)
+    }
+
+    suspend fun setGameChildMasks(
+        gameId: Long,
+        allowedMask: Int,
+        manualAllowMask: Int,
+        manualBlockMask: Int
+    ) {
+        gameDao.setChildGameMasks(gameId, allowedMask, manualAllowMask, manualBlockMask)
+    }
+
+    suspend fun setGameChildManualDecision(
+        game: GameEntity,
+        profileIndex: Int,
+        allowed: Boolean
+    ) {
+        val bit = childProfileBit(profileIndex)
+        if (bit == 0) return
+        val nextAllowed = if (allowed) game.childAllowedMask or bit else game.childAllowedMask and bit.inv()
+        val nextManualAllow = if (allowed) game.childManualAllowMask or bit else game.childManualAllowMask and bit.inv()
+        val nextManualBlock = if (allowed) game.childManualBlockMask and bit.inv() else game.childManualBlockMask or bit
+        gameDao.setChildGameMasks(game.id, nextAllowed, nextManualAllow, nextManualBlock)
+    }
+
+    suspend fun applyAutoFillByRatingForChild(
+        profileIndex: Int,
+        maxTier: KidAgeRatingTier,
+        allowUnratedKidGenres: Boolean
+    ): ChildRatingAutoFillSummary = withContext(Dispatchers.IO) {
+        val bit = childProfileBit(profileIndex)
+        if (bit == 0) {
+            return@withContext ChildRatingAutoFillSummary(0, 0, 0, 0, 0)
+        }
+        val allGames = gameDao.getAllGames()
+        var added = 0
+        var removed = 0
+        var matchedTotal = 0
+        var keptManualAllow = 0
+        var keptManualBlock = 0
+        val toUpdate = ArrayList<GameEntity>()
+
+        for (game in allGames) {
+            if (game.isDemo || game.isHidden) continue
+            val isManualBlock = (game.childManualBlockMask and bit) != 0
+            val isManualAllow = (game.childManualAllowMask and bit) != 0
+            val currentlyAllowed = (game.childAllowedMask and bit) != 0
+
+            if (isManualBlock) {
+                keptManualBlock++
+                if (currentlyAllowed) {
+                    toUpdate += game.copy(childAllowedMask = game.childAllowedMask and bit.inv())
+                    removed++
+                }
+                continue
+            }
+            if (isManualAllow) {
+                keptManualAllow++
+                matchedTotal++
+                if (!currentlyAllowed) {
+                    toUpdate += game.copy(childAllowedMask = game.childAllowedMask or bit)
+                    added++
+                }
+                continue
+            }
+
+            val matches = KidRatingAutoFillEngine.matchesAutoFillRule(
+                ageRating = game.ageRating,
+                genre = game.genre,
+                maxTier = maxTier,
+                allowUnratedKidGenres = allowUnratedKidGenres
+            )
+            if (matches) {
+                matchedTotal++
+                if (!currentlyAllowed) {
+                    toUpdate += game.copy(childAllowedMask = game.childAllowedMask or bit)
+                    added++
+                }
+            } else if (currentlyAllowed) {
+                toUpdate += game.copy(childAllowedMask = game.childAllowedMask and bit.inv())
+                removed++
+            }
+        }
+
+        if (toUpdate.isNotEmpty()) {
+            gameDao.updateGames(toUpdate)
+        }
+        ChildRatingAutoFillSummary(
+            addedCount = added,
+            removedCount = removed,
+            matchedTotalCount = matchedTotal,
+            keptManualAllowCount = keptManualAllow,
+            keptManualBlockCount = keptManualBlock
+        )
     }
 
     suspend fun setGameChildFavoriteMask(gameId: Long, mask: Int) {

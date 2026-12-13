@@ -155,6 +155,10 @@ import com.infinityfe.app.ui.input.ButtonGlyphRole
 import kotlin.math.roundToInt
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.input.resolveButtonGlyphRole
+import com.infinityfe.app.ui.screens.LocalSettingsAdjustingControl
+import com.infinityfe.app.ui.screens.LocalSettingsTwoColumnMode
+import com.infinityfe.app.ui.screens.settingsFocusableTileFallback
+import com.infinityfe.app.ui.screens.settingsFullWidthSpan
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
@@ -799,6 +803,7 @@ fun ConsoleFocusRowShell(
     val shape = RoundedCornerShape(cornerRadiusDp)
     Box(
         modifier = modifier
+            .settingsFocusableTileFallback()
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .graphicsLayer {
                 val s = rowScaleState.value
@@ -889,6 +894,7 @@ fun ConsoleSettingsSectionHeader(
         subtitle = subtitle,
         accent = accent,
         modifier = modifier
+            .settingsFullWidthSpan(focusableSlots = 0)
             .fillMaxWidth()
             .padding(
                 top = UiTokens.SettingsSectionHeaderTopPadding,
@@ -1144,6 +1150,9 @@ fun ConsoleStepperRow(
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isAdjusting = isFocused && LocalSettingsAdjustingControl.current
+    val isTwoColumn = LocalSettingsTwoColumnMode.current
+    val confirmGlyph = buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
     var lastDirection by remember { mutableIntStateOf(1) }
     val triggerStep: (Int) -> Unit = { delta ->
         lastDirection = if (delta >= 0) 1 else -1
@@ -1152,7 +1161,7 @@ fun ConsoleStepperRow(
 
     ConsoleFocusRowShell(
         isFocused = isFocused,
-        accent = accent,
+        accent = if (isAdjusting) InfinityColors.ActiveSelectionPaleYellow else accent,
         bringIntoViewOnFocus = bringIntoViewOnFocus,
         onClick = { triggerStep(1) },
         modifier = modifier.semantics {
@@ -1166,15 +1175,15 @@ fun ConsoleStepperRow(
                 .heightIn(min = UiTokens.SettingsItemMinHeight)
                 .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (leadingIcon != null) {
                 InfinityIconBadge(
                     icon = leadingIcon,
                     accent = accent,
                     isFocused = isFocused,
-                    size = 34.dp,
-                    iconSize = 17.dp,
+                    size = 32.dp,
+                    iconSize = 16.dp,
                     shape = RoundedCornerShape(9.dp)
                 )
             }
@@ -1198,16 +1207,36 @@ fun ConsoleStepperRow(
                 }
             }
 
-            if (isFocused && !secondaryBadgeLabel.isNullOrBlank()) {
+            if (isAdjusting) {
+                ConsoleActionBadge(
+                    text = "◄ ► • $confirmGlyph Done",
+                    accent = InfinityColors.ActiveSelectionPaleYellow,
+                    solid = true
+                )
+            } else if (isFocused && isTwoColumn) {
+                ConsoleActionBadge(
+                    text = "$confirmGlyph Adjust",
+                    accent = accent,
+                    solid = false
+                )
+            } else if (isFocused && !secondaryBadgeLabel.isNullOrBlank()) {
                 ConsoleActionBadge(text = secondaryBadgeLabel, accent = accent, solid = false)
             }
 
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = if (isFocused) InfinityColors.ObsidianBase.copy(alpha = 0.90f) else InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.08f),
+                color = when {
+                    isAdjusting -> InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.22f)
+                    isFocused -> InfinityColors.ObsidianBase.copy(alpha = 0.90f)
+                    else -> InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.08f)
+                },
                 border = BorderStroke(
-                    1.dp,
-                    if (isFocused) accent else InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.34f)
+                    width = if (isAdjusting) 1.6.dp else 1.dp,
+                    color = when {
+                        isAdjusting -> InfinityColors.ActiveSelectionPaleYellow
+                        isFocused -> accent
+                        else -> InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.34f)
+                    }
                 )
             ) {
                 Row(
@@ -1305,6 +1334,8 @@ fun ConsoleSliderRow(
     bringIntoViewOnFocus: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val isAdjusting = isFocused && LocalSettingsAdjustingControl.current
+    val isTwoColumn = LocalSettingsTwoColumnMode.current
     val secondaryAccent = LocalSecondaryAccentColor.current
     val clamped = value.coerceIn(0f, 1f)
     val isMuted = clamped <= 0.005f
@@ -1326,7 +1357,7 @@ fun ConsoleSliderRow(
 
     ConsoleFocusRowShell(
         isFocused = isFocused,
-        accent = accent,
+        accent = if (isAdjusting) InfinityColors.ActiveSelectionPaleYellow else accent,
         bringIntoViewOnFocus = bringIntoViewOnFocus,
         onClick = onToggleMute,
         modifier = modifier.semantics {
@@ -1343,15 +1374,15 @@ fun ConsoleSliderRow(
                     vertical = UiTokens.SettingsItemVerticalPadding
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (leadingIcon != null) {
                 InfinityIconBadge(
                     icon = leadingIcon,
                     accent = accent,
                     isFocused = isFocused,
-                    size = 32.dp,
-                    iconSize = 16.dp,
+                    size = 30.dp,
+                    iconSize = 15.dp,
                     shape = RoundedCornerShape(9.dp)
                 )
             }
@@ -1375,9 +1406,15 @@ fun ConsoleSliderRow(
                 }
             }
 
-            if (isFocused) {
+            if (isAdjusting) {
                 ConsoleActionBadge(
-                    text = "$resolvedConfirmGlyph ${if (isMuted) "Unmute" else "Mute"}",
+                    text = "◄ ► • $resolvedConfirmGlyph Done",
+                    accent = InfinityColors.ActiveSelectionPaleYellow,
+                    solid = true
+                )
+            } else if (isFocused) {
+                ConsoleActionBadge(
+                    text = if (isTwoColumn) "$resolvedConfirmGlyph Adjust" else "$resolvedConfirmGlyph ${if (isMuted) "Unmute" else "Mute"}",
                     accent = accent,
                     solid = false
                 )
@@ -1385,12 +1422,23 @@ fun ConsoleSliderRow(
 
             Surface(
                 shape = RoundedCornerShape(9.dp),
-                color = if (isFocused) InfinityColors.ObsidianBase.copy(alpha = 0.92f) else InfinityColors.GlassSurfaceTop,
-                border = BorderStroke(1.dp, if (isFocused) accent else InfinityColors.BorderSubtle)
+                color = when {
+                    isAdjusting -> InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.20f)
+                    isFocused -> InfinityColors.ObsidianBase.copy(alpha = 0.92f)
+                    else -> InfinityColors.GlassSurfaceTop
+                },
+                border = BorderStroke(
+                    width = if (isAdjusting) 1.6.dp else 1.dp,
+                    color = when {
+                        isAdjusting -> InfinityColors.ActiveSelectionPaleYellow
+                        isFocused -> accent
+                        else -> InfinityColors.BorderSubtle
+                    }
+                )
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
                 ) {
                     IconButton(
@@ -1400,20 +1448,20 @@ fun ConsoleSliderRow(
                             InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_LEFT)
                         },
                         modifier = Modifier
-                            .size(26.dp)
+                            .size(24.dp)
                             .focusProperties { canFocus = false }
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                             contentDescription = "Decrease $title",
-                            tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                            tint = if (isAdjusting) InfinityColors.ActiveSelectionPaleYellow else if (isFocused) accent else InfinityColors.TextSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
 
                     Box(
                         modifier = Modifier
-                            .width(106.dp)
+                            .width(if (isTwoColumn) 74.dp else 106.dp)
                             .height(28.dp)
                             .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1) }
                             .pointerInput(title) {

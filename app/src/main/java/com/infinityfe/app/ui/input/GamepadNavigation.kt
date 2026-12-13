@@ -949,8 +949,48 @@ fun handleSettingsGamepadAction(
         coord.selectedSettingsSubcategory != null -> {
             val isGrid = coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS ||
                 coord.settingsGridPositions != null
-            val gridColumns = if (coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS) 2 else 3
-            if (isGrid) {
+            val gridColumns = if (coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS) 2 else 2
+            val isTwoColumnGrid = coord.settingsGridPositions?.values?.any { it.second > 0 } == true ||
+                coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS
+            val focusedKind = coord.focusedSettingsItemMeta?.kind
+
+            if (coord.isAdjustingSettingsControl) {
+                when (action) {
+                    GamepadAction.LEFT -> {
+                        coordinator.stepFocusedSettingsItem(-1)
+                        true
+                    }
+                    GamepadAction.RIGHT -> {
+                        coordinator.stepFocusedSettingsItem(1)
+                        true
+                    }
+                    GamepadAction.CONFIRM,
+                    GamepadAction.BACK -> {
+                        coordinator.setAdjustingSettingsControl(false)
+                        true
+                    }
+                    GamepadAction.UP -> {
+                        coordinator.setAdjustingSettingsControl(false)
+                        if (isGrid) coordinator.moveSettingsGridFocus(-1, 0, columns = gridColumns)
+                        else coordinator.moveSettingsDetailFocus(-1)
+                        true
+                    }
+                    GamepadAction.DOWN -> {
+                        coordinator.setAdjustingSettingsControl(false)
+                        if (isGrid) coordinator.moveSettingsGridFocus(1, 0, columns = gridColumns)
+                        else coordinator.moveSettingsDetailFocus(1)
+                        true
+                    }
+                    GamepadAction.FAVORITE -> {
+                        coordinator.activateFocusedSettingsItem()
+                        true
+                    }
+                    else -> {
+                        coordinator.setAdjustingSettingsControl(false)
+                        false
+                    }
+                }
+            } else if (isGrid) {
                 when (action) {
                     GamepadAction.UP -> {
                         coordinator.moveSettingsGridFocus(-1, 0, columns = gridColumns)
@@ -969,7 +1009,11 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.CONFIRM -> {
-                        coordinator.activateFocusedSettingsItem()
+                        if (isTwoColumnGrid && focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                            coordinator.setAdjustingSettingsControl(true)
+                        } else {
+                            coordinator.activateFocusedSettingsItem()
+                        }
                         true
                     }
                     GamepadAction.FAVORITE -> {
@@ -1232,13 +1276,151 @@ class KeyHoldRepeatTracker {
     }
 }
 
+/**
+ * Process-wide or injected analog/digital trigger debounce gate for LT/RT (L2/R2) page switching.
+ *
+ * Prevents double-skipping caused by controllers that emit both an analog trigger axis and a
+ * digital L2/R2 key click, or by dual-screen hosts (`MainActivity` + `SecondaryDisplayActivity`)
+ * receiving interleaved events during focus transitions:
+ * - Analog pull triggers at >= 65% (`pressThreshold = 0.65f`)
+ * - Re-arms ONLY after BOTH analog axis drops <= 15% (`releaseThreshold = 0.15f`) AND digital key is UP
+ * - Enforces a shared 400ms cooldown (`cooldownMs = 400L`) across analog and digital paths
+ * - Unrelated stick/hat packets (`leftTrigger == 0f`) never clear an engaged digital L2/R2 latch
+ */
+class SharedTriggerDebounceGate(
+    val pressThreshold: Float = DEFAULT_PRESS_THRESHOLD,
+    val releaseThreshold: Float = DEFAULT_RELEASE_THRESHOLD,
+    val cooldownMs: Long = DEFAULT_COOLDOWN_MS
+) {
+    companion object {
+        const val DEFAULT_PRESS_THRESHOLD = 0.65f
+        const val DEFAULT_RELEASE_THRESHOLD = 0.15f
+        const val DEFAULT_COOLDOWN_MS = 400L
+        private const val NEVER_FIRED = -100_000L
+
+        val Global = SharedTriggerDebounceGate()
+    }
+
+    private var leftAxisEngaged: Boolean = false
+    private var rightAxisEngaged: Boolean = false
+    private var leftDigitalEngaged: Boolean = false
+    private var rightDigitalEngaged: Boolean = false
+    private var leftLatched: Boolean = false
+    private var rightLatched: Boolean = false
+    private var lastLeftFiredMs: Long = NEVER_FIRED
+    private var lastRightFiredMs: Long = NEVER_FIRED
+
+    @Synchronized
+    fun reset() {
+        leftAxisEngaged = false
+        rightAxisEngaged = false
+        leftDigitalEngaged = false
+        rightDigitalEngaged = false
+        leftLatched = false
+        rightLatched = false
+        lastLeftFiredMs = NEVER_FIRED
+        lastRightFiredMs = NEVER_FIRED
+    }
+
+    @Synchronized
+    fun onAnalogAxes(leftTrigger: Float, rightTrigger: Float, nowMs: Long): GamepadAction? {
+        if (leftTrigger <= releaseThreshold) {
+            leftAxisEngaged = false
+            if (!leftDigitalEngaged) {
+                leftLatched = false
+            }
+        }
+        if (rightTrigger <= releaseThreshold) {
+            rightAxisEngaged = false
+            if (!rightDigitalEngaged) {
+                rightLatched = false
+            }
+        }
+
+        if (leftTrigger >= pressThreshold) {
+            leftAxisEngaged = true
+            if (!leftLatched && !isInCooldown(nowMs, lastLeftFiredMs)) {
+                leftLatched = true
+                lastLeftFiredMs = nowMs
+                return GamepadAction.PREV_SECTION
+            }
+        }
+
+        if (rightTrigger >= pressThreshold) {
+            rightAxisEngaged = true
+            if (!rightLatched && !isInCooldown(nowMs, lastRightFiredMs)) {
+                rightLatched = true
+                lastRightFiredMs = nowMs
+                return GamepadAction.NEXT_SECTION
+            }
+        }
+        return null
+    }
+
+    @Synchronized
+    fun onDigitalTriggerDown(action: GamepadAction, repeatCount: Int, nowMs: Long): Boolean {
+        if (repeatCount > 0) return false
+        return when (action) {
+            GamepadAction.PREV_SECTION -> {
+                leftDigitalEngaged = true
+                if (leftLatched || isInCooldown(nowMs, lastLeftFiredMs)) {
+                    false
+                } else {
+                    leftLatched = true
+                    lastLeftFiredMs = nowMs
+                    true
+                }
+            }
+            GamepadAction.NEXT_SECTION -> {
+                rightDigitalEngaged = true
+                if (rightLatched || isInCooldown(nowMs, lastRightFiredMs)) {
+                    false
+                } else {
+                    rightLatched = true
+                    lastRightFiredMs = nowMs
+                    true
+                }
+            }
+            else -> true
+        }
+    }
+
+    @Synchronized
+    fun onDigitalTriggerUp(keyCode: Int) {
+        when (keyCode) {
+            KeyEvent.KEYCODE_BUTTON_L2 -> {
+                leftDigitalEngaged = false
+                if (!leftAxisEngaged) {
+                    leftLatched = false
+                }
+            }
+            KeyEvent.KEYCODE_BUTTON_R2 -> {
+                rightDigitalEngaged = false
+                if (!rightAxisEngaged) {
+                    rightLatched = false
+                }
+            }
+        }
+    }
+
+    private fun isInCooldown(nowMs: Long, lastFiredMs: Long): Boolean {
+        val elapsed = nowMs - lastFiredMs
+        return elapsed in 0L until cooldownMs
+    }
+}
+
 class AnalogStickRepeater(
     private var threshold: Float = 0.55f,
     private val repeatIntervalMs: Long = 180L,
-    private val triggerPressThreshold: Float = 0.50f,
-    private val triggerReleaseThreshold: Float = 0.20f,
-    private val triggerDedupWindowMs: Long = 250L,
-    private val useProgressiveAcceleration: Boolean = true
+    triggerPressThreshold: Float = SharedTriggerDebounceGate.DEFAULT_PRESS_THRESHOLD,
+    triggerReleaseThreshold: Float = SharedTriggerDebounceGate.DEFAULT_RELEASE_THRESHOLD,
+    triggerDedupWindowMs: Long = SharedTriggerDebounceGate.DEFAULT_COOLDOWN_MS,
+    private val useProgressiveAcceleration: Boolean = true,
+    private val triggerGate: SharedTriggerDebounceGate = SharedTriggerDebounceGate(
+        pressThreshold = triggerPressThreshold,
+        releaseThreshold = triggerReleaseThreshold,
+        cooldownMs = triggerDedupWindowMs
+    )
 ) {
     init {
         threshold = threshold.coerceIn(MIN_DEADZONE, MAX_DEADZONE)
@@ -1253,22 +1435,11 @@ class AnalogStickRepeater(
     companion object {
         const val MIN_DEADZONE = 0.20f
         const val MAX_DEADZONE = 0.85f
-        private const val NEVER_FIRED = -100_000L
     }
 
     private var lastAction: GamepadAction? = null
     private var lastTriggerMs: Long = 0L
     private var repeatStep: Int = 0
-
-    // Single-pull trigger state tracking with axis hysteresis & digital key synchronization
-    private var leftTriggerEngaged: Boolean = false
-    private var rightTriggerEngaged: Boolean = false
-    private var leftAxisEngaged: Boolean = false
-    private var rightAxisEngaged: Boolean = false
-    private var leftDigitalEngaged: Boolean = false
-    private var rightDigitalEngaged: Boolean = false
-    private var lastLeftTriggerFiredMs: Long = NEVER_FIRED
-    private var lastRightTriggerFiredMs: Long = NEVER_FIRED
 
     fun activeDirectionAction(): GamepadAction? = lastAction
 
@@ -1278,14 +1449,7 @@ class AnalogStickRepeater(
     }
 
     fun resetTriggers() {
-        leftTriggerEngaged = false
-        rightTriggerEngaged = false
-        leftAxisEngaged = false
-        rightAxisEngaged = false
-        leftDigitalEngaged = false
-        rightDigitalEngaged = false
-        lastLeftTriggerFiredMs = NEVER_FIRED
-        lastRightTriggerFiredMs = NEVER_FIRED
+        triggerGate.reset()
     }
 
     fun onMotionEvent(event: MotionEvent, nowMs: Long = android.os.SystemClock.uptimeMillis()): GamepadAction? {
@@ -1329,35 +1493,13 @@ class AnalogStickRepeater(
         rightTrigger: Float = 0f,
         nowMs: Long = android.os.SystemClock.uptimeMillis()
     ): GamepadAction? {
-        // 1. Analog axis release hysteresis
-        if (leftTrigger <= triggerReleaseThreshold) {
-            leftAxisEngaged = false
-            leftTriggerEngaged = false
-            leftDigitalEngaged = false
-        }
-        if (rightTrigger <= triggerReleaseThreshold) {
-            rightAxisEngaged = false
-            rightTriggerEngaged = false
-            rightDigitalEngaged = false
-        }
-
-        // 2. Analog trigger press with single-pull lock
-        if (leftTrigger >= triggerPressThreshold) {
-            leftAxisEngaged = true
-            if (!leftTriggerEngaged && (nowMs - lastLeftTriggerFiredMs >= triggerDedupWindowMs)) {
-                leftTriggerEngaged = true
-                lastLeftTriggerFiredMs = nowMs
-                return GamepadAction.PREV_SECTION
-            }
-        }
-
-        if (rightTrigger >= triggerPressThreshold) {
-            rightAxisEngaged = true
-            if (!rightTriggerEngaged && (nowMs - lastRightTriggerFiredMs >= triggerDedupWindowMs)) {
-                rightTriggerEngaged = true
-                lastRightTriggerFiredMs = nowMs
-                return GamepadAction.NEXT_SECTION
-            }
+        val triggerAction = triggerGate.onAnalogAxes(
+            leftTrigger = leftTrigger,
+            rightTrigger = rightTrigger,
+            nowMs = nowMs
+        )
+        if (triggerAction != null) {
+            return triggerAction
         }
 
         val x = if (kotlin.math.abs(hatX) > kotlin.math.abs(stickX)) hatX else stickX
@@ -1422,47 +1564,15 @@ class AnalogStickRepeater(
         repeatCount: Int = 0,
         nowMs: Long = android.os.SystemClock.uptimeMillis()
     ): Boolean {
-        if (repeatCount > 0) return false
-        return when (action) {
-            GamepadAction.PREV_SECTION -> {
-                leftDigitalEngaged = true
-                if (leftTriggerEngaged || (nowMs - lastLeftTriggerFiredMs in 0L until triggerDedupWindowMs)) {
-                    false
-                } else {
-                    leftTriggerEngaged = true
-                    lastLeftTriggerFiredMs = nowMs
-                    true
-                }
-            }
-            GamepadAction.NEXT_SECTION -> {
-                rightDigitalEngaged = true
-                if (rightTriggerEngaged || (nowMs - lastRightTriggerFiredMs in 0L until triggerDedupWindowMs)) {
-                    false
-                } else {
-                    rightTriggerEngaged = true
-                    lastRightTriggerFiredMs = nowMs
-                    true
-                }
-            }
-            else -> true
-        }
+        return triggerGate.onDigitalTriggerDown(
+            action = action,
+            repeatCount = repeatCount,
+            nowMs = nowMs
+        )
     }
 
     fun onDigitalTriggerUp(keyCode: Int) {
-        when (keyCode) {
-            KeyEvent.KEYCODE_BUTTON_L2 -> {
-                leftDigitalEngaged = false
-                if (!leftAxisEngaged) {
-                    leftTriggerEngaged = false
-                }
-            }
-            KeyEvent.KEYCODE_BUTTON_R2 -> {
-                rightDigitalEngaged = false
-                if (!rightAxisEngaged) {
-                    rightTriggerEngaged = false
-                }
-            }
-        }
+        triggerGate.onDigitalTriggerUp(keyCode)
     }
 }
 

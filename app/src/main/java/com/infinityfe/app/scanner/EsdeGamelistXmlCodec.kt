@@ -46,6 +46,9 @@ object EsdeGamelistXmlCodec {
                 val normalized = if (r > 1f) (r / 5f).coerceIn(0f, 1f) else r.coerceIn(0f, 1f)
                 sb.append("    <rating>").append("%.2f".format(java.util.Locale.US, normalized)).append("</rating>\n")
             }
+            game.ageRating?.takeIf { it.isNotBlank() }?.let {
+                sb.append("    <ageRating>").append(escapeXml(it)).append("</ageRating>\n")
+            }
             if (game.isFavorite) {
                 sb.append("    <favorite>true</favorite>\n")
             }

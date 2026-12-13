@@ -273,7 +273,7 @@ fun LocalLibraryHeaderBar(
             contentAlignment = Alignment.TopEnd
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onOpenSurpriseMe != null) {
@@ -346,20 +346,18 @@ fun LocalLibraryHeaderBar(
             )
             .testTag("local_library_header_bar")
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
                     horizontal = horizontalPadding,
                     vertical = UiTokens.LibrarySubHeaderVerticalPadding
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing)
+                )
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.align(Alignment.CenterStart)
             ) {
                 if (!isAtRoot && !isControllerMode) {
                     ConsoleOsActionButton(
@@ -384,9 +382,7 @@ fun LocalLibraryHeaderBar(
                             kind = stylizedConsoleKind,
                             accentHint = accentColor,
                             compact = compact,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .testTag("library_header_title")
+                            modifier = Modifier.testTag("library_header_title")
                         )
                     } else {
                         Text(
@@ -396,9 +392,7 @@ fun LocalLibraryHeaderBar(
                             color = InfinityColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .testTag("library_header_title")
+                            modifier = Modifier.testTag("library_header_title")
                         )
                     }
 
@@ -410,23 +404,24 @@ fun LocalLibraryHeaderBar(
                         )
                     }
                 }
+            }
 
-                if (filterContent != null && !isSearchOpen) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 4.dp),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        filterContent()
-                    }
+            if (filterContent != null && !isSearchOpen) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = if (showInlineTitle) 96.dp else 72.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    filterContent()
                 }
             }
 
             // Far-Right: Status Filter -> A-Z [R3] -> Surprise Me -> View-Switch [X] -> Sort [L3] -> Search [Y]
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.align(Alignment.CenterEnd)
             ) {
                 if (onCycleCompletionFilter != null) {
                     val filterActive = !activeCompletionFilterLabel.isNullOrBlank()

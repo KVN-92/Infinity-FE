@@ -251,7 +251,8 @@ enum class ParentalPinPurpose {
     ENTER_CHILD_HANDOFF,
     EXIT_CHILD_MODE,
     EXTEND_TIME_LOCK,
-    UNLOCK_SETTINGS
+    UNLOCK_SETTINGS,
+    UNLOCK_KID_LAUNCH_ERROR_FIX
 }
 
 data class ParentalPinModalRequest(
@@ -337,6 +338,8 @@ data class DualScreenUiState(
     val rememberedDetailIndexByCategory: Map<SettingsCategory, Int> = emptyMap(),
     val rememberedDetailIndexBySubcategory: Map<SettingsSubcategory, Int> = emptyMap(),
     val settingsGridPositions: Map<Int, Pair<Int, Int>>? = null,
+    val settingsGridAllowCrossRowColumnJump: Boolean = false,
+    val isAdjustingSettingsControl: Boolean = false,
     val activeTextEditId: String? = null,
     val textEditCloseNonce: Int = 0,
     val pageSearchBarFocused: Boolean = false,
@@ -356,13 +359,18 @@ data class DualScreenUiState(
     val overlayModalLastAction: ModalGamepadCommand? = null,
     val selectedDownloadTab: DownloadsFilterTab = DownloadsFilterTab.ALL,
     val selectedDownloadId: Long? = null,
+    val selectedScrapeGameId: Long? = null,
     val downloadsActionFocusIndex: Int? = null,
+    val pendingCompletedDownloadDeleteId: Long? = null,
+    val pendingCompletedDownloadDeleteFocusIndex: Int = 0,
     val activeSession: ActiveGameSession? = null,
     val suspendedSession: SuspendedEmulatorSession? = null,
     val launchFallback: LaunchFallbackState? = null,
     val launchFallbackFocusIndex: Int = 0,
+    val kidErrorParentFixAuthorized: Boolean = false,
     val gameSwitchPrompt: GameSwitchPromptState? = null,
     val gameSwitchPromptFocusIndex: Int = 2,
+    val screenModeTransitionTarget: com.infinityfe.app.data.prefs.ScreenMode? = null,
     val childModeLocked: Boolean = false,
     val kidShelfTab: KidShelfTab = KidShelfTab.ALL_GAMES,
     val kidBrowseMode: KidBrowseMode = KidBrowseMode.BIG_GRID_3X2,

@@ -212,9 +212,9 @@ class GamepadNavigationTest {
 
     @Test
     fun analogLtRtTriggersUseHysteresisNoRepeatAndDeduplicateDigitalTriggers() {
-        val repeater = AnalogStickRepeater()
+        val repeater = AnalogStickRepeater(triggerGate = SharedTriggerDebounceGate())
 
-        // Pulling LT emits PREV_SECTION once
+        // Pulling LT >= 0.65f emits PREV_SECTION once
         assertEquals(
             GamepadAction.PREV_SECTION,
             repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.8f, rightTrigger = 0f, nowMs = 100L)
@@ -223,20 +223,21 @@ class GamepadNavigationTest {
         assertNull(
             repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.9f, rightTrigger = 0f, nowMs = 350L)
         )
-        // Digital L2 arriving within 250ms of analog LT is deduplicated
+        // Digital L2 arriving while LT is latched/in 400ms cooldown is deduplicated
         assertFalse(repeater.shouldAcceptDigitalTrigger(GamepadAction.PREV_SECTION, nowMs = 200L))
-        // Still inside hysteresis zone (> 0.25f): does not reset pressed latch
+        // Still inside hysteresis zone (> 0.15f): does not reset pressed latch
         assertNull(
             repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.30f, rightTrigger = 0f, nowMs = 400L)
         )
-        // Releasing LT <= 0.25f resets latch
+        // Releasing both digital L2 key AND analog LT <= 0.15f resets latch
+        repeater.onDigitalTriggerUp(android.view.KeyEvent.KEYCODE_BUTTON_L2)
         assertNull(
             repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.10f, rightTrigger = 0f, nowMs = 450L)
         )
-        // Pulling LT again fires once more
+        // Pulling LT again past 400ms cooldown (100 + 400 = 500) fires once more
         assertEquals(
             GamepadAction.PREV_SECTION,
-            repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.75f, rightTrigger = 0f, nowMs = 500L)
+            repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0.75f, rightTrigger = 0f, nowMs = 550L)
         )
 
         // Reverse direction: digital R2 accepted at t=1000ms suppresses analog RT at t=1100ms
@@ -244,13 +245,14 @@ class GamepadNavigationTest {
         assertNull(
             repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0f, rightTrigger = 0.85f, nowMs = 1100L)
         )
-        // Releasing and pulling RT past 250ms window emits NEXT_SECTION
+        // Releasing both digital R2 and analog RT and pulling past 400ms cooldown emits NEXT_SECTION
+        repeater.onDigitalTriggerUp(android.view.KeyEvent.KEYCODE_BUTTON_R2)
         assertNull(
             repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0f, rightTrigger = 0.0f, nowMs = 1200L)
         )
         assertEquals(
             GamepadAction.NEXT_SECTION,
-            repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0f, rightTrigger = 0.9f, nowMs = 1300L)
+            repeater.evaluateAxes(0f, 0f, 0f, 0f, leftTrigger = 0f, rightTrigger = 0.9f, nowMs = 1450L)
         )
     }
 

@@ -272,6 +272,17 @@ internal fun InfinityViewModel.retryDownloadImpl(downloadId: Long) {
     )
 }
 
+internal fun InfinityViewModel.resumeDownloadImpl(downloadId: Long) {
+    val state = uiState.value
+    downloadManager.resumeDownload(
+        downloadId = downloadId,
+        authHeader = state.rommState.authHeader,
+        settings = state.settings,
+        platforms = state.platforms.map { it.platform }
+    )
+    coordinator.postStatus("Resuming download...")
+}
+
 internal fun InfinityViewModel.loginRetroAchievementsImpl(username: String, webApiKey: String) {
     if (!uiState.value.settings.onboardingComplete) {
         coordinator.markWizardStepEdited(6)

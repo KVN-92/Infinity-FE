@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -36,7 +37,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -49,6 +52,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 enum class DownloadStatus {
     QUEUED,
     DOWNLOADING,
+    PAUSED,
     COMPLETED,
     FAILED,
     CANCELLED
@@ -98,6 +102,9 @@ class RomDownloadManager(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val concurrencySemaphore = Semaphore(2)
     private val activeJobs = ConcurrentHashMap<Long, Job>()
+    private val activeCalls = ConcurrentHashMap<Long, Call>()
+    private val pausedIds = ConcurrentHashMap.newKeySet<Long>()
+    private val cancelledIds = ConcurrentHashMap.newKeySet<Long>()
     private val isQueueDraining = AtomicBoolean(false)
     private val queueWakeup = Channel<Unit>(Channel.CONFLATED)
 
@@ -141,6 +148,9 @@ class RomDownloadManager(
     ): Long {
         val existingActive = downloadDao.getActiveByRomId(rom.id)
         if (existingActive != null) {
+            if (existingActive.status == DownloadStatus.PAUSED.name) {
+                resumeDownload(existingActive.id, authHeader, settings, platforms)
+            }
             return existingActive.id
         }
 
@@ -198,17 +208,59 @@ class RomDownloadManager(
         return downloadId
     }
 
+    fun pauseDownload(downloadId: Long) {
+        pausedIds.add(downloadId)
+        cancelledIds.remove(downloadId)
+        activeCalls.remove(downloadId)?.cancel()
+        activeJobs.remove(downloadId)?.cancel()
+        scope.launch {
+            val live = liveMetrics.value[downloadId]
+            clearMetrics(downloadId)
+            val current = downloadDao.getById(downloadId) ?: return@launch
+            if (current.status in listOf(DownloadStatus.QUEUED.name, DownloadStatus.DOWNLOADING.name)) {
+                val partLen = current.destinationPath
+                    .takeIf { it.isNotBlank() && !it.startsWith("content://") }
+                    ?.let { runCatching { File("$it.part").takeIf { f -> f.isFile }?.length() }.getOrNull() }
+                    ?: 0L
+                val savedBytes = maxOf(partLen, live?.downloadedBytes ?: 0L, current.downloadedBytes)
+                val totalBytes = maxOf(live?.totalBytes ?: 0L, current.totalBytes, savedBytes)
+                downloadDao.updateProgress(downloadId, savedBytes, totalBytes, DownloadStatus.PAUSED.name)
+                downloadDao.updateStatus(downloadId, DownloadStatus.PAUSED.name, null)
+            }
+            queueWakeup.trySend(Unit)
+        }
+    }
+
+    fun resumeDownload(
+        downloadId: Long,
+        authHeader: String?,
+        settings: AppSettings,
+        platforms: List<PlatformEntity>
+    ) {
+        pausedIds.remove(downloadId)
+        cancelledIds.remove(downloadId)
+        retryDownload(downloadId, authHeader, settings, platforms)
+    }
+
     fun cancelDownload(downloadId: Long) {
+        pausedIds.remove(downloadId)
+        cancelledIds.add(downloadId)
+        activeCalls.remove(downloadId)?.cancel()
         activeJobs.remove(downloadId)?.cancel()
         scope.launch {
             clearMetrics(downloadId)
             val current = downloadDao.getById(downloadId)
-            if (current != null && current.destinationPath.isNotBlank()) {
+            if (current != null && current.destinationPath.isNotBlank() && !current.destinationPath.startsWith("content://")) {
                 runCatching { File("${current.destinationPath}.part").delete() }
             }
-            if (current != null && current.status in listOf(DownloadStatus.QUEUED.name, DownloadStatus.DOWNLOADING.name)) {
+            if (current != null && current.status in listOf(
+                    DownloadStatus.QUEUED.name,
+                    DownloadStatus.DOWNLOADING.name,
+                    DownloadStatus.PAUSED.name
+                )
+            ) {
                 downloadDao.updateProgress(downloadId, 0L, current.totalBytes, DownloadStatus.CANCELLED.name)
-                downloadDao.updateStatus(downloadId, DownloadStatus.CANCELLED.name, "Cancelled by user")
+                downloadDao.updateStatus(downloadId, DownloadStatus.CANCELLED.name, "Stopped by user")
             }
             queueWakeup.trySend(Unit)
         }
@@ -220,6 +272,8 @@ class RomDownloadManager(
         settings: AppSettings,
         platforms: List<PlatformEntity>
     ) {
+        pausedIds.remove(downloadId)
+        cancelledIds.remove(downloadId)
         scope.launch {
             val item = downloadDao.getById(downloadId) ?: return@launch
             if (item.status == DownloadStatus.DOWNLOADING.name || item.status == DownloadStatus.QUEUED.name) {
@@ -283,13 +337,44 @@ class RomDownloadManager(
         }
     }
 
-    fun deleteDownloadRecord(downloadId: Long) {
+    fun deleteDownloadRecord(downloadId: Long, deleteLocalFile: Boolean = false) {
+        pausedIds.remove(downloadId)
+        cancelledIds.add(downloadId)
+        activeCalls.remove(downloadId)?.cancel()
         activeJobs.remove(downloadId)?.cancel()
         scope.launch {
             clearMetrics(downloadId)
             val existing = downloadDao.getById(downloadId)
-            if (existing != null && existing.destinationPath.isNotBlank()) {
-                runCatching { File("${existing.destinationPath}.part").delete() }
+            if (existing != null) {
+                if (existing.destinationPath.isNotBlank() && !existing.destinationPath.startsWith("content://")) {
+                    runCatching { File("${existing.destinationPath}.part").delete() }
+                }
+                if (deleteLocalFile && existing.status == DownloadStatus.COMPLETED.name) {
+                    val linkedGame = existing.localGameId?.let { gameId ->
+                        runCatching { gameDao.getGameById(gameId) }.getOrNull()
+                    }
+                    val targets = resolveCompletedRomDeleteTargets(
+                        destinationPath = existing.destinationPath,
+                        linkedRomPath = linkedGame?.romPath,
+                        linkedRomUri = linkedGame?.romUri
+                    )
+                    targets.posixPaths.forEach { path ->
+                        runCatching {
+                            val completedFile = File(path)
+                            if (completedFile.exists() && completedFile.isFile) {
+                                completedFile.delete()
+                            }
+                        }
+                    }
+                    targets.safUris.forEach { uriStr ->
+                        runCatching {
+                            DocumentFile.fromSingleUri(context, Uri.parse(uriStr))?.delete()
+                        }
+                    }
+                    existing.localGameId?.let { gameId ->
+                        runCatching { gameDao.deleteByIds(listOf(gameId)) }
+                    }
+                }
             }
             downloadDao.deleteById(downloadId)
             queueWakeup.trySend(Unit)
@@ -434,7 +519,11 @@ class RomDownloadManager(
 
             try {
                 val entity = downloadDao.getById(downloadId) ?: return@withPermit
-                if (entity.status == DownloadStatus.CANCELLED.name) return@withPermit
+                if (entity.status == DownloadStatus.CANCELLED.name ||
+                    entity.status == DownloadStatus.PAUSED.name ||
+                    downloadId in pausedIds ||
+                    downloadId in cancelledIds
+                ) return@withPermit
 
                 downloadDao.updateStatus(downloadId, DownloadStatus.DOWNLOADING.name, null)
 
@@ -467,6 +556,9 @@ class RomDownloadManager(
                 var requestedOffset = existingPartBytes
 
                 fun openResponse(offset: Long, auth: String?): Response {
+                    if (downloadId in pausedIds || downloadId in cancelledIds) {
+                        throw CancellationException("Download paused or cancelled before request")
+                    }
                     val reqBuilder = Request.Builder().url(entity.downloadUrl).get()
                     if (!auth.isNullOrBlank()) {
                         reqBuilder.header("Authorization", auth)
@@ -474,7 +566,14 @@ class RomDownloadManager(
                     if (offset > 0L) {
                         reqBuilder.header("Range", "bytes=$offset-")
                     }
-                    return client.newCall(reqBuilder.build()).execute()
+                    val call = client.newCall(reqBuilder.build())
+                    activeCalls[downloadId] = call
+                    if (downloadId in pausedIds || downloadId in cancelledIds) {
+                        activeCalls.remove(downloadId, call)
+                        call.cancel()
+                        throw CancellationException("Download paused or cancelled")
+                    }
+                    return call.execute()
                 }
 
                 var response = openResponse(requestedOffset, activeAuthHeader)
@@ -541,7 +640,9 @@ class RomDownloadManager(
                     lastTrackedTotal = totalBytes
                     val startTimeMs = System.currentTimeMillis()
                     var lastUiUpdateMs = startTimeMs
+                    var lastUiDownloaded = initialOffset
                     var lastDbUpdateMs = startTimeMs
+                    var emittedFirstMetric = false
                     val buffer = ByteArray(64 * 1024)
 
                     when (target) {
@@ -564,9 +665,20 @@ class RomDownloadManager(
                                         lastTrackedDownloaded = downloaded
 
                                         val now = System.currentTimeMillis()
-                                        if (now - lastUiUpdateMs >= 250L) {
-                                            updateLiveMetric(downloadId, initialOffset, downloaded, totalBytes, startTimeMs, now)
+                                        if (!emittedFirstMetric || now - lastUiUpdateMs >= 250L) {
+                                            updateLiveMetric(
+                                                downloadId = downloadId,
+                                                initialOffsetBytes = initialOffset,
+                                                downloaded = downloaded,
+                                                totalBytes = totalBytes,
+                                                startTimeMs = startTimeMs,
+                                                nowMs = now,
+                                                windowDeltaBytes = downloaded - lastUiDownloaded,
+                                                windowDeltaMs = now - lastUiUpdateMs
+                                            )
                                             lastUiUpdateMs = now
+                                            lastUiDownloaded = downloaded
+                                            emittedFirstMetric = true
                                         }
                                         if (now - lastDbUpdateMs >= 1500L) {
                                             downloadDao.updateProgress(
@@ -602,9 +714,20 @@ class RomDownloadManager(
                                         lastTrackedDownloaded = downloaded
 
                                         val now = System.currentTimeMillis()
-                                        if (now - lastUiUpdateMs >= 250L) {
-                                            updateLiveMetric(downloadId, 0L, downloaded, totalBytes, startTimeMs, now)
+                                        if (!emittedFirstMetric || now - lastUiUpdateMs >= 250L) {
+                                            updateLiveMetric(
+                                                downloadId = downloadId,
+                                                initialOffsetBytes = 0L,
+                                                downloaded = downloaded,
+                                                totalBytes = totalBytes,
+                                                startTimeMs = startTimeMs,
+                                                nowMs = now,
+                                                windowDeltaBytes = downloaded - lastUiDownloaded,
+                                                windowDeltaMs = now - lastUiUpdateMs
+                                            )
                                             lastUiUpdateMs = now
+                                            lastUiDownloaded = downloaded
+                                            emittedFirstMetric = true
                                         }
                                         if (now - lastDbUpdateMs >= 1500L) {
                                             downloadDao.updateProgress(
@@ -654,18 +777,25 @@ class RomDownloadManager(
                     )
                 }
             } catch (ce: CancellationException) {
-                clearMetrics(downloadId)
-                val current = downloadDao.getById(downloadId)
-                if (current != null && current.status == DownloadStatus.DOWNLOADING.name) {
-                    downloadDao.updateProgress(
-                        downloadId,
-                        lastTrackedDownloaded.coerceAtLeast(current.downloadedBytes),
-                        lastTrackedTotal.coerceAtLeast(current.totalBytes),
-                        DownloadStatus.QUEUED.name
+                withContext(NonCancellable) {
+                    commitCancelledOrPausedState(
+                        downloadId = downloadId,
+                        lastTrackedDownloaded = lastTrackedDownloaded,
+                        lastTrackedTotal = lastTrackedTotal
                     )
                 }
                 throw ce
             } catch (t: Throwable) {
+                if (downloadId in pausedIds || downloadId in cancelledIds) {
+                    withContext(NonCancellable) {
+                        commitCancelledOrPausedState(
+                            downloadId = downloadId,
+                            lastTrackedDownloaded = lastTrackedDownloaded,
+                            lastTrackedTotal = lastTrackedTotal
+                        )
+                    }
+                    return@withPermit
+                }
                 val errMsg = t.localizedMessage ?: t.javaClass.simpleName
                 diagnostics?.error(
                     category = LogCategory.DOWNLOAD,
@@ -675,7 +805,7 @@ class RomDownloadManager(
                 clearMetrics(downloadId)
                 val current = downloadDao.getById(downloadId)
                 val savedBytes = current?.destinationPath
-                    ?.takeIf { it.isNotBlank() }
+                    ?.takeIf { it.isNotBlank() && !it.startsWith("content://") }
                     ?.let { runCatching { File("$it.part").takeIf { f -> f.isFile }?.length() }.getOrNull() }
                     ?: lastTrackedDownloaded
                 downloadDao.updateProgress(
@@ -690,8 +820,35 @@ class RomDownloadManager(
                     errMsg
                 )
             } finally {
+                activeCalls.remove(downloadId)
                 activeJobs.remove(downloadId)
                 queueWakeup.trySend(Unit)
+            }
+        }
+    }
+
+    private suspend fun commitCancelledOrPausedState(
+        downloadId: Long,
+        lastTrackedDownloaded: Long,
+        lastTrackedTotal: Long
+    ) {
+        clearMetrics(downloadId)
+        val wasPaused = pausedIds.remove(downloadId)
+        val wasCancelled = cancelledIds.remove(downloadId)
+        val current = downloadDao.getById(downloadId) ?: return
+        val partBytes = current.destinationPath
+            .takeIf { it.isNotBlank() && !it.startsWith("content://") }
+            ?.let { runCatching { File("$it.part").takeIf { f -> f.isFile }?.length() }.getOrNull() }
+            ?: 0L
+        val savedBytes = maxOf(partBytes, lastTrackedDownloaded, current.downloadedBytes)
+        val savedTotal = maxOf(lastTrackedTotal, current.totalBytes, savedBytes)
+        when {
+            wasPaused || current.status == DownloadStatus.PAUSED.name -> {
+                downloadDao.updateProgress(downloadId, savedBytes, savedTotal, DownloadStatus.PAUSED.name)
+            }
+            wasCancelled || current.status == DownloadStatus.CANCELLED.name -> Unit
+            current.status == DownloadStatus.DOWNLOADING.name -> {
+                downloadDao.updateProgress(downloadId, savedBytes, savedTotal, DownloadStatus.QUEUED.name)
             }
         }
     }
@@ -864,21 +1021,36 @@ class RomDownloadManager(
         downloaded: Long,
         totalBytes: Long,
         startTimeMs: Long,
-        nowMs: Long
+        nowMs: Long,
+        windowDeltaBytes: Long = 0L,
+        windowDeltaMs: Long = 0L
     ) {
         val effectiveTotal = totalBytes.coerceAtLeast(downloaded)
-        val (bps, eta) = DownloadResumePolicy.computeSessionRateAndEta(
+        val (sessionBps, sessionEta) = DownloadResumePolicy.computeSessionRateAndEta(
             transferredThisSession = downloaded - initialOffsetBytes,
             currentTotalDownloaded = downloaded,
             totalBytes = effectiveTotal,
             elapsedMs = nowMs - startTimeMs
         )
+        val prevBps = liveMetrics.value[downloadId]?.bytesPerSecond ?: 0L
+        val instantBps = if (windowDeltaBytes > 0L && windowDeltaMs >= 100L) {
+            ((windowDeltaBytes.toDouble() / (windowDeltaMs.toDouble() / 1000.0))).toLong().coerceAtLeast(1L)
+        } else {
+            sessionBps
+        }
+        val blendedBps = when {
+            prevBps > 0L && instantBps > 0L -> ((prevBps * 0.45) + (instantBps * 0.55)).toLong().coerceAtLeast(1L)
+            instantBps > 0L -> instantBps
+            else -> sessionBps
+        }
+        val remaining = (effectiveTotal - downloaded).coerceAtLeast(0L)
+        val effectiveEta = if (effectiveTotal > 0L && blendedBps > 0L) remaining / blendedBps else sessionEta
         liveMetrics.value = liveMetrics.value + (
             downloadId to TransferProgress(
                 downloadedBytes = downloaded,
                 totalBytes = effectiveTotal,
-                bytesPerSecond = bps,
-                etaSeconds = eta
+                bytesPerSecond = blendedBps,
+                etaSeconds = effectiveEta
             )
         )
     }
@@ -909,4 +1081,31 @@ fun resolveRommDownloadRoot(settings: AppSettings): Pair<String?, String?> {
         settings.romRootPath to settings.romRootTreeUri
     }
 }
+
+internal data class CompletedRomDeleteTargets(
+    val posixPaths: Set<String>,
+    val safUris: Set<String>
+)
+
+internal fun resolveCompletedRomDeleteTargets(
+    destinationPath: String,
+    linkedRomPath: String?,
+    linkedRomUri: String?
+): CompletedRomDeleteTargets {
+    val posix = LinkedHashSet<String>()
+    val saf = LinkedHashSet<String>()
+    listOfNotNull(
+        destinationPath.trim().takeIf { it.isNotEmpty() },
+        linkedRomPath?.trim()?.takeIf { it.isNotEmpty() },
+        linkedRomUri?.trim()?.takeIf { it.isNotEmpty() }
+    ).forEach { candidate ->
+        if (candidate.startsWith("content://", ignoreCase = true)) {
+            saf.add(candidate)
+        } else {
+            posix.add(candidate)
+        }
+    }
+    return CompletedRomDeleteTargets(posixPaths = posix, safUris = saf)
+}
+
 

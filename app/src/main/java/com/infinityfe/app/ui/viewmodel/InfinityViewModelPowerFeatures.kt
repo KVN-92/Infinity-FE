@@ -1280,7 +1280,8 @@ fun InfinityViewModel.submitParentalPin(pin: String) {
             ParentalPinPurpose.ENTER_CHILD_HANDOFF,
             ParentalPinPurpose.EXIT_CHILD_MODE,
             ParentalPinPurpose.EXTEND_TIME_LOCK,
-            ParentalPinPurpose.UNLOCK_SETTINGS -> {
+            ParentalPinPurpose.UNLOCK_SETTINGS,
+            ParentalPinPurpose.UNLOCK_KID_LAUNCH_ERROR_FIX -> {
                 when (val outcome = settingsRepo.verifyParentPin(pin)) {
                     is PinVerifyOutcome.Success -> {
                         coordinator.setPinModalRequest(null)
@@ -1304,6 +1305,10 @@ fun InfinityViewModel.submitParentalPin(pin: String) {
                             ParentalPinPurpose.UNLOCK_SETTINGS -> {
                                 coordinator.setActiveOverlayModal("child_handoff_modal")
                             }
+                            ParentalPinPurpose.UNLOCK_KID_LAUNCH_ERROR_FIX -> {
+                                coordinator.setKidErrorParentFixAuthorized(true)
+                                coordinator.postStatus("Parent troubleshooting unlocked")
+                            }
                             else -> Unit
                         }
                     }
@@ -1319,14 +1324,20 @@ fun InfinityViewModel.submitParentalPin(pin: String) {
                     }
                     PinVerifyOutcome.NoPinConfigured -> {
                         coordinator.setPinModalRequest(null)
-                        if (req.purpose == ParentalPinPurpose.EXIT_CHILD_MODE) {
-                            val exitingProfile = uiState.value.settings.activeChildProfile
-                            settingsRepo.setActiveChildProfileIndex(-1)
-                            coordinator.setChildModeLocked(false)
-                            launchChildPortalOverlay(
-                                enteringChildMode = false,
-                                profile = exitingProfile
-                            )
+                        when (req.purpose) {
+                            ParentalPinPurpose.EXIT_CHILD_MODE -> {
+                                val exitingProfile = uiState.value.settings.activeChildProfile
+                                settingsRepo.setActiveChildProfileIndex(-1)
+                                coordinator.setChildModeLocked(false)
+                                launchChildPortalOverlay(
+                                    enteringChildMode = false,
+                                    profile = exitingProfile
+                                )
+                            }
+                            ParentalPinPurpose.UNLOCK_KID_LAUNCH_ERROR_FIX -> {
+                                coordinator.setKidErrorParentFixAuthorized(true)
+                            }
+                            else -> Unit
                         }
                     }
                 }
@@ -1421,8 +1432,15 @@ fun InfinityViewModel.toggleGameChildAllowed(gameId: Long, profileIndex: Int) {
     if (profileIndex !in 0 until MAX_CHILD_PROFILES) return
     viewModelScope.launch {
         val game = libraryRepo.getGameById(gameId) ?: return@launch
-        val nextMask = game.childAllowedMask.toggleChildProfile(profileIndex)
-        libraryRepo.setGameChildAllowedMask(gameId, nextMask)
+        val bit = 1 shl profileIndex
+        val currentlyExplicitlyBlocked = (game.childManualBlockMask and bit) != 0
+        val currentlyAllowed = !currentlyExplicitlyBlocked &&
+            ((game.childManualAllowMask and bit) != 0 || (game.childAllowedMask and bit) != 0)
+        libraryRepo.setGameChildManualDecision(
+            game = game,
+            profileIndex = profileIndex,
+            allowed = !currentlyAllowed
+        )
     }
 }
 

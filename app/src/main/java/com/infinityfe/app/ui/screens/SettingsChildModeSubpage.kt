@@ -1,37 +1,47 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddAlarm
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
+import androidx.compose.material.icons.rounded.AddAlarm
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,15 +50,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.infinityfe.app.data.prefs.CHILD_PROFILE_COLOR_SWATCHES
 import com.infinityfe.app.data.prefs.ChildProfileConfig
-import com.infinityfe.app.data.prefs.ChildProfileIcon
-import com.infinityfe.app.data.prefs.KidOsWorld
+import com.infinityfe.app.data.prefs.DEFAULT_KID_MUSIC_VOLUME
+import com.infinityfe.app.data.prefs.KidAgeRatingTier
+import com.infinityfe.app.data.prefs.KidRatingAutoFillEngine
 import com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
@@ -59,6 +70,7 @@ import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
+import com.infinityfe.app.ui.components.ConsoleSliderRow
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ConsoleToggleRow
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
@@ -73,8 +85,8 @@ import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.ChildAllowlistCountsSummary
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChildAndGuestModeSubpage(
     uiState: InfinityUiState,
@@ -98,6 +110,9 @@ internal fun ChildAndGuestModeSubpage(
         Color(0xFF38BDF8)
     )
 
+    var showKidLookModal by remember(selectedTab) { mutableStateOf(false) }
+    val effectiveModalActive = modalOverlayActive || showKidLookModal
+
     val registry = remember { SettingsDetailFocusRegistry() }
     val focusScope = remember(
         registry,
@@ -105,17 +120,16 @@ internal fun ChildAndGuestModeSubpage(
         coord.settingsDetailFocused,
         coord.focusedSettingsItemIndex,
         isActivePane,
-        modalOverlayActive
+        effectiveModalActive
     ) {
         DetailFocusScope(
             registry = registry,
             isControllerMode = isControllerMode,
-            settingsDetailFocused = isActivePane && coord.settingsDetailFocused && !modalOverlayActive,
+            settingsDetailFocused = isActivePane && coord.settingsDetailFocused && !effectiveModalActive,
             focusedItemIndex = coord.focusedSettingsItemIndex
         )
     }
 
-    // Handle fallback settingsJumpNonce in case jumpSettingsDetail was triggered externally
     var handledJumpNonce by remember { mutableIntStateOf(coord.settingsJumpNonce) }
     LaunchedEffect(coord.settingsJumpNonce) {
         if (coord.settingsJumpNonce > handledJumpNonce) {
@@ -131,860 +145,459 @@ internal fun ChildAndGuestModeSubpage(
         }
     }
 
-    val scrollState = rememberScrollState()
+    val stepTabClamped: (Int) -> Unit = { delta ->
+        val moved = actions.onStepChildSettingsTabClamped(delta)
+        if (!moved) {
+            ControllerFeedback.dispatchBoundaryBump(
+                view = view,
+                hapticsEnabled = uiState.settings.hapticFeedbackEnabled,
+                audioTickEnabled = uiState.settings.uiSoundVolume > 0.005f
+            )
+        }
+    }
 
-    ConsoleScrollIndicatorsBox(
-        scrollState = scrollState,
+    // Pre-compute live Auto-Fill match count preview for the active child's tier & unrated rule
+    val selectedTier = activeProfile.resolvedAutoFillMaxRating
+    val allowUnratedGenres = activeProfile.autoFillAllowUnratedKidGenres
+    val autoFillPreviewCount = remember(
+        uiState.rawUnfilteredGames,
+        selectedTab,
+        selectedTier,
+        allowUnratedGenres
+    ) {
+        val bit = 1 shl selectedTab
+        uiState.rawUnfilteredGames.count { g ->
+            val manuallyBlocked = (g.childManualBlockMask and bit) != 0
+            val manuallyAllowed = (g.childManualAllowMask and bit) != 0
+            !manuallyBlocked && (
+                manuallyAllowed || KidRatingAutoFillEngine.matchesAutoFillRule(
+                    ageRating = g.ageRating,
+                    genre = g.genre,
+                    maxTier = selectedTier,
+                    allowUnratedKidGenres = allowUnratedGenres
+                )
+            )
+        }
+    }
+
+    val profileStatsSummary = remember(
+        uiState.childActivityLedger,
+        selectedTab,
+        activeProfile.playtimeLimitMinutes
+    ) {
+        ChildActivityStatsStore.buildProfileStatsSummary(
+            ledger = uiState.childActivityLedger,
+            profileIndex = selectedTab,
+            dailyLimitMinutes = activeProfile.playtimeLimitMinutes
+        )
+    }
+
+    DisposableEffect(isActivePane) {
+        onDispose {
+            if (isActivePane) {
+                actions.onUpdateSettingsGridPositions(null)
+            }
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(profileAccent)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(
-                    horizontal = UiTokens.SettingsListHorizontalPadding,
-                    vertical = UiTokens.SettingsListVerticalPadding
-                ),
-            verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
-        ) {
-            // ── 1. Global Parental Handoff, PIN, Midnight Reset & Guest Mode Lock ─────────
-            ConsoleSettingsSectionHeader(
-                title = "Child Mode & Guest Lock Hub",
-                subtitle = "Switch into the kid-friendly Console OS, set your 4-digit Parent PIN, or lock edits for guests"
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isTwoPane = maxWidth >= 600.dp
 
-            val fChildHandoff = focusScope.item(
-                key = "child_handoff",
-                order = 10,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_handoff",
-                    title = "Hand Off Device to Child Mode",
-                    description = "Choose Child 1, 2, or 3 and transform Infinity FE into their cheerful Kid OS World with approved games & apps only.",
-                    currentValue = if (uiState.settings.hasParentPin) "PIN Ready" else "Setup PIN First",
-                    kind = SettingsControlKind.ACTION,
-                    confirmLabel = "Hand Off"
-                )
-            ) { actions.onOpenChildModeHandoff() }
-            ConsoleActionRow(
-                title = "Hand Off Device to Child Mode",
-                subtitle = "Launch Child 1–3 into their Kid OS World with approved games, apps & timer",
-                valueBadge = if (uiState.settings.hasParentPin) "Ready" else "Set PIN",
-                icon = Icons.Rounded.ChildCare,
-                isFocused = fChildHandoff,
-                actionBadgeLabel = "${glyphs.confirm} Start",
-                onClick = {
-                    actions.onTouchInput()
-                    actions.onOpenChildModeHandoff()
-                },
-                modifier = Modifier.testTag("settings_child_mode_handoff_btn")
-            )
-
-            val fChangePin = focusScope.item(
-                key = "child_set_pin",
-                order = 15,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_set_pin",
-                    title = if (uiState.settings.hasParentPin) "Change 4-Digit Parent PIN" else "Set 4-Digit Parent PIN",
-                    description = "Salted SHA-256 PIN stored in Infinity's AES-256-GCM vault. Editing settings here stays open freely while you are in Parent Mode.",
-                    currentValue = if (uiState.settings.hasParentPin) "PIN Configured" else "Not Set",
-                    kind = SettingsControlKind.ACTION,
-                    confirmLabel = if (uiState.settings.hasParentPin) "Change PIN" else "Set PIN"
-                )
-            ) { actions.onOpenChangeParentPin() }
-            ConsoleActionRow(
-                title = if (uiState.settings.hasParentPin) "Change 4-Digit Parent PIN" else "Set 4-Digit Parent PIN",
-                subtitle = "Required to exit Child Mode or unlock Bedtime Star bonus time",
-                valueBadge = if (uiState.settings.hasParentPin) "PIN Set" else "No PIN",
-                icon = Icons.Rounded.Lock,
-                isFocused = fChangePin,
-                actionBadgeLabel = "${glyphs.confirm} PIN",
-                onClick = {
-                    actions.onTouchInput()
-                    actions.onOpenChangeParentPin()
-                },
-                modifier = Modifier.testTag("settings_parent_pin_btn")
-            )
-
-            val autoMidnight = uiState.settings.childAutoMidnightResetEnabled
-            val fMidnight = focusScope.item(
-                key = "child_auto_midnight",
-                order = 20,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_auto_midnight",
-                    title = "Auto-Reset Daily Screen Time at Midnight",
-                    description = "Automatically refills each child's daily screen-time allowance at midnight on each new calendar day.",
-                    currentValue = if (autoMidnight) "On" else "Off",
-                    kind = SettingsControlKind.TOGGLE,
-                    confirmLabel = "Toggle"
-                )
-            ) { actions.onSetChildAutoMidnightResetEnabled(!autoMidnight) }
-            ConsoleToggleRow(
-                title = "Auto-Reset Daily Screen Time at Midnight",
-                subtitle = "Refills each child's daily play timer automatically every new morning",
-                checked = autoMidnight,
-                onCheckedChange = {
-                    actions.onTouchInput()
-                    actions.onSetChildAutoMidnightResetEnabled(it)
-                },
-                isFocused = fMidnight,
-                confirmGlyph = glyphs.confirm,
-                modifier = Modifier.testTag("settings_child_auto_midnight_toggle")
-            )
-
-            val guestLocked = uiState.settings.guestModeLocked
-            val fGuestLock = focusScope.item(
-                key = "guest_mode_lock",
-                order = 25,
-                meta = FocusedSettingsItemMeta(
-                    key = "guest_mode_lock",
-                    title = "Guest Mode Edit Lock",
-                    description = "Keeps your full library playable for friends while hiding ROM deletion, metadata edits, and destructive resets (4-button chord: L1 + R1 + Select + Start).",
-                    currentValue = if (guestLocked) "Locked" else "Unlocked",
-                    kind = SettingsControlKind.TOGGLE,
-                    confirmLabel = "Toggle"
-                )
-            ) { actions.onSetGuestModeLocked(!guestLocked) }
-            ConsoleToggleRow(
-                title = "Guest Mode Edit Lock",
-                subtitle = "Hide destructive menus for friends (Chord toggle: L1 + R1 + Select + Start)",
-                checked = guestLocked,
-                onCheckedChange = {
-                    actions.onTouchInput()
-                    actions.onSetGuestModeLocked(it)
-                },
-                isFocused = fGuestLock,
-                confirmGlyph = glyphs.confirm,
-                modifier = Modifier.testTag("settings_guest_mode_toggle")
-            )
-
-            // Family All-Kids Summary Card
-            FamilyKidsOverviewCard(
-                profiles = profiles,
-                ledger = uiState.childActivityLedger
-            )
-
-            // ── 2. Top Profile Switcher Strip ([LB] Child 1 | Child 2 | Child 3 [RB]) ─────
-            ConsoleSettingsSectionHeader(
-                title = "Child Profiles (${glyphs.leftBumper} / ${glyphs.rightBumper} Switch Tabs)",
-                subtitle = "Personalize look, Kid OS World, approved content, daily limits, and view isolated stats per child"
-            )
-
-            val stepTabClamped: (Int) -> Unit = { delta ->
-                val moved = actions.onStepChildSettingsTabClamped(delta)
-                if (!moved) {
-                    ControllerFeedback.dispatchBoundaryBump(
-                        view = view,
-                        hapticsEnabled = uiState.settings.hapticFeedbackEnabled,
-                        audioTickEnabled = uiState.settings.uiSoundVolume > 0.005f
-                    )
+            // Deterministic 2D focus coordinate map built directly from registered order bands:
+            // order < 20: top jump pills across Row 0 (cols 0, 1, 2, 3)
+            // order 20..199: Left pane profile/safety/music controls (col 0, rows 1..N)
+            // order >= 200: Right pane Kids Stats actions (col 1, rows 1..M)
+            val twoPaneGridMap: Map<Int, Pair<Int, Int>>? = remember(isTwoPane, registry.version) {
+                if (!isTwoPane) {
+                    null
+                } else {
+                    val orders = registry.sortedOrders()
+                    if (orders.isEmpty()) {
+                        null
+                    } else {
+                        val map = LinkedHashMap<Int, Pair<Int, Int>>(orders.size)
+                        var pillCol = 0
+                        var leftRow = 1
+                        var rightRow = 1
+                        orders.forEachIndexed { idx, order ->
+                            when {
+                                order < 20 -> {
+                                    map[idx] = Pair(0, pillCol)
+                                    pillCol++
+                                }
+                                order >= 200 -> {
+                                    map[idx] = Pair(rightRow, 1)
+                                    rightRow++
+                                }
+                                else -> {
+                                    map[idx] = Pair(leftRow, 0)
+                                    leftRow++
+                                }
+                            }
+                        }
+                        map
+                    }
                 }
             }
-            val fTabs = focusScope.item(
-                key = "child_profile_tabs",
-                order = 30,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_tabs",
-                    title = "Active Child Profile Tab: ${activeProfile.name}",
-                    description = "Use ${glyphs.leftBumper}/${glyphs.rightBumper} or D-pad Left/Right to switch between Child 1, Child 2, and Child 3.",
-                    currentValue = "${activeProfile.name} (${activeProfile.resolvedKidWorld.displayLabel})",
-                    kind = SettingsControlKind.STEPPER,
-                    confirmLabel = "Next Child"
-                ),
-                onStep = stepTabClamped
-            ) {
-                actions.onSelectChildSettingsTab((selectedTab + 1) % MAX_CHILD_PROFILES)
+
+            LaunchedEffect(isActivePane, twoPaneGridMap) {
+                if (isActivePane) {
+                    actions.onUpdateAsymmetricSettingsGridPositions(twoPaneGridMap)
+                }
             }
 
-            ConsoleFocusRowShell(
-                isFocused = fTabs,
-                accent = profileAccent,
-                onClick = {
-                    actions.onTouchInput()
-                    actions.onSelectChildSettingsTab((selectedTab + 1) % MAX_CHILD_PROFILES)
-                },
-                modifier = Modifier.testTag("child_profile_tabs_strip")
-            ) {
-                Row(
+            CompositionLocalProvider(LocalSettingsTwoColumnMode provides isTwoPane) {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = UiTokens.SettingsListHorizontalPadding,
+                            vertical = 6.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ShoulderBumperStepCap(
-                        isLeft = true,
-                        canStep = selectedTab > 0,
-                        accent = profileAccent,
-                        onStep = {
-                            actions.onTouchInput()
-                            stepTabClamped(-1)
-                        },
-                        testTag = "child_profile_tab_lb"
-                    )
-                    profiles.forEachIndexed { idx, child ->
-                        val isSelected = idx == selectedTab
-                        val tabAccent = DynamicPaletteExtractor.parseColorSafe(
-                            child.accentHex,
-                            Color(0xFF38BDF8)
-                        )
+                    // ── 1. Top Bar: True-Centered [LB] Child 1 | Child 2 | Child 3 [RB] + Compact Jump Pills ──
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) tabAccent.copy(alpha = 0.24f)
-                                    else InfinityColors.SurfaceElevated.copy(alpha = 0.55f)
-                                )
-                                .border(
-                                    width = if (isSelected) 1.6.dp else 1.dp,
-                                    color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    actions.onTouchInput()
-                                    actions.onSelectChildSettingsTab(idx)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                                .testTag("child_profile_tab_$idx"),
+                                .align(Alignment.Center)
+                                .testTag("child_profile_tabs_strip"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(
-                                imageVector = childProfileIconVector(child.resolvedIcon),
-                                contentDescription = null,
-                                tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
-                                modifier = Modifier.size(16.dp)
+                            ShoulderBumperStepCap(
+                                isLeft = true,
+                                canStep = selectedTab > 0,
+                                accent = profileAccent,
+                                onStep = {
+                                    actions.onTouchInput()
+                                    stepTabClamped(-1)
+                                },
+                                testTag = "child_profile_tab_lb"
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = child.name,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            profiles.forEachIndexed { idx, child ->
+                                val isSelected = idx == selectedTab
+                                val tabAccent = DynamicPaletteExtractor.parseColorSafe(
+                                    child.accentHex,
+                                    Color(0xFF38BDF8)
                                 )
-                                Text(
-                                    text = child.resolvedKidWorld.shortLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) tabAccent else InfinityColors.TextMuted,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                    ShoulderBumperStepCap(
-                        isLeft = false,
-                        canStep = selectedTab < profiles.lastIndex,
-                        accent = profileAccent,
-                        onStep = {
-                            actions.onTouchInput()
-                            stepTabClamped(1)
-                        },
-                        testTag = "child_profile_tab_rb"
-                    )
-                }
-            }
-
-            // ── 3. Per-Child Personalization & Kid OS World ───────────────────────────────
-            var nameDraft by remember(selectedTab, activeProfile.name) {
-                mutableStateOf(activeProfile.name)
-            }
-            val nameFieldId = "settings_child_profile_name_$selectedTab"
-            val fName = focusScope.item(
-                key = "child_profile_name_$selectedTab",
-                order = 40,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_name_$selectedTab",
-                    title = "${activeProfile.name} Display Name",
-                    description = "Displayed in the Kid OS greeting header, handoff sheet, and Bedtime Star break screen.",
-                    currentValue = nameDraft,
-                    kind = SettingsControlKind.TEXT_FIELD,
-                    confirmLabel = "Rename",
-                    fieldId = nameFieldId
-                )
-            ) { actions.onBeginTextEdit(nameFieldId) }
-            ControllerTextFieldRow(
-                fieldId = nameFieldId,
-                label = "Child ${selectedTab + 1} Display Name",
-                value = nameDraft,
-                onValueChange = { next ->
-                    nameDraft = next
-                    val trimmed = next.trim().take(24)
-                    if (trimmed.isNotEmpty()) {
-                        actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(name = trimmed))
-                    }
-                },
-                placeholder = "Child ${selectedTab + 1}",
-                activeTextEditId = coord.activeTextEditId,
-                onBeginEdit = actions.onBeginTextEdit,
-                onEndEdit = actions.onEndTextEdit,
-                isFocused = fName,
-                accent = profileAccent,
-                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                onTouchInput = actions.onTouchInput,
-                modifier = Modifier.testTag("settings_child_name_input_$selectedTab")
-            )
-
-            // Kid Icon Badge Picker
-            val allIcons = ChildProfileIcon.entries
-            val currentIcon = activeProfile.resolvedIcon
-            val stepIcon: (Int) -> Unit = { delta ->
-                val nextIcon = allIcons[(allIcons.indexOf(currentIcon) + delta).mod(allIcons.size)]
-                actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(iconKey = nextIcon.name))
-            }
-            val fIcon = focusScope.item(
-                key = "child_profile_icon_$selectedTab",
-                order = 45,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_icon_$selectedTab",
-                    title = "Kid Avatar Icon Badge",
-                    description = "Pick ${activeProfile.name}'s signature avatar badge shown in the top greeting bar and profile switcher.",
-                    currentValue = currentIcon.displayLabel,
-                    kind = SettingsControlKind.STEPPER,
-                    confirmLabel = "Cycle Icon"
-                ),
-                onStep = stepIcon
-            ) { stepIcon(1) }
-            ConsoleFocusRowShell(
-                isFocused = fIcon,
-                accent = profileAccent,
-                onClick = {
-                    actions.onTouchInput()
-                    stepIcon(1)
-                },
-                modifier = Modifier.testTag("settings_child_icon_row_$selectedTab")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Kid Avatar Icon Badge",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary
-                        )
-                        Text(
-                            text = currentIcon.displayLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = profileAccent
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        allIcons.forEach { candidate ->
-                            val chosen = candidate == currentIcon
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (chosen) profileAccent.copy(alpha = 0.25f)
-                                        else InfinityColors.SurfaceElevated
-                                    )
-                                    .border(
-                                        width = if (chosen) 1.6.dp else 1.dp,
-                                        color = if (chosen) profileAccent else InfinityColors.BorderSubtle,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        actions.onTouchInput()
-                                        actions.onUpdateChildProfileConfig(
-                                            selectedTab,
-                                            activeProfile.copy(iconKey = candidate.name)
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isSelected) tabAccent.copy(alpha = 0.24f)
+                                            else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
                                         )
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = childProfileIconVector(candidate),
-                                    contentDescription = candidate.displayLabel,
-                                    tint = if (chosen) profileAccent else InfinityColors.TextSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Accent Color Swatch Picker
-            val currentSwatchIdx = CHILD_PROFILE_COLOR_SWATCHES.indexOfFirst { (hex, _) ->
-                hex.equals(activeProfile.accentHex, ignoreCase = true)
-            }.let { if (it >= 0) it else 0 }
-            val currentSwatchName = CHILD_PROFILE_COLOR_SWATCHES[currentSwatchIdx].second
-            val stepColor: (Int) -> Unit = { delta ->
-                val nextPair = CHILD_PROFILE_COLOR_SWATCHES[
-                    (currentSwatchIdx + delta).mod(CHILD_PROFILE_COLOR_SWATCHES.size)
-                ]
-                actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(accentHex = nextPair.first))
-            }
-            val fColor = focusScope.item(
-                key = "child_profile_color_$selectedTab",
-                order = 50,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_color_$selectedTab",
-                    title = "Profile Accent Color",
-                    description = "Sets ${activeProfile.name}'s glowing card borders, time bar, and playtime chart color.",
-                    currentValue = currentSwatchName,
-                    kind = SettingsControlKind.STEPPER,
-                    confirmLabel = "Next Color"
-                ),
-                onStep = stepColor
-            ) { stepColor(1) }
-            ConsoleFocusRowShell(
-                isFocused = fColor,
-                accent = profileAccent,
-                onClick = {
-                    actions.onTouchInput()
-                    stepColor(1)
-                },
-                modifier = Modifier.testTag("settings_child_color_row_$selectedTab")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Profile Accent Color",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary
-                        )
-                        Text(
-                            text = currentSwatchName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = profileAccent
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CHILD_PROFILE_COLOR_SWATCHES.forEach { (hex, label) ->
-                            val swatchColor = DynamicPaletteExtractor.parseColorSafe(hex, profileAccent)
-                            val chosen = hex.equals(activeProfile.accentHex, ignoreCase = true)
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(
-                                        width = if (chosen) 2.2.dp else 1.dp,
-                                        color = if (chosen) Color.White else Color.Black.copy(alpha = 0.4f),
-                                        shape = CircleShape
-                                    )
-                                    .clickable {
-                                        actions.onTouchInput()
-                                        actions.onUpdateChildProfileConfig(
-                                            selectedTab,
-                                            activeProfile.copy(accentHex = hex)
+                                        .border(
+                                            width = if (isSelected) 1.6.dp else 1.dp,
+                                            color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
+                                            shape = RoundedCornerShape(10.dp)
                                         )
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (chosen) {
+                                        .clickable {
+                                            actions.onTouchInput()
+                                            actions.onSelectChildSettingsTab(idx)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .testTag("child_profile_tab_$idx"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = label,
-                                        tint = Color(0xFF060913),
-                                        modifier = Modifier.size(16.dp)
+                                        imageVector = childProfileIconVector(child.resolvedIcon),
+                                        contentDescription = null,
+                                        tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
+                                        modifier = Modifier.size(15.dp)
                                     )
+                                    Text(
+                                        text = child.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isSelected) {
+                                        InfinityPillBadge(
+                                            text = child.resolvedKidWorld.shortLabel,
+                                            accent = tabAccent,
+                                            compact = true
+                                        )
+                                    }
+                                }
+                            }
+                            ShoulderBumperStepCap(
+                                isLeft = false,
+                                canStep = selectedTab < profiles.lastIndex,
+                                accent = profileAccent,
+                                onStep = {
+                                    actions.onTouchInput()
+                                    stepTabClamped(1)
+                                },
+                                testTag = "child_profile_tab_rb"
+                            )
+                        }
+                    }
+
+                    // Compact Global Jump Pills Row (Enter Child Mode, Parent PIN, Guest Lock, Midnight Reset)
+                    val autoMidnight = uiState.settings.childAutoMidnightResetEnabled
+                    val guestLocked = uiState.settings.guestModeLocked
+
+                    val fChildHandoff = focusScope.item(
+                        key = "child_handoff",
+                        order = 10,
+                        meta = FocusedSettingsItemMeta(
+                            key = "child_handoff",
+                            title = "Enter Child Mode",
+                            description = "Hand off device to Child 1, 2, or 3 with approved games, apps & screen timer.",
+                            currentValue = if (uiState.settings.hasParentPin) "PIN Ready" else "Setup PIN",
+                            kind = SettingsControlKind.ACTION,
+                            confirmLabel = "Hand Off"
+                        )
+                    ) { actions.onOpenChildModeHandoff() }
+
+                    val fChangePin = focusScope.item(
+                        key = "child_set_pin",
+                        order = 12,
+                        meta = FocusedSettingsItemMeta(
+                            key = "child_set_pin",
+                            title = if (uiState.settings.hasParentPin) "Change Parent PIN" else "Set Parent PIN",
+                            description = "4-digit salted SHA-256 PIN stored in Infinity's AES-256-GCM vault.",
+                            currentValue = if (uiState.settings.hasParentPin) "Set" else "None",
+                            kind = SettingsControlKind.ACTION,
+                            confirmLabel = "PIN"
+                        )
+                    ) { actions.onOpenChangeParentPin() }
+
+                    val fGuestLock = focusScope.item(
+                        key = "guest_mode_lock",
+                        order = 14,
+                        meta = FocusedSettingsItemMeta(
+                            key = "guest_mode_lock",
+                            title = "Guest Edit Lock",
+                            description = "Hides ROM deletion and destructive edits for guests (Chord: L1+R1+Select+Start).",
+                            currentValue = if (guestLocked) "Locked" else "Off",
+                            kind = SettingsControlKind.TOGGLE,
+                            confirmLabel = "Toggle"
+                        )
+                    ) { actions.onSetGuestModeLocked(!guestLocked) }
+
+                    val fMidnight = focusScope.item(
+                        key = "child_auto_midnight",
+                        order = 16,
+                        meta = FocusedSettingsItemMeta(
+                            key = "child_auto_midnight",
+                            title = "Auto Midnight Reset",
+                            description = "Refills each child's daily screen-time allowance automatically every morning.",
+                            currentValue = if (autoMidnight) "On" else "Off",
+                            kind = SettingsControlKind.TOGGLE,
+                            confirmLabel = "Toggle"
+                        )
+                    ) { actions.onSetChildAutoMidnightResetEnabled(!autoMidnight) }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ChildHubQuickJumpPill(
+                            label = "Enter Child Mode",
+                            status = if (uiState.settings.hasParentPin) "Ready" else "Set PIN",
+                            icon = Icons.Rounded.ChildCare,
+                            accent = profileAccent,
+                            active = true,
+                            isFocused = fChildHandoff,
+                            onClick = {
+                                actions.onTouchInput()
+                                actions.onOpenChildModeHandoff()
+                            },
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .testTag("settings_child_mode_handoff_btn")
+                        )
+                        ChildHubQuickJumpPill(
+                            label = "Parent PIN",
+                            status = if (uiState.settings.hasParentPin) "Set" else "None",
+                            icon = Icons.Rounded.Lock,
+                            accent = InfinityColors.SettingsAccent,
+                            active = uiState.settings.hasParentPin,
+                            isFocused = fChangePin,
+                            onClick = {
+                                actions.onTouchInput()
+                                actions.onOpenChangeParentPin()
+                            },
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("settings_parent_pin_btn")
+                        )
+                        ChildHubQuickJumpPill(
+                            label = "Guest Lock",
+                            status = if (guestLocked) "ON" else "OFF",
+                            icon = Icons.Rounded.Shield,
+                            accent = if (guestLocked) InfinityColors.EnabledGreen else InfinityColors.TextSecondary,
+                            active = guestLocked,
+                            isFocused = fGuestLock,
+                            onClick = {
+                                actions.onTouchInput()
+                                actions.onSetGuestModeLocked(!guestLocked)
+                            },
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("settings_guest_mode_toggle")
+                        )
+                        ChildHubQuickJumpPill(
+                            label = "Midnight Reset",
+                            status = if (autoMidnight) "ON" else "OFF",
+                            icon = Icons.Rounded.NightsStay,
+                            accent = if (autoMidnight) InfinityColors.EnabledGreen else InfinityColors.TextSecondary,
+                            active = autoMidnight,
+                            isFocused = fMidnight,
+                            onClick = {
+                                actions.onTouchInput()
+                                actions.onSetChildAutoMidnightResetEnabled(!autoMidnight)
+                            },
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .testTag("settings_child_auto_midnight_toggle")
+                        )
+                    }
+
+                    // ── 2. Body: 2-Pane Landscape (Left Controls + Right Kids Stats) or 1-Col Narrow ──
+                    val leftPaneContent: @Composable () -> Unit = {
+                        ChildHubControlsPaneContent(
+                            selectedTab = selectedTab,
+                            activeProfile = activeProfile,
+                            profileAccent = profileAccent,
+                            autoFillPreviewCount = autoFillPreviewCount,
+                            uiState = uiState,
+                            actions = actions,
+                            focusScope = focusScope,
+                            glyphs = glyphs,
+                            onOpenKidLookModal = { showKidLookModal = true }
+                        )
+                    }
+
+                    val rightPaneContent: @Composable () -> Unit = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            FamilyKidsOverviewCard(
+                                profiles = profiles,
+                                ledger = uiState.childActivityLedger
+                            )
+                            ChildProfileStatsDashboard(
+                                profileIndex = selectedTab,
+                                profile = activeProfile,
+                                summary = profileStatsSummary,
+                                accent = profileAccent,
+                                glyphs = glyphs,
+                                focusScope = focusScope,
+                                baseOrder = 200,
+                                onTouchInput = actions.onTouchInput,
+                                onRequestResetStats = {
+                                    onRequestConfirm(
+                                        SettingsConfirmRequest(
+                                            title = "Reset ${activeProfile.name}'s Kids Stats",
+                                            message = "Clear all recorded Kids Stats, 7-day playtime bars, and recent session history for ${activeProfile.name}? Your Parent backlog and game stats will not be touched.",
+                                            confirmLabel = "Reset Kids Stats",
+                                            isDestructive = true,
+                                            onConfirm = { actions.onResetChildProfileStats(selectedTab) }
+                                        )
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    if (isTwoPane) {
+                        val leftScroll = rememberScrollState()
+                        val rightScroll = rememberScrollState()
+                        LaunchedEffect(selectedTab) {
+                            leftScroll.scrollTo(0)
+                            rightScroll.scrollTo(0)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ConsoleScrollIndicatorsBox(
+                                scrollState = leftScroll,
+                                modifier = Modifier
+                                    .weight(1.12f)
+                                    .fillMaxHeight()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(leftScroll)
+                                        .padding(end = 2.dp, bottom = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
+                                ) {
+                                    leftPaneContent()
+                                }
+                            }
+                            ConsoleScrollIndicatorsBox(
+                                scrollState = rightScroll,
+                                modifier = Modifier
+                                    .weight(0.88f)
+                                    .fillMaxHeight()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rightScroll)
+                                        .padding(start = 2.dp, bottom = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    rightPaneContent()
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            // Kid OS Visual World Selector
-            val allWorlds = KidOsWorld.entries
-            val currentWorld = activeProfile.resolvedKidWorld
-            val stepWorld: (Int) -> Unit = { delta ->
-                val nextWorld = allWorlds[(allWorlds.indexOf(currentWorld) + delta).mod(allWorlds.size)]
-                actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(kidWorldKey = nextWorld.name))
-            }
-            val fWorld = focusScope.item(
-                key = "child_profile_world_$selectedTab",
-                order = 55,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_world_$selectedTab",
-                    title = "Kid OS Visual World",
-                    description = currentWorld.subtitle,
-                    currentValue = currentWorld.displayLabel,
-                    kind = SettingsControlKind.STEPPER,
-                    confirmLabel = "Switch World"
-                ),
-                onStep = stepWorld
-            ) { stepWorld(1) }
-            ConsoleFocusRowShell(
-                isFocused = fWorld,
-                accent = profileAccent,
-                onClick = {
-                    actions.onTouchInput()
-                    stepWorld(1)
-                },
-                modifier = Modifier.testTag("settings_child_world_row_$selectedTab")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Kid OS Visual World",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InfinityColors.TextPrimary
-                            )
-                            Text(
-                                text = currentWorld.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextSecondary
-                            )
+                    } else {
+                        val singleScroll = rememberScrollState()
+                        LaunchedEffect(selectedTab) {
+                            singleScroll.scrollTo(0)
                         }
-                        InfinityPillBadge(
-                            text = currentWorld.displayLabel,
-                            accent = DynamicPaletteExtractor.parseColorSafe(currentWorld.primaryHex, profileAccent),
-                            filled = true
-                        )
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        allWorlds.forEach { world ->
-                            val worldColor = DynamicPaletteExtractor.parseColorSafe(world.primaryHex, profileAccent)
-                            val chosen = world == currentWorld
-                            Box(
+                        ConsoleScrollIndicatorsBox(
+                            scrollState = singleScroll,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            Column(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        if (chosen) worldColor.copy(alpha = 0.24f)
-                                        else InfinityColors.SurfaceElevated
-                                    )
-                                    .border(
-                                        width = if (chosen) 1.5.dp else 1.dp,
-                                        color = if (chosen) worldColor else InfinityColors.BorderSubtle,
-                                        shape = RoundedCornerShape(9.dp)
-                                    )
-                                    .clickable {
-                                        actions.onTouchInput()
-                                        actions.onUpdateChildProfileConfig(
-                                            selectedTab,
-                                            activeProfile.copy(kidWorldKey = world.name)
-                                        )
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .fillMaxSize()
+                                    .verticalScroll(singleScroll)
+                                    .padding(bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
                             ) {
-                                Text(
-                                    text = world.displayLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (chosen) worldColor else InfinityColors.TextSecondary
-                                )
+                                leftPaneContent()
+                                Spacer(Modifier.height(4.dp))
+                                rightPaneContent()
                             }
                         }
                     }
                 }
             }
+        }
 
-            // ── 4. Approved Content Summary -> Full Checklist Modal ───────────────────────
-            val counts = uiState.childAllowlistSummaries.getOrElse(selectedTab) {
-                ChildAllowlistCountsSummary(profileIndex = selectedTab)
-            }
-            val allowlistSummaryText = "${counts.consolesCount} Consoles • ${counts.collectionsCount} Lists • " +
-                "${counts.individualGamesCount} Games • ${counts.androidAppsCount} Apps"
-            val playableBadge = "${counts.totalPlayableGamesCount} Games • ${counts.androidAppsCount} Apps"
-            val fAllowlist = focusScope.item(
-                key = "child_profile_allowlist_$selectedTab",
-                order = 60,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_allowlist_$selectedTab",
-                    title = "${activeProfile.name}'s Approved Games, Consoles & Apps",
-                    description = "Opens the batch checklist pre-selected to ${activeProfile.name}. Currently: $allowlistSummaryText.",
-                    currentValue = playableBadge,
-                    kind = SettingsControlKind.ACTION,
-                    confirmLabel = "Edit Checklist"
-                )
-            ) { actions.onOpenChildBatchAllowlistForProfile(selectedTab) }
-            ConsoleActionRow(
-                title = "Approved Games, Consoles & Apps",
-                subtitle = allowlistSummaryText,
-                valueBadge = playableBadge,
-                icon = Icons.AutoMirrored.Rounded.PlaylistAddCheck,
-                isFocused = fAllowlist,
-                actionBadgeLabel = "${glyphs.confirm} Checklist",
-                onClick = {
-                    actions.onTouchInput()
-                    actions.onOpenChildBatchAllowlistForProfile(selectedTab)
-                },
-                modifier = Modifier.testTag("settings_child_allowlist_btn_$selectedTab")
-            )
-
-            // ── 5. Daily Screen-Time Limit, Reset Now & +15m Bonus ────────────────────────
-            ConsoleSettingsSectionHeader(
-                title = "${activeProfile.name}'s Screen Time & Safety Controls",
-                subtitle = "Daily play allowance, instant top-ups, safe volume ceiling, brightness lock & night dim"
-            )
-
-            val limitPresets = listOf(0, 15, 30, 45, 60, 90, 120)
-            val curLimitIdx = limitPresets.indexOf(activeProfile.playtimeLimitMinutes).let {
-                if (it >= 0) it else limitPresets.indices.minByOrNull { i ->
-                    abs(limitPresets[i] - activeProfile.playtimeLimitMinutes)
-                } ?: 0
-            }
-            val limitLabel = if (activeProfile.playtimeLimitMinutes <= 0) {
-                "Unlimited"
-            } else {
-                "${activeProfile.playtimeLimitMinutes} min / day"
-            }
-            val stepLimit: (Int) -> Unit = { delta ->
-                val nextMins = limitPresets[(curLimitIdx + delta).mod(limitPresets.size)]
-                actions.onUpdateChildProfileConfig(
-                    selectedTab,
-                    activeProfile.copy(
-                        playtimeLimitMinutes = nextMins,
-                        remainingSeconds = nextMins * 60L
-                    )
-                )
-            }
-            val fLimit = focusScope.item(
-                key = "child_profile_limit_$selectedTab",
-                order = 65,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_limit_$selectedTab",
-                    title = "Daily Screen-Time Limit",
-                    description = "Shows a 5-minute heads-up, a 60-second save grace alert, then transitions gently to the Bedtime Star screen.",
-                    currentValue = limitLabel,
-                    kind = SettingsControlKind.STEPPER,
-                    confirmLabel = "Cycle"
-                ),
-                onStep = stepLimit
-            ) { stepLimit(1) }
-            ConsoleStepperRow(
-                title = "Daily Screen-Time Limit",
-                subtitle = "5m warning + 60s save grace before gentle Bedtime Star break screen",
-                currentValue = limitLabel,
-                isFocused = fLimit,
-                onStep = { delta ->
-                    actions.onTouchInput()
-                    stepLimit(delta)
-                },
-                modifier = Modifier.testTag("settings_child_limit_stepper_$selectedTab")
-            )
-
-            val remainingBadge = if (activeProfile.hasPlaytimeLimit) {
-                "${ChildActivityStatsStore.formatChildDuration(activeProfile.remainingSeconds)} left"
-            } else {
-                "Unlimited"
-            }
-            val fResetNow = focusScope.item(
-                key = "child_profile_reset_now_$selectedTab",
-                order = 70,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_reset_now_$selectedTab",
-                    title = "Reset Remaining Time Now",
-                    description = "Refills ${activeProfile.name}'s remaining time back to their full daily allowance immediately.",
-                    currentValue = remainingBadge,
-                    kind = SettingsControlKind.ACTION,
-                    confirmLabel = "Reset Now"
-                )
-            ) { actions.onResetChildProfileTimeNow(selectedTab) }
-            ConsoleActionRow(
-                title = "Reset Remaining Time Now",
-                subtitle = "Refill ${activeProfile.name}'s timer back to full allowance for today",
-                valueBadge = remainingBadge,
-                icon = Icons.Rounded.RestartAlt,
-                isFocused = fResetNow,
-                actionBadgeLabel = "${glyphs.confirm} Refill",
-                onClick = {
-                    actions.onTouchInput()
-                    actions.onResetChildProfileTimeNow(selectedTab)
-                },
-                modifier = Modifier.testTag("settings_child_reset_time_btn_$selectedTab")
-            )
-
-            val fBonus15 = focusScope.item(
-                key = "child_profile_bonus_15_$selectedTab",
-                order = 75,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_bonus_15_$selectedTab",
-                    title = "Grant +15 Minutes Bonus Time",
-                    description = "Adds 15 extra minutes on top of ${activeProfile.name}'s current remaining time for today.",
-                    currentValue = remainingBadge,
-                    kind = SettingsControlKind.ACTION,
-                    confirmLabel = "+15 Min"
-                )
-            ) { actions.onAddChildProfileBonusMinutes(selectedTab, 15) }
-            ConsoleActionRow(
-                title = "Grant +15 Minutes Bonus Time",
-                subtitle = "One-tap +15m screen-time top-up for ${activeProfile.name} right now",
-                valueBadge = "+15m",
-                icon = Icons.Rounded.AddAlarm,
-                isFocused = fBonus15,
-                actionBadgeLabel = "${glyphs.confirm} +15m",
-                onClick = {
-                    actions.onTouchInput()
-                    actions.onAddChildProfileBonusMinutes(selectedTab, 15)
-                },
-                modifier = Modifier.testTag("settings_child_bonus_15_btn_$selectedTab")
-            )
-
-            // ── 6. Extra Kid-Safe Hardware Controls ───────────────────────────────────────
-            val volumePresets = listOf(100, 85, 75, 65, 50)
-            val effectiveCap = if (activeProfile.hasVolumeCap) activeProfile.maxVolumePercent else 100
-            val curVolIdx = volumePresets.indices.minByOrNull { i ->
-                abs(volumePresets[i] - effectiveCap)
-            } ?: 0
-            val capLabel = if (effectiveCap >= 100) "Uncapped (100%)" else "Max $effectiveCap%"
-            val stepCap: (Int) -> Unit = { delta ->
-                val nextCap = volumePresets[(curVolIdx + delta).mod(volumePresets.size)]
-                actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(maxVolumePercent = nextCap))
-            }
-            val fVolCap = focusScope.item(
-                key = "child_profile_safe_vol_$selectedTab",
-                order = 80,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_safe_vol_$selectedTab",
-                    title = "Safe Volume Cap",
-                    description = "Clamps maximum speaker and headphone media loudness while ${activeProfile.name} is playing.",
-                    currentValue = capLabel,
-                    kind = SettingsControlKind.STEPPER,
-                    confirmLabel = "Cycle"
-                ),
-                onStep = stepCap
-            ) { stepCap(1) }
-            ConsoleStepperRow(
-                title = "Safe Volume Cap",
-                subtitle = "Protect young ears by capping maximum speaker & headphone volume",
-                currentValue = capLabel,
-                isFocused = fVolCap,
-                onStep = { delta ->
-                    actions.onTouchInput()
-                    stepCap(delta)
-                },
-                modifier = Modifier.testTag("settings_child_safe_vol_stepper_$selectedTab")
-            )
-
-            val lockBrightness = activeProfile.lockBrightnessSlider
-            val fLockBright = focusScope.item(
-                key = "child_profile_lock_brightness_$selectedTab",
-                order = 85,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_lock_brightness_$selectedTab",
-                    title = "Lock Brightness Slider in Child Mode",
-                    description = "Locks the Bottom Kid Deck and In-Game Companion brightness sliders so kids cannot crank screen brightness.",
-                    currentValue = if (lockBrightness) "Locked" else "Adjustable",
-                    kind = SettingsControlKind.TOGGLE,
-                    confirmLabel = "Toggle"
-                )
-            ) {
-                actions.onUpdateChildProfileConfig(
-                    selectedTab,
-                    activeProfile.copy(lockBrightnessSlider = !lockBrightness)
-                )
-            }
-            ConsoleToggleRow(
-                title = "Lock Brightness Slider in Child Mode",
-                subtitle = "Disable touchscreen brightness slider changes while ${activeProfile.name} plays",
-                checked = lockBrightness,
-                onCheckedChange = { next ->
-                    actions.onTouchInput()
-                    actions.onUpdateChildProfileConfig(
-                        selectedTab,
-                        activeProfile.copy(lockBrightnessSlider = next)
-                    )
-                },
-                isFocused = fLockBright,
-                confirmGlyph = glyphs.confirm,
-                modifier = Modifier.testTag("settings_child_lock_brightness_toggle_$selectedTab")
-            )
-
-            val childNightDim = activeProfile.nightDimEnabled
-            val fNightDim = focusScope.item(
-                key = "child_profile_night_dim_$selectedTab",
-                order = 90,
-                meta = FocusedSettingsItemMeta(
-                    key = "child_profile_night_dim_$selectedTab",
-                    title = "Auto Extra-Dim Night Filter",
-                    description = "Automatically enables Infinity's gentle sub-zero dark OLED filter whenever ${activeProfile.name} is active.",
-                    currentValue = if (childNightDim) "On" else "Off",
-                    kind = SettingsControlKind.TOGGLE,
-                    confirmLabel = "Toggle"
-                )
-            ) {
-                actions.onUpdateChildProfileConfig(
-                    selectedTab,
-                    activeProfile.copy(nightDimEnabled = !childNightDim)
-                )
-            }
-            ConsoleToggleRow(
-                title = "Auto Extra-Dim Night Filter",
-                subtitle = "Apply soothing dark-room OLED dimming automatically for ${activeProfile.name}",
-                checked = childNightDim,
-                onCheckedChange = { next ->
-                    actions.onTouchInput()
-                    actions.onUpdateChildProfileConfig(
-                        selectedTab,
-                        activeProfile.copy(nightDimEnabled = next)
-                    )
-                },
-                isFocused = fNightDim,
-                confirmGlyph = glyphs.confirm,
-                modifier = Modifier.testTag("settings_child_night_dim_toggle_$selectedTab")
-            )
-
-            // ── 7. Per-Child Playtime & Activity Stats Dashboard ──────────────────────────
-            val profileStatsSummary = remember(
-                uiState.childActivityLedger,
-                selectedTab,
-                activeProfile.playtimeLimitMinutes
-            ) {
-                ChildActivityStatsStore.buildProfileStatsSummary(
-                    ledger = uiState.childActivityLedger,
-                    profileIndex = selectedTab,
-                    dailyLimitMinutes = activeProfile.playtimeLimitMinutes
-                )
-            }
-
-            ChildProfileStatsDashboard(
-                profileIndex = selectedTab,
+        if (showKidLookModal) {
+            KidLookCustomizationModal(
                 profile = activeProfile,
-                summary = profileStatsSummary,
-                accent = profileAccent,
+                isControllerMode = isControllerMode,
                 glyphs = glyphs,
-                focusScope = focusScope,
-                baseOrder = 100,
+                modalActionNonce = coord.overlayModalActionNonce,
+                modalLastAction = coord.overlayModalLastAction,
+                onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
                 onTouchInput = actions.onTouchInput,
-                onRequestResetStats = {
-                    onRequestConfirm(
-                        SettingsConfirmRequest(
-                            title = "Reset ${activeProfile.name}'s Kids Stats",
-                            message = "Clear all recorded Kids Stats, 7-day playtime bars, and recent session history for ${activeProfile.name}? Your Parent backlog and game stats will not be touched.",
-                            confirmLabel = "Reset Kids Stats",
-                            isDestructive = true,
-                            onConfirm = { actions.onResetChildProfileStats(selectedTab) }
-                        )
-                    )
-                }
+                onUpdateProfile = { updated ->
+                    actions.onUpdateChildProfileConfig(selectedTab, updated)
+                },
+                onDismiss = { showKidLookModal = false }
             )
-
-            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -994,6 +607,649 @@ internal fun ChildAndGuestModeSubpage(
         uiState = uiState,
         actions = actions,
         isActivePane = isActivePane,
-        modalOverlayActive = modalOverlayActive
+        modalOverlayActive = effectiveModalActive
+    )
+}
+
+@Composable
+private fun ChildHubQuickJumpPill(
+    label: String,
+    status: String,
+    icon: ImageVector,
+    accent: Color,
+    active: Boolean,
+    isFocused: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    ConsoleFocusRowShell(
+        isFocused = isFocused,
+        accent = accent,
+        onClick = onClick,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active || isFocused) accent else InfinityColors.TextSecondary,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                color = InfinityColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            InfinityPillBadge(
+                text = status,
+                accent = accent,
+                filled = isFocused || active,
+                compact = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChildHubControlsPaneContent(
+    selectedTab: Int,
+    activeProfile: ChildProfileConfig,
+    profileAccent: Color,
+    autoFillPreviewCount: Int,
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels,
+    onOpenKidLookModal: () -> Unit
+) {
+    val coord = uiState.coordinator
+
+    // ── A. Profile & Compact Kid Look Row ────────────────────────────────────────
+    ConsoleSettingsSectionHeader(
+        title = "${activeProfile.name} • Profile & Look",
+        subtitle = "Rename profile or open Kid Look to customize avatar, accent, and Kid World",
+        accent = profileAccent
+    )
+
+    var nameDraft by remember(selectedTab, activeProfile.name) {
+        mutableStateOf(activeProfile.name)
+    }
+    val nameFieldId = "settings_child_profile_name_$selectedTab"
+    val fName = focusScope.item(
+        key = "child_profile_name_$selectedTab",
+        order = 30,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_name_$selectedTab",
+            title = "${activeProfile.name} Display Name",
+            description = "Displayed in the Kid OS greeting header, handoff sheet, and Bedtime Star screen.",
+            currentValue = nameDraft,
+            kind = SettingsControlKind.TEXT_FIELD,
+            confirmLabel = "Rename",
+            fieldId = nameFieldId
+        )
+    ) { actions.onBeginTextEdit(nameFieldId) }
+    ControllerTextFieldRow(
+        fieldId = nameFieldId,
+        label = "Child ${selectedTab + 1} Display Name",
+        value = nameDraft,
+        onValueChange = { next ->
+            nameDraft = next
+            val trimmed = next.trim().take(24)
+            if (trimmed.isNotEmpty()) {
+                actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(name = trimmed))
+            }
+        },
+        placeholder = "Child ${selectedTab + 1}",
+        activeTextEditId = coord.activeTextEditId,
+        onBeginEdit = actions.onBeginTextEdit,
+        onEndEdit = actions.onEndTextEdit,
+        isFocused = fName,
+        accent = profileAccent,
+        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+        onTouchInput = actions.onTouchInput,
+        modifier = Modifier.testTag("settings_child_name_input_$selectedTab")
+    )
+
+    val currentIcon = activeProfile.resolvedIcon
+    val currentWorld = activeProfile.resolvedKidWorld
+    val worldAccent = DynamicPaletteExtractor.parseColorSafe(currentWorld.primaryHex, profileAccent)
+    val fKidLook = focusScope.item(
+        key = "child_profile_look_$selectedTab",
+        order = 35,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_look_$selectedTab",
+            title = "Customize Kid Look",
+            description = "Opens a clean popup to pick ${activeProfile.name}'s Avatar Badge, Accent Color, and Kid OS Visual World.",
+            currentValue = "${currentIcon.displayLabel} • ${currentWorld.shortLabel}",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Customize"
+        )
+    ) { onOpenKidLookModal() }
+    ConsoleFocusRowShell(
+        isFocused = fKidLook,
+        accent = profileAccent,
+        onClick = {
+            actions.onTouchInput()
+            onOpenKidLookModal()
+        },
+        modifier = Modifier.testTag("settings_child_kid_look_row_$selectedTab")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(profileAccent.copy(alpha = 0.22f))
+                    .border(1.3.dp, profileAccent, RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = childProfileIconVector(currentIcon),
+                    contentDescription = currentIcon.displayLabel,
+                    tint = profileAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Kid Look & World",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (fKidLook) FontWeight.Bold else FontWeight.SemiBold,
+                    color = InfinityColors.TextPrimary
+                )
+                Text(
+                    text = "${currentIcon.displayLabel} • ${currentWorld.displayLabel}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(profileAccent)
+                    .border(1.2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+            )
+            InfinityPillBadge(
+                text = currentWorld.shortLabel,
+                accent = worldAccent,
+                filled = fKidLook,
+                compact = true
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "Customize",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (fKidLook) profileAccent else InfinityColors.TextSecondary
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = if (fKidLook) profileAccent else InfinityColors.TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+
+    // ── B. Age-Rating Auto-Fill & Approved Library ───────────────────────────────
+    ConsoleSettingsSectionHeader(
+        title = "Auto-Add by Game Rating & Allowlist",
+        subtitle = "Auto-fill scraped ROMs by ESRB/PEGI tier — manual allow/block overrides always win",
+        accent = profileAccent
+    )
+
+    val allTiers = KidAgeRatingTier.entries
+    val currentTier = activeProfile.resolvedAutoFillMaxRating
+    val stepTier: (Int) -> Unit = { delta ->
+        val next = allTiers[(allTiers.indexOf(currentTier) + delta).mod(allTiers.size)]
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(autoFillMaxRatingKey = next.name)
+        )
+    }
+    val fRatingTier = focusScope.item(
+        key = "child_autofill_tier_$selectedTab",
+        order = 40,
+        meta = FocusedSettingsItemMeta(
+            key = "child_autofill_tier_$selectedTab",
+            title = "Auto-Add Max Age Rating",
+            description = "Choose the highest age rating (EC, E, E10+, or T) included when you click Auto-Fill by Rating.",
+            currentValue = currentTier.displayLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Adjust Tier"
+        ),
+        onStep = stepTier
+    ) { stepTier(1) }
+    ConsoleStepperRow(
+        title = "Max Age Rating",
+        subtitle = "Scraped ESRB / PEGI ceiling for Auto-Fill",
+        currentValue = currentTier.shortLabel,
+        isFocused = fRatingTier,
+        accent = profileAccent,
+        onStep = { delta ->
+            actions.onTouchInput()
+            stepTier(delta)
+        },
+        modifier = Modifier.testTag("settings_child_autofill_tier_stepper_$selectedTab")
+    )
+
+    val allowUnrated = activeProfile.autoFillAllowUnratedKidGenres
+    val fUnrated = focusScope.item(
+        key = "child_autofill_unrated_$selectedTab",
+        order = 45,
+        meta = FocusedSettingsItemMeta(
+            key = "child_autofill_unrated_$selectedTab",
+            title = "Include Unrated Kid-Genre Games",
+            description = "Unrated games stay hidden by default. Turn on to also match unrated games with kid-friendly genres (Puzzle, Platformer, Racing, Family).",
+            currentValue = if (allowUnrated) "Kid Genres On" else "Unrated Hidden",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) {
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(autoFillAllowUnratedKidGenres = !allowUnrated)
+        )
+    }
+    ConsoleToggleRow(
+        title = "Include Unrated Kid-Genre Games",
+        subtitle = if (allowUnrated) "Also matches unrated Family, Puzzle & Platformer titles" else "Unrated ROMs stay hidden unless manually allowed",
+        checked = allowUnrated,
+        onCheckedChange = { next ->
+            actions.onTouchInput()
+            actions.onUpdateChildProfileConfig(
+                selectedTab,
+                activeProfile.copy(autoFillAllowUnratedKidGenres = next)
+            )
+        },
+        isFocused = fUnrated,
+        accent = profileAccent,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_child_autofill_unrated_toggle_$selectedTab")
+    )
+
+    val fRunAutoFill = focusScope.item(
+        key = "child_autofill_run_$selectedTab",
+        order = 50,
+        meta = FocusedSettingsItemMeta(
+            key = "child_autofill_run_$selectedTab",
+            title = "Auto-Fill by Rating (${currentTier.canonicalCode})",
+            description = "Adds all scraped ROMs rated up to ${currentTier.displayLabel} into ${activeProfile.name}'s library while preserving every manual allow or block override.",
+            currentValue = "$autoFillPreviewCount match",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Auto-Fill"
+        )
+    ) { actions.onAutoFillChildGamesByRating(selectedTab) }
+    ConsoleActionRow(
+        title = "Auto-Fill by Rating",
+        subtitle = "Matches $autoFillPreviewCount scraped ROMs ≤ ${currentTier.canonicalCode} • Keeps manual overrides",
+        valueBadge = "$autoFillPreviewCount Match",
+        icon = Icons.Rounded.AutoAwesome,
+        isFocused = fRunAutoFill,
+        accent = profileAccent,
+        actionBadgeLabel = "${glyphs.confirm} Run",
+        onClick = {
+            actions.onTouchInput()
+            actions.onAutoFillChildGamesByRating(selectedTab)
+        },
+        modifier = Modifier.testTag("settings_child_autofill_run_btn_$selectedTab")
+    )
+
+    val counts = uiState.childAllowlistSummaries.getOrElse(selectedTab) {
+        ChildAllowlistCountsSummary(profileIndex = selectedTab)
+    }
+    val allowlistSummaryText = "${counts.consolesCount} Consoles • ${counts.collectionsCount} Lists • " +
+        "${counts.individualGamesCount} Games • ${counts.androidAppsCount} Apps"
+    val playableBadge = "${counts.totalPlayableGamesCount} Games • ${counts.androidAppsCount} Apps"
+    val fAllowlist = focusScope.item(
+        key = "child_profile_allowlist_$selectedTab",
+        order = 55,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_allowlist_$selectedTab",
+            title = "${activeProfile.name}'s Manual Checklist",
+            description = "Manually allow or block specific games, consoles, collections & Android apps. Manual decisions always override Auto-Fill.",
+            currentValue = playableBadge,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Checklist"
+        )
+    ) { actions.onOpenChildBatchAllowlistForProfile(selectedTab) }
+    ConsoleActionRow(
+        title = "Manual Games, Consoles & Apps Checklist",
+        subtitle = allowlistSummaryText,
+        valueBadge = playableBadge,
+        icon = Icons.AutoMirrored.Rounded.PlaylistAddCheck,
+        isFocused = fAllowlist,
+        accent = profileAccent,
+        actionBadgeLabel = "${glyphs.confirm} Edit",
+        onClick = {
+            actions.onTouchInput()
+            actions.onOpenChildBatchAllowlistForProfile(selectedTab)
+        },
+        modifier = Modifier.testTag("settings_child_allowlist_btn_$selectedTab")
+    )
+
+    // ── C. Global Kid OS Lullaby Music ───────────────────────────────────────────
+    ConsoleSettingsSectionHeader(
+        title = "Kid OS Calm Music (Global)",
+        subtitle = "Stops main Infinity menu audio in Child Mode and plays the gentle 72 BPM lullaby box",
+        accent = profileAccent
+    )
+
+    val kidMusicOn = uiState.settings.kidMusicEnabled
+    val fKidMusicToggle = focusScope.item(
+        key = "child_global_music_toggle",
+        order = 60,
+        meta = FocusedSettingsItemMeta(
+            key = "child_global_music_toggle",
+            title = "Kid OS Lullaby Music",
+            description = "Plays the soft, slow 72 BPM lullaby music-box and warm Rhodes theme inside Kid OS (applies to all child profiles).",
+            currentValue = if (kidMusicOn) "On" else "Off",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) { actions.onSetKidMusicEnabled(!kidMusicOn) }
+    ConsoleToggleRow(
+        title = "Kid OS Lullaby Music",
+        subtitle = "Soft 72 BPM music-box & warm Rhodes theme (Parent music always muted in Child Mode)",
+        checked = kidMusicOn,
+        onCheckedChange = { next ->
+            actions.onTouchInput()
+            actions.onSetKidMusicEnabled(next)
+        },
+        isFocused = fKidMusicToggle,
+        accent = profileAccent,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_kid_music_enabled_toggle")
+    )
+
+    val kidVol = uiState.settings.kidMusicVolume.coerceIn(0f, 1f)
+    var lastNonZeroKidVol by remember {
+        mutableFloatStateOf(if (kidVol > 0.01f) kidVol else DEFAULT_KID_MUSIC_VOLUME)
+    }
+    LaunchedEffect(kidVol) {
+        if (kidVol > 0.01f) lastNonZeroKidVol = kidVol
+    }
+    val kidVolLabel = if (kidVol <= 0.005f) "Off" else "${(kidVol * 100f).roundToInt()}%"
+    val toggleKidVolMute = {
+        val next = if (kidVol > 0.005f) 0f else lastNonZeroKidVol.coerceIn(0.10f, 1f)
+        actions.onSetKidMusicVolume(next)
+    }
+    val stepKidVol: (Int) -> Unit = { delta ->
+        val stepped = (((kidVol + delta * 0.05f) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
+        actions.onSetKidMusicVolume(stepped)
+    }
+    val fKidVol = focusScope.item(
+        key = "child_global_music_volume",
+        order = 65,
+        meta = FocusedSettingsItemMeta(
+            key = "child_global_music_volume",
+            title = "Kid OS Music Volume",
+            description = "Controls the gentle lullaby loudness in Kid OS (defaults to a calm 25%).",
+            currentValue = kidVolLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Adjust"
+        ),
+        onStep = stepKidVol
+    ) { toggleKidVolMute() }
+    ConsoleSliderRow(
+        title = "Kid OS Music Volume",
+        subtitle = "Calm default 25% • Independent from Parent music volume",
+        value = kidVol,
+        leadingIcon = Icons.Rounded.MusicNote,
+        isFocused = fKidVol,
+        accent = profileAccent,
+        confirmGlyph = glyphs.confirm,
+        stepFraction = 0.05f,
+        onValueChange = { next ->
+            actions.onTouchInput()
+            actions.onSetKidMusicVolume(next)
+        },
+        onToggleMute = {
+            actions.onTouchInput()
+            toggleKidVolMute()
+        },
+        modifier = Modifier.testTag("settings_kid_music_volume_slider")
+    )
+
+    // ── D. Daily Screen-Time Limit & Kid-Safe Hardware Controls ──────────────────
+    ConsoleSettingsSectionHeader(
+        title = "${activeProfile.name}'s Screen Time & Safety",
+        subtitle = "Daily play allowance, bonus time, safe volume cap, brightness lock & night dim",
+        accent = profileAccent
+    )
+
+    val limitPresets = listOf(0, 15, 30, 45, 60, 90, 120)
+    val curLimitIdx = limitPresets.indexOf(activeProfile.playtimeLimitMinutes).let {
+        if (it >= 0) it else limitPresets.indices.minByOrNull { i ->
+            abs(limitPresets[i] - activeProfile.playtimeLimitMinutes)
+        } ?: 0
+    }
+    val limitLabel = if (activeProfile.playtimeLimitMinutes <= 0) {
+        "Unlimited"
+    } else {
+        "${activeProfile.playtimeLimitMinutes} min / day"
+    }
+    val stepLimit: (Int) -> Unit = { delta ->
+        val nextMins = limitPresets[(curLimitIdx + delta).mod(limitPresets.size)]
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(
+                playtimeLimitMinutes = nextMins,
+                remainingSeconds = nextMins * 60L
+            )
+        )
+    }
+    val fLimit = focusScope.item(
+        key = "child_profile_limit_$selectedTab",
+        order = 70,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_limit_$selectedTab",
+            title = "Daily Screen-Time Limit",
+            description = "5-minute heads-up + 60-second save grace before the friendly Bedtime Star break screen.",
+            currentValue = limitLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Adjust"
+        ),
+        onStep = stepLimit
+    ) { stepLimit(1) }
+    ConsoleStepperRow(
+        title = "Daily Screen-Time Limit",
+        subtitle = "5m warning + 60s save grace before Bedtime Star",
+        currentValue = limitLabel,
+        isFocused = fLimit,
+        accent = profileAccent,
+        onStep = { delta ->
+            actions.onTouchInput()
+            stepLimit(delta)
+        },
+        modifier = Modifier.testTag("settings_child_limit_stepper_$selectedTab")
+    )
+
+    val remainingBadge = if (activeProfile.hasPlaytimeLimit) {
+        "${ChildActivityStatsStore.formatChildDuration(activeProfile.remainingSeconds)} left"
+    } else {
+        "Unlimited"
+    }
+    val fResetNow = focusScope.item(
+        key = "child_profile_reset_now_$selectedTab",
+        order = 75,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_reset_now_$selectedTab",
+            title = "Reset Remaining Time Now",
+            description = "Refills ${activeProfile.name}'s timer back to their full daily allowance immediately.",
+            currentValue = remainingBadge,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Reset"
+        )
+    ) { actions.onResetChildProfileTimeNow(selectedTab) }
+    ConsoleActionRow(
+        title = "Reset Remaining Time Now",
+        subtitle = "Refill ${activeProfile.name}'s timer back to full allowance",
+        valueBadge = remainingBadge,
+        icon = Icons.Rounded.RestartAlt,
+        isFocused = fResetNow,
+        accent = profileAccent,
+        actionBadgeLabel = "${glyphs.confirm} Refill",
+        onClick = {
+            actions.onTouchInput()
+            actions.onResetChildProfileTimeNow(selectedTab)
+        },
+        modifier = Modifier.testTag("settings_child_reset_time_btn_$selectedTab")
+    )
+
+    val fBonus15 = focusScope.item(
+        key = "child_profile_bonus_15_$selectedTab",
+        order = 80,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_bonus_15_$selectedTab",
+            title = "Grant +15 Minutes Bonus Time",
+            description = "Adds 15 extra minutes on top of ${activeProfile.name}'s current remaining time.",
+            currentValue = remainingBadge,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "+15 Min"
+        )
+    ) { actions.onAddChildProfileBonusMinutes(selectedTab, 15) }
+    ConsoleActionRow(
+        title = "Grant +15 Minutes Bonus Time",
+        subtitle = "One-tap +15m top-up for ${activeProfile.name} right now",
+        valueBadge = "+15m",
+        icon = Icons.Rounded.AddAlarm,
+        isFocused = fBonus15,
+        accent = profileAccent,
+        actionBadgeLabel = "${glyphs.confirm} +15m",
+        onClick = {
+            actions.onTouchInput()
+            actions.onAddChildProfileBonusMinutes(selectedTab, 15)
+        },
+        modifier = Modifier.testTag("settings_child_bonus_15_btn_$selectedTab")
+    )
+
+    val volumePresets = listOf(100, 85, 75, 65, 50)
+    val effectiveCap = if (activeProfile.hasVolumeCap) activeProfile.maxVolumePercent else 100
+    val curVolIdx = volumePresets.indices.minByOrNull { i ->
+        abs(volumePresets[i] - effectiveCap)
+    } ?: 0
+    val capLabel = if (effectiveCap >= 100) "Uncapped (100%)" else "Max $effectiveCap%"
+    val stepCap: (Int) -> Unit = { delta ->
+        val nextCap = volumePresets[(curVolIdx + delta).mod(volumePresets.size)]
+        actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(maxVolumePercent = nextCap))
+    }
+    val fVolCap = focusScope.item(
+        key = "child_profile_safe_vol_$selectedTab",
+        order = 85,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_safe_vol_$selectedTab",
+            title = "Safe Volume Cap",
+            description = "Clamps maximum speaker and headphone loudness while ${activeProfile.name} is playing.",
+            currentValue = capLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Adjust"
+        ),
+        onStep = stepCap
+    ) { stepCap(1) }
+    ConsoleStepperRow(
+        title = "Safe Volume Cap",
+        subtitle = "Protect young ears by capping speaker & headphone volume",
+        currentValue = capLabel,
+        isFocused = fVolCap,
+        accent = profileAccent,
+        onStep = { delta ->
+            actions.onTouchInput()
+            stepCap(delta)
+        },
+        modifier = Modifier.testTag("settings_child_safe_vol_stepper_$selectedTab")
+    )
+
+    val lockBrightness = activeProfile.lockBrightnessSlider
+    val fLockBright = focusScope.item(
+        key = "child_profile_lock_brightness_$selectedTab",
+        order = 90,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_lock_brightness_$selectedTab",
+            title = "Lock Brightness Slider",
+            description = "Locks Bottom Kid Deck and Companion brightness sliders while ${activeProfile.name} plays.",
+            currentValue = if (lockBrightness) "Locked" else "Adjustable",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) {
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(lockBrightnessSlider = !lockBrightness)
+        )
+    }
+    ConsoleToggleRow(
+        title = "Lock Brightness Slider in Child Mode",
+        subtitle = "Prevent accidental touchscreen brightness changes",
+        checked = lockBrightness,
+        onCheckedChange = { next ->
+            actions.onTouchInput()
+            actions.onUpdateChildProfileConfig(
+                selectedTab,
+                activeProfile.copy(lockBrightnessSlider = next)
+            )
+        },
+        isFocused = fLockBright,
+        accent = profileAccent,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_child_lock_brightness_toggle_$selectedTab")
+    )
+
+    val childNightDim = activeProfile.nightDimEnabled
+    val fNightDim = focusScope.item(
+        key = "child_profile_night_dim_$selectedTab",
+        order = 95,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_night_dim_$selectedTab",
+            title = "Auto Extra-Dim Night Filter",
+            description = "Enables Infinity's gentle dark-room OLED dimming automatically for ${activeProfile.name}.",
+            currentValue = if (childNightDim) "On" else "Off",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) {
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(nightDimEnabled = !childNightDim)
+        )
+    }
+    ConsoleToggleRow(
+        title = "Auto Extra-Dim Night Filter",
+        subtitle = "Apply soothing dark-room OLED dimming automatically",
+        checked = childNightDim,
+        onCheckedChange = { next ->
+            actions.onTouchInput()
+            actions.onUpdateChildProfileConfig(
+                selectedTab,
+                activeProfile.copy(nightDimEnabled = next)
+            )
+        },
+        isFocused = fNightDim,
+        accent = profileAccent,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_child_night_dim_toggle_$selectedTab")
     )
 }

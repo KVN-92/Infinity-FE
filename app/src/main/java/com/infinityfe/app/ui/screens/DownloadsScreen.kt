@@ -30,8 +30,10 @@ import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -95,7 +97,11 @@ fun DownloadsNavigatorPane(
     onTriggerBatchScrape: (onlyMissing: Boolean) -> Unit,
     onCancelBatchScrape: () -> Unit,
     onClearScrapeHistory: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPauseDownload: (Long) -> Unit = {},
+    onResumeDownload: (Long) -> Unit = onRetryDownload,
+    onSelectScrapeItem: (Long) -> Unit = {},
+    onRemoveScrapeItem: (Long) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val activeTab = uiState.coordinator.selectedDownloadTab
@@ -139,48 +145,51 @@ fun DownloadsNavigatorPane(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Filter Tabs (LB / RB)
+        // True Screen-Centered Filter Tabs (LB / RB)
         val downloadTabs = DownloadsFilterTab.entries
         val activeTabIdx = downloadTabs.indexOf(activeTab).coerceAtLeast(0)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
         ) {
-            ShoulderBumperStepCap(
-                isLeft = true,
-                canStep = activeTabIdx > 0,
-                accent = accent,
-                glyphStyle = uiState.settings.buttonGlyphStyle,
-                onStep = {
-                    if (activeTabIdx > 0) {
-                        onSelectTab(downloadTabs[activeTabIdx - 1])
-                    }
-                },
-                testTag = "downloads_tab_lb"
-            )
-            downloadTabs.forEach { tab ->
-                ConsoleOsPill(
-                    label = tab.label,
-                    selected = activeTab == tab,
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ShoulderBumperStepCap(
+                    isLeft = true,
+                    canStep = activeTabIdx > 0,
                     accent = accent,
-                    onClick = { onSelectTab(tab) }
+                    glyphStyle = uiState.settings.buttonGlyphStyle,
+                    onStep = {
+                        if (activeTabIdx > 0) {
+                            onSelectTab(downloadTabs[activeTabIdx - 1])
+                        }
+                    },
+                    testTag = "downloads_tab_lb"
+                )
+                downloadTabs.forEach { tab ->
+                    ConsoleOsPill(
+                        label = tab.label,
+                        selected = activeTab == tab,
+                        accent = accent,
+                        onClick = { onSelectTab(tab) }
+                    )
+                }
+                ShoulderBumperStepCap(
+                    isLeft = false,
+                    canStep = activeTabIdx < downloadTabs.lastIndex,
+                    accent = accent,
+                    glyphStyle = uiState.settings.buttonGlyphStyle,
+                    onStep = {
+                        if (activeTabIdx < downloadTabs.lastIndex) {
+                            onSelectTab(downloadTabs[activeTabIdx + 1])
+                        }
+                    },
+                    testTag = "downloads_tab_rb"
                 )
             }
-            ShoulderBumperStepCap(
-                isLeft = false,
-                canStep = activeTabIdx < downloadTabs.lastIndex,
-                accent = accent,
-                glyphStyle = uiState.settings.buttonGlyphStyle,
-                onStep = {
-                    if (activeTabIdx < downloadTabs.lastIndex) {
-                        onSelectTab(downloadTabs[activeTabIdx + 1])
-                    }
-                },
-                testTag = "downloads_tab_rb"
-            )
         }
 
         // Always-Visible Quick Action Bar (both controller and touch)
@@ -267,12 +276,24 @@ fun DownloadsNavigatorPane(
             } else {
                 val deduplicatedDownloads = remember(downloads) { downloads.distinctBy { it.entity.id } }
                 val deduplicatedScrape = remember(scrape.items) { scrape.items.distinctBy { it.gameId } }
-                val selectedDlId = uiState.coordinator.selectedDownloadId ?: deduplicatedDownloads.firstOrNull()?.entity?.id
+                val selectedScrapeId = uiState.coordinator.selectedScrapeGameId
+                val selectedDlId = if (selectedScrapeId == null) {
+                    uiState.coordinator.selectedDownloadId ?: deduplicatedDownloads.firstOrNull()?.entity?.id
+                } else {
+                    null
+                }
+                val effectiveSelectedScrapeId = selectedScrapeId ?: if (!tabShowDownloads || deduplicatedDownloads.isEmpty()) {
+                    deduplicatedScrape.firstOrNull()?.gameId
+                } else null
                 val listState = rememberLazyListState()
-                LaunchedEffect(selectedDlId, deduplicatedDownloads.size) {
-                    if (tabShowDownloads) {
+                LaunchedEffect(selectedDlId, effectiveSelectedScrapeId, deduplicatedDownloads.size, deduplicatedScrape.size) {
+                    if (tabShowDownloads && selectedDlId != null) {
                         val idx = deduplicatedDownloads.indexOfFirst { it.entity.id == selectedDlId }
                         if (idx >= 0) listState.smartCenterScrollToItem(idx + 1)
+                    } else if (tabShowScraping && effectiveSelectedScrapeId != null) {
+                        val dlOffset = if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) deduplicatedDownloads.size + 1 else 0
+                        val sIdx = deduplicatedScrape.indexOfFirst { it.gameId == effectiveSelectedScrapeId }
+                        if (sIdx >= 0) listState.smartCenterScrollToItem(dlOffset + sIdx + 1)
                     }
                 }
                 LazyColumn(
@@ -300,7 +321,10 @@ fun DownloadsNavigatorPane(
                                 authHeader = uiState.rommState.authHeader,
                                 isSelected = entry.entity.id == selectedDlId && actionFocusIdx == null,
                                 isControllerMode = isControllerMode,
+                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                 onSelect = { onSelectDownload(entry.entity.id) },
+                                onPause = { onPauseDownload(entry.entity.id) },
+                                onResume = { onResumeDownload(entry.entity.id) },
                                 onCancel = { onCancelDownload(entry.entity.id) },
                                 onRetry = { onRetryDownload(entry.entity.id) },
                                 onDelete = { onDeleteDownload(entry.entity.id) },
@@ -355,7 +379,15 @@ fun DownloadsNavigatorPane(
                             key = { com.infinityfe.app.ui.components.LazyLayoutKeys.scrapeItem(it.gameId) },
                             contentType = { "scrape_item" }
                         ) { item ->
-                            ScrapeItemCard(item)
+                            ScrapeItemCard(
+                                item = item,
+                                isSelected = item.gameId == effectiveSelectedScrapeId && actionFocusIdx == null,
+                                isScrapingActive = scrape.isScraping,
+                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                onSelect = { onSelectScrapeItem(item.gameId) },
+                                onStop = onCancelBatchScrape,
+                                onRemove = { onRemoveScrapeItem(item.gameId) }
+                            )
                         }
                     }
                 }
@@ -590,7 +622,10 @@ private fun DownloadRowCard(
     authHeader: String?,
     isSelected: Boolean,
     isControllerMode: Boolean,
+    buttonGlyphStyle: com.infinityfe.app.data.prefs.ButtonGlyphStyle,
     onSelect: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
@@ -600,9 +635,10 @@ private fun DownloadRowCard(
     val e = entry.entity
     val st = entry.statusEnum
     val context = LocalContext.current
+    val glyphs = com.infinityfe.app.ui.input.buttonGlyphsFor(buttonGlyphStyle)
     InfinityCard(
         isFocused = isSelected,
-        accent = accent,
+        accent = if (st == DownloadStatus.PAUSED) InfinityColors.Warning else accent,
         shape = RoundedCornerShape(12.dp),
         focusedScale = 1.015f,
         onClick = onSelect,
@@ -645,46 +681,110 @@ private fun DownloadRowCard(
                             val speed = entry.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
                             "${e.platformName} • ${formatBytes(entry.effectiveDownloaded)} / ${formatBytes(entry.effectiveTotal)} $speed"
                         }
+                        DownloadStatus.PAUSED -> "${e.platformName} • Paused (${formatBytes(entry.effectiveDownloaded)} / ${formatBytes(entry.effectiveTotal)})"
                         DownloadStatus.FAILED -> "${e.errorMessage ?: "Download failed"}$savedHint"
-                        DownloadStatus.CANCELLED -> "${e.platformName} • Cancelled$savedHint"
+                        DownloadStatus.CANCELLED -> "${e.platformName} • Stopped$savedHint"
                         else -> "${e.platformName} • ${formatBytes(entry.effectiveTotal)}"
                     }
                     Text(info, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
-                if (!isControllerMode) {
-                    when (st) {
-                        DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
-                            IconButton(onClick = onCancel, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.Cancel, contentDescription = "Cancel", tint = InfinityColors.Warning)
+                // Inline focused / hover action controls (always shown when focused or in touch mode)
+                if (isSelected || !isControllerMode) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        when (st) {
+                            DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> {
+                                DownloadInlineActionChip(
+                                    label = "Pause",
+                                    glyphHint = if (isSelected) glyphs.confirm else null,
+                                    icon = Icons.Rounded.Pause,
+                                    accent = InfinityColors.Warning,
+                                    onClick = onPause
+                                )
+                                DownloadInlineActionChip(
+                                    label = "Stop",
+                                    glyphHint = if (isSelected) glyphs.favorite else null,
+                                    icon = Icons.Rounded.Stop,
+                                    accent = InfinityColors.Danger,
+                                    onClick = onCancel
+                                )
+                                DownloadInlineActionChip(
+                                    label = "Delete",
+                                    glyphHint = if (isSelected) "Sel" else null,
+                                    icon = Icons.Rounded.Delete,
+                                    accent = InfinityColors.TextSecondary,
+                                    onClick = onDelete
+                                )
                             }
-                        }
-                        DownloadStatus.FAILED, DownloadStatus.CANCELLED -> {
-                            IconButton(onClick = onRetry, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Retry", tint = accent)
+                            DownloadStatus.PAUSED -> {
+                                DownloadInlineActionChip(
+                                    label = "Resume",
+                                    glyphHint = if (isSelected) glyphs.confirm else null,
+                                    icon = Icons.Rounded.PlayArrow,
+                                    accent = accent,
+                                    onClick = onResume
+                                )
+                                DownloadInlineActionChip(
+                                    label = "Stop",
+                                    glyphHint = if (isSelected) glyphs.favorite else null,
+                                    icon = Icons.Rounded.Stop,
+                                    accent = InfinityColors.Danger,
+                                    onClick = onCancel
+                                )
+                                DownloadInlineActionChip(
+                                    label = "Delete",
+                                    glyphHint = if (isSelected) "Sel" else null,
+                                    icon = Icons.Rounded.Delete,
+                                    accent = InfinityColors.TextSecondary,
+                                    onClick = onDelete
+                                )
                             }
-                            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = InfinityColors.TextMuted)
+                            DownloadStatus.FAILED, DownloadStatus.CANCELLED -> {
+                                DownloadInlineActionChip(
+                                    label = "Retry",
+                                    glyphHint = if (isSelected) glyphs.confirm else null,
+                                    icon = Icons.Rounded.Refresh,
+                                    accent = accent,
+                                    onClick = onRetry
+                                )
+                                DownloadInlineActionChip(
+                                    label = "Delete",
+                                    glyphHint = if (isSelected) "Sel" else null,
+                                    icon = Icons.Rounded.Delete,
+                                    accent = InfinityColors.Danger,
+                                    onClick = onDelete
+                                )
                             }
-                        }
-                        DownloadStatus.COMPLETED -> {
-                            if (e.localGameId != null) {
-                                IconButton(onClick = onPlayLocal, modifier = Modifier.size(32.dp)) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = InfinityColors.Success)
+                            DownloadStatus.COMPLETED -> {
+                                if (e.localGameId != null) {
+                                    DownloadInlineActionChip(
+                                        label = "Play",
+                                        glyphHint = if (isSelected) glyphs.confirm else null,
+                                        icon = Icons.Rounded.PlayArrow,
+                                        accent = InfinityColors.Success,
+                                        onClick = onPlayLocal
+                                    )
                                 }
-                            }
-                            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Clear", tint = InfinityColors.TextMuted)
+                                DownloadInlineActionChip(
+                                    label = "Delete",
+                                    glyphHint = if (isSelected) "Sel" else null,
+                                    icon = Icons.Rounded.Delete,
+                                    accent = InfinityColors.Danger,
+                                    onClick = onDelete
+                                )
                             }
                         }
                     }
                 }
             }
 
-            if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED) {
+            if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED || st == DownloadStatus.PAUSED) {
                 LinearProgressIndicator(
                     progress = { entry.fraction },
-                    color = accent,
+                    color = if (st == DownloadStatus.PAUSED) InfinityColors.Warning else accent,
                     trackColor = InfinityColors.TrackGraphite,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -697,8 +797,63 @@ private fun DownloadRowCard(
 }
 
 @Composable
-private fun ScrapeItemCard(item: ScrapeJobItem) {
+private fun DownloadInlineActionChip(
+    label: String,
+    glyphHint: String?,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = accent.copy(alpha = 0.16f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (!glyphHint.isNullOrBlank()) {
+                Text(
+                    text = "[$glyphHint]",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent
+                )
+            }
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = accent,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = InfinityColors.TextPrimary,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScrapeItemCard(
+    item: ScrapeJobItem,
+    isSelected: Boolean = false,
+    isScrapingActive: Boolean = false,
+    buttonGlyphStyle: com.infinityfe.app.data.prefs.ButtonGlyphStyle = com.infinityfe.app.data.prefs.ButtonGlyphStyle.XBOX,
+    onSelect: () -> Unit = {},
+    onStop: () -> Unit = {},
+    onRemove: () -> Unit = {}
+) {
     val accent = LocalAccentColor.current
+    val glyphs = com.infinityfe.app.ui.input.buttonGlyphsFor(buttonGlyphStyle)
     val (label, color) = when (item.status) {
         ScrapeItemStatus.QUEUED -> "WAITING" to InfinityColors.TextMuted
         ScrapeItemStatus.SCRAPING -> "FINDING" to accent
@@ -707,9 +862,13 @@ private fun ScrapeItemCard(item: ScrapeJobItem) {
         ScrapeItemStatus.FAILED -> "FAILED" to InfinityColors.Danger
         ScrapeItemStatus.CANCELLED -> "CANCELLED" to InfinityColors.TextMuted
     }
+    val isItemActive = (item.status == ScrapeItemStatus.SCRAPING || item.status == ScrapeItemStatus.QUEUED) && isScrapingActive
     InfinityCard(
-        accent = color,
+        isFocused = isSelected,
+        accent = if (isSelected) accent else color,
         shape = RoundedCornerShape(12.dp),
+        focusedScale = 1.015f,
+        onClick = onSelect,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -738,6 +897,25 @@ private fun ScrapeItemCard(item: ScrapeJobItem) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (isSelected) {
+                if (isItemActive) {
+                    DownloadInlineActionChip(
+                        label = "Stop",
+                        glyphHint = glyphs.favorite,
+                        icon = Icons.Rounded.Stop,
+                        accent = InfinityColors.Danger,
+                        onClick = onStop
+                    )
+                } else {
+                    DownloadInlineActionChip(
+                        label = "Remove",
+                        glyphHint = "Sel",
+                        icon = Icons.Rounded.Delete,
+                        accent = InfinityColors.Danger,
+                        onClick = onRemove
+                    )
+                }
+            }
             InfinityPillBadge(
                 text = label,
                 accent = color,
@@ -752,9 +930,10 @@ private fun DownloadStatusBadge(status: DownloadStatus) {
     val (label, color) = when (status) {
         DownloadStatus.QUEUED -> "QUEUED" to InfinityColors.TextSecondary
         DownloadStatus.DOWNLOADING -> "ACTIVE" to LocalAccentColor.current
+        DownloadStatus.PAUSED -> "PAUSED" to InfinityColors.Warning
         DownloadStatus.COMPLETED -> "DONE" to InfinityColors.Success
         DownloadStatus.FAILED -> "FAILED" to InfinityColors.Danger
-        DownloadStatus.CANCELLED -> "CANCELLED" to InfinityColors.Warning
+        DownloadStatus.CANCELLED -> "STOPPED" to InfinityColors.Warning
     }
     InfinityPillBadge(
         text = label,

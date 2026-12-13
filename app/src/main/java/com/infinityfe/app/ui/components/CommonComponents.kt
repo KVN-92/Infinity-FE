@@ -715,7 +715,7 @@ fun HeaderShortcutIconButton(
 
     Box(
         modifier = modifier
-            .size(width = if (usePillBadge) 45.dp else 42.dp, height = 42.dp)
+            .size(width = if (usePillBadge) 36.dp else 34.dp, height = 34.dp)
             .focusProperties { canFocus = false }
     ) {
         Surface(
@@ -734,7 +734,7 @@ fun HeaderShortcutIconButton(
                 }
             ),
             modifier = Modifier
-                .size(38.dp)
+                .size(30.dp)
                 .align(Alignment.BottomStart)
                 .let { if (buttonTestTag != null) it.testTag(buttonTestTag) else it }
                 .clip(CircleShape)
@@ -748,7 +748,7 @@ fun HeaderShortcutIconButton(
                     imageVector = icon,
                     contentDescription = contentDescription,
                     tint = if (isActive) accentColor else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
@@ -773,18 +773,18 @@ fun HeaderShortcutIconButton(
             Surface(
                 shape = badgeShape,
                 color = badgeBg,
-                border = BorderStroke(1.dp, badgeBorder),
+                border = BorderStroke(0.9.dp, badgeBorder),
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .background(InfinityColors.ObsidianBase, badgeShape)
-                    .padding(0.8.dp)
-                    .let { if (usePillBadge) it.height(16.dp) else it.size(16.dp) }
+                    .padding(0.6.dp)
+                    .let { if (usePillBadge) it.height(13.dp) else it.size(13.dp) }
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = if (usePillBadge) {
-                        Modifier.padding(horizontal = 4.5.dp)
+                        Modifier.padding(horizontal = 3.5.dp)
                     } else {
                         Modifier.fillMaxSize()
                     }
@@ -794,15 +794,15 @@ fun HeaderShortcutIconButton(
                         ButtonGlyphSymbolCanvas(
                             symbol = psSymbol,
                             color = badgeTint,
-                            strokeWidthDp = 1.4.dp,
-                            modifier = Modifier.size(10.dp)
+                            strokeWidthDp = 1.2.dp,
+                            modifier = Modifier.size(8.dp)
                         )
                     } else {
                         Text(
                             text = trimmedGlyph,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = if (trimmedGlyph.length > 1) 7.5.sp else 9.sp,
-                                lineHeight = 9.5.sp
+                                fontSize = if (trimmedGlyph.length > 1) 6.5.sp else 7.5.sp,
+                                lineHeight = 8.sp
                             ),
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.ExtraBold,
@@ -840,7 +840,7 @@ fun HeaderSortShortcutButton(
 
     Box(
         modifier = modifier
-            .size(width = 45.dp, height = 42.dp)
+            .size(width = 36.dp, height = 34.dp)
             .focusProperties { canFocus = false }
     ) {
         Surface(
@@ -851,7 +851,7 @@ fun HeaderSortShortcutButton(
                 InfinityColors.ObsidianContainer.copy(alpha = 0.80f)
             },
             border = BorderStroke(
-                width = if (isActive) 1.25.dp else 1.dp,
+                width = if (isActive) 1.2.dp else 1.dp,
                 color = if (isActive) {
                     accentColor
                 } else {
@@ -859,7 +859,7 @@ fun HeaderSortShortcutButton(
                 }
             ),
             modifier = Modifier
-                .size(38.dp)
+                .size(30.dp)
                 .align(Alignment.BottomStart)
                 .drawBehind {
                     if (isActive) {
@@ -887,7 +887,7 @@ fun HeaderSortShortcutButton(
                 SortModeMicroIcon(
                     sortOrder = sortOrder,
                     tint = if (isActive) accentColor else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
@@ -911,23 +911,23 @@ fun HeaderSortShortcutButton(
         Surface(
             shape = badgeShape,
             color = badgeBg,
-            border = BorderStroke(1.dp, badgeBorder),
+            border = BorderStroke(0.9.dp, badgeBorder),
             shadowElevation = 0.dp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .background(InfinityColors.ObsidianBase, badgeShape)
-                .padding(0.8.dp)
-                .height(16.dp)
+                .padding(0.6.dp)
+                .height(13.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = 4.5.dp)
+                modifier = Modifier.padding(horizontal = 3.5.dp)
             ) {
                 Text(
                     text = shortcutLabel,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 7.5.sp,
-                        lineHeight = 9.5.sp
+                        fontSize = 6.5.sp,
+                        lineHeight = 8.sp
                     ),
                     fontFamily = InfinityMonoFont,
                     fontWeight = FontWeight.ExtraBold,

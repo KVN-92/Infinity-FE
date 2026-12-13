@@ -1,7 +1,10 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,6 +24,8 @@ import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -705,18 +710,7 @@ internal fun SettingsLazyDetailSubcategory(
         }
     }
 
-    LaunchedEffect(isActivePane, coord.settingsDetailFocused, focusedEntry?.id, entries.size) {
-        if (isActivePane && coord.settingsDetailFocused && focusedEntry != null) {
-            val lazyIdx = entries.indexOfFirst { it.id == focusedEntry.id }
-            if (lazyIdx >= 0) {
-                if (coord.focusedSettingsItemIndex == 0 && entries.firstOrNull() is LazyDetailEntry.AboutOverviewCard) {
-                    lazyListState.scrollToItem(0)
-                } else {
-                    lazyListState.smartCenterScrollToItem(lazyIdx)
-                }
-            }
-        }
-    }
+    val deduplicatedEntries = remember(entries) { entries.distinctBy { it.id } }
 
     val currentIsActivePane by rememberUpdatedState(isActivePane)
     val currentFocusedEntry by rememberUpdatedState(focusedEntry)
@@ -787,117 +781,247 @@ internal fun SettingsLazyDetailSubcategory(
         }
     }
 
-    val deduplicatedEntries = remember(entries) { entries.distinctBy { it.id } }
-    ConsoleScrollIndicatorsBox(
-        listState = lazyListState,
+    DisposableEffect(subcategory, isActivePane) {
+        onDispose {
+            if (isActivePane) {
+                actions.onUpdateSettingsGridPositions(null)
+            }
+        }
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
     ) {
-        LazyColumn(
-            state = lazyListState,
-            contentPadding = PaddingValues(
-                start = UiTokens.SettingsListHorizontalPadding,
-                end = UiTokens.SettingsListHorizontalPadding,
-                top = UiTokens.SettingsListVerticalPadding,
-                bottom = 26.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            itemsIndexed(
-                items = deduplicatedEntries,
-                key = { _, e -> "detail_${e.id}" },
-                contentType = { _, e -> e.javaClass.simpleName }
-            ) { _, entry ->
-                val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !modalOverlayActive && focusedEntry?.id == entry.id
-                when (entry) {
-                    is LazyDetailEntry.AboutOverviewCard -> {
-                        AboutOverviewSummaryCard(
-                            uiState = uiState,
-                            accent = accent
-                        )
-                    }
-                    is LazyDetailEntry.Header -> {
-                        ConsoleSettingsSectionHeader(title = entry.title, subtitle = entry.subtitle)
-                    }
-                    is LazyDetailEntry.Info -> {
-                        Text(
-                            text = entry.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = entry.color,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        )
-                    }
-                    is LazyDetailEntry.Search -> {
-                        ControllerSearchBar(
-                            fieldId = entry.fieldId,
-                            query = entry.query,
-                            onQueryChange = entry.onQueryChange,
-                            placeholder = entry.placeholder,
-                            activeTextEditId = coord.activeTextEditId,
-                            onBeginEdit = actions.onBeginTextEdit,
-                            onEndEdit = actions.onEndTextEdit,
-                            isFocused = isFocused,
-                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                            onTouchInput = actions.onTouchInput,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    is LazyDetailEntry.Stepper -> {
-                        ConsoleStepperRow(
-                            title = entry.title,
-                            currentValue = entry.value,
-                            subtitle = entry.subtitle,
-                            isFocused = isFocused,
-                            accent = accent,
-                            secondaryBadgeLabel = entry.secondaryBadge,
-                            bringIntoViewOnFocus = false,
-                            onStep = { delta ->
-                                actions.onTouchInput()
-                                entry.onStep?.invoke(delta)
-                            }
-                        )
-                    }
-                    is LazyDetailEntry.Action -> {
-                        val iconVec = when (entry.iconKind) {
-                            "add" -> Icons.Rounded.Add
-                            "folder", "folder_color" -> Icons.Rounded.FolderSpecial
-                            "refresh" -> Icons.Rounded.Refresh
-                            "export" -> Icons.Rounded.Description
-                            "backup" -> Icons.Rounded.Upload
-                            "delete" -> Icons.Rounded.Delete
-                            "info" -> Icons.Rounded.Info
-                            "game" -> Icons.Rounded.SportsEsports
-                            "app" -> Icons.Rounded.Apps
-                            else -> null
-                        }
-                        val rowModifier = if (entry.id == "android_create_folder") {
-                            Modifier.testTag("create_custom_folder_button")
+        val isTwoColumn = maxWidth >= 600.dp
+
+        val visualRows: List<List<LazyDetailEntry>> = remember(deduplicatedEntries, isTwoColumn) {
+            if (!isTwoColumn) {
+                deduplicatedEntries.map { listOf(it) }
+            } else {
+                buildList {
+                    var i = 0
+                    while (i < deduplicatedEntries.size) {
+                        val e = deduplicatedEntries[i]
+                        val pairable = e is LazyDetailEntry.Action || e is LazyDetailEntry.Stepper
+                        val next = deduplicatedEntries.getOrNull(i + 1)
+                        if (pairable && (next is LazyDetailEntry.Action || next is LazyDetailEntry.Stepper)) {
+                            add(listOf(e, next))
+                            i += 2
                         } else {
-                            Modifier
+                            add(listOf(e))
+                            i += 1
                         }
-                        ConsoleActionRow(
-                            title = entry.title,
-                            subtitle = entry.subtitle,
-                            valueBadge = entry.valueBadge,
-                            icon = iconVec,
-                            isFocused = isFocused,
-                            enabled = entry.enabled,
-                            isDestructive = entry.isDestructive,
-                            accent = entry.folderAccentHex?.let { DynamicPaletteExtractor.parseColorSafe(it, accent) } ?: accent,
-                            actionBadgeLabel = entry.badgeText ?: "${glyphs.confirm} Open",
-                            secondaryBadgeLabel = entry.secondaryBadge,
-                            bringIntoViewOnFocus = false,
-                            onClick = {
-                                actions.onTouchInput()
-                                entry.onActivate()
-                            },
-                            modifier = rowModifier
-                        )
                     }
                 }
             }
+        }
+
+        val gridPositions: Map<Int, Pair<Int, Int>>? = remember(visualRows, isTwoColumn) {
+            if (!isTwoColumn) {
+                null
+            } else {
+                val map = LinkedHashMap<Int, Pair<Int, Int>>()
+                var focusIdx = 0
+                var gridRow = 0
+                visualRows.forEach { rowItems ->
+                    val focusablesInRow = rowItems.filter {
+                        it !is LazyDetailEntry.Header &&
+                            it !is LazyDetailEntry.Info &&
+                            it !is LazyDetailEntry.AboutOverviewCard
+                    }
+                    if (focusablesInRow.isNotEmpty()) {
+                        focusablesInRow.forEachIndexed { col, _ ->
+                            map[focusIdx + col] = Pair(gridRow, col)
+                        }
+                        focusIdx += focusablesInRow.size
+                        gridRow += 1
+                    }
+                }
+                map.takeIf { it.isNotEmpty() }
+            }
+        }
+
+        LaunchedEffect(isActivePane, subcategory, gridPositions) {
+            if (isActivePane) {
+                actions.onUpdateSettingsGridPositions(gridPositions)
+            }
+        }
+
+        LaunchedEffect(isActivePane, coord.settingsDetailFocused, focusedEntry?.id, visualRows.size) {
+            if (isActivePane && coord.settingsDetailFocused && focusedEntry != null) {
+                val rowIdx = visualRows.indexOfFirst { row -> row.any { it.id == focusedEntry.id } }
+                if (rowIdx >= 0) {
+                    if (coord.focusedSettingsItemIndex == 0 && deduplicatedEntries.firstOrNull() is LazyDetailEntry.AboutOverviewCard) {
+                        lazyListState.scrollToItem(0)
+                    } else {
+                        lazyListState.smartCenterScrollToItem(rowIdx)
+                    }
+                }
+            }
+        }
+
+        CompositionLocalProvider(LocalSettingsTwoColumnMode provides isTwoColumn) {
+            ConsoleScrollIndicatorsBox(
+                listState = lazyListState,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LazyColumn(
+                    state = lazyListState,
+                    contentPadding = PaddingValues(
+                        start = UiTokens.SettingsListHorizontalPadding,
+                        end = UiTokens.SettingsListHorizontalPadding,
+                        top = UiTokens.SettingsListVerticalPadding,
+                        bottom = 26.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    itemsIndexed(
+                        items = visualRows,
+                        key = { _, row -> "detail_row_${row.joinToString("_") { it.id }}" },
+                        contentType = { _, row -> if (row.size == 2) "pair" else row.first().javaClass.simpleName }
+                    ) { _, rowItems ->
+                        if (rowItems.size == 2) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowItems.forEach { entry ->
+                                    val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !modalOverlayActive && focusedEntry?.id == entry.id
+                                    LazyDetailEntryItem(
+                                        entry = entry,
+                                        isFocused = isFocused,
+                                        uiState = uiState,
+                                        actions = actions,
+                                        accent = accent,
+                                        glyphs = glyphs,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        } else {
+                            val entry = rowItems.first()
+                            val isFocused = isActivePane && isControllerMode && coord.settingsDetailFocused && !modalOverlayActive && focusedEntry?.id == entry.id
+                            LazyDetailEntryItem(
+                                entry = entry,
+                                isFocused = isFocused,
+                                uiState = uiState,
+                                actions = actions,
+                                accent = accent,
+                                glyphs = glyphs,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LazyDetailEntryItem(
+    entry: LazyDetailEntry,
+    isFocused: Boolean,
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    accent: Color,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels,
+    modifier: Modifier = Modifier
+) {
+    val coord = uiState.coordinator
+    when (entry) {
+        is LazyDetailEntry.AboutOverviewCard -> {
+            AboutOverviewSummaryCard(
+                uiState = uiState,
+                accent = accent,
+                modifier = modifier
+            )
+        }
+        is LazyDetailEntry.Header -> {
+            ConsoleSettingsSectionHeader(
+                title = entry.title,
+                subtitle = entry.subtitle,
+                modifier = modifier
+            )
+        }
+        is LazyDetailEntry.Info -> {
+            Text(
+                text = entry.text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = entry.color,
+                modifier = modifier.padding(vertical = 6.dp)
+            )
+        }
+        is LazyDetailEntry.Search -> {
+            ControllerSearchBar(
+                fieldId = entry.fieldId,
+                query = entry.query,
+                onQueryChange = entry.onQueryChange,
+                placeholder = entry.placeholder,
+                activeTextEditId = coord.activeTextEditId,
+                onBeginEdit = actions.onBeginTextEdit,
+                onEndEdit = actions.onEndTextEdit,
+                isFocused = isFocused,
+                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                onTouchInput = actions.onTouchInput,
+                modifier = modifier.fillMaxWidth()
+            )
+        }
+        is LazyDetailEntry.Stepper -> {
+            ConsoleStepperRow(
+                title = entry.title,
+                currentValue = entry.value,
+                subtitle = entry.subtitle,
+                isFocused = isFocused,
+                accent = accent,
+                secondaryBadgeLabel = entry.secondaryBadge,
+                bringIntoViewOnFocus = false,
+                onStep = { delta ->
+                    actions.onTouchInput()
+                    entry.onStep?.invoke(delta)
+                },
+                modifier = modifier
+            )
+        }
+        is LazyDetailEntry.Action -> {
+            val iconVec = when (entry.iconKind) {
+                "add" -> Icons.Rounded.Add
+                "folder", "folder_color" -> Icons.Rounded.FolderSpecial
+                "refresh" -> Icons.Rounded.Refresh
+                "export" -> Icons.Rounded.Description
+                "backup" -> Icons.Rounded.Upload
+                "delete" -> Icons.Rounded.Delete
+                "info" -> Icons.Rounded.Info
+                "game" -> Icons.Rounded.SportsEsports
+                "app" -> Icons.Rounded.Apps
+                else -> null
+            }
+            val rowModifier = if (entry.id == "android_create_folder") {
+                modifier.testTag("create_custom_folder_button")
+            } else {
+                modifier
+            }
+            ConsoleActionRow(
+                title = entry.title,
+                subtitle = entry.subtitle,
+                valueBadge = entry.valueBadge,
+                icon = iconVec,
+                isFocused = isFocused,
+                enabled = entry.enabled,
+                isDestructive = entry.isDestructive,
+                accent = entry.folderAccentHex?.let { DynamicPaletteExtractor.parseColorSafe(it, accent) } ?: accent,
+                actionBadgeLabel = entry.badgeText ?: "${glyphs.confirm} Open",
+                secondaryBadgeLabel = entry.secondaryBadge,
+                bringIntoViewOnFocus = false,
+                onClick = {
+                    actions.onTouchInput()
+                    entry.onActivate()
+                },
+                modifier = rowModifier
+            )
         }
     }
 }

@@ -344,7 +344,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
     }
 
     // 3b. Active Startup Setup Wizard (gates Home until onboardingComplete == true)
-    if (state.isHydrated && !state.settings.onboardingComplete && state.coordinator.emulatorPickerTarget == null) {
+    if (state.isHydrated && !state.settings.onboardingComplete) {
         return handleWizardGamepadAction(state, action)
     }
 
@@ -372,9 +372,52 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 4. Emulator Launch Fallback overlay
+    // 3d. Completed Download Delete Confirmation modal
+    if (state.coordinator.pendingCompletedDownloadDeleteId != null) {
+        return when (action) {
+            GamepadAction.UP, GamepadAction.LEFT -> {
+                coordinator.moveCompletedDownloadDeleteFocus(-1, 3)
+                true
+            }
+            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+                coordinator.moveCompletedDownloadDeleteFocus(1, 3)
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                when (state.coordinator.pendingCompletedDownloadDeleteFocusIndex) {
+                    0 -> confirmDeleteCompletedDownload(deleteLocalFile = false)
+                    1 -> confirmDeleteCompletedDownload(deleteLocalFile = true)
+                    else -> dismissDeleteCompletedDownload()
+                }
+                true
+            }
+            GamepadAction.BACK -> {
+                dismissDeleteCompletedDownload()
+                true
+            }
+            else -> true
+        }
+    }
+
+    // 4. Emulator Launch Fallback overlay (or Kid-friendly Sleepy Robot screen in Child Mode)
     val activeFallback = state.coordinator.launchFallback
     if (activeFallback != null) {
+        if (state.settings.isChildModeActive && !state.coordinator.kidErrorParentFixAuthorized) {
+            return when (action) {
+                GamepadAction.CONFIRM, GamepadAction.BACK -> {
+                    dismissLaunchFallback()
+                    true
+                }
+                GamepadAction.SEARCH -> {
+                    requestParentalPinModal(
+                        purpose = ParentalPinPurpose.UNLOCK_KID_LAUNCH_ERROR_FIX,
+                        targetProfileIndex = state.settings.activeChildProfileIndex.coerceAtLeast(0)
+                    )
+                    true
+                }
+                else -> true
+            }
+        }
         val actions = buildFallbackActionItems(activeFallback)
         val safeCount = actions.size.coerceAtLeast(1)
         val idx = state.coordinator.launchFallbackFocusIndex.coerceIn(0, safeCount - 1)
@@ -467,8 +510,14 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 6. App Drawer toggle & controller navigation
+    // 6. App Drawer toggle & controller navigation (Select also acts as Delete on hovered Downloads items)
     if (action == GamepadAction.TOGGLE_APP_DRAWER) {
+        if (state.coordinator.activeSection == FrontendSection.DOWNLOADS &&
+            !state.coordinator.isAppDrawerOpen &&
+            state.coordinator.downloadsActionFocusIndex == null
+        ) {
+            return handleDownloadsGamepad(state, action)
+        }
         if (!state.isDualSimulatedOrActive || (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerOnPrimaryTop)) {
             coordinator.toggleAppDrawerFromController()
             return true
@@ -1511,9 +1560,40 @@ private fun InfinityViewModel.handleDownloadsGamepad(
     action: GamepadAction
 ): Boolean {
     val coord = state.coordinator
-    val downloads = if (coord.selectedDownloadTab == DownloadsFilterTab.MEDIA_SCRAPING) emptyList() else state.downloads
-    val selected = downloads.firstOrNull { it.entity.id == coord.selectedDownloadId } ?: downloads.firstOrNull()
-    val idx = downloads.indexOfFirst { it.entity.id == selected?.entity?.id }.coerceAtLeast(0)
+    val showDownloads = coord.selectedDownloadTab == DownloadsFilterTab.ALL ||
+        coord.selectedDownloadTab == DownloadsFilterTab.ROM_DOWNLOADS
+    val showScraping = coord.selectedDownloadTab == DownloadsFilterTab.ALL ||
+        coord.selectedDownloadTab == DownloadsFilterTab.MEDIA_SCRAPING
+
+    val downloads = if (showDownloads) state.downloads.distinctBy { it.entity.id } else emptyList()
+    val scrapeItems = if (showScraping) state.scrapeProgress.items.distinctBy { it.gameId } else emptyList()
+
+    // Unified navigable row list: ROM Downloads first, then Artwork Scrape items
+    val totalRows = downloads.size + scrapeItems.size
+    val selectedDl = if (coord.selectedScrapeGameId == null) {
+        downloads.firstOrNull { it.entity.id == coord.selectedDownloadId } ?: downloads.firstOrNull()
+    } else null
+    val selectedScrape = if (selectedDl == null) {
+        scrapeItems.firstOrNull { it.gameId == coord.selectedScrapeGameId } ?: scrapeItems.firstOrNull()
+    } else null
+
+    val curRowIdx = when {
+        selectedDl != null -> downloads.indexOfFirst { it.entity.id == selectedDl.entity.id }.coerceAtLeast(0)
+        selectedScrape != null -> downloads.size + scrapeItems.indexOfFirst { it.gameId == selectedScrape.gameId }.coerceAtLeast(0)
+        else -> 0
+    }
+
+    fun selectRowByIndex(rowIdx: Int) {
+        if (rowIdx in downloads.indices) {
+            selectDownloadItem(downloads[rowIdx].entity.id)
+        } else {
+            val sIdx = rowIdx - downloads.size
+            if (sIdx in scrapeItems.indices) {
+                selectScrapeItem(scrapeItems[sIdx].gameId)
+            }
+        }
+    }
+
     val hasFinished = state.downloads.any {
         it.statusEnum == DownloadStatus.COMPLETED ||
             it.statusEnum == DownloadStatus.FAILED ||
@@ -1533,11 +1613,17 @@ private fun InfinityViewModel.handleDownloadsGamepad(
             val nextTab = tabs[step.nextIndex]
             setDownloadTab(nextTab)
             val nextDownloads = if (nextTab == DownloadsFilterTab.MEDIA_SCRAPING) emptyList() else state.downloads
-            if (nextDownloads.isNotEmpty()) {
-                coordinator.setDownloadsActionFocusIndex(null)
-                selectDownloadItem(nextDownloads.first().entity.id)
-            } else {
-                coordinator.setDownloadsActionFocusIndex(0)
+            val nextScrapes = if (nextTab == DownloadsFilterTab.ROM_DOWNLOADS) emptyList() else state.scrapeProgress.items
+            when {
+                nextDownloads.isNotEmpty() -> {
+                    coordinator.setDownloadsActionFocusIndex(null)
+                    selectDownloadItem(nextDownloads.first().entity.id)
+                }
+                nextScrapes.isNotEmpty() -> {
+                    coordinator.setDownloadsActionFocusIndex(null)
+                    selectScrapeItem(nextScrapes.first().gameId)
+                }
+                else -> coordinator.setDownloadsActionFocusIndex(0)
             }
         } else {
             recordBoundaryBump()
@@ -1556,10 +1642,10 @@ private fun InfinityViewModel.handleDownloadsGamepad(
                 true
             }
             GamepadAction.DOWN -> {
-                if (downloads.isNotEmpty()) {
+                if (totalRows > 0) {
                     coordinator.setDownloadsActionFocusIndex(null)
-                    if (coord.selectedDownloadId == null) {
-                        selectDownloadItem(downloads.first().entity.id)
+                    if (selectedDl == null && selectedScrape == null) {
+                        selectRowByIndex(0)
                     }
                 }
                 true
@@ -1597,46 +1683,90 @@ private fun InfinityViewModel.handleDownloadsGamepad(
 
     return when (action) {
         GamepadAction.UP -> {
-            if (downloads.isEmpty() || idx <= 0) {
+            if (totalRows == 0 || curRowIdx <= 0) {
                 coordinator.setDownloadsActionFocusIndex(0)
             } else {
-                selectDownloadItem(downloads[idx - 1].entity.id)
+                selectRowByIndex(curRowIdx - 1)
             }
             true
         }
         GamepadAction.LEFT -> {
-            if (downloads.isEmpty()) {
+            if (totalRows == 0) {
                 coordinator.setDownloadsActionFocusIndex(0)
-            } else if (idx > 0) {
-                selectDownloadItem(downloads[idx - 1].entity.id)
+            } else if (curRowIdx > 0) {
+                selectRowByIndex(curRowIdx - 1)
             } else {
                 coordinator.setDownloadsActionFocusIndex(0)
             }
             true
         }
         GamepadAction.DOWN, GamepadAction.RIGHT -> {
-            if (downloads.isEmpty()) {
+            if (totalRows == 0) {
                 coordinator.setDownloadsActionFocusIndex(0)
             } else {
-                selectDownloadItem(downloads[(idx + 1).coerceAtMost(downloads.lastIndex)].entity.id)
+                selectRowByIndex((curRowIdx + 1).coerceAtMost(totalRows - 1))
             }
             true
         }
-        GamepadAction.CONFIRM -> selected?.let { entry ->
-            when (entry.statusEnum) {
-                DownloadStatus.COMPLETED -> entry.entity.localGameId?.let { launchLocalGameById(it) }
-                DownloadStatus.FAILED, DownloadStatus.CANCELLED -> retryDownload(entry.entity.id)
-                else -> Unit
+        GamepadAction.CONFIRM -> when {
+            selectedDl != null -> {
+                when (selectedDl.statusEnum) {
+                    DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED -> pauseDownload(selectedDl.entity.id)
+                    DownloadStatus.PAUSED -> resumeDownload(selectedDl.entity.id)
+                    DownloadStatus.FAILED, DownloadStatus.CANCELLED -> retryDownload(selectedDl.entity.id)
+                    DownloadStatus.COMPLETED -> selectedDl.entity.localGameId?.let { launchLocalGameById(it) }
+                }
+                true
             }
-            true
-        } ?: false
-        GamepadAction.FAVORITE -> selected?.let { entry ->
-            when (entry.statusEnum) {
-                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING -> cancelDownload(entry.entity.id)
-                else -> deleteDownloadRecord(entry.entity.id)
+            selectedScrape != null -> {
+                val activeItem = selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.SCRAPING ||
+                    selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.QUEUED
+                if (activeItem && state.scrapeProgress.isScraping) {
+                    cancelBatchScrape()
+                } else {
+                    removeScrapeItem(selectedScrape.gameId)
+                }
+                true
             }
-            true
-        } ?: false
+            else -> false
+        }
+        GamepadAction.FAVORITE -> when {
+            selectedDl != null -> {
+                when (selectedDl.statusEnum) {
+                    DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED -> cancelDownload(selectedDl.entity.id)
+                    else -> requestDeleteDownload(selectedDl.entity.id)
+                }
+                true
+            }
+            selectedScrape != null -> {
+                val activeItem = selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.SCRAPING ||
+                    selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.QUEUED
+                if (activeItem && state.scrapeProgress.isScraping) {
+                    cancelBatchScrape()
+                } else {
+                    removeScrapeItem(selectedScrape.gameId)
+                }
+                true
+            }
+            else -> false
+        }
+        GamepadAction.TOGGLE_APP_DRAWER -> when {
+            selectedDl != null -> {
+                requestDeleteDownload(selectedDl.entity.id)
+                true
+            }
+            selectedScrape != null -> {
+                val activeItem = selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.SCRAPING ||
+                    selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.QUEUED
+                if (activeItem && state.scrapeProgress.isScraping) {
+                    cancelBatchScrape()
+                } else {
+                    removeScrapeItem(selectedScrape.gameId)
+                }
+                true
+            }
+            else -> false
+        }
         GamepadAction.BACK -> true
         else -> false
     }
@@ -1754,8 +1884,8 @@ private fun InfinityViewModel.handleKidOsGamepad(
             true
         }
         GamepadAction.UP -> {
-            if (coord.kidBrowseMode == KidBrowseMode.BIG_GRID_3X2 && curIdx >= 3) {
-                coordinator.selectGame(games[curIdx - 3].id)
+            if (coord.kidBrowseMode == KidBrowseMode.BIG_GRID_3X2 && curIdx >= 4) {
+                coordinator.selectGame(games[curIdx - 4].id)
             } else {
                 recordBoundaryBump()
             }
@@ -1763,10 +1893,10 @@ private fun InfinityViewModel.handleKidOsGamepad(
         }
         GamepadAction.DOWN -> {
             if (coord.kidBrowseMode == KidBrowseMode.BIG_GRID_3X2) {
-                val target = curIdx + 3
+                val target = curIdx + 4
                 if (target <= games.lastIndex) {
                     coordinator.selectGame(games[target].id)
-                } else if (curIdx / 3 < games.lastIndex / 3) {
+                } else if (curIdx / 4 < games.lastIndex / 4) {
                     coordinator.selectGame(games[games.lastIndex].id)
                 } else {
                     recordBoundaryBump()
