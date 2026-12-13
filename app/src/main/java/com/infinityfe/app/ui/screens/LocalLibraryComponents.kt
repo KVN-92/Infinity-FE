@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import com.infinityfe.app.ui.components.InfinityBrandMark
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -129,13 +128,17 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.platform.LocalDensity
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.FloatingConsoleTitlePill
+import com.infinityfe.app.ui.components.FloatingCornerCircleIconButton
 import com.infinityfe.app.ui.components.highContrastOnAccent
+import com.infinityfe.app.ui.components.shortBrandFilterLabel
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -240,186 +243,179 @@ fun LocalLibraryHeaderBar(
     onOpenSurpriseMe: (() -> Unit)? = null,
     activeCompletionFilterLabel: String? = null,
     onCycleCompletionFilter: (() -> Unit)? = null,
+    brandFilterTiers: List<ConsoleTierGroup> = emptyList(),
+    activeBrandFilterId: String? = null,
+    onSelectBrandFilter: ((String?) -> Unit)? = null,
     modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
-    val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
-        LocalButtonGlyphGeneration.current
-    } else {
-        ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
-    }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.compactHud
-    val ultraCompact = metrics.isCompactDisplay || metrics.widthDp < 500
-    val horizontalPadding = when {
-        ultraCompact -> UiTokens.TopHeaderHorizontalPaddingUltraCompact
-        compact -> UiTokens.TopHeaderHorizontalPaddingCompact
-        else -> UiTokens.TopHeaderHorizontalPadding
-    }
-    val isQueryActive = searchQuery.isNotBlank()
-    val useFloatingPillOnly = overlayFloatingSearch &&
-        !isSearchOpen &&
-        isAtRoot &&
-        !showInlineTitle &&
-        filterContent == null
-
-    if (useFloatingPillOnly) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(end = horizontalPadding, top = if (compact) 4.dp else 6.dp)
-                .testTag("local_library_header_bar"),
-            contentAlignment = Alignment.TopEnd
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onOpenSurpriseMe != null) {
-                    HeaderShortcutIconButton(
-                        icon = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Surprise Me Random Game",
-                        shortcutGlyph = "",
-                        glyphGeneration = glyphGeneration,
-                        accentColor = accentColor,
-                        buttonTestTag = "header_surprise_me_trigger",
-                        onClick = {
-                            onTouchInput()
-                            onOpenSurpriseMe()
-                        }
-                    )
-                }
-                if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
-                    HeaderShortcutIconButton(
-                        icon = browseLayoutModeIcon(browseLayoutMode),
-                        contentDescription = "Switch View (${browseLayoutMode.label})",
-                        shortcutGlyph = glyphs.favorite,
-                        glyphGeneration = glyphGeneration,
-                        accentColor = accentColor,
-                        buttonTestTag = "header_view_mode_trigger",
-                        onClick = {
-                            onTouchInput()
-                            onCycleBrowseLayoutMode()
-                        }
-                    )
-                }
-                if (sortOrder != null && onCycleSortOrder != null) {
-                    HeaderSortShortcutButton(
-                        sortOrder = sortOrder,
-                        glyphGeneration = glyphGeneration,
-                        accentColor = accentColor,
-                        isActive = isSortActive,
-                        onClick = {
-                            onTouchInput()
-                            onCycleSortOrder()
-                        }
-                    )
-                }
-                HeaderShortcutIconButton(
-                    icon = Icons.Rounded.Search,
-                    contentDescription = "Search",
-                    shortcutGlyph = glyphs.search,
-                    glyphGeneration = glyphGeneration,
-                    accentColor = accentColor,
-                    isActive = isQueryActive,
-                    buttonTestTag = "library_search_trigger",
-                    onClick = {
-                        onTouchInput()
-                        onOpenSearch()
-                    }
-                )
-            }
-        }
-        return
-    }
+    val startPad = if (compact) 12.dp else 16.dp
+    val topPad = if (compact) 8.dp else 10.dp
+    val isQueryActive = searchQuery.isNotBlank() || activeBrandFilterId != null
+    val availableBrandTiers = remember(brandFilterTiers) { brandFilterTiers.filter { it.tiles.isNotEmpty() } }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (overlayFloatingSearch && isSearchOpen) {
-                    Modifier.background(InfinityColors.ObsidianBase.copy(alpha = 0.92f))
-                } else {
-                    Modifier
-                }
+            .padding(
+                start = startPad,
+                end = if (compact) 136.dp else 156.dp, // Keeps top-right borderless clock/Wi-Fi/battery clear
+                top = topPad,
+                bottom = 4.dp
             )
-            .testTag("local_library_header_bar")
+            .testTag("local_library_header_bar"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        // Minimalist top-left floating controls: optional Back + Console pill (`PS2 · 42`) + tiny frosted glass circles
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = horizontalPadding,
-                    vertical = UiTokens.LibrarySubHeaderVerticalPadding
-                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            // Left: Back button (touch) + Console name + count badge
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing)
-            ) {
-                if (!isAtRoot && !isControllerMode) {
-                    ConsoleOsActionButton(
-                        label = backLabel,
-                        onClick = {
+            if (!isAtRoot && !isControllerMode) {
+                FloatingCornerCircleIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back to $backLabel",
+                    onClick = {
+                        onTouchInput()
+                        onBack()
+                    },
+                    accent = accentColor,
+                    testTag = "library_header_back_button"
+                )
+            }
+
+            if (showInlineTitle && title.isNotBlank()) {
+                FloatingConsoleTitlePill(
+                    title = title,
+                    subtitle = subtitle,
+                    accent = accentColor,
+                    onClick = if (!isAtRoot && !isControllerMode) {
+                        {
                             onTouchInput()
                             onBack()
-                        },
-                        accent = accentColor,
-                        primary = false,
-                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        compact = true,
-                        modifier = Modifier.testTag("library_header_back_button")
-                    )
+                        }
+                    } else null,
+                    testTag = "library_header_title"
+                )
+            }
+
+            // Tiny frosted glass circles: Search, View, Sort (+ optional Surprise Me & A-Z)
+            FloatingCornerCircleIconButton(
+                icon = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
+                contentDescription = if (isSearchOpen) "Close Search" else "Search & Filter",
+                active = isSearchOpen || isQueryActive,
+                accent = accentColor,
+                testTag = "library_search_trigger",
+                onClick = {
+                    onTouchInput()
+                    if (isSearchOpen) onCloseSearch() else onOpenSearch()
                 }
+            )
 
-                if (showInlineTitle && title.isNotBlank()) {
-                    if (!stylizedConsoleId.isNullOrBlank()) {
-                        AuthenticConsoleHeaderWordmark(
-                            consoleId = stylizedConsoleId,
-                            displayName = title,
-                            kind = stylizedConsoleKind,
-                            accentHint = accentColor,
-                            compact = compact,
-                            modifier = Modifier.testTag("library_header_title")
-                        )
-                    } else {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("library_header_title")
-                        )
+            if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
+                FloatingCornerCircleIconButton(
+                    icon = browseLayoutModeIcon(browseLayoutMode),
+                    contentDescription = "Switch View (${browseLayoutMode.label})",
+                    active = false,
+                    accent = accentColor,
+                    testTag = "header_view_mode_trigger",
+                    onClick = {
+                        onTouchInput()
+                        onCycleBrowseLayoutMode()
                     }
+                )
+            }
 
-                    if (!subtitle.isNullOrBlank() && !isSearchOpen) {
-                        InfinityPillBadge(
-                            text = subtitle,
-                            accent = accentColor,
-                            modifier = Modifier.testTag("library_header_count_pill")
+            if (sortOrder != null && onCycleSortOrder != null) {
+                FloatingCornerCircleIconButton(
+                    icon = Icons.AutoMirrored.Rounded.Sort,
+                    contentDescription = "Sort (${sortOrder.label})",
+                    active = isSortActive,
+                    accent = accentColor,
+                    testTag = "header_sort_trigger",
+                    onClick = {
+                        onTouchInput()
+                        onCycleSortOrder()
+                    }
+                )
+            }
+
+            if (onOpenSurpriseMe != null && !isSearchOpen) {
+                FloatingCornerCircleIconButton(
+                    icon = Icons.Rounded.AutoAwesome,
+                    contentDescription = "Surprise Me Random Game",
+                    active = false,
+                    accent = accentColor,
+                    testTag = "header_surprise_me_trigger",
+                    onClick = {
+                        onTouchInput()
+                        onOpenSurpriseMe()
+                    }
+                )
+            }
+
+            if (onOpenAzQuickJump != null && !isSearchOpen) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.GlassSurfaceTop,
+                    border = BorderStroke(0.8.dp, InfinityColors.HairlineTopRim),
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            onTouchInput()
+                            onOpenAzQuickJump()
+                        }
+                        .testTag("header_az_jump_trigger")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    ) {
+                        Text(
+                            text = "A–Z",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary
                         )
                     }
                 }
             }
 
-            // Middle: Inline Search bar when [Y] pressed (fits cleanly between console title & shortcuts), else optional filter pills
-            Box(
+            if (!isSearchOpen && filterContent != null) {
+                filterContent()
+            }
+        }
+
+        // Smoked-glass floating Search & Brand Filter overlay (brand filters tucked neatly inside Search menu)
+        AnimatedVisibility(
+            visible = isSearchOpen,
+            enter = fadeIn(tween(160)) + expandVertically(tween(180)),
+            exit = fadeOut(tween(130)) + shrinkVertically(tween(150))
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = InfinityColors.DrawerSheetTop.copy(alpha = 0.94f),
+                border = BorderStroke(
+                    width = 0.85.dp,
+                    brush = Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
+                ),
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .widthIn(max = 480.dp)
             ) {
-                if (isSearchOpen) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 460.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -437,106 +433,62 @@ fun LocalLibraryHeaderBar(
                             modifier = Modifier.weight(1f)
                         )
                         if (searchQuery.isNotBlank()) {
-                            ConsoleOsActionButton(
-                                label = "Clear",
+                            FloatingCornerCircleIconButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = "Clear Search",
                                 onClick = {
                                     onTouchInput()
                                     onSearchQueryChange("")
                                 },
                                 accent = accentColor,
-                                primary = false,
-                                compact = true,
-                                leadingIcon = Icons.Rounded.Close,
-                                modifier = Modifier.testTag("library_search_close_button")
+                                testTag = "library_search_close_button"
                             )
                         }
                     }
-                } else if (filterContent != null) {
-                    filterContent()
-                }
-            }
 
-            // Far-Right: A-Z [R3] -> Surprise Me -> View-Switch [X] -> Sort [L3] -> Search [Y] (Status button removed)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onOpenAzQuickJump != null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable {
-                                onTouchInput()
-                                onOpenAzQuickJump()
+                    if (availableBrandTiers.size > 1 && onSelectBrandFilter != null) {
+                        val brandOptions = remember(availableBrandTiers) {
+                            listOf<Pair<String?, String>>(null to "All") +
+                                availableBrandTiers.map { g -> g.tier.id to shortBrandFilterLabel(g.tier) }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            brandOptions.forEach { (filterId, label) ->
+                                val selected = activeBrandFilterId == filterId
+                                val chipShape = RoundedCornerShape(999.dp)
+                                Surface(
+                                    shape = chipShape,
+                                    color = if (selected) accentColor.copy(alpha = 0.22f) else InfinityColors.GlassInnerChamberTop,
+                                    border = BorderStroke(
+                                        width = if (selected) 1.15.dp else 0.75.dp,
+                                        color = if (selected) accentColor.copy(alpha = 0.85f) else InfinityColors.HairlineBorder
+                                    ),
+                                    modifier = Modifier
+                                        .clip(chipShape)
+                                        .clickable {
+                                            onTouchInput()
+                                            onSelectBrandFilter(filterId)
+                                        }
+                                        .testTag("search_brand_filter_${filterId?.lowercase() ?: "all"}")
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
-                            .testTag("header_az_jump_trigger")
-                    ) {
-                        Text(
-                            text = "A–Z",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = accentColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                        )
+                        }
                     }
                 }
-                if (onOpenSurpriseMe != null) {
-                    HeaderShortcutIconButton(
-                        icon = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Surprise Me Random Game",
-                        shortcutGlyph = "",
-                        glyphGeneration = glyphGeneration,
-                        accentColor = accentColor,
-                        buttonTestTag = "header_surprise_me_trigger",
-                        onClick = {
-                            onTouchInput()
-                            onOpenSurpriseMe()
-                        }
-                    )
-                }
-                if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
-                    HeaderShortcutIconButton(
-                        icon = browseLayoutModeIcon(browseLayoutMode),
-                        contentDescription = "Switch View (${browseLayoutMode.label})",
-                        shortcutGlyph = glyphs.favorite,
-                        glyphGeneration = glyphGeneration,
-                        accentColor = accentColor,
-                        buttonTestTag = "header_view_mode_trigger",
-                        onClick = {
-                            onTouchInput()
-                            onCycleBrowseLayoutMode()
-                        }
-                    )
-                }
-                if (sortOrder != null && onCycleSortOrder != null) {
-                    HeaderSortShortcutButton(
-                        sortOrder = sortOrder,
-                        glyphGeneration = glyphGeneration,
-                        accentColor = accentColor,
-                        isActive = isSortActive,
-                        onClick = {
-                            onTouchInput()
-                            onCycleSortOrder()
-                        }
-                    )
-                }
-                HeaderShortcutIconButton(
-                    icon = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                    contentDescription = if (isSearchOpen) "Close Search" else "Search",
-                    shortcutGlyph = glyphs.search,
-                    glyphGeneration = glyphGeneration,
-                    accentColor = accentColor,
-                    isActive = isSearchOpen || isQueryActive,
-                    buttonTestTag = "library_search_trigger",
-                    onClick = {
-                        onTouchInput()
-                        if (isSearchOpen) onCloseSearch() else onOpenSearch()
-                    }
-                )
             }
         }
     }
@@ -626,7 +578,6 @@ fun ConsolesCarouselView(
     onOpenRommServer: () -> Unit,
     modifier: Modifier = Modifier,
     consoleTiers: List<ConsoleTierGroup> = remember(consoles) { groupConsolesIntoBrandTiers(consoles) },
-    rememberedConsoleIdByTier: Map<String, String> = emptyMap(),
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
     layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
@@ -699,7 +650,6 @@ fun ConsolesCarouselView(
         TieredConsolesCarouselView(
             tiers = consoleTiers,
             highlightedTileId = highlightedConsoleId,
-            rememberedTileIdByTier = rememberedConsoleIdByTier,
             layoutMode = layoutMode,
             isControllerMode = isControllerMode,
             buttonGlyphStyle = buttonGlyphStyle,
@@ -762,7 +712,7 @@ fun ConsoleShowcaseTopContent(
             }
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = InfinityColors.SurfaceObsidian.copy(alpha = 0.88f),
+                color = InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
                 border = BorderStroke(1.5.dp, platColor.copy(alpha = 0.62f)),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -773,7 +723,7 @@ fun ConsoleShowcaseTopContent(
                             Brush.horizontalGradient(
                                 listOf(
                                     platColor.copy(alpha = 0.16f),
-                                    InfinityColors.SurfaceObsidian.copy(alpha = 0.92f)
+                                    InfinityColors.ObsidianContainer.copy(alpha = 0.92f)
                                 )
                             )
                         )

@@ -139,6 +139,7 @@ internal fun InfinityViewModel.canHoldXToToggleFavoriteImpl(state: InfinityUiSta
         coord.pinModalRequest != null ||
         coord.activePageOptionsMenu != null ||
         coord.emulatorPickerTarget != null ||
+        coord.isPageDrawerOpen ||
         state.detailGame != null ||
         (coord.isAppDrawerOpen && (coord.appDrawerOnPrimaryTop || (!state.isDualSimulatedOrActive && coord.appDrawerControllerFocused)))
     if (inModalOrEdit || coord.pageSearchBarFocused) return null
@@ -240,6 +241,52 @@ internal fun InfinityViewModel.toggleAppDrawerImpl(controllerFocused: Boolean) {
         }
         val allowControllerFocus = controllerFocused && !uiState.value.isDualSimulatedOrActive
         coordinator.openAppDrawer(controllerFocused = allowControllerFocus)
+    }
+}
+
+internal fun InfinityViewModel.openPageDrawerImpl() {
+    val state = uiState.value
+    if (state.settings.isChildModeActive || !state.settings.onboardingComplete) return
+    if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+    }
+    coordinator.openPageDrawer()
+}
+
+internal fun InfinityViewModel.closePageDrawerImpl() {
+    if (coordinator.state.value.isPageDrawerOpen && coordinator.state.value.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+    }
+    coordinator.closePageDrawer()
+}
+
+internal fun InfinityViewModel.togglePageDrawerImpl(): Boolean {
+    val state = uiState.value
+    if (state.settings.isChildModeActive || !state.settings.onboardingComplete) return false
+    val opened = coordinator.togglePageDrawer()
+    if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(if (opened) UiSoundKind.TAB_NEXT else UiSoundKind.BACK)
+    }
+    return true
+}
+
+internal fun InfinityViewModel.activatePageDrawerSelectionImpl(index: Int) {
+    val state = uiState.value
+    if (state.settings.isChildModeActive) {
+        coordinator.closePageDrawer()
+        return
+    }
+    val sections = FrontendSection.entries
+    if (index in sections.indices) {
+        selectSection(sections[index])
+    } else {
+        coordinator.closePageDrawer()
+        val isDual = state.isDualSimulatedOrActive
+        openAppDrawer(
+            controllerFocused = !isDual,
+            assignDockSlot = null,
+            showOnPrimaryTop = !isDual
+        )
     }
 }
 
@@ -368,17 +415,6 @@ internal fun InfinityViewModel.setScreenModeImpl(mode: ScreenMode) {
         if (coordinator.state.value.screenModeTransitionTarget == mode) {
             coordinator.setScreenModeTransitionTarget(null)
         }
-    }
-}
-
-internal fun InfinityViewModel.toggleScreenSwapImpl() {
-    val next = !uiState.value.settings.isScreenSwapped
-    viewModelScope.launch {
-        settingsRepo.setScreenSwapped(next)
-        coordinator.postStatus(
-            if (next) "Swapped Top Showcase ↔ Bottom Deck"
-            else "Restored Top Showcase & Bottom Deck"
-        )
     }
 }
 

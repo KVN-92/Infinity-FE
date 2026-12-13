@@ -199,9 +199,8 @@ internal fun RommLoginCard(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 20.dp),
         contentAlignment = Alignment.Center
     ) {
         val isSplitLayout = maxWidth >= 560.dp
@@ -210,13 +209,13 @@ internal fun RommLoginCard(
         fun RommHeroPanel(panelModifier: Modifier) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
+                color = InfinityColors.SmokedGlassBottom,
                 border = BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
+                    0.85.dp,
+                    Brush.verticalGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.55f),
-                            secondaryAccent.copy(alpha = 0.28f),
+                            InfinityColors.TopLitRimWhite,
+                            accent.copy(alpha = 0.24f),
                             InfinityColors.HairlineBorder
                         )
                     )
@@ -397,8 +396,16 @@ internal fun RommLoginCard(
         fun RommGlassForm(formModifier: Modifier) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                color = InfinityColors.SmokedGlassBottom,
+                border = BorderStroke(
+                    0.85.dp,
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            InfinityColors.TopLitRimWhite,
+                            InfinityColors.HairlineBorder
+                        )
+                    )
+                ),
                 modifier = formModifier
             ) {
                 Column(
@@ -406,8 +413,8 @@ internal fun RommLoginCard(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    InfinityColors.GlassSurfaceTop,
-                                    InfinityColors.GlassSurfaceBottom
+                                    InfinityColors.SmokedGlassTop,
+                                    InfinityColors.SmokedGlassBottom
                                 )
                             )
                         )

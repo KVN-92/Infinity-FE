@@ -179,7 +179,7 @@ fun RaNavigatorPane(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(start = 12.dp, end = 152.dp, top = 8.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -196,6 +196,7 @@ fun RaNavigatorPane(
                         Text(
                             text = ra.selectedGameDetail?.title ?: "Achievements",
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -216,10 +217,10 @@ fun RaNavigatorPane(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-        // Compact Trophy Gold Hero Banner
+        // Slim Smoked-Glass Trophy Gold Hero Banner
         RaTrophyGoldHeroBanner(
             ra = ra,
             isControllerMode = isControllerMode,

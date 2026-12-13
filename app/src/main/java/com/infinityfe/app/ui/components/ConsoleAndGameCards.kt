@@ -161,7 +161,6 @@ fun resolveBoxArtAspectRatio(
 fun GameCoverCard(
     game: GameEntity,
     platformShortName: String,
-    @Suppress("UNUSED_PARAMETER") platformAccentHex: String,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -188,7 +187,7 @@ fun GameCoverCard(
 
     Column(
         modifier = if (fillCellBounds) modifier.fillMaxSize() else modifier,
-        verticalArrangement = Arrangement.spacedBy(if (fillCellBounds) 4.dp else 5.dp),
+        verticalArrangement = Arrangement.spacedBy(if (fillCellBounds) 3.dp else 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         BoxWithConstraints(
@@ -206,7 +205,7 @@ fun GameCoverCard(
         val artBoxModifier = when {
             fillCellBounds -> {
                 val safeAspect = boxAspect.coerceIn(0.58f, 1.48f)
-                val trimmedMaxHeight = maxHeight * 0.92f
+                val trimmedMaxHeight = maxHeight * 0.96f
                 val targetW = minOf(maxWidth, trimmedMaxHeight * safeAspect)
                 val targetH = (targetW / safeAspect).coerceAtMost(trimmedMaxHeight)
                 Modifier
@@ -224,6 +223,12 @@ fun GameCoverCard(
         }
         Box(
             modifier = artBoxModifier
+                .graphicsLayer {
+                    val p = focusProgressState.value.coerceIn(0f, 1f)
+                    val s = lerpFloat(1f, 1.045f, p)
+                    scaleX = s
+                    scaleY = s
+                }
                 .drawBehind {
                     val p = focusProgressState.value.coerceIn(0f, 1f)
                     if (p > 0.01f) {
@@ -231,7 +236,7 @@ fun GameCoverCard(
                         drawOutline(
                             outline = outline,
                             brush = Brush.linearGradient(
-                                colors = listOf(accent.copy(alpha = 0.26f * p), secondaryAccent.copy(alpha = 0.22f * p))
+                                colors = listOf(accent.copy(alpha = 0.28f * p), secondaryAccent.copy(alpha = 0.22f * p))
                             ),
                             style = Stroke(width = 4.5.dp.toPx())
                         )
@@ -245,13 +250,13 @@ fun GameCoverCard(
                     val outline = cardShape.createOutline(size, layoutDirection, this)
                     drawOutline(
                         outline = outline,
-                        brush = Brush.linearGradient(
+                        brush = Brush.verticalGradient(
                             colors = listOf(
-                                lerp(InfinityColors.HairlineBorder, accent, p),
-                                lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                                lerp(InfinityColors.HairlineTopRim, accent, p),
+                                lerp(InfinityColors.HairlineBottomRim, secondaryAccent, p)
                             )
                         ),
-                        style = Stroke(width = lerpFloat(1.dp.toPx(), 1.9.dp.toPx(), p))
+                        style = Stroke(width = lerpFloat(0.85.dp.toPx(), 1.95.dp.toPx(), p))
                     )
                 }
                 .combinedClickable(
@@ -309,85 +314,55 @@ fun GameCoverCard(
                 }
             }
 
-            val compStatus = remember(game.completionStatus) {
-                com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus)
-            }
-            if (compStatus != com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED) {
-                val statusTint = when (compStatus) {
-                    com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING -> accent
-                    com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN -> InfinityColors.EnabledGreen
-                    com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100 -> InfinityColors.TrophyGold
-                    com.infinityfe.app.data.prefs.GameCompletionStatus.DROPPED -> InfinityColors.TextMuted
-                    com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED -> accent
+            // Subtle Trophy/Completion & Favorite Heart badges on the highlighted game only
+            if (isSelected) {
+                val compStatus = remember(game.completionStatus) {
+                    com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus)
                 }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.OledBlack.copy(alpha = 0.84f),
-                    border = BorderStroke(0.8.dp, statusTint.copy(alpha = 0.72f)),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                ) {
-                    Text(
-                        text = compStatus.shortBadge,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.5.sp,
-                            letterSpacing = 0.3.sp
-                        ),
-                        fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = statusTint,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-
-            if (game.isFavorite) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(CircleShape)
-                        .background(InfinityColors.OledBlack.copy(alpha = 0.78f))
-                        .padding(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Favorite,
-                        contentDescription = "Favorite",
-                        tint = InfinityColors.Danger,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-            }
-
-            if (game.playtimeSeconds > 0L) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.OledBlack.copy(alpha = 0.80f),
-                    border = BorderStroke(0.75.dp, InfinityColors.HairlineBorder),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (compStatus != com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED) {
+                    val statusTint = when (compStatus) {
+                        com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING -> accent
+                        com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN -> InfinityColors.EnabledGreen
+                        com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100 -> InfinityColors.TrophyGold
+                        com.infinityfe.app.data.prefs.GameCompletionStatus.DROPPED -> InfinityColors.TextMuted
+                        com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED -> accent
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = InfinityColors.OledBlack.copy(alpha = 0.80f),
+                        border = BorderStroke(0.8.dp, statusTint.copy(alpha = 0.72f)),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(5.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Schedule,
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(10.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
                         Text(
-                            text = formatPlaytime(game.playtimeSeconds),
+                            text = compStatus.shortBadge,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                fontFeatureSettings = "tnum"
+                                fontSize = 8.sp,
+                                letterSpacing = 0.3.sp
                             ),
                             fontFamily = InfinityMonoFont,
-                            color = InfinityColors.TextPrimary
+                            fontWeight = FontWeight.ExtraBold,
+                            color = statusTint,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                        )
+                    }
+                }
+
+                if (game.isFavorite) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(5.dp)
+                            .clip(CircleShape)
+                            .background(InfinityColors.OledBlack.copy(alpha = 0.76f))
+                            .padding(3.5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = "Favorite",
+                            tint = InfinityColors.Danger,
+                            modifier = Modifier.size(11.dp)
                         )
                     }
                 }
@@ -395,22 +370,29 @@ fun GameCoverCard(
         }
         }
 
+        // Clean title below the highlighted game only (constant 1-line height prevents grid jitter)
         Text(
             text = game.title,
             style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = if (fillCellBounds) 11.sp else 12.sp,
-                lineHeight = if (fillCellBounds) 13.5.sp else 15.sp,
-                letterSpacing = 0.1.sp
+                fontSize = if (fillCellBounds) 10.5.sp else 12.sp,
+                lineHeight = if (fillCellBounds) 12.5.sp else 14.5.sp,
+                letterSpacing = 0.1.sp,
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.80f),
+                    offset = Offset(0f, 1.dp.value),
+                    blurRadius = 4f
+                )
             ),
-            color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = InfinityColors.TextPrimary,
+            fontWeight = FontWeight.SemiBold,
             textAlign = if (centerInUniformCell || fillCellBounds) TextAlign.Center else TextAlign.Start,
-            maxLines = 2,
-            minLines = if (fillCellBounds) 2 else 1,
+            maxLines = 1,
+            minLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp)
+                .graphicsLayer { alpha = focusProgressState.value }
         )
     }
 }
@@ -423,9 +405,6 @@ fun ConsoleCard(
     onClick: () -> Unit,
     onDoubleClickOrOpen: (() -> Unit)? = null,
     compact: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") maxPreviewCoverHeight: Dp = 96.dp,
-    @Suppress("UNUSED_PARAMETER") isControllerMode: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     accentOverride: Color? = null,
     cornerSecondaryColor: Color = LocalSecondaryAccentColor.current,
     modifier: Modifier = Modifier
@@ -520,27 +499,25 @@ fun ConsoleCard(
                     drawContent()
                     val p = glowAlphaState.value.coerceIn(0f, 1f)
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
-                    val smokedRimTop = lerp(Color(0xFF2A3244), glass.rimGlow, 0.26f)
-                    val smokedRimBottom = Color(0xFF181D29)
                     val borderBrush = if (p > 0.3f) {
                         Brush.linearGradient(
                             colors = listOf(
-                                lerp(smokedRimTop, unifiedAccent, p),
-                                lerp(smokedRimBottom, secondaryAccent, p)
+                                lerp(InfinityColors.HairlineTopRim, unifiedAccent, p),
+                                lerp(InfinityColors.HairlineBottomRim, secondaryAccent, p)
                             )
                         )
                     } else {
                         Brush.verticalGradient(
                             colors = listOf(
-                                smokedRimTop.copy(alpha = 0.78f),
-                                smokedRimBottom.copy(alpha = 0.62f)
+                                InfinityColors.HairlineTopRim,
+                                InfinityColors.HairlineBottomRim
                             )
                         )
                     }
                     drawRoundRect(
                         brush = borderBrush,
                         cornerRadius = cr,
-                        style = Stroke(width = lerpFloat(1.15.dp.toPx(), 2.1.dp.toPx(), p))
+                        style = Stroke(width = lerpFloat(0.85.dp.toPx(), 2.0.dp.toPx(), p))
                     )
                 }
                 .combinedClickable(

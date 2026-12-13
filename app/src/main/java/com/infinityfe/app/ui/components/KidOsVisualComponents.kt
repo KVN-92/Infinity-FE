@@ -320,11 +320,11 @@ fun KidOsTopGreetingHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Kid Avatar Badge + Greeting
+        // 1. Kid Avatar Badge + Greeting (Colorful Frosted Glass)
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = palette.surfaceTop.copy(alpha = 0.92f),
-            border = BorderStroke(2.dp, palette.primaryAccent.copy(alpha = 0.72f))
+            color = palette.surfaceTop.copy(alpha = 0.58f),
+            border = BorderStroke(1.2.dp, palette.primaryAccent.copy(alpha = 0.65f))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -336,7 +336,7 @@ fun KidOsTopGreetingHeader(
                         .size(28.dp)
                         .clip(CircleShape)
                         .background(palette.primaryAccent.copy(alpha = 0.24f))
-                        .border(1.5.dp, palette.primaryAccent, CircleShape),
+                        .border(1.2.dp, palette.primaryAccent, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -364,8 +364,8 @@ fun KidOsTopGreetingHeader(
         // 2. Visual Time-Remaining Meter Pill
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = palette.surfaceTop.copy(alpha = 0.90f),
-            border = BorderStroke(1.5.dp, barColor.copy(alpha = 0.65f)),
+            color = palette.surfaceTop.copy(alpha = 0.56f),
+            border = BorderStroke(1.1.dp, barColor.copy(alpha = 0.58f)),
             modifier = Modifier.testTag("kid_os_time_bar_pill")
         ) {
             Row(
@@ -498,7 +498,14 @@ fun KidOsBigPromptFooter(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(palette.surfaceBottom.copy(alpha = 0.88f))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Transparent,
+                        palette.surfaceBottom.copy(alpha = 0.62f)
+                    )
+                )
+            )
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag("kid_os_big_prompt_footer"),
         verticalAlignment = Alignment.CenterVertically,

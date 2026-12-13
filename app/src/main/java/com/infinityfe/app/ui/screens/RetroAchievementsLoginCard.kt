@@ -115,9 +115,8 @@ internal fun RaLoginCard(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 20.dp),
         contentAlignment = Alignment.Center
     ) {
         val isSplitLayout = maxWidth >= 560.dp
@@ -126,13 +125,13 @@ internal fun RaLoginCard(
         fun RaTrophyShowcasePanel(panelModifier: Modifier) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
+                color = InfinityColors.SmokedGlassBottom,
                 border = BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
+                    0.85.dp,
+                    Brush.verticalGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.60f),
-                            secondaryAccent.copy(alpha = 0.30f),
+                            InfinityColors.TopLitRimWhite,
+                            accent.copy(alpha = 0.28f),
                             InfinityColors.HairlineBorder
                         )
                     )
@@ -293,12 +292,12 @@ internal fun RaLoginCard(
         fun RaGoldGlassForm(formModifier: Modifier) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.GlassSurfaceBottom,
+                color = InfinityColors.SmokedGlassBottom,
                 border = BorderStroke(
-                    1.dp,
+                    0.85.dp,
                     Brush.verticalGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.42f),
+                            InfinityColors.TopLitRimWhite,
                             InfinityColors.HairlineBorder
                         )
                     )
@@ -310,8 +309,8 @@ internal fun RaLoginCard(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    InfinityColors.GlassSurfaceTop,
-                                    InfinityColors.GlassSurfaceBottom
+                                    InfinityColors.SmokedGlassTop,
+                                    InfinityColors.SmokedGlassBottom
                                 )
                             )
                         )

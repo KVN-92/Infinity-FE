@@ -217,8 +217,7 @@ fun TopRoleContent(
 
     LaunchedEffect(
         uiState.isDualScreenActive,
-        uiState.settings.screenMode,
-        uiState.settings.isScreenSwapped
+        uiState.settings.screenMode
     ) {
         delay(245L)
         if (!topHasFocus) {
@@ -282,6 +281,7 @@ fun TopRoleContent(
                     onDownloadRommRom = viewModel::downloadRommRom,
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
+                    onSelectRommBrandFilter = viewModel::setRommBrandFilter,
                     onCycleConsoleBrowseLayoutMode = viewModel::cycleConsoleBrowseLayoutMode,
                     onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
                     onDismissStatus = viewModel::dismissStatus,
@@ -308,6 +308,10 @@ fun TopRoleContent(
                     settingsDetailContent = { SettingsTopShowcasePane(uiState) },
                     isDualScreenPrimary = true,
                     onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+                    onOpenPageDrawer = viewModel::openPageDrawer,
+                    onClosePageDrawer = viewModel::closePageDrawer,
+                    onSetPageDrawerFocusIndex = viewModel::setPageDrawerFocusIndex,
+                    onActivatePageDrawerSelection = viewModel::activatePageDrawerSelection,
                     onBeginTextEdit = viewModel::beginTextEdit,
                     onEndTextEdit = viewModel::endTextEdit,
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
@@ -567,6 +571,7 @@ fun SingleScreenRootHost(
                     onDownloadRommRom = viewModel::downloadRommRom,
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
+                    onSelectRommBrandFilter = viewModel::setRommBrandFilter,
                     onCycleConsoleBrowseLayoutMode = viewModel::cycleConsoleBrowseLayoutMode,
                     onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
                     onDismissStatus = viewModel::dismissStatus,
@@ -581,7 +586,7 @@ fun SingleScreenRootHost(
                         )
                     },
                     raContent = {
-                        SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = !metrics.useTwoPaneLandscape)
+                        SharedRaNavigatorContent(uiState, viewModel, showInlineDetail = true)
                     },
                     downloadsContent = { SharedDownloadsNavigatorContent(uiState, viewModel) },
                     settingsContent = {
@@ -593,6 +598,10 @@ fun SingleScreenRootHost(
                     settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
                     isDualScreenPrimary = false,
                     onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
+                    onOpenPageDrawer = viewModel::openPageDrawer,
+                    onClosePageDrawer = viewModel::closePageDrawer,
+                    onSetPageDrawerFocusIndex = viewModel::setPageDrawerFocusIndex,
+                    onActivatePageDrawerSelection = viewModel::activatePageDrawerSelection,
                     onBeginTextEdit = viewModel::beginTextEdit,
                     onEndTextEdit = viewModel::endTextEdit,
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
@@ -816,7 +825,6 @@ fun VerticalTestHost(
                 val bottomHeight = viewports.bottomHeightDp.dp
 
                 val isForcedSingle = uiState.settings.screenMode == ScreenMode.FORCE_SINGLE
-                val effectiveSwapped = !isForcedSingle && uiState.settings.isScreenSwapped
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -827,7 +835,7 @@ fun VerticalTestHost(
                         physicalWidthDp = topWidth,
                         physicalHeightDp = topHeight,
                         virtualDensityScale = viewports.virtualDensityScale,
-                        onViewportTouchDown = if (effectiveSwapped) null else viewModel::onTouchInput,
+                        onViewportTouchDown = viewModel::onTouchInput,
                         modifier = Modifier
                             .testTag("vertical_test_top_viewport")
                             .onGloballyPositioned { coords ->
@@ -844,49 +852,25 @@ fun VerticalTestHost(
                                 }
                             }
                     ) {
-                        if (isForcedSingle) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clipToBounds()
-                            ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds()
+                        ) {
+                            if (isForcedSingle) {
                                 SingleScreenRootHost(
                                     uiState = uiState,
                                     viewModel = viewModel,
                                     callbacks = callbacks,
                                     showScreenModeTransition = false
                                 )
-                            }
-                        } else {
-                            AnimatedContent(
-                                targetState = effectiveSwapped,
-                                transitionSpec = { ConsoleMotion.screenSwapTransition() },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clipToBounds(),
-                                label = "verticalTestTopSwap"
-                            ) { swapped ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clipToBounds()
-                                ) {
-                                    if (swapped) {
-                                        BottomRoleContent(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            callbacks = callbacks,
-                                            showScreenModeTransition = false
-                                        )
-                                    } else {
-                                        TopRoleContent(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            callbacks = callbacks,
-                                            showScreenModeTransition = false
-                                        )
-                                    }
-                                }
+                            } else {
+                                TopRoleContent(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    callbacks = callbacks,
+                                    showScreenModeTransition = false
+                                )
                             }
                         }
                     }
@@ -903,7 +887,7 @@ fun VerticalTestHost(
                         physicalWidthDp = bottomWidth,
                         physicalHeightDp = bottomHeight,
                         virtualDensityScale = viewports.virtualDensityScale,
-                        onViewportTouchDown = if (effectiveSwapped) viewModel::onTouchInput else null,
+                        onViewportTouchDown = null,
                         modifier = Modifier
                             .testTag("vertical_test_bottom_viewport")
                             .border(1.dp, InfinityColors.HairlineBorder)
@@ -939,35 +923,17 @@ fun VerticalTestHost(
                                 )
                             }
                         } else {
-                            AnimatedContent(
-                                targetState = effectiveSwapped,
-                                transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                            Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clipToBounds(),
-                                label = "verticalTestBottomSwap"
-                            ) { swapped ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clipToBounds()
-                                ) {
-                                    if (swapped) {
-                                        TopRoleContent(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            callbacks = callbacks,
-                                            showScreenModeTransition = false
-                                        )
-                                    } else {
-                                        BottomRoleContent(
-                                            uiState = uiState,
-                                            viewModel = viewModel,
-                                            callbacks = callbacks,
-                                            showScreenModeTransition = false
-                                        )
-                                    }
-                                }
+                                    .clipToBounds()
+                            ) {
+                                BottomRoleContent(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    callbacks = callbacks,
+                                    showScreenModeTransition = false
+                                )
                             }
                         }
                     }
@@ -1003,7 +969,6 @@ fun VerticalTestHost(
             buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
             swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
             analogDeadzone = uiState.settings.analogDeadzone,
-            yHoldProgress = uiState.coordinator.yHoldProgress,
             isControllerMode = isControllerMode,
             onDispatchKeyEvent = onDispatchVirtualKeyEvent,
             onDispatchMotionEvent = onDispatchVirtualMotionEvent,
@@ -1285,7 +1250,6 @@ fun rememberSettingsActions(
             onTriggerFullRescan = viewModel::triggerFullLibraryRescan,
             onCancelScan = viewModel::cancelLibraryScan,
             onSetScreenMode = viewModel::setScreenMode,
-            onToggleScreenSwap = viewModel::toggleScreenSwap,
             onOpenDockSlotPicker = { slot ->
                 val isCtrl = viewModel.uiState.value.coordinator.inputMode == InputMode.CONTROLLER
                 viewModel.openAppDrawer(

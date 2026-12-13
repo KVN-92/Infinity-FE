@@ -1037,29 +1037,6 @@ private fun DisplayModeMenu(
         )
     }
 
-    val fSwap = focusScope.item(
-        "disp_swap_screens", 20,
-        meta = FocusedSettingsItemMeta(
-            key = "disp_swap_screens",
-            title = "Swap Top & Bottom Screens",
-            description = "Switches which screen shows the main game wall and which screen shows the companion bar. Tip: Hold [${glyphs.select}] for 2 seconds anytime.",
-            currentValue = if (uiState.settings.isScreenSwapped) "Swapped" else "Standard",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle"
-        )
-    ) { actions.onToggleScreenSwap() }
-    ConsoleToggleRow(
-        title = "Swap Top & Bottom Screens",
-        subtitle = "Trade places between the Top and Bottom screens (Hold [${glyphs.select}] 2s anytime)",
-        checked = uiState.settings.isScreenSwapped,
-        onCheckedChange = {
-            actions.onTouchInput()
-            actions.onToggleScreenSwap()
-        },
-        isFocused = fSwap,
-        confirmGlyph = glyphs.confirm
-    )
-
     val secondaryDisplays = remember(uiState.topology.allDisplays) {
         uiState.topology.allDisplays.filter { !it.isDefault }
     }
@@ -1932,7 +1909,7 @@ private fun ControllerMappingMenu(
     // Visual live glyph preview strip (kept per user preference)
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = InfinityColors.SurfaceObsidian.copy(alpha = 0.92f),
+        color = InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
         modifier = Modifier
             .fillMaxWidth()

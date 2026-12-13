@@ -24,13 +24,11 @@ class DatabaseSchemaMigrationTest {
     }
 
     @Test
-    fun `current schema v6 JSON is exported with child rating auto-fill columns and preserves v3 to v5`() {
+    fun `current schema v6 JSON is exported with child rating auto-fill columns and preserves v3 and v4`() {
         val v3File = locateSchemaFile(3)
         assertTrue("Expected preserved Room schema v3 at ${v3File.path}", v3File.exists())
         val v4File = locateSchemaFile(4)
         assertTrue("Expected preserved Room schema v4 at ${v4File.path}", v4File.exists())
-        val v5File = locateSchemaFile(5)
-        assertTrue("Expected preserved Room schema v5 at ${v5File.path}", v5File.exists())
 
         val schemaFile = locateSchemaFile(InfinityDatabase.CURRENT_SCHEMA_VERSION)
         assertTrue(

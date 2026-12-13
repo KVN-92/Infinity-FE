@@ -141,20 +141,21 @@ fun DownloadsNavigatorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // True Screen-Centered Filter Tabs (LB / RB)
+        // Slim Filter Tabs left-aligned to preserve clean top-right breathing room for borderless HUD
         val downloadTabs = DownloadsFilterTab.entries
         val activeTabIdx = downloadTabs.indexOf(activeTab).coerceAtLeast(0)
         Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = 148.dp),
+            contentAlignment = Alignment.CenterStart
         ) {
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ShoulderBumperStepCap(
@@ -429,10 +430,9 @@ fun DownloadsTopShowcasePane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent)
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (activeCount > 0 || uiState.isBackgroundDownloadActive || scrape.isScraping) {
             InfinityCard(
@@ -782,14 +782,12 @@ private fun DownloadRowCard(
             }
 
             if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED || st == DownloadStatus.PAUSED) {
-                LinearProgressIndicator(
-                    progress = { entry.fraction },
-                    color = if (st == DownloadStatus.PAUSED) InfinityColors.Warning else accent,
-                    trackColor = InfinityColors.TrackGraphite,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp))
+                val barAccent = if (st == DownloadStatus.PAUSED) InfinityColors.Warning else accent
+                ThinGlowingProgressBar(
+                    fraction = entry.fraction,
+                    startColor = barAccent,
+                    endColor = barAccent.copy(alpha = 0.85f),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

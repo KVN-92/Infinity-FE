@@ -1,15 +1,18 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,7 +97,6 @@ data class SettingsActions(
     val onTriggerFullRescan: () -> Unit,
     val onCancelScan: () -> Unit,
     val onSetScreenMode: (ScreenMode) -> Unit,
-    val onToggleScreenSwap: () -> Unit,
     val onOpenDockSlotPicker: (Int) -> Unit = {},
     val onClearBottomDockSlot: (Int) -> Unit = {},
     val onClearAllBottomDockSlots: () -> Unit = {},
@@ -494,140 +496,169 @@ fun SettingsHostScreen(
         pendingConfirm != null ||
         coord.isSettingsSearchOpen
 
+    val activeRailCategory = when {
+        coord.isKidsStatsPageOpen -> SettingsCategory.CONTROLS
+        selectedSubcategory != null -> SettingsCategory.parentOf(selectedSubcategory)
+        selectedCategory != null -> selectedCategory
+        else -> coord.focusedSettingsCategory
+    }
+    val isRailFocused = !coord.settingsDetailFocused && selectedSubcategory == null && !coord.isKidsStatsPageOpen && !modalOverlayActive
+
     val drillTarget: SettingsDrillTarget = when {
         coord.isKidsStatsPageOpen -> SettingsDrillTarget.KidsStats
         selectedSubcategory != null -> SettingsDrillTarget.Options(selectedSubcategory)
-        selectedCategory != null -> SettingsDrillTarget.Subcategories(selectedCategory)
-        else -> SettingsDrillTarget.Categories
+        else -> SettingsDrillTarget.Subcategories(activeRailCategory)
     }
 
     CompositionLocalProvider(LocalSettingsAdjustingControl provides coord.isAdjustingSettingsControl) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .neonAmbientBackdrop(accent, secondaryAccent = InfinityColors.SettingsSecondary)
+        modifier = modifier.fillMaxSize()
     ) {
-        AnimatedContent(
-            targetState = drillTarget,
-            transitionSpec = {
-                when {
-                    targetState.depth > initialState.depth -> ConsoleMotion.drillTransition(forward = true)
-                    targetState.depth < initialState.depth -> ConsoleMotion.drillTransition(forward = false)
-                    else -> ConsoleMotion.crossfadeTransition()
-                }
-            },
-            label = "settingsThreeLevelDrillTransition"
-        ) { target ->
-            when (target) {
-                SettingsDrillTarget.Categories -> {
-                    SettingsCategoriesView(
-                        uiState = uiState,
-                        actions = actions,
-                        isActivePane = (drillTarget == SettingsDrillTarget.Categories && !modalOverlayActive),
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Persistent slim smoked-glass Left Category Rail
+            SettingsLeftCategoryRail(
+                uiState = uiState,
+                activeCategory = activeRailCategory,
+                isRailFocused = isRailFocused,
+                actions = actions
+            )
 
-                is SettingsDrillTarget.Subcategories -> {
-                    SettingsSubcategoriesView(
-                        category = target.category,
-                        uiState = uiState,
-                        actions = actions,
-                        isActivePane = (drillTarget == target),
-                        modalOverlayActive = modalOverlayActive,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+            // Whisper-thin vertical hairline divider separating rail from detail pane
+            Box(
+                modifier = Modifier
+                    .width(0.8.dp)
+                    .fillMaxHeight()
+                    .background(InfinityColors.TopLitRimWhite.copy(alpha = 0.16f))
+            )
 
-                is SettingsDrillTarget.Options -> {
-                    val parentCat = SettingsCategory.parentOf(target.subcategory)
-                    val isChildModeSubpage = target.subcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        SettingsDetailTopHeader(
-                            parentCategory = parentCat,
-                            subcategory = target.subcategory,
-                            titleOverride = if (isChildModeSubpage) "Child Mode" else null,
-                            backLabelOverride = if (isChildModeSubpage) "Back" else null,
-                            compactTitle = isChildModeSubpage,
-                            centerContent = if (isChildModeSubpage) {
-                                {
-                                    ChildProfileHeaderTabStrip(
-                                        uiState = uiState,
-                                        actions = actions
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            isControllerMode = isControllerMode,
-                            isEditingText = coord.activeTextEditId != null,
-                            searchGlyph = glyphs.search,
-                            onOpenSearch = {
-                                actions.onTouchInput()
-                                actions.onOpenSettingsSearch()
-                            },
-                            onBackToSubcategories = {
-                                actions.onTouchInput()
-                                actions.onNavigateBack()
-                            }
+            // Full-height Right Detail Pane
+            AnimatedContent(
+                targetState = drillTarget,
+                transitionSpec = {
+                    when {
+                        targetState.depth > initialState.depth -> ConsoleMotion.drillTransition(forward = true)
+                        targetState.depth < initialState.depth -> ConsoleMotion.drillTransition(forward = false)
+                        else -> ConsoleMotion.crossfadeTransition()
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+                label = "settingsRailDetailTransition"
+            ) { target ->
+                when (target) {
+                    SettingsDrillTarget.Categories -> {
+                        SettingsCategorySubmenuPane(
+                            category = activeRailCategory,
+                            uiState = uiState,
+                            actions = actions,
+                            isActivePane = !modalOverlayActive,
+                            modalOverlayActive = modalOverlayActive,
+                            modifier = Modifier.fillMaxSize()
                         )
-                        SettingsSubcategoryContent(
-                            subcategory = target.subcategory,
+                    }
+
+                    is SettingsDrillTarget.Subcategories -> {
+                        SettingsCategorySubmenuPane(
+                            category = target.category,
                             uiState = uiState,
                             actions = actions,
                             isActivePane = (drillTarget == target),
                             modalOverlayActive = modalOverlayActive,
-                            onShowCreateFolder = { showCreateFolder = true },
-                            onEditFolder = { editingFolder = it },
-                            onPickFolderApps = { pickingAppsForFolderId = it },
-                            onShowRowOptions = { rowOptions = it },
-                            onRequestConfirm = { pendingConfirm = it },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            showInlineChildTabs = false
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
-                }
 
-                SettingsDrillTarget.KidsStats -> {
-                    val parentCat = SettingsCategory.parentOf(SettingsSubcategory.CHILD_AND_GUEST_MODE)
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        SettingsDetailTopHeader(
-                            parentCategory = parentCat,
-                            subcategory = SettingsSubcategory.CHILD_AND_GUEST_MODE,
-                            titleOverride = "Kids Stats",
-                            backLabelOverride = "Back",
-                            compactTitle = true,
-                            centerContent = {
-                                KidsStatsHeaderTabStrip(
-                                    uiState = uiState,
-                                    actions = actions
-                                )
-                            },
-                            isControllerMode = isControllerMode,
-                            isEditingText = coord.activeTextEditId != null,
-                            searchGlyph = glyphs.search,
-                            onOpenSearch = {
-                                actions.onTouchInput()
-                                actions.onOpenSettingsSearch()
-                            },
-                            onBackToSubcategories = {
-                                actions.onTouchInput()
-                                actions.onCloseKidsStatsPage()
-                            }
-                        )
-                        KidsStatsScreen(
-                            uiState = uiState,
-                            actions = actions,
-                            isActivePane = (drillTarget == SettingsDrillTarget.KidsStats),
-                            modalOverlayActive = modalOverlayActive,
-                            onRequestConfirm = { pendingConfirm = it },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            showInlineTabBar = false
-                        )
+                    is SettingsDrillTarget.Options -> {
+                        val parentCat = SettingsCategory.parentOf(target.subcategory)
+                        val isChildModeSubpage = target.subcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            SettingsDetailTopHeader(
+                                parentCategory = parentCat,
+                                subcategory = target.subcategory,
+                                titleOverride = if (isChildModeSubpage) "Child Mode" else null,
+                                backLabelOverride = if (isChildModeSubpage) "Back" else null,
+                                compactTitle = isChildModeSubpage,
+                                centerContent = if (isChildModeSubpage) {
+                                    {
+                                        ChildProfileHeaderTabStrip(
+                                            uiState = uiState,
+                                            actions = actions
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                isControllerMode = isControllerMode,
+                                isEditingText = coord.activeTextEditId != null,
+                                searchGlyph = glyphs.search,
+                                onOpenSearch = {
+                                    actions.onTouchInput()
+                                    actions.onOpenSettingsSearch()
+                                },
+                                onBackToSubcategories = {
+                                    actions.onTouchInput()
+                                    actions.onNavigateBack()
+                                }
+                            )
+                            SettingsSubcategoryContent(
+                                subcategory = target.subcategory,
+                                uiState = uiState,
+                                actions = actions,
+                                isActivePane = (drillTarget == target),
+                                modalOverlayActive = modalOverlayActive,
+                                onShowCreateFolder = { showCreateFolder = true },
+                                onEditFolder = { editingFolder = it },
+                                onPickFolderApps = { pickingAppsForFolderId = it },
+                                onShowRowOptions = { rowOptions = it },
+                                onRequestConfirm = { pendingConfirm = it },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                showInlineChildTabs = false
+                            )
+                        }
+                    }
+
+                    SettingsDrillTarget.KidsStats -> {
+                        val parentCat = SettingsCategory.parentOf(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            SettingsDetailTopHeader(
+                                parentCategory = parentCat,
+                                subcategory = SettingsSubcategory.CHILD_AND_GUEST_MODE,
+                                titleOverride = "Kids Stats",
+                                backLabelOverride = "Back",
+                                compactTitle = true,
+                                centerContent = {
+                                    KidsStatsHeaderTabStrip(
+                                        uiState = uiState,
+                                        actions = actions
+                                    )
+                                },
+                                isControllerMode = isControllerMode,
+                                isEditingText = coord.activeTextEditId != null,
+                                searchGlyph = glyphs.search,
+                                onOpenSearch = {
+                                    actions.onTouchInput()
+                                    actions.onOpenSettingsSearch()
+                                },
+                                onBackToSubcategories = {
+                                    actions.onTouchInput()
+                                    actions.onCloseKidsStatsPage()
+                                }
+                            )
+                            KidsStatsScreen(
+                                uiState = uiState,
+                                actions = actions,
+                                isActivePane = (drillTarget == SettingsDrillTarget.KidsStats),
+                                modalOverlayActive = modalOverlayActive,
+                                onRequestConfirm = { pendingConfirm = it },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                showInlineTabBar = false
+                            )
+                        }
                     }
                 }
             }
@@ -975,7 +1006,7 @@ private fun SettingsDetailTopHeader(
     val accent = InfinityColors.SettingsAccent
     val secondary = InfinityColors.SettingsSecondary
     Surface(
-        color = InfinityColors.GlassSurfaceTop,
+        color = InfinityColors.SmokedGlassTop.copy(alpha = 0.72f),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
@@ -983,7 +1014,12 @@ private fun SettingsDetailTopHeader(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 6.dp),
+                        .padding(
+                            start = UiTokens.SettingsListHorizontalPadding,
+                            end = 152.dp,
+                            top = 8.dp,
+                            bottom = 6.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

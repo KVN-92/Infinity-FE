@@ -144,7 +144,7 @@ fun StartQuickMenuHostModal(
                 StartQuickActionRow(
                     id = "shortcuts",
                     title = "AYN Thor Controller Shortcut Map",
-                    subtitle = "Visual guide to L3, R3, Hold X, Hold Y, shoulders & Guest Lock chord",
+                    subtitle = "Visual guide to Select Drawer, L1/R1, L3, R3, Hold X & Guest Lock chord",
                     icon = Icons.Rounded.Gamepad,
                     accent = InfinityColors.HolographicViolet
                 ),
@@ -516,14 +516,13 @@ fun ThorControllerShortcutMapHostModal(
 
         val bindings = remember {
             listOf(
-                "L2 / R2" to "Switch Top Navigation Pages (Library, RomM, RA, Downloads, Settings)",
-                "L1 / R1" to "Fast Page Skip in large game lists • Cycle console folders / sub-tabs",
+                "Select" to "Slide out Left Page Drawer (Local Library, RomM, Achievements, Downloads, Settings & All Apps)",
+                "L1 / R1" to "Fast Page Skip in large game lists • Cycle sub-tabs & settings sliders",
                 "L3 (Left Stick Click)" to "Cycle Sort Order (Title, Last Played, Playtime, Release Year)",
                 "R3 (Right Stick Click)" to "Open # A–Z Alphabet Quick-Jump Grid",
                 "A / B" to "Confirm / Launch Game • Step Back one level",
                 "X / Hold X" to "Cycle 3D Stage, Grid & List views • Hold X to toggle Favorite heart",
-                "Y / Hold Y (2s)" to "Instant Global Search • Hold 2s to Swap Top & Bottom Displays",
-                "Select" to "Contextual Page Options & Filters Menu",
+                "Y" to "Instant Search & Brand Filters",
                 "Start" to "Quick Command Deck (Resume, Roulette, Stats, Child Mode, Settings)",
                 "L1 + R1 + Select + Start" to "4-Button Chord: Toggle Guest Mode Destructive Edit Lock"
             )

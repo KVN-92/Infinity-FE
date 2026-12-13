@@ -28,55 +28,65 @@ class GamepadNavigationTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // Root: Level 1 Settings single locked 3x2 Grid (3 columns × 2 rows = 6 categories)
-        // Row 0: LIBRARY(0), DISPLAY(1), ACCOUNTS(2)
-        // Row 1: EMULATORS(3), CONTROLS(4), ABOUT(5)
+        // Root: Level 1 Settings vertical Left Category Rail (6 categories: LIBRARY..ABOUT)
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
 
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        // UP/LEFT at top of rail stays on LIBRARY and marks boundary bump
+        ControllerFeedback.consumeBoundaryBump()
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(ControllerFeedback.consumeBoundaryBump())
+
+        ControllerFeedback.consumeBoundaryBump()
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(ControllerFeedback.consumeBoundaryBump())
+
+        // DOWN steps cleanly along the rail: LIBRARY -> DISPLAY -> ACCOUNTS -> EMULATORS
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
 
-        // L1/R1 are inactive on Level 1 Categories (only active inside Level 3 menus with filter tabs)
+        // L1/R1 are inactive on Level 1 Left Category Rail
         assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
         assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
-
-        // Move right to ACCOUNTS (index 2) via D-pad RIGHT × 2
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
 
-        // Compact 2-column check: DOWN from ACCOUNTS(2) moves by 2 columns to CONTROLS(4), UP restores ACCOUNTS(2)
-        coordinator.setSettingsCategoryGridColumns(2)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
-        coordinator.setSettingsCategoryGridColumns(3)
-
-        // BACK on Level 1 grid does not leave Settings
+        // BACK on Level 1 rail does not leave Settings
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
 
-        // CONFIRM enters Level 2 Subcategories 3x2 Grid for ACCOUNTS (4 working tiles)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
+        // RIGHT from rail enters the Right Detail Pane (Level 2 Subcategories for ACCOUNTS, 4 working tiles)
+        coordinator.setSettingsCategoryGridColumns(3)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(4, coordinator.state.value.settingsDetailItemCount)
 
-        // Level 2 3x2 Grid navigation across 4 tiles (Row 0: 0,1,2; Row 1: 3)
+        // LEFT from column 0 of the Right Detail Pane returns focus cleanly to the Left Category Rail
+        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertFalse(coordinator.state.value.settingsDetailFocused)
+        assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
+
+        // CONFIRM also enters Level 2 Subcategories Grid for ACCOUNTS
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
+
+        // Level 2 Grid navigation across 4 tiles (Row 0: 0,1,2; Row 1: 3)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
@@ -367,70 +377,6 @@ class GamepadNavigationTest {
     }
 
     @Test
-    fun controllerButtonYHoldTrackerTracks2sSwapProgressAndShortPressDistinction() {
-        val tracker = ControllerButtonYHoldTracker(holdDurationMs = 2000L)
-        assertFalse(tracker.isHolding())
-        assertEquals(0f, tracker.progress(1000L), 0.0001f)
-        assertEquals(ButtonYReleaseOutcome.NONE, tracker.onUp())
-
-        // Short press (< 2000ms) yields SHORT_PRESS_SEARCH on release
-        assertTrue(tracker.onDown(1000L))
-        assertFalse(tracker.onDown(1100L)) // repeat down ignored while held
-        assertTrue(tracker.isHolding())
-        assertEquals(0.5f, tracker.progress(2000L), 0.0001f)
-        assertFalse(tracker.pollSwapReady(2999L))
-        assertEquals(ButtonYReleaseOutcome.SHORT_PRESS_SEARCH, tracker.onUp())
-        assertFalse(tracker.isHolding())
-        assertEquals(0f, tracker.progress(3100L), 0.0001f)
-
-        // Full 2000ms hold triggers swap exactly once, then returns SWAPPED_ALREADY on release
-        assertTrue(tracker.onDown(5000L))
-        assertEquals(1f, tracker.progress(7200L), 0.0001f)
-        assertTrue(tracker.pollSwapReady(7000L))
-        assertFalse(tracker.pollSwapReady(7500L))
-        assertEquals(ButtonYReleaseOutcome.SWAPPED_ALREADY, tracker.onUp())
-
-        // cancel() clears pending hold cleanly without triggering short press
-        assertTrue(tracker.onDown(8000L))
-        tracker.cancel()
-        assertFalse(tracker.isHolding())
-        assertEquals(0f, tracker.progress(8500L), 0.0001f)
-        assertEquals(ButtonYReleaseOutcome.NONE, tracker.onUp())
-    }
-
-    @Test
-    fun controllerButtonSelectHoldTrackerTracks2sSwapProgressAndShortPressDistinction() {
-        val tracker = ControllerButtonSelectHoldTracker(holdDurationMs = 2000L)
-        assertFalse(tracker.isHolding())
-        assertEquals(0f, tracker.progress(1000L), 0.0001f)
-        assertEquals(ButtonSelectReleaseOutcome.NONE, tracker.onUp())
-
-        // Short press (< 2000ms) yields SHORT_PRESS_APP_DRAWER on release
-        assertTrue(tracker.onDown(1000L))
-        assertFalse(tracker.onDown(1100L))
-        assertTrue(tracker.isHolding())
-        assertEquals(0.5f, tracker.progress(2000L), 0.0001f)
-        assertFalse(tracker.pollSwapReady(2999L))
-        assertEquals(ButtonSelectReleaseOutcome.SHORT_PRESS_APP_DRAWER, tracker.onUp())
-        assertFalse(tracker.isHolding())
-        assertEquals(0f, tracker.progress(3100L), 0.0001f)
-
-        // Full 2000ms hold triggers swap exactly once, then returns SWAPPED_ALREADY on release
-        assertTrue(tracker.onDown(5000L))
-        assertEquals(1f, tracker.progress(7200L), 0.0001f)
-        assertTrue(tracker.pollSwapReady(7000L))
-        assertFalse(tracker.pollSwapReady(7500L))
-        assertEquals(ButtonSelectReleaseOutcome.SWAPPED_ALREADY, tracker.onUp())
-
-        // cancel() clears pending hold cleanly without triggering short press
-        assertTrue(tracker.onDown(8000L))
-        tracker.cancel()
-        assertFalse(tracker.isHolding())
-        assertEquals(0f, tracker.progress(8500L), 0.0001f)
-        assertEquals(ButtonSelectReleaseOutcome.NONE, tracker.onUp())
-    }
-
-    @Test
     fun controllerFavoriteHoldTrackerEnforces300msGraceAnd3sCountdown() {
         val tracker = ControllerFavoriteHoldTracker(graceDelayMs = 300L, countdownDurationMs = 3000L)
         assertFalse(tracker.isHolding())
@@ -465,16 +411,10 @@ class GamepadNavigationTest {
     }
 
     @Test
-    fun dualScreenSwapProgressAndContextPromptsActivateInPortraitTestAndHardwareDual() {
+    fun dualScreenContextPromptsActivateInPortraitTestAndHardwareDual() {
         val coordinator = DualScreenCoordinator()
-        coordinator.setYHoldProgress(0.65f)
-        assertEquals(0.65f, coordinator.state.value.yHoldProgress, 0.0001f)
-        coordinator.setYHoldProgress(1.5f)
-        assertEquals(1f, coordinator.state.value.yHoldProgress, 0.0001f)
-        coordinator.setYHoldProgress(-0.2f)
-        assertEquals(0f, coordinator.state.value.yHoldProgress, 0.0001f)
 
-        // Single-screen landscape mode omits Hold Y/X -> Swap Screens
+        // Single-screen landscape mode omits Swap Screens
         val singleState = InfinityUiState(
             settings = AppSettings(screenMode = ScreenMode.FORCE_SINGLE),
             coordinator = coordinator.state.value

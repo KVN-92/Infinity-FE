@@ -171,6 +171,13 @@ fun GameDetailDialog(
                     }
                 }
         ) {
+            // Dreamy blurred hero artwork behind frosted smoked-glass action sheet
+            LivingFullBleedArtworkBackdrop(
+                artworkPath = game.heroArtPath ?: game.coverArtPath ?: game.screenshotPath,
+                accent = accent,
+                darkenAlpha = 0.78f,
+                modifier = Modifier.fillMaxSize()
+            )
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val useTwoColumn = maxWidth >= 560.dp
 
@@ -224,9 +231,9 @@ fun GameDetailDialog(
                             }
 
                             VerticalDivider(
-                                thickness = 1.dp,
-                                color = InfinityColors.BorderSubtle,
-                                modifier = Modifier.fillMaxHeight().width(1.dp)
+                                thickness = 0.8.dp,
+                                color = InfinityColors.HairlineBorder,
+                                modifier = Modifier.fillMaxHeight().width(0.8.dp)
                             )
 
                             // Right Column: Synopsis, Players, Collections, Notes, Artwork
@@ -427,8 +434,8 @@ private fun DetailHeroHeader(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.Black.copy(alpha = 0.35f),
-                            InfinityColors.SurfaceObsidian
+                            Color.Black.copy(alpha = 0.28f),
+                            InfinityColors.DrawerSheetBottom.copy(alpha = 0.92f)
                         )
                     )
                 )

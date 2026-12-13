@@ -475,21 +475,21 @@ class DualScreenCoordinatorTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // State 1: Categories root (single 3x2 grid omits LB/RB and omits Back at page root)
+        // State 1: Settings Left Category Rail root (omits LB/RB and omits Back at page root)
         val rootPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertFalse(rootPrompts.any { it.key == "L2/R2" })
         assertFalse(rootPrompts.any { it.key == "B" })
         assertFalse(rootPrompts.any { it.key == "LB/RB" })
-        assertEquals("Open", rootPrompts.first { it.highlighted }.label)
+        assertEquals("Browse", rootPrompts.first { it.highlighted }.label)
         assertTrue(rootPrompts.any { it.key == "Y" && it.label == "Search" })
-        assertTrue(rootPrompts.any { it.key == "View" && it.label == "Apps" })
+        assertTrue(rootPrompts.any { it.key == "View" && it.label == "Pages" })
 
-        // State 2: Subcategories panel focused (single 3x2 grid omits LB/RB and includes Back)
+        // State 2: Subcategories panel focused (omits LB/RB and returns to Rail on B)
         coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
         val inlinePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Open", inlinePrompts.first { it.highlighted }.label)
         assertFalse(inlinePrompts.any { it.key == "LB/RB" })
-        assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Back" })
+        assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Rail" })
 
         // State 3: Option Menu focused (filterable lazy list shows LB/RB Filter + Y Search)
         coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
@@ -546,8 +546,9 @@ class DualScreenCoordinatorTest {
             )
             assertTrue("${tc.style} confirm", prompts.any { it.key == tc.confirm })
             assertTrue("${tc.style} search", prompts.any { it.key == tc.search })
-            assertTrue("${tc.style} bumpers", prompts.any { it.key == tc.bumpers && it.label == "Brand" })
-            assertTrue("${tc.style} select", prompts.any { it.key == tc.select && it.label == "Apps" })
+            assertTrue("${tc.style} view", prompts.any { it.key == tc.favorite && it.label == "View" })
+            assertFalse("${tc.style} brand moved to search", prompts.any { it.key == tc.bumpers && it.label == "Brand" })
+            assertTrue("${tc.style} select", prompts.any { it.key == tc.select && it.label == "Pages" })
 
             val modalPrompts = contextButtonPromptsFor(
                 InfinityUiState(coordinator = coordinator.state.value, settings = settings, detailGame = sampleGame),
@@ -587,8 +588,9 @@ class DualScreenCoordinatorTest {
             )
             assertTrue("$gen confirm", prompts.any { it.key == glyphs.confirm })
             assertTrue("$gen search", prompts.any { it.key == glyphs.search })
-            assertTrue("$gen bumpers", prompts.any { it.key == glyphs.bumpers && it.label == "Brand" })
-            assertTrue("$gen select", prompts.any { it.key == glyphs.select && it.label == "Apps" })
+            assertTrue("$gen view", prompts.any { it.key == glyphs.favorite && it.label == "View" })
+            assertFalse("$gen brand moved to search", prompts.any { it.key == glyphs.bumpers && it.label == "Brand" })
+            assertTrue("$gen select", prompts.any { it.key == glyphs.select && it.label == "Pages" })
 
             val raw = listOf(
                 ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
@@ -2216,8 +2218,7 @@ class DualScreenCoordinatorTest {
         )
         assertTrue(rommRootPrompts.any { it.key == "X" && it.label == "View" })
 
-        // Favorite hold overlay & hold progress reset cleanly on handleHomeIntentReset
-        coordinator.setYHoldProgress(0.75f)
+        // Favorite hold overlay resets cleanly on handleHomeIntentReset
         coordinator.setFavoriteHoldOverlay(
             FavoriteHoldOverlayState(
                 gameId = 42L,
@@ -2228,7 +2229,6 @@ class DualScreenCoordinatorTest {
             )
         )
         coordinator.handleHomeIntentReset()
-        assertEquals(0f, coordinator.state.value.yHoldProgress, 0.0001f)
         assertNull(coordinator.state.value.favoriteHoldOverlay)
     }
 

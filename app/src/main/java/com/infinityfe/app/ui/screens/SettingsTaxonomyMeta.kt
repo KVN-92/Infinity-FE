@@ -130,10 +130,8 @@ internal fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityU
         }
         SettingsSubcategory.BACKUP_AND_RESTORE -> "${uiState.collections.size} lists"
 
-        SettingsSubcategory.DISPLAY_MODE -> {
-            val mode = if (s.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single-Screen"
-            if (s.isScreenSwapped) "$mode • Swapped" else mode
-        }
+        SettingsSubcategory.DISPLAY_MODE ->
+            if (s.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single-Screen"
         SettingsSubcategory.IN_GAME_COMPANION -> when {
             !s.companionEnabled -> "Off"
             s.companionDimOled -> "On • Pure Black"

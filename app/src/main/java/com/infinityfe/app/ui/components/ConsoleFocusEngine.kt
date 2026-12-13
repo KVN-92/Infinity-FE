@@ -104,11 +104,11 @@ fun ConsoleFocusItem(
     val resolvedContainerColor = containerColor ?: InfinityColors.GlassSurfaceTop
     val resolvedContainerBottomColor = containerBottomColor ?: InfinityColors.GlassSurfaceBottom
     val resolvedFocusedContainerColor = focusedContainerColor
-        ?: lerp(resolvedContainerColor, accent, 0.14f).copy(alpha = 0.95f)
+        ?: lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.11f).copy(alpha = 0.90f)
     val resolvedFocusedContainerBottomColor = focusedContainerBottomColor
-        ?: lerp(resolvedContainerBottomColor, secondaryAccent, 0.10f).copy(alpha = 0.97f)
-    val resolvedRestingBorderColor = restingBorderColor ?: InfinityColors.HairlineBorder
-    val resolvedRestingSecondaryBorderColor = restingSecondaryBorderColor ?: resolvedRestingBorderColor
+        ?: lerp(InfinityColors.GlassSurfaceFocusedBottom, secondaryAccent, 0.07f).copy(alpha = 0.94f)
+    val resolvedRestingBorderColor = restingBorderColor ?: InfinityColors.HairlineTopRim
+    val resolvedRestingSecondaryBorderColor = restingSecondaryBorderColor ?: InfinityColors.HairlineBottomRim
     val focusManager = LocalFocusManager.current
     val focusRequester = remember(focusKey) { FocusRequester() }
     val bringIntoViewRequester = remember(focusKey) { BringIntoViewRequester() }
@@ -187,14 +187,14 @@ fun ConsoleFocusItem(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val restingWidth = if (restingHaloAlpha > 0f) 1.35.dp.toPx() else 1.dp.toPx()
-                val borderW = lerpFloat(restingWidth, 2.dp.toPx(), p)
+                val restingWidth = if (restingHaloAlpha > 0f) 1.15.dp.toPx() else 0.8.dp.toPx()
+                val borderW = lerpFloat(restingWidth, 1.85.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
-                    brush = Brush.linearGradient(
+                    brush = Brush.verticalGradient(
                         colors = listOf(
                             lerp(resolvedRestingBorderColor, accent, p),
-                            lerp(resolvedRestingSecondaryBorderColor, secondaryAccent, p)
+                            lerp(resolvedRestingSecondaryBorderColor, lerp(accent, secondaryAccent, 0.35f), p)
                         )
                     ),
                     style = Stroke(width = borderW)
@@ -240,8 +240,8 @@ fun InfinityCard(
 ) {
     val resolvedTopColor = containerColor ?: InfinityColors.GlassSurfaceTop
     val resolvedBottomColor = containerBottomColor ?: InfinityColors.GlassSurfaceBottom
-    val resolvedBorderColor = restingBorderColor ?: InfinityColors.HairlineBorder
-    val resolvedSecondaryBorderColor = restingSecondaryBorderColor ?: resolvedBorderColor
+    val resolvedBorderColor = restingBorderColor ?: InfinityColors.HairlineTopRim
+    val resolvedSecondaryBorderColor = restingSecondaryBorderColor ?: InfinityColors.HairlineBottomRim
     val highlighted = isHighlighted || isSelected
     val scaleState = animateFloatAsState(
         targetValue = if (isFocused) focusedScale else 1f,
@@ -302,13 +302,13 @@ fun InfinityCard(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(1.dp.toPx(), 1.85.dp.toPx(), p)
+                val borderW = lerpFloat(0.8.dp.toPx(), 1.75.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
-                    brush = Brush.linearGradient(
+                    brush = Brush.verticalGradient(
                         colors = listOf(
-                            lerp(resolvedBorderColor.copy(alpha = 0.92f), accent, p),
-                            lerp(resolvedSecondaryBorderColor.copy(alpha = 0.78f), secondaryAccent, p)
+                            lerp(resolvedBorderColor, accent, p),
+                            lerp(resolvedSecondaryBorderColor, lerp(accent, secondaryAccent, 0.35f), p)
                         )
                     ),
                     style = Stroke(width = borderW)

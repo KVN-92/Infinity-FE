@@ -63,8 +63,10 @@ import kotlin.math.roundToInt
  * gamepad navigation so D-pad Up/Down and vertical page-snap slides stay aligned 1-to-1.
  */
 const val LOCKED_GRID_COLUMNS = 5
-const val LOCKED_GRID_ROWS = 2
+const val LOCKED_GRID_ROWS = 3
 const val LOCKED_GRID_PAGE_SIZE = LOCKED_GRID_COLUMNS * LOCKED_GRID_ROWS
+const val SINGLE_SCREEN_SPLIT_GRID_COLUMNS = 4
+const val SINGLE_SCREEN_SPLIT_GRID_ROWS = 3
 const val LOCKED_LIST_ROWS = 6
 
 private const val MAX_DISCRETE_PAGE_DOTS = 7

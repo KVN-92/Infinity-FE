@@ -21,11 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -95,8 +96,7 @@ internal fun CompanionRommOverview(
                 icon = Icons.Rounded.CloudDownload,
                 title = "RomM Game Server",
                 description = "Sign in on the top screen to browse your personal game server and download titles straight to your device.",
-                accent = accent,
-                secondaryAccent = secondaryAccent
+                accent = accent
             )
         }
         return
@@ -192,12 +192,57 @@ internal fun CompanionRommOverview(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    // Server Status & File Size sub-pill row
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val serverHost = remember(romm.serverUrl) {
+                            romm.serverUrl
+                                .removePrefix("https://")
+                                .removePrefix("http://")
+                                .substringBefore("/")
+                                .ifBlank { "RomM" }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = InfinityColors.Success.copy(alpha = 0.14f),
+                            border = BorderStroke(0.8.dp, InfinityColors.Success.copy(alpha = 0.48f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = InfinityColors.Success,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "Online • $serverHost",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InfinityColors.Success,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (rom.sizeBytes > 0L && localInstalled) {
+                            CompanionBadge(text = formatBytes(rom.sizeBytes), color = InfinityColors.TextSecondary)
+                        }
+                    }
                 }
             }
 
             InfinityCard(
                 accent = accent,
                 cornerRadius = 14.dp,
+                containerColor = InfinityColors.SmokedGlassTop,
+                containerBottomColor = InfinityColors.SmokedGlassBottom,
+                restingBorderColor = InfinityColors.TopLitGlassEdge,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -212,7 +257,7 @@ internal fun CompanionRommOverview(
                     Text(
                         text = rom.summary?.takeIf { it.isNotBlank() } ?: "No game summary available on your server.",
                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                        color = InfinityColors.TextPrimary.copy(alpha = 0.88f)
+                        color = InfinityColors.TextPrimary.copy(alpha = 0.90f)
                     )
                 }
             }
@@ -363,8 +408,7 @@ internal fun CompanionRaOverview(
                 icon = Icons.Rounded.EmojiEvents,
                 title = "RetroAchievements",
                 description = "Sign in on the top screen to track game trophies, mastery progress, and points.",
-                accent = accent,
-                secondaryAccent = secondaryAccent
+                accent = accent
             )
         }
         return
@@ -505,14 +549,11 @@ internal fun CompanionRaOverview(
                     val progressFraction = if (detail.numAchievements > 0) {
                         (detail.earnedCount.toFloat() / detail.numAchievements.toFloat()).coerceIn(0f, 1f)
                     } else 0f
-                    LinearProgressIndicator(
-                        progress = { progressFraction },
-                        color = accent,
-                        trackColor = InfinityColors.TrackGraphite,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape)
+                    ThinGlowingProgressBar(
+                        fraction = progressFraction,
+                        startColor = accent,
+                        endColor = InfinityColors.TrophyGold,
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     if (highlightedAch != null) {
@@ -622,14 +663,11 @@ internal fun CompanionRaOverview(
                         )
                     }
 
-                    LinearProgressIndicator(
-                        progress = { highlightedGame.completionFraction },
-                        color = accent,
-                        trackColor = InfinityColors.TrackGraphite,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape)
+                    ThinGlowingProgressBar(
+                        fraction = highlightedGame.completionFraction,
+                        startColor = accent,
+                        endColor = InfinityColors.TrophyGold,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -714,17 +752,34 @@ internal fun CompanionDownloadsOverview(
             scrapeTotal = scrape.total
         )
 
-        // Optional compact active-transfer / scrape status strip
+        // Active-transfer / scrape status strip with glowing progress bar & clear Estimated Time Remaining (ETA)
         if (activeTransfer != null || scrape.isScraping) {
+            val activeEtaSec = activeTransfer?.liveProgress?.etaSeconds
+                ?: run {
+                    val remaining = ((activeTransfer?.effectiveTotal ?: 0L) - (activeTransfer?.effectiveDownloaded ?: 0L)).coerceAtLeast(0L)
+                    if (remaining > 0L && effectiveCurrentSpeed > 0L) remaining / effectiveCurrentSpeed else null
+                }
+            val queuedRemainingBytes = remember(uiState.downloads) {
+                uiState.downloads
+                    .filter { it.statusEnum == DownloadStatus.DOWNLOADING || it.statusEnum == DownloadStatus.QUEUED }
+                    .sumOf { (it.effectiveTotal - it.effectiveDownloaded).coerceAtLeast(0L) }
+            }
+            val queueEtaSec = if (queuedRemainingBytes > 0L && effectiveCurrentSpeed > 0L) {
+                queuedRemainingBytes / effectiveCurrentSpeed
+            } else activeEtaSec
+
             InfinityCard(
                 accent = accent,
-                isSelected = true,
-                cornerRadius = 12.dp,
+                isHighlighted = true,
+                cornerRadius = 14.dp,
+                containerColor = InfinityColors.SmokedGlassTop,
+                containerBottomColor = InfinityColors.SmokedGlassBottom,
+                restingBorderColor = InfinityColors.TopLitGlassEdge,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     if (activeTransfer != null) {
                         val e = activeTransfer.entity
@@ -754,24 +809,77 @@ internal fun CompanionDownloadsOverview(
                                 filled = true
                             )
                         }
-                        LinearProgressIndicator(
-                            progress = { activeTransfer.fraction },
-                            color = accent,
-                            trackColor = InfinityColors.TrackGraphite,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(CircleShape)
+                        ThinGlowingProgressBar(
+                            fraction = activeTransfer.fraction,
+                            startColor = accent,
+                            endColor = InfinityColors.DownloadsSecondary,
+                            modifier = Modifier.fillMaxWidth()
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = "Estimated time remaining",
+                                    tint = accent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Est. Time: ${formatCompanionEta(activeEtaSec)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary
+                                )
+                            }
+                            if (queueEtaSec != null && activeEtaSec != null && queueEtaSec > activeEtaSec + 2L) {
+                                Text(
+                                    text = "Queue ETA: ${formatCompanionEta(queueEtaSec)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InfinityColors.TextSecondary
+                                )
+                            } else if (activeTransfer.effectiveTotal > 0L) {
+                                Text(
+                                    text = "${formatBytes(activeTransfer.effectiveDownloaded)} / ${formatBytes(activeTransfer.effectiveTotal)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InfinityColors.TextSecondary
+                                )
+                            }
+                        }
                     }
                     if (scrape.isScraping) {
-                        Text(
-                            text = "Box Art ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.DownloadsSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        val scrapeFrac = if (scrape.total > 0) scrape.completed.toFloat() / scrape.total.toFloat() else 0f
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Box Art ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.DownloadsSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${(scrapeFrac * 100f).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.DownloadsSecondary
+                            )
+                        }
+                        ThinGlowingProgressBar(
+                            fraction = scrapeFrac,
+                            startColor = InfinityColors.DownloadsSecondary,
+                            endColor = accent,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -787,22 +895,33 @@ internal fun CompanionDownloadsOverview(
     }
 }
 
+private fun formatCompanionEta(seconds: Long?): String {
+    if (seconds == null || seconds <= 0L) return "Calculating..."
+    val hrs = seconds / 3600L
+    val mins = (seconds % 3600L) / 60L
+    val secs = seconds % 60L
+    return when {
+        hrs > 0L -> "${hrs}h ${mins}m"
+        mins > 0L -> "${mins}m ${secs}s"
+        else -> "${secs}s"
+    }
+}
+
 @Composable
 private fun CompanionEmptyServiceCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     description: String,
-    accent: Color,
-    secondaryAccent: Color
+    accent: Color
 ) {
     val cardShape = RoundedCornerShape(16.dp)
     Surface(
         shape = cardShape,
         color = Color.Transparent,
         border = BorderStroke(
-            width = 1.2.dp,
-            brush = Brush.linearGradient(
-                listOf(accent.copy(alpha = 0.54f), secondaryAccent.copy(alpha = 0.34f))
+            width = 0.85.dp,
+            brush = Brush.verticalGradient(
+                listOf(InfinityColors.TopLitGlassEdge, InfinityColors.TopLitGlassEdgeBottom)
             )
         ),
         modifier = Modifier
@@ -811,8 +930,8 @@ private fun CompanionEmptyServiceCard(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.tintedGlassTop(accent),
-                        InfinityColors.tintedGlassBottom(accent, secondaryAccent)
+                        InfinityColors.SmokedGlassTop,
+                        InfinityColors.SmokedGlassBottom
                     )
                 )
             )

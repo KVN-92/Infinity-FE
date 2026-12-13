@@ -76,8 +76,6 @@ import com.infinityfe.app.ui.LaunchFallbackHostModal
 import com.infinityfe.app.ui.PageOptionsHostOverlay
 import com.infinityfe.app.ui.TopRoleContent
 import com.infinityfe.app.ui.input.AnalogStickRepeater
-import com.infinityfe.app.ui.input.ButtonSelectReleaseOutcome
-import com.infinityfe.app.ui.input.ControllerButtonSelectHoldTracker
 import com.infinityfe.app.ui.input.ControllerFavoriteHoldTracker
 import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.FavoriteHoldReleaseOutcome
@@ -133,8 +131,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private val keyHoldTracker = KeyHoldRepeatTracker()
     private var keyHoldJob: Job? = null
     private var analogHoldJob: Job? = null
-    private val selectHoldTracker = ControllerButtonSelectHoldTracker(holdDurationMs = 2000L)
-    private var selectHoldJob: Job? = null
     private val favoriteHoldTracker = ControllerFavoriteHoldTracker(graceDelayMs = 300L, countdownDurationMs = 3000L)
     private var favoriteHoldJob: Job? = null
     private val consumedKeyCodes = mutableSetOf<Int>()
@@ -534,23 +530,13 @@ class SecondaryDisplayActivity : ComponentActivity() {
                         ProvideThorDisplayMetrics {
                         val secondaryRootFocusRequester = remember { FocusRequester() }
                         var secondaryHasFocus by remember { mutableStateOf(false) }
-                        LaunchedEffect(
-                            uiState.isHydrated,
-                            uiState.settings.isScreenSwapped
-                        ) {
+                        LaunchedEffect(uiState.isHydrated) {
                             if (!uiState.isHydrated) return@LaunchedEffect
                             // Never set FLAG_NOT_FOCUSABLE on a live foreground Activity window:
                             // when Display 1 is Android's top-focused display, FLAG_NOT_FOCUSABLE
                             // leaves InputDispatcher with no focused window and triggers a 5s ANR.
                             // Controller events received here forward directly through DualScreenCoordinator.
                             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-                            if (uiState.settings.isScreenSwapped) {
-                                delay(245L)
-                                window.decorView.requestFocus()
-                                if (!secondaryHasFocus) {
-                                    runCatching { secondaryRootFocusRequester.requestFocus() }
-                                }
-                            }
                         }
 
                         Box(
@@ -562,46 +548,18 @@ class SecondaryDisplayActivity : ComponentActivity() {
                                 .onFocusChanged { secondaryHasFocus = it.hasFocus }
                                 .focusable()
                         ) {
-                            AnimatedContent(
-                                targetState = uiState.settings.isScreenSwapped,
-                                transitionSpec = { ConsoleMotion.screenSwapTransition() },
+                            Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer { clip = false },
-                                label = "secondaryDualScreenSwap"
-                            ) { swapped ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer { clip = false }
-                                ) {
-                                    if (swapped) {
-                                        Box(modifier = Modifier.fillMaxSize()) {
-                                            TopRoleContent(uiState, viewModel, callbacks)
-                                            GameDetailHostModal(uiState, viewModel, callbacks)
-                                            com.infinityfe.app.ui.GameSwitchConfirmHostModal(uiState, viewModel)
-                                            LaunchFallbackHostModal(uiState, viewModel)
-                                            PageOptionsHostOverlay(uiState, viewModel)
-                                            FavoriteHoldHeartHostOverlay(uiState)
-                                            InfinityPowerOverlaysHost(
-                                                uiState = uiState,
-                                                viewModel = viewModel,
-                                                callbacks = callbacks,
-                                                isSecondaryCompanionOnly = false
-                                            )
-                                        }
-                                    } else {
-                                        Box(modifier = Modifier.fillMaxSize()) {
-                                            BottomRoleContent(uiState, viewModel, callbacks)
-                                            InfinityPowerOverlaysHost(
-                                                uiState = uiState,
-                                                viewModel = viewModel,
-                                                callbacks = callbacks,
-                                                isSecondaryCompanionOnly = true
-                                            )
-                                        }
-                                    }
-                                }
+                                    .graphicsLayer { clip = false }
+                            ) {
+                                BottomRoleContent(uiState, viewModel, callbacks)
+                                InfinityPowerOverlaysHost(
+                                    uiState = uiState,
+                                    viewModel = viewModel,
+                                    callbacks = callbacks,
+                                    isSecondaryCompanionOnly = true
+                                )
                             }
                         }
                     }
@@ -711,22 +669,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
             heldKeyCodes.add(event.keyCode)
             UserInteractionThrottle.markNavigationBurst()
         }
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && event.action == KeyEvent.ACTION_UP) {
-            consumedKeyCodes.remove(event.keyCode)
-            if (selectHoldTracker.isHolding()) {
-                selectHoldJob?.cancel()
-                selectHoldJob = null
-                viewModel.setYHoldProgress(0f)
-                if (selectHoldTracker.onUp() == ButtonSelectReleaseOutcome.SHORT_PRESS_APP_DRAWER) {
-                    clearFocusAndKeyboard?.invoke()
-                    val handled = dispatchSecondaryAction(GamepadAction.TOGGLE_APP_DRAWER)
-                    if (handled) {
-                        performControllerFeedback(GamepadAction.TOGGLE_APP_DRAWER)
-                    }
-                }
-                return true
-            }
-        }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X && event.action == KeyEvent.ACTION_UP) {
             consumedKeyCodes.remove(event.keyCode)
             if (favoriteHoldTracker.isHolding()) {
@@ -802,7 +744,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 return true
             }
             val secondaryOwnsTextEdit = shouldSecondaryOwnTextEdit(
-                isScreenSwapped = settings.isScreenSwapped,
+                isScreenSwapped = false,
                 activeTextEditId = state.coordinator.activeTextEditId,
                 appDrawerOnPrimaryTop = state.coordinator.appDrawerOnPrimaryTop
             )
@@ -841,25 +783,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
             clearFocusAndKeyboard?.invoke()
             viewModel.toggleGuestModeViaChord()
             performControllerFeedback(GamepadAction.CONFIRM)
-            return true
-        }
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT && state.isDualSimulatedOrActive) {
-            if (event.repeatCount == 0 && selectHoldTracker.onDown(SystemClock.uptimeMillis())) {
-                selectHoldJob?.cancel()
-                selectHoldJob = lifecycleScope.launch {
-                    while (selectHoldTracker.isHolding()) {
-                        val now = SystemClock.uptimeMillis()
-                        viewModel.setYHoldProgress(selectHoldTracker.progress(now))
-                        if (selectHoldTracker.pollSwapReady(now)) {
-                            viewModel.setYHoldProgress(0f)
-                            viewModel.toggleScreenSwap()
-                            performControllerFeedback(GamepadAction.SWAP_SCREENS)
-                            break
-                        }
-                        delay(40L)
-                    }
-                }
-            }
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X) {
@@ -939,7 +862,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
             startKeyHoldRepeat(event.keyCode, action)
         }
         return shouldSecondaryConsumeControllerKey(
-            isScreenSwapped = settings.isScreenSwapped,
+            isScreenSwapped = false,
             isAlwaysConsumedControllerKey = isAlwaysConsumedHostControllerKey(event),
             isConfirmAction = action == GamepadAction.CONFIRM,
             handled = handled
@@ -1040,17 +963,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         heldKeyCodes.clear()
         cancelKeyHold()
         cancelAnalogHold()
-        cancelSelectHold()
         cancelFavoriteHold()
-    }
-
-    private fun cancelSelectHold() {
-        selectHoldJob?.cancel()
-        selectHoldJob = null
-        if (selectHoldTracker.isHolding()) {
-            selectHoldTracker.cancel()
-            viewModel.setYHoldProgress(0f)
-        }
     }
 
     private fun cancelFavoriteHold() {

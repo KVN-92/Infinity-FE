@@ -1,9 +1,7 @@
 package com.infinityfe.app.ui.theme
 
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 import com.infinityfe.app.display.ThorDisplayMetrics
 
@@ -20,43 +18,6 @@ object UiTokens {
     val SettingsListVerticalPadding: Dp = 8.dp
     val SettingsSectionHeaderTopPadding: Dp = 12.dp
     val SettingsSectionHeaderBottomPadding: Dp = 4.dp
-
-    /** Unified 3x2 Settings Category & Subcategory 2D Grid layout tokens */
-    const val SettingsGridColumns: Int = 3
-    const val SettingsGridVisibleRows: Int = 2
-    const val SettingsCategoryCardFocusedScale: Float = 1.05f
-    val SettingsCategoryCardCornerRadius: Dp = 16.dp
-
-    fun settingsCategoryGridHorizontalPadding(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 10.dp else 16.dp
-
-    fun settingsCategoryGridVerticalPadding(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 8.dp else 10.dp
-
-    fun settingsCategoryGridSpacing(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 8.dp else 12.dp
-
-    fun settingsGridVerticalSpacing(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 8.dp else 10.dp
-
-    fun settingsGridCardHeight(
-        availableContainerHeight: Dp,
-        verticalPadding: Dp,
-        verticalSpacing: Dp
-    ): Dp {
-        val innerHeight = (availableContainerHeight - verticalPadding * 2 - verticalSpacing)
-            .coerceAtLeast(120.dp)
-        return (innerHeight / SettingsGridVisibleRows).coerceAtLeast(64.dp)
-    }
-
-    fun settingsCategoryLabelFontSize(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 13.5.sp else 15.5.sp
-
-    fun settingsCategoryLabelMinFontSize(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 10.5.sp else 12.sp
-
-    fun settingsCategoryLabelLineHeight(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 16.sp else 18.5.sp
 
     /** Startup Setup Wizard responsive spacing, padding & wrapping card tokens */
     fun wizardTopBarVerticalPadding(compact: Boolean): Dp =

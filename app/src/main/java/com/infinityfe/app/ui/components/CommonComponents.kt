@@ -458,7 +458,7 @@ fun CompactLandscapeSearchBar(
 
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = InfinityColors.SurfaceObsidian,
+        color = InfinityColors.ObsidianContainer,
         border = BorderStroke(
             width = if (isFocused) 2.dp else 1.dp,
             color = if (isFocused || query.isNotEmpty()) accent.copy(alpha = 0.8f) else InfinityColors.BorderSubtle

@@ -28,7 +28,6 @@ enum class GamepadAction(val allowsKeyRepeat: Boolean = false) {
     BACK,
     FAVORITE,
     SEARCH,
-    SWAP_SCREENS,
     PREV_PLATFORM(allowsKeyRepeat = false),
     NEXT_PLATFORM(allowsKeyRepeat = false),
     PREV_SECTION(allowsKeyRepeat = false),
@@ -929,21 +928,18 @@ fun handleSettingsGamepadAction(
     return when {
         !coord.settingsDetailFocused && coord.selectedSettingsSubcategory == null -> when (action) {
             GamepadAction.UP -> {
-                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = -1, deltaCol = 0)
+                coordinator.moveFocusedSettingsCategoryRail(-1)
                 true
             }
             GamepadAction.DOWN -> {
-                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = 1, deltaCol = 0)
+                coordinator.moveFocusedSettingsCategoryRail(1)
                 true
             }
             GamepadAction.LEFT -> {
-                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = 0, deltaCol = -1)
+                ControllerFeedback.markBoundaryBump()
                 true
             }
-            GamepadAction.RIGHT -> {
-                coordinator.moveFocusedSettingsCategoryGrid(deltaRow = 0, deltaCol = 1)
-                true
-            }
+            GamepadAction.RIGHT,
             GamepadAction.CONFIRM -> {
                 coordinator.enterSettingsDetailFocus()
                 true
@@ -1165,7 +1161,12 @@ fun handleSettingsGamepadAction(
                     true
                 }
                 GamepadAction.LEFT -> {
-                    coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = -1, columns = gridColumns)
+                    val col = coord.focusedSettingsItemIndex % gridColumns
+                    if (col == 0) {
+                        coordinator.navigateSettingsBack()
+                    } else {
+                        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = -1, columns = gridColumns)
+                    }
                     true
                 }
                 GamepadAction.RIGHT -> {
@@ -1616,116 +1617,6 @@ class AnalogStickRepeater(
     }
 }
 
-enum class ButtonYReleaseOutcome {
-    NONE,
-    SHORT_PRESS_SEARCH,
-    SWAPPED_ALREADY
-}
-
-class ControllerButtonYHoldTracker(
-    val holdDurationMs: Long = 2000L
-) {
-    private var pressedAtMs: Long? = null
-    private var swapTriggered: Boolean = false
-
-    fun isHolding(): Boolean = pressedAtMs != null
-
-    fun onDown(nowMs: Long): Boolean {
-        if (pressedAtMs != null) return false
-        pressedAtMs = nowMs
-        swapTriggered = false
-        return true
-    }
-
-    fun progress(nowMs: Long): Float {
-        val start = pressedAtMs ?: return 0f
-        if (holdDurationMs <= 0L) return 1f
-        return ((nowMs - start).coerceAtLeast(0L).toFloat() / holdDurationMs.toFloat()).coerceIn(0f, 1f)
-    }
-
-    fun pollSwapReady(nowMs: Long): Boolean {
-        val start = pressedAtMs ?: return false
-        if (swapTriggered) return false
-        if ((nowMs - start) >= holdDurationMs) {
-            swapTriggered = true
-            return true
-        }
-        return false
-    }
-
-    fun onUp(): ButtonYReleaseOutcome {
-        if (pressedAtMs == null) return ButtonYReleaseOutcome.NONE
-        val outcome = if (swapTriggered) {
-            ButtonYReleaseOutcome.SWAPPED_ALREADY
-        } else {
-            ButtonYReleaseOutcome.SHORT_PRESS_SEARCH
-        }
-        pressedAtMs = null
-        swapTriggered = false
-        return outcome
-    }
-
-    fun cancel() {
-        pressedAtMs = null
-        swapTriggered = false
-    }
-}
-
-enum class ButtonSelectReleaseOutcome {
-    NONE,
-    SHORT_PRESS_APP_DRAWER,
-    SWAPPED_ALREADY
-}
-
-class ControllerButtonSelectHoldTracker(
-    val holdDurationMs: Long = 2000L
-) {
-    private var pressedAtMs: Long? = null
-    private var swapTriggered: Boolean = false
-
-    fun isHolding(): Boolean = pressedAtMs != null
-
-    fun onDown(nowMs: Long): Boolean {
-        if (pressedAtMs != null) return false
-        pressedAtMs = nowMs
-        swapTriggered = false
-        return true
-    }
-
-    fun progress(nowMs: Long): Float {
-        val start = pressedAtMs ?: return 0f
-        if (holdDurationMs <= 0L) return 1f
-        return ((nowMs - start).coerceAtLeast(0L).toFloat() / holdDurationMs.toFloat()).coerceIn(0f, 1f)
-    }
-
-    fun pollSwapReady(nowMs: Long): Boolean {
-        val start = pressedAtMs ?: return false
-        if (swapTriggered) return false
-        if ((nowMs - start) >= holdDurationMs) {
-            swapTriggered = true
-            return true
-        }
-        return false
-    }
-
-    fun onUp(): ButtonSelectReleaseOutcome {
-        if (pressedAtMs == null) return ButtonSelectReleaseOutcome.NONE
-        val outcome = if (swapTriggered) {
-            ButtonSelectReleaseOutcome.SWAPPED_ALREADY
-        } else {
-            ButtonSelectReleaseOutcome.SHORT_PRESS_APP_DRAWER
-        }
-        pressedAtMs = null
-        swapTriggered = false
-        return outcome
-    }
-
-    fun cancel() {
-        pressedAtMs = null
-        swapTriggered = false
-    }
-}
-
 enum class FavoriteHoldReleaseOutcome {
     NONE,
     SHORT_PRESS_VIEW_SWITCH,
@@ -1852,7 +1743,7 @@ object ControllerFeedback {
         if (clamped <= 0.01f) return
         val vibrated = runCatching {
             val vibrator = resolveVibrator(view.context)
-            if (vibrator != null && vibrator.hasVibrator() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (vibrator != null && vibrator.hasVibrator()) {
                 val amplitude = if (vibrator.hasAmplitudeControl()) {
                     (clamped * 255f).toInt().coerceIn(18, 255)
                 } else {
@@ -1939,8 +1830,7 @@ object ControllerFeedback {
                 action == GamepadAction.BACK ||
                 action == GamepadAction.FAVORITE ||
                 action == GamepadAction.SEARCH ||
-                action == GamepadAction.CYCLE_SORT ||
-                action == GamepadAction.SWAP_SCREENS
+                action == GamepadAction.CYCLE_SORT
             val constant = if (isConfirmLike) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK
             val duration = if (isConfirmLike) 18L else 11L
             performScaledHaptic(

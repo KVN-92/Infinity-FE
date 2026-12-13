@@ -1,0 +1,838 @@
+package com.infinityfe.app.ui.components
+
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import coil.compose.AsyncImage
+import com.infinityfe.app.audio.InfinityAudioBridge
+import com.infinityfe.app.audio.UiSoundKind
+import com.infinityfe.app.display.CompanionHardwareTelemetry
+import com.infinityfe.app.display.CompanionTelemetryMask
+import com.infinityfe.app.display.DeviceTelemetryMonitor
+import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.LocalDeviceTelemetryMonitor
+import com.infinityfe.app.ui.theme.ConsoleMotion
+import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
+import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.neonAmbientBackdrop
+
+/**
+ * Total items in the left slide-out page drawer:
+ * indices 0..4 = FrontendSection.entries, index 5 = All Apps.
+ */
+const val LEFT_DRAWER_ALL_APPS_INDEX: Int = 5
+const val LEFT_DRAWER_TOTAL_ITEMS: Int = 6
+
+fun pageDrawerSectionForIndex(index: Int): FrontendSection? =
+    FrontendSection.entries.getOrNull(index)
+
+fun pageDrawerIconFor(section: FrontendSection): ImageVector = when (section) {
+    FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
+    FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
+    FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
+    FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
+    FrontendSection.SETTINGS -> Icons.Rounded.Settings
+}
+
+fun pageDrawerSubtitleFor(section: FrontendSection): String = when (section) {
+    FrontendSection.LOCAL_LIBRARY -> "Consoles, ROMs & collections"
+    FrontendSection.ROMM_SERVER -> "Browse & download from server"
+    FrontendSection.RETRO_ACHIEVEMENTS -> "Trophies, mastery & planner"
+    FrontendSection.DOWNLOADS -> "Active transfers & artwork queue"
+    FrontendSection.SETTINGS -> "Display, emulators & controls"
+}
+
+/**
+ * Full-bleed dreamy blurred & darkened artwork backdrop for games, falling back smoothly to a
+ * soft glowing ambient color wash when browsing consoles or empty lists.
+ * Uses pre-blurred low-resolution cached Coil bitmaps so idle frames stay 0 FPS & thermal-safe.
+ */
+@Composable
+fun LivingFullBleedArtworkBackdrop(
+    artworkPath: String?,
+    accent: Color = LocalAccentColor.current,
+    modifier: Modifier = Modifier,
+    darkenAlpha: Float = 0.68f,
+    customArtworkModel: Any? = null
+) {
+    val context = LocalContext.current
+    val blurredRequest = remember(context, artworkPath, customArtworkModel) {
+        when {
+            customArtworkModel is coil.request.ImageRequest -> customArtworkModel
+            customArtworkModel != null -> coil.request.ImageRequest.Builder(context)
+                .data(customArtworkModel)
+                .size(64, 64)
+                .allowHardware(false)
+                .transformations(FastBoxBlurTransformation(radius = 4, passes = 2))
+                .crossfade(220)
+                .build()
+            !artworkPath.isNullOrBlank() -> blurredAmbientBackdropRequest(
+                context = context,
+                pathOrUri = artworkPath,
+                crossfadeMs = 220
+            )
+            else -> null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .neonAmbientBackdrop(accent = accent)
+    ) {
+        AnimatedContent(
+            targetState = blurredRequest,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(320)) togetherWith fadeOut(animationSpec = tween(260))
+            },
+            modifier = Modifier.fillMaxSize(),
+            label = "livingGameArtBackdrop"
+        ) { req ->
+            if (req != null) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = req,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                // Subtle zoom eliminates edge bleed after box blur
+                                scaleX = 1.08f
+                                scaleY = 1.08f
+                            }
+                    )
+                    // Silky darkened cinema veil with subtle radial ambient edge wash
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            InfinityColors.ObsidianBase.copy(alpha = (darkenAlpha - 0.08f).coerceIn(0.45f, 0.85f)),
+                                            InfinityColors.ObsidianBase.copy(alpha = darkenAlpha.coerceIn(0.55f, 0.88f)),
+                                            InfinityColors.OledBlack.copy(alpha = (darkenAlpha + 0.14f).coerceIn(0.68f, 0.94f))
+                                        )
+                                    )
+                                )
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accent.copy(alpha = 0.14f),
+                                            Color.Transparent,
+                                            InfinityColors.OledBlack.copy(alpha = 0.42f)
+                                        ),
+                                        center = Offset(size.width * 0.5f, size.height * 0.42f),
+                                        radius = maxOf(size.width, size.height) * 0.72f
+                                    )
+                                )
+                            }
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}
+
+/**
+ * Tiny frosted smoked-glass circle button with crisp white icon and whisper-thin top-lit rim.
+ * Used for top-left floating Search, View, and Sort controls on Local Library & RomM.
+ */
+@Composable
+fun FloatingCornerCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    accent: Color = LocalAccentColor.current,
+    size: Dp = 32.dp,
+    iconSize: Dp = 16.dp,
+    testTag: String? = null
+) {
+    val bgTop = if (active) lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.22f) else InfinityColors.GlassSurfaceTop
+    val bgBot = if (active) lerp(InfinityColors.GlassSurfaceFocusedBottom, accent, 0.12f) else InfinityColors.GlassSurfaceBottom
+    val borderBrush = if (active) {
+        Brush.verticalGradient(listOf(accent.copy(alpha = 0.90f), accent.copy(alpha = 0.45f)))
+    } else {
+        Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
+    }
+    Surface(
+        shape = CircleShape,
+        color = Color.Transparent,
+        border = BorderStroke(width = if (active) 1.25.dp else 0.8.dp, brush = borderBrush),
+        modifier = modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .size(size)
+            .clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(bgTop, bgBot)))
+            .focusProperties { canFocus = false }
+            .clickable {
+                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                onClick()
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (active) accent else Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+/**
+ * Sleek smoked-glass pill holding console/folder name + subtle game count badge (e.g. `PS2 · 42`).
+ */
+@Composable
+fun FloatingConsoleTitlePill(
+    title: String,
+    subtitle: String? = null,
+    accent: Color = LocalAccentColor.current,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    testTag: String? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 0.8.dp,
+            brush = Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
+        ),
+        modifier = modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .height(32.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(InfinityColors.GlassSurfaceTop, InfinityColors.GlassSurfaceBottom)
+                )
+            )
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+                            onClick()
+                        }
+                } else Modifier
+            )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = InfinityColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp)
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontSize = 11.sp
+                    ),
+                    fontFamily = InfinityMonoFont,
+                    fontWeight = FontWeight.Medium,
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Invisible 24dp left-edge horizontal drag zone that glides open the Left Slide-Out Page Drawer
+ * on touch with zero permanent chrome cluttering the viewport.
+ */
+@Composable
+fun LeftEdgeDrawerSwipeZone(
+    enabled: Boolean,
+    onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!enabled) return
+    var accumulatedDrag by remember { mutableFloatStateOf(0f) }
+    var triggered by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(24.dp)
+            .testTag("left_edge_drawer_swipe_zone")
+            .pointerInput(enabled) {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        accumulatedDrag = 0f
+                        triggered = false
+                    },
+                    onDragEnd = {
+                        accumulatedDrag = 0f
+                        triggered = false
+                    },
+                    onDragCancel = {
+                        accumulatedDrag = 0f
+                        triggered = false
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (dragAmount > 0f && !triggered) {
+                            accumulatedDrag += dragAmount
+                            if (accumulatedDrag >= 36f) {
+                                triggered = true
+                                change.consume()
+                                InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+                                onOpenDrawer()
+                            }
+                        }
+                    }
+                )
+            }
+    )
+}
+
+/**
+ * Applies subtle blur behind the left slide-out drawer on API 31+ (Android 12+) with graceful
+ * zero-cost pass-through on Android 10–11 where the dimmed obsidian veil carries the separation.
+ */
+fun Modifier.drawerBackdropBlur(active: Boolean): Modifier {
+    if (!active || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
+    return this.blur(radius = 12.dp)
+}
+
+/**
+ * Full-height edge-anchored deep smoked-glass Left Slide-Out Page Drawer (~1/3 screen width).
+ * - Top crest: minimal ∞ symbol + `INFINITY FE`
+ * - Middle: 5 core pages (`Local Library`, `RomM Server`, `RetroAchievements`, `Downloads`, `Settings`)
+ *   with soft glowing glass pill + thin left accent bar on the highlighted/active page
+ * - Single-Screen live telemetry strip above divider (polled strictly while drawer is open)
+ * - Bottom: hairline divider + `All Apps` entry
+ */
+@Composable
+fun LeftSlideOutPageDrawerOverlay(
+    visible: Boolean,
+    activeSection: FrontendSection,
+    focusedIndex: Int,
+    activeActivityCount: Int,
+    isDualScreenActive: Boolean,
+    isControllerMode: Boolean,
+    onSelectSection: (FrontendSection) -> Unit,
+    onOpenAllApps: () -> Unit,
+    onFocusIndex: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(190)),
+        exit = fadeOut(animationSpec = tween(150)),
+        modifier = modifier.fillMaxSize()
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("left_page_drawer_overlay")
+        ) {
+            // 1/3 comfortable screen width, bounded cleanly on compact and tablet viewports
+            val drawerWidth = (maxWidth * 0.34f).coerceIn(212.dp, 292.dp)
+
+            // Dimmed obsidian scrim — tap or swipe left to close
+            var scrimSwipeDrag by remember { mutableFloatStateOf(0f) }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { scrimSwipeDrag = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                if (dragAmount < 0f) {
+                                    scrimSwipeDrag += -dragAmount
+                                    if (scrimSwipeDrag >= 36f) {
+                                        scrimSwipeDrag = 0f
+                                        onDismiss()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onDismiss() }
+            )
+
+            // Full-height edge-anchored smoked-glass sheet with bright thin right edge
+            var sheetSwipeDrag by remember { mutableFloatStateOf(0f) }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .width(drawerWidth)
+                    .animateEnterExit(
+                        enter = slideInHorizontally(
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f),
+                            initialOffsetX = { -it }
+                        ),
+                        exit = slideOutHorizontally(
+                            animationSpec = tween(160),
+                            targetOffsetX = { -it }
+                        )
+                    )
+                    .testTag("left_page_drawer_sheet")
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                InfinityColors.DrawerSheetTop,
+                                InfinityColors.DrawerSheetBottom
+                            )
+                        )
+                    )
+                    .drawBehind {
+                        // Subtle dynamic edge glow wash inside top-left of drawer
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.14f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(0f, size.height * 0.18f),
+                                radius = size.width * 1.15f
+                            )
+                        )
+                        // Bright whisper-thin right glass edge
+                        drawLine(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.34f),
+                                    accent.copy(alpha = 0.32f),
+                                    Color.White.copy(alpha = 0.16f)
+                                )
+                            ),
+                            start = Offset(size.width - 1f, 0f),
+                            end = Offset(size.width - 1f, size.height),
+                            strokeWidth = 1.15.dp.toPx()
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { sheetSwipeDrag = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                if (dragAmount < 0f) {
+                                    sheetSwipeDrag += -dragAmount
+                                    if (sheetSwipeDrag >= 36f) {
+                                        sheetSwipeDrag = 0f
+                                        onDismiss()
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            horizontal = if (metrics.isCompactDisplay) 12.dp else 16.dp,
+                            vertical = if (metrics.isCompactHeight) 14.dp else 18.dp
+                        ),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 6.dp else 8.dp)) {
+                        // Top crest: clean minimal ∞ symbol + INFINITY FE
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .testTag("left_drawer_brand_header")
+                        ) {
+                            InfinityBrandMark(
+                                width = 30.dp,
+                                height = 16.dp,
+                                accent = accent,
+                                showAmbientHalo = true,
+                                contentDescriptionText = "Infinity FE"
+                            )
+                            Text(
+                                text = "INFINITY FE",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    letterSpacing = 1.6.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1
+                            )
+                        }
+
+                        HorizontalDivider(
+                            color = InfinityColors.HairlineBorder,
+                            thickness = 0.75.dp,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+
+                        // Five core pages
+                        FrontendSection.entries.forEachIndexed { idx, section ->
+                            val isCurrentPage = section == activeSection
+                            val isRowFocused = isControllerMode && focusedIndex == idx
+                            LeftDrawerNavigationRow(
+                                icon = pageDrawerIconFor(section),
+                                label = section.label,
+                                badgeText = if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
+                                    "$activeActivityCount"
+                                } else null,
+                                isActivePage = isCurrentPage,
+                                isFocused = isRowFocused,
+                                accent = accent,
+                                onClick = {
+                                    onFocusIndex(idx)
+                                    onSelectSection(section)
+                                },
+                                testTag = "left_drawer_item_${section.name.lowercase()}"
+                            )
+                        }
+                    }
+
+                    // Bottom section: optional Single-Screen live hardware telemetry + hairline + All Apps
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!isDualScreenActive) {
+                            DrawerSingleScreenTelemetryStrip(
+                                accent = accent,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        HorizontalDivider(
+                            color = InfinityColors.HairlineBorder,
+                            thickness = 0.75.dp
+                        )
+
+                        LeftDrawerNavigationRow(
+                            icon = Icons.Rounded.Apps,
+                            label = "All Apps",
+                            badgeText = if (isDualScreenActive) "Bottom" else null,
+                            isActivePage = false,
+                            isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
+                            accent = accent,
+                            onClick = {
+                                onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
+                                onOpenAllApps()
+                            },
+                            testTag = "left_drawer_item_all_apps"
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeftDrawerNavigationRow(
+    icon: ImageVector,
+    label: String,
+    badgeText: String?,
+    isActivePage: Boolean,
+    isFocused: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val highlighted = isFocused || isActivePage
+    val scale by animateFloatAsState(
+        targetValue = if (isFocused) 1.03f else 1.0f,
+        animationSpec = ConsoleMotion.FocusSpring,
+        label = "drawerRowScale"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            isFocused -> lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.20f).copy(alpha = 0.86f)
+            isActivePage -> lerp(InfinityColors.GlassSurfaceTop, accent, 0.14f).copy(alpha = 0.72f)
+            else -> Color.Transparent
+        },
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "drawerRowBg"
+    )
+    val barHeight by animateDpAsState(
+        targetValue = when {
+            isFocused -> 22.dp
+            isActivePage -> 18.dp
+            else -> 0.dp
+        },
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        label = "drawerActiveBarHeight"
+    )
+    val shape = RoundedCornerShape(12.dp)
+
+    Surface(
+        shape = shape,
+        color = bgColor,
+        border = when {
+            isFocused -> BorderStroke(1.35.dp, accent.copy(alpha = 0.90f))
+            isActivePage -> BorderStroke(0.8.dp, accent.copy(alpha = 0.34f))
+            else -> null
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .testTag(testTag)
+            .semantics {
+                role = Role.Tab
+                selected = isActivePage
+                contentDescription = label
+            }
+            .focusProperties { canFocus = false }
+            .clickable {
+                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                onClick()
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp)
+        ) {
+            // Thin glowing side bar on active / focused page
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(barHeight)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (highlighted) accent else Color.Transparent)
+            )
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = when {
+                    isFocused -> accent
+                    isActivePage -> lerp(Color.White, accent, 0.55f)
+                    else -> InfinityColors.TextSecondary
+                },
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!badgeText.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accent.copy(alpha = 0.18f),
+                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact live hardware telemetry strip shown inside the Left Slide-Out Drawer in Single-Screen
+ * mode only. Starts polling when the drawer opens and stops immediately when closed.
+ */
+@Composable
+private fun DrawerSingleScreenTelemetryStrip(
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val sharedMonitor = LocalDeviceTelemetryMonitor.current
+    val monitor = remember(sharedMonitor, context) {
+        sharedMonitor ?: DeviceTelemetryMonitor(context.applicationContext)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var sample by remember { mutableStateOf(CompanionHardwareTelemetry()) }
+
+    LaunchedEffect(monitor, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            monitor.observeCompanionHardwareStrip(
+                activeIntervalMs = 1500L,
+                idleIntervalMs = 3000L,
+                mask = CompanionTelemetryMask()
+            ).collect { sample = it }
+        }
+    }
+
+    val chips = remember(sample) {
+        buildList<Pair<String, String>> {
+            sample.tempCelsius?.let { add("TEMP" to "${it.toInt()}°") }
+            sample.cpuClockGhz?.let { add("CPU" to String.format(java.util.Locale.US, "%.1fG", it)) }
+            sample.gpuClockMhz?.let { add("GPU" to "${it}M") }
+            val ramUsed = sample.ramUsedGb
+            val ramTotal = sample.ramTotalGb
+            if (ramUsed != null && ramTotal != null && ramTotal > 0.1f) {
+                add("RAM" to "${((ramUsed / ramTotal) * 100f).toInt()}%")
+            }
+        }
+    }
+    if (chips.isEmpty()) return
+    val isHot = (sample.tempCelsius ?: 0f) >= 75f
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = InfinityColors.GlassInnerChamberTop.copy(alpha = 0.72f),
+        border = BorderStroke(0.75.dp, InfinityColors.HairlineBorder),
+        modifier = modifier.testTag("single_screen_drawer_telemetry")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            chips.forEach { (k, v) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = k,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                        fontFamily = InfinityMonoFont,
+                        color = InfinityColors.TextMuted
+                    )
+                    Text(
+                        text = v,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.Bold,
+                        color = if (k == "TEMP" && isHot) InfinityColors.Danger else lerp(InfinityColors.TextPrimary, accent, 0.22f)
+                    )
+                }
+            }
+        }
+    }
+}

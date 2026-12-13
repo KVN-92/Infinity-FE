@@ -91,6 +91,10 @@ internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
         return false
     }
 
+    if (coord.isPageDrawerOpen) {
+        return false
+    }
+
     if (coord.isAppDrawerOpen) {
         coordinator.setPageSearchBarFocused(true)
         coordinator.beginTextEdit("app_drawer_search")
@@ -510,19 +514,45 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 6. App Drawer toggle & controller navigation (Select also acts as Delete on hovered Downloads items)
-    if (action == GamepadAction.TOGGLE_APP_DRAWER) {
-        if (state.coordinator.activeSection == FrontendSection.DOWNLOADS &&
-            !state.coordinator.isAppDrawerOpen &&
-            state.coordinator.downloadsActionFocusIndex == null
-        ) {
-            return handleDownloadsGamepad(state, action)
+    // 6. Left Slide-Out Page Drawer & App Drawer controller navigation
+    if (state.coordinator.isPageDrawerOpen) {
+        return when (action) {
+            GamepadAction.UP -> {
+                if (coordinator.movePageDrawerFocus(-1, com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS) == ClampedStepOutcome.AT_BOUNDARY) {
+                    recordBoundaryBump()
+                }
+                true
+            }
+            GamepadAction.DOWN -> {
+                if (coordinator.movePageDrawerFocus(1, com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS) == ClampedStepOutcome.AT_BOUNDARY) {
+                    recordBoundaryBump()
+                }
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                activatePageDrawerSelection(state.coordinator.pageDrawerFocusIndex)
+                true
+            }
+            GamepadAction.BACK,
+            GamepadAction.RIGHT,
+            GamepadAction.TOGGLE_APP_DRAWER -> {
+                closePageDrawer()
+                true
+            }
+            else -> true
         }
-        if (!state.isDualSimulatedOrActive || (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerOnPrimaryTop)) {
-            coordinator.toggleAppDrawerFromController()
+    }
+
+    if (action == GamepadAction.TOGGLE_APP_DRAWER) {
+        if (state.settings.isChildModeActive) {
+            recordBoundaryBump()
             return true
         }
-        return false
+        if (state.coordinator.isAppDrawerOpen) {
+            closeAppDrawer()
+            return true
+        }
+        return togglePageDrawer()
     }
 
     if (state.coordinator.isAppDrawerOpen &&
@@ -536,21 +566,10 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
 
     // 7. Global shortcuts available regardless of section
     when (action) {
-        GamepadAction.PREV_SECTION -> {
-            if (state.settings.isChildModeActive || cycleSection(-1) == ClampedStepOutcome.AT_BOUNDARY) {
-                recordBoundaryBump()
-            }
-            return true
-        }
+        GamepadAction.PREV_SECTION,
         GamepadAction.NEXT_SECTION -> {
-            if (state.settings.isChildModeActive || cycleSection(1) == ClampedStepOutcome.AT_BOUNDARY) {
-                recordBoundaryBump()
-            }
-            return true
-        }
-        GamepadAction.SWAP_SCREENS -> {
-            toggleScreenSwap()
-            return true
+            // LT / RT page switching is completely disabled; pages live in the Select left drawer.
+            return false
         }
         GamepadAction.SETTINGS -> {
             when {
@@ -936,8 +955,13 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
     val inCollectionsFolder = coord.openedConsoleId == COLLECTIONS_FOLDER_ID ||
         coord.localLibraryViewMode == LocalLibraryViewMode.COLLECTIONS
     val layoutMode = coord.gameBrowseLayoutMode
-    val horizontalCols = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) {
+    val gameGridCols = if (state.isDualScreenActive) {
         com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+    } else {
+        com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
+    }
+    val horizontalCols = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) {
+        gameGridCols
     } else {
         1
     }
@@ -947,11 +971,7 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         GamepadAction.UP -> {
             when (layoutMode) {
                 GameBrowseLayoutMode.COVERFLOW_3D -> recordBoundaryBump()
-                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(
-                    0,
-                    -1,
-                    com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
-                )
+                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(0, -1, gameGridCols)
                 GameBrowseLayoutMode.COMPACT_LIST -> moveGameSelection(0, -1, 1)
             }
             true
@@ -959,11 +979,7 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         GamepadAction.DOWN -> {
             when (layoutMode) {
                 GameBrowseLayoutMode.COVERFLOW_3D -> recordBoundaryBump()
-                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(
-                    0,
-                    1,
-                    com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
-                )
+                GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(0, 1, gameGridCols)
                 GameBrowseLayoutMode.COMPACT_LIST -> moveGameSelection(0, 1, 1)
             }
             true
@@ -1169,6 +1185,11 @@ private fun InfinityViewModel.handleRommGamepad(
     val currentRom = romm.selectedRom
     val romIdx = roms.indexOfFirst { it.id == currentRom?.id }.coerceAtLeast(0)
     val layoutMode = state.coordinator.gameBrowseLayoutMode
+    val rommGridCols = if (state.isDualScreenActive) {
+        com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+    } else {
+        com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
+    }
     return when (action) {
         GamepadAction.UP -> {
             if (roms.isEmpty() || layoutMode == GameBrowseLayoutMode.COVERFLOW_3D) {
@@ -1180,7 +1201,7 @@ private fun InfinityViewModel.handleRommGamepad(
                         itemCount = roms.size,
                         deltaCol = 0,
                         deltaRow = -1,
-                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                        columns = rommGridCols
                     )
                 } else {
                     com.infinityfe.app.ui.components.stepLockedListIndex(
@@ -1209,7 +1230,7 @@ private fun InfinityViewModel.handleRommGamepad(
                             itemCount = roms.size,
                             deltaCol = -1,
                             deltaRow = 0,
-                            columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                            columns = rommGridCols
                         )
                     GameBrowseLayoutMode.COVERFLOW_3D ->
                         if (com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
@@ -1244,7 +1265,7 @@ private fun InfinityViewModel.handleRommGamepad(
                             itemCount = roms.size,
                             deltaCol = 1,
                             deltaRow = 0,
-                            columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                            columns = rommGridCols
                         )
                     GameBrowseLayoutMode.COVERFLOW_3D ->
                         if (com.infinityfe.app.ui.components.shouldUseCircularCarouselWrap(
@@ -1284,7 +1305,7 @@ private fun InfinityViewModel.handleRommGamepad(
                         itemCount = roms.size,
                         deltaCol = 0,
                         deltaRow = 1,
-                        columns = com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+                        columns = rommGridCols
                     )
                 } else {
                     com.infinityfe.app.ui.components.stepLockedListIndex(

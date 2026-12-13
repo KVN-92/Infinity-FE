@@ -129,28 +129,30 @@ fun SetupWizardBottomPreview(
                     )
                 }
 
-                // Multi-color 8-segment progress bar matching each step's theme color
+                // Sleek thin segmented light bar matching top wizard display
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     for (idx in 1..SetupWizardUiState.TOTAL_STEPS) {
                         val idxMeta = wizardStepMetaFor(idx)
+                        val isCurrent = idx == step
                         val stepBrush = when {
-                            idx == step -> Brush.horizontalGradient(
+                            isCurrent -> Brush.horizontalGradient(
                                 listOf(meta.accent, meta.secondaryAccent)
                             )
                             idx < step -> Brush.horizontalGradient(
-                                listOf(idxMeta.accent.copy(alpha = 0.85f), idxMeta.secondaryAccent.copy(alpha = 0.72f))
+                                listOf(idxMeta.accent.copy(alpha = 0.80f), idxMeta.secondaryAccent.copy(alpha = 0.68f))
                             )
                             else -> Brush.horizontalGradient(
-                                listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder)
+                                listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.08f))
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(6.dp)
+                                .weight(if (isCurrent) 1.45f else 1f)
+                                .height(if (isCurrent) 3.5.dp else 2.5.dp)
                                 .clip(CircleShape)
                                 .background(stepBrush)
                         )
@@ -294,20 +296,20 @@ private fun LargeWizardChecklistCard(
         accent = if (emeraldTintWhenDone) InfinityColors.Success else accent,
         cornerRadius = 14.dp,
         containerColor = if (tintColor != null) {
-            InfinityColors.semanticGlassTop(tintColor, tintStrength)
+            InfinityColors.semanticGlassTop(tintColor, tintStrength * 0.75f)
         } else {
-            InfinityColors.GlassSurfaceTop
+            InfinityColors.SmokedGlassTop
         },
         containerBottomColor = if (tintColor != null) {
-            InfinityColors.semanticGlassBottom(tintColor, strength = tintStrength * 0.65f)
+            InfinityColors.semanticGlassBottom(tintColor, strength = tintStrength * 0.45f)
         } else {
-            InfinityColors.GlassSurfaceBottom
+            InfinityColors.SmokedGlassBottom
         },
         restingBorderColor = when {
-            emeraldTintWhenDone -> InfinityColors.Success.copy(alpha = 0.68f)
+            emeraldTintWhenDone -> InfinityColors.Success.copy(alpha = 0.62f)
             isCurrent -> accent.copy(alpha = 0.72f)
-            isCompleted -> InfinityColors.Success.copy(alpha = 0.42f)
-            else -> null
+            isCompleted -> InfinityColors.Success.copy(alpha = 0.38f)
+            else -> InfinityColors.TopLitGlassEdge
         },
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         modifier = Modifier.fillMaxWidth()

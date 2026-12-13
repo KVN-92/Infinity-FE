@@ -163,7 +163,7 @@ internal fun KidLookCustomizationModal(
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = InfinityColors.SurfaceObsidian,
+            color = InfinityColors.ObsidianContainer,
             border = BorderStroke(1.5.dp, profileAccent.copy(alpha = 0.72f)),
             modifier = Modifier
                 .widthIn(max = 620.dp)
@@ -176,7 +176,7 @@ internal fun KidLookCustomizationModal(
                         Brush.verticalGradient(
                             listOf(
                                 profileAccent.copy(alpha = 0.12f),
-                                InfinityColors.SurfaceObsidian
+                                InfinityColors.ObsidianContainer
                             )
                         )
                     )

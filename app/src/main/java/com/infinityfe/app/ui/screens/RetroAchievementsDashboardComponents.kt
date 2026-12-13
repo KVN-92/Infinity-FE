@@ -106,9 +106,9 @@ fun RaTrophyGoldHeroBanner(
         shape = bannerShape,
         color = Color.Transparent,
         border = BorderStroke(
-            width = 1.2.dp,
-            brush = Brush.linearGradient(
-                listOf(RaTrophyGold.copy(alpha = 0.72f), RaWarmAmber.copy(alpha = 0.34f))
+            width = 0.85.dp,
+            brush = Brush.verticalGradient(
+                listOf(InfinityColors.TopLitRimWhite, RaTrophyGold.copy(alpha = 0.24f), InfinityColors.HairlineBorder)
             )
         ),
         modifier = modifier
@@ -117,9 +117,9 @@ fun RaTrophyGoldHeroBanner(
             .background(
                 Brush.horizontalGradient(
                     colors = listOf(
-                        RaTrophyGold.copy(alpha = 0.18f),
-                        InfinityColors.GlassSurfaceTop.copy(alpha = 0.90f),
-                        InfinityColors.GlassSurfaceBottom.copy(alpha = 0.94f)
+                        RaTrophyGold.copy(alpha = 0.14f),
+                        InfinityColors.SmokedGlassTop.copy(alpha = 0.86f),
+                        InfinityColors.SmokedGlassBottom.copy(alpha = 0.90f)
                     )
                 )
             )
@@ -128,9 +128,9 @@ fun RaTrophyGoldHeroBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Avatar with luminous Trophy Gold ring
             Box(
@@ -304,16 +304,22 @@ fun RaMasteryRing(
     val clamped = progress.coerceIn(0f, 1f)
     val pct = (clamped * 100f).roundToInt()
     Box(
-        modifier = modifier.size(size),
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(InfinityColors.ObsidianBase.copy(alpha = 0.76f)),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = strokeWidth.toPx()
-            val inset = strokePx * 0.5f
-            val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
+            val inset = strokePx * 1.15f
+            val arcSize = Size(
+                (this.size.width - inset * 2f).coerceAtLeast(1f),
+                (this.size.height - inset * 2f).coerceAtLeast(1f)
+            )
             val topLeft = Offset(inset, inset)
             drawArc(
-                color = InfinityColors.TrackGraphite.copy(alpha = 0.90f),
+                color = Color.White.copy(alpha = 0.12f),
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -322,8 +328,19 @@ fun RaMasteryRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
             if (clamped > 0f) {
+                // Soft outer gold halo glow
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(ringColor, RaWarmAmber, ringColor)),
+                    color = ringColor.copy(alpha = 0.28f),
+                    startAngle = -90f,
+                    sweepAngle = 360f * clamped,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx * 2.5f, cap = StrokeCap.Round)
+                )
+                // Crisp thin glowing gold arc
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(ringColor, RaWarmAmber, Color(0xFFFFF3B0), ringColor)),
                     startAngle = -90f,
                     sweepAngle = 360f * clamped,
                     useCenter = false,
@@ -336,7 +353,11 @@ fun RaMasteryRing(
         Text(
             text = "$pct%",
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = if (size >= 54.dp) 13.sp else 9.5.sp
+                fontSize = when {
+                    size >= 54.dp -> 12.5.sp
+                    size >= 38.dp -> 9.sp
+                    else -> 8.sp
+                }
             ),
             fontFamily = InfinityMonoFont,
             fontWeight = FontWeight.ExtraBold,
@@ -368,83 +389,78 @@ fun RaPosterGameCard(
         isFocused = isSelected,
         isHighlighted = isMastered,
         accent = cardAccent,
-        shape = RoundedCornerShape(13.dp),
-        focusedScale = 1.035f,
+        shape = RoundedCornerShape(14.dp),
+        focusedScale = 1.04f,
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .testTag("ra_poster_card_${game.gameId}")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(9.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            // Top Visual Band: Poster Thumbnail + Console Pill + Floating Circular Mastery Ring
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
+                // Top Visual Band: Poster Thumbnail + Console Pill + Title (room on right for tucked gold ring)
+                Row(
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(InfinityColors.ObsidianElevated),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(end = 38.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    if (iconReq != null) {
-                        AsyncImage(
-                            model = iconReq,
-                            contentDescription = game.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(InfinityColors.ObsidianElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (iconReq != null) {
+                            AsyncImage(
+                                model = iconReq,
+                                contentDescription = game.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.EmojiEvents,
+                                contentDescription = null,
+                                tint = RaTrophyGold,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        InfinityPillBadge(
+                            text = game.consoleName,
+                            accent = cardAccent,
+                            filled = false,
+                            compact = true
                         )
-                    } else {
-                        Icon(
-                            Icons.Rounded.EmojiEvents,
-                            contentDescription = null,
-                            tint = RaTrophyGold,
-                            modifier = Modifier.size(26.dp)
+                        Text(
+                            text = game.title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 12.5.sp,
+                                lineHeight = 15.sp
+                            ),
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 2,
+                            minLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    InfinityPillBadge(
-                        text = game.consoleName,
-                        accent = cardAccent,
-                        filled = false,
-                        compact = true
-                    )
-                    Text(
-                        text = game.title,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 12.5.sp,
-                            lineHeight = 15.5.sp
-                        ),
-                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 2,
-                        minLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                RaMasteryRing(
-                    progress = game.completionFraction,
-                    ringColor = if (isMastered) RaTrophyGold else RaWarmAmber,
-                    size = 44.dp,
-                    strokeWidth = 3.6.dp
-                )
-            }
-
-            // Gold Progress Bar + Trophy Count + Award Pill
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Bottom metadata strip: Trophy count + award badge
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -452,7 +468,7 @@ fun RaPosterGameCard(
                 ) {
                     Text(
                         text = "${game.bestEarnedCount} / ${game.maxPossible} trophies",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         fontFamily = InfinityMonoFont,
                         color = InfinityColors.TextSecondary,
                         maxLines = 1
@@ -474,28 +490,18 @@ fun RaPosterGameCard(
                         )
                     }
                 }
-
-                // Luminous Trophy-Gold Progress Bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(InfinityColors.TrackGraphite)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(game.completionFraction.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(RaWarmAmber, RaTrophyGold)
-                                )
-                            )
-                    )
-                }
             }
+
+            // Thin glowing gold completion ring tucked cleanly in the top-right corner
+            RaMasteryRing(
+                progress = game.completionFraction,
+                ringColor = RaTrophyGold,
+                size = 36.dp,
+                strokeWidth = 2.4.dp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+            )
         }
     }
 }

@@ -460,8 +460,8 @@ fun SecondaryBottomDock(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.GlassSurfaceTop.copy(alpha = 0.96f),
-                                InfinityColors.ObsidianBase.copy(alpha = 0.98f)
+                                InfinityColors.SmokedGlassTop.copy(alpha = 0.90f),
+                                InfinityColors.SmokedGlassBottom.copy(alpha = 0.96f)
                             )
                         )
                     )
@@ -472,22 +472,23 @@ fun SecondaryBottomDock(
                     }
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Crisp edge-to-edge luminous top rim divider
+                    // Whisper-thin top-lit glass hairline edge flush along the dock top
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (isEditMode) 1.6.dp else 1.1.dp)
+                            .height(if (isEditMode) 1.4.dp else 0.85.dp)
                             .align(Alignment.TopCenter)
                             .background(
                                 Brush.horizontalGradient(
                                     if (isEditMode) {
-                                        listOf(accent, InfinityColors.HolographicViolet, accent)
+                                        listOf(accent, InfinityColors.TopLitGlassEdge, accent)
                                     } else {
                                         listOf(
-                                            accent.copy(alpha = 0.28f),
-                                            accent.copy(alpha = 0.68f),
-                                            InfinityColors.HolographicViolet.copy(alpha = 0.50f),
-                                            accent.copy(alpha = 0.28f)
+                                            InfinityColors.TopLitGlassEdgeBottom,
+                                            InfinityColors.TopLitGlassEdge,
+                                            accent.copy(alpha = 0.42f),
+                                            InfinityColors.TopLitGlassEdge,
+                                            InfinityColors.TopLitGlassEdgeBottom
                                         )
                                     }
                                 )
@@ -858,7 +859,7 @@ fun SecondaryBottomDock(
                                                         .size(7.dp)
                                                         .clip(CircleShape)
                                                         .background(targetCueColor)
-                                                        .border(1.dp, InfinityColors.SpaceBase, CircleShape)
+                                                        .border(1.dp, InfinityColors.ObsidianBase, CircleShape)
                                                 )
                                             }
                                         }
@@ -977,20 +978,30 @@ fun AppDrawerSheetContent(
         }
     }
 
-    val drawerShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val isFullScreenOverlay = coord.appDrawerOnPrimaryTop
+    val drawerShape = if (isFullScreenOverlay) {
+        androidx.compose.ui.graphics.RectangleShape
+    } else {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
             .clip(drawerShape)
-            .background(Color(0xFF06080E).copy(alpha = 0.96f))
-            .neonAmbientBackdrop(accent = accent)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        InfinityColors.SmokedGlassTop.copy(alpha = 0.88f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.93f)
+                    )
+                )
+            )
             .border(
-                width = 1.dp,
+                width = if (isFullScreenOverlay) 0.dp else 0.85.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        accent.copy(alpha = 0.42f),
-                        secondaryAccent.copy(alpha = 0.18f),
-                        InfinityColors.HairlineBorder.copy(alpha = 0.35f)
+                        InfinityColors.TopLitGlassEdge,
+                        InfinityColors.TopLitGlassEdgeBottom
                     )
                 ),
                 shape = drawerShape
@@ -998,19 +1009,24 @@ fun AppDrawerSheetContent(
             .testTag("app_drawer_sheet")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Smoked OLED Glass Header with Top-Right Search Icon Button
+            // Slim Smoked-Glass Header (clears top-right floating HUD when rendered full-screen on Top)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color(0xFF0D111C).copy(alpha = 0.88f),
-                                Color(0xFF080B12).copy(alpha = 0.62f)
+                                InfinityColors.SmokedGlassTop.copy(alpha = 0.72f),
+                                Color.Transparent
                             )
                         )
                     )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(
+                        start = 16.dp,
+                        end = if (isFullScreenOverlay) 156.dp else 14.dp,
+                        top = if (isFullScreenOverlay) 12.dp else 10.dp,
+                        bottom = 10.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {

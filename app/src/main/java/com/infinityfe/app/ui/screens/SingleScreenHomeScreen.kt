@@ -99,8 +99,28 @@ import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.infinityfe.app.display.UserInteractionThrottle
+import com.infinityfe.app.ui.components.IdleRevealFloatingPromptBar
+import com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX
+import com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+import com.infinityfe.app.ui.components.LOCKED_GRID_ROWS
+import com.infinityfe.app.ui.components.LeftEdgeDrawerSwipeZone
+import com.infinityfe.app.ui.components.LeftSlideOutPageDrawerOverlay
+import com.infinityfe.app.ui.components.LivingFullBleedArtworkBackdrop
+import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
+import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_ROWS
+import com.infinityfe.app.ui.components.drawerBackdropBlur
 
 @Composable
 fun SingleScreenHomeScreen(
@@ -141,6 +161,7 @@ fun SingleScreenHomeScreen(
     onDownloadRommRom: (RommRom) -> Unit = {},
     onLaunchLocalGameById: (Long) -> Unit = {},
     onSelectConsoleBrandFilter: (String?) -> Unit = {},
+    onSelectRommBrandFilter: (String?) -> Unit = {},
     onCycleConsoleBrowseLayoutMode: () -> Unit = {},
     onCycleGameBrowseLayoutMode: () -> Unit = {},
     rommDetailContent: (@Composable () -> Unit)? = null,
@@ -149,6 +170,10 @@ fun SingleScreenHomeScreen(
     settingsDetailContent: (@Composable () -> Unit)? = null,
     isDualScreenPrimary: Boolean = false,
     onOpenAppDrawer: (() -> Unit)? = null,
+    onOpenPageDrawer: () -> Unit = {},
+    onClosePageDrawer: () -> Unit = {},
+    onSetPageDrawerFocusIndex: (Int) -> Unit = {},
+    onActivatePageDrawerSelection: () -> Unit = {},
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
     onSetActiveOverlayModal: (String?) -> Unit = {},
@@ -247,32 +272,57 @@ fun SingleScreenHomeScreen(
         else -> Triple(null, null, null)
     }
     val primaryRefreshHz = uiState.topology.primaryDisplay?.refreshRateHz?.toInt()?.takeIf { it > 0 } ?: 120
+    val context = LocalContext.current
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .neonAmbientBackdrop(accent)
+    // Living full-bleed blurred game backdrop inside Local consoles & RomM platforms; soft console glow wash elsewhere
+    val livingBackdropLocalPath = remember(
+        coord.activeSection,
+        coord.openedConsoleId,
+        selectedGame?.heroArtPath,
+        selectedGame?.coverArtPath,
+        selectedGame?.screenshotPath
     ) {
-        ConsoleCornerHud(
-            activeSection = coord.activeSection,
-            onSelectSection = onSelectSection,
-            telemetry = uiState.telemetry,
-            activeActivityCount = uiState.activeActivityCount,
-            yHoldProgress = coord.yHoldProgress,
-            statusMessage = coord.statusMessage,
-            onDismissStatus = onDismissStatus,
-            inputMode = coord.inputMode,
-            onOpenAppDrawer = onOpenAppDrawer,
-            headerTitle = null,
-            headerSubtitle = null,
-            headerAccentColor = null,
-            refreshRateHz = primaryRefreshHz,
-            activeChildProfileName = uiState.settings.activeChildProfile?.name,
-            childRemainingTimeLabel = uiState.childPlaytimeStatus?.formattedRemaining(),
-            isGuestModeLocked = uiState.settings.guestModeLocked,
-            onRequestParentPinExit = onRequestParentUnlockPin
+        if (coord.activeSection == FrontendSection.LOCAL_LIBRARY && coord.openedConsoleId != null) {
+            selectedGame?.heroArtPath ?: selectedGame?.coverArtPath ?: selectedGame?.screenshotPath
+        } else null
+    }
+    val selectedRomForBackdrop = uiState.rommState.selectedRom
+    val livingBackdropRommModel = remember(
+        coord.activeSection,
+        uiState.rommState.openedPlatformId,
+        uiState.rommState.searchQuery,
+        selectedRomForBackdrop?.coverUrl,
+        uiState.rommState.authHeader,
+        context
+    ) {
+        val inRommGames = coord.activeSection == FrontendSection.ROMM_SERVER &&
+            uiState.rommState.isConnected &&
+            (uiState.rommState.openedPlatformId != null || uiState.rommState.searchQuery.isNotBlank())
+        if (inRommGames && selectedRomForBackdrop != null) {
+            rommImageRequest(context, selectedRomForBackdrop.coverUrl, uiState.rommState.authHeader, 160, 160)
+        } else null
+    }
+
+    // Single-Screen auto-hide left info panel: hides while browsing, glides in to peek after ~1.1s pause
+    val isUserActivelyBrowsing by UserInteractionThrottle.observeUserActive(idleTimeoutMs = 1_100L)
+        .collectAsState(initial = false)
+    val shouldPeekSingleScreenInfo = showInlineSidePreview && !isUserActivelyBrowsing &&
+        !coord.isPageDrawerOpen && !coord.isAppDrawerOpen
+
+    val isDrawerBackdropActive = coord.isPageDrawerOpen || coord.isAppDrawerOpen
+
+    Box(
+        modifier = modifier.fillMaxSize()
+    ) {
+        // Layer 0: Living dreamy blurred game art backdrop (or soft console color wash at root)
+        LivingFullBleedArtworkBackdrop(
+            artworkPath = livingBackdropLocalPath,
+            customArtworkModel = livingBackdropRommModel,
+            accent = accent,
+            modifier = Modifier.fillMaxSize()
         )
 
+        // Layer 1: Full-bleed edge-to-edge active page canvas (dims & blurs when left page drawer opens)
         AnimatedContent(
             targetState = coord.activeSection,
             transitionSpec = {
@@ -281,9 +331,9 @@ fun SingleScreenHomeScreen(
                 )
             },
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clipToBounds(),
+                .fillMaxSize()
+                .clipToBounds()
+                .drawerBackdropBlur(isDrawerBackdropActive),
             label = "singleScreenSectionTransition"
         ) { targetSection ->
             when (targetSection) {
@@ -341,6 +391,9 @@ fun SingleScreenHomeScreen(
                                         overlayFloatingSearch = true,
                                         browseLayoutMode = coord.consoleBrowseLayoutMode,
                                         onCycleBrowseLayoutMode = onCycleConsoleBrowseLayoutMode,
+                                        brandFilterTiers = uiState.rommConsoleTiers,
+                                        activeBrandFilterId = coord.rommBrandFilterId,
+                                        onSelectBrandFilter = onSelectRommBrandFilter,
                                         modifier = Modifier
                                             .align(Alignment.TopCenter)
                                             .zIndex(4f)
@@ -419,29 +472,42 @@ fun SingleScreenHomeScreen(
                                                     .weight(1f)
                                                     .fillMaxWidth()
                                             ) {
+                                                AnimatedVisibility(
+                                                    visible = shouldPeekSingleScreenInfo && uiState.rommState.selectedRom != null,
+                                                    enter = fadeIn(tween(180)) + expandHorizontally(
+                                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                                                        expandFrom = Alignment.Start
+                                                    ),
+                                                    exit = fadeOut(tween(130)) + shrinkHorizontally(
+                                                        animationSpec = tween(150),
+                                                        shrinkTowards = Alignment.Start
+                                                    )
+                                                ) {
+                                                    Row(modifier = Modifier.fillMaxHeight()) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .width(248.dp)
+                                                                .fillMaxHeight()
+                                                                .padding(start = 10.dp, top = 4.dp, bottom = 8.dp, end = 6.dp)
+                                                        ) {
+                                                            rommDetailContent()
+                                                        }
+                                                        VerticalDivider(
+                                                            thickness = 0.8.dp,
+                                                            color = InfinityColors.HairlineBorder,
+                                                            modifier = Modifier
+                                                                .fillMaxHeight()
+                                                                .width(0.8.dp)
+                                                        )
+                                                    }
+                                                }
+
                                                 Box(
                                                     modifier = Modifier
-                                                        .weight(0.56f)
+                                                        .weight(1f)
                                                         .fillMaxHeight()
                                                 ) {
                                                     rommContent()
-                                                }
-
-                                                VerticalDivider(
-                                                    thickness = 1.dp,
-                                                    color = InfinityColors.BorderSubtle,
-                                                    modifier = Modifier
-                                                        .fillMaxHeight()
-                                                        .width(1.dp)
-                                                )
-
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(0.44f)
-                                                        .fillMaxHeight()
-                                                        .padding(10.dp)
-                                                ) {
-                                                    rommDetailContent()
                                                 }
                                             }
                                         }
@@ -469,7 +535,7 @@ fun SingleScreenHomeScreen(
 
                                                     Surface(
                                                         shape = RoundedCornerShape(14.dp),
-                                                        color = InfinityColors.SurfaceObsidian,
+                                                        color = InfinityColors.ObsidianContainer,
                                                         border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -496,8 +562,8 @@ fun SingleScreenHomeScreen(
                                                                     .background(
                                                                         Brush.horizontalGradient(
                                                                             listOf(
-                                                                                InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
-                                                                                InfinityColors.SurfaceObsidian.copy(alpha = 0.72f)
+                                                                                InfinityColors.ObsidianContainer.copy(alpha = 0.96f),
+                                                                                InfinityColors.ObsidianContainer.copy(alpha = 0.72f)
                                                                             )
                                                                         )
                                                                     )
@@ -600,21 +666,8 @@ fun SingleScreenHomeScreen(
                     }
                 }
                 FrontendSection.RETRO_ACHIEVEMENTS -> {
-                    if (isDualScreenPrimary) {
-                        Box(modifier = Modifier.fillMaxSize()) { raContent() }
-                    } else if (showInlineSidePreview && uiState.raState.isLoggedIn && raDetailContent != null) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.weight(0.46f).fillMaxHeight()) { raContent() }
-                            VerticalDivider(
-                                thickness = 1.dp,
-                                color = InfinityColors.HairlineBorder,
-                                modifier = Modifier.fillMaxHeight().width(1.dp)
-                            )
-                            Box(modifier = Modifier.weight(0.54f).fillMaxHeight()) { raDetailContent() }
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) { raContent() }
-                    }
+                    // Full-width everywhere in both Dual-Screen and Single-Screen; tap/open game for full achievement list
+                    Box(modifier = Modifier.fillMaxSize()) { raContent() }
                 }
                 FrontendSection.DOWNLOADS -> {
                     Box(modifier = Modifier.fillMaxSize()) { downloadsContent() }
@@ -667,7 +720,6 @@ fun SingleScreenHomeScreen(
                                         consoles = uiState.consoleTiles,
                                         consoleTiers = uiState.consoleTiers,
                                         highlightedConsoleId = uiState.highlightedConsole?.id,
-                                        rememberedConsoleIdByTier = coord.rememberedConsoleIdByTier,
                                         activeBrandFilterId = coord.consoleBrandFilterId,
                                         onSelectBrandFilter = onSelectConsoleBrandFilter,
                                         layoutMode = coord.consoleBrowseLayoutMode,
@@ -714,8 +766,11 @@ fun SingleScreenHomeScreen(
                                         browseLayoutMode = coord.consoleBrowseLayoutMode,
                                         onCycleBrowseLayoutMode = onCycleConsoleBrowseLayoutMode,
                                         onOpenSurpriseMe = if (uiState.allGamesCount > 0) onOpenSurpriseMe else null,
+                                        brandFilterTiers = uiState.consoleTiers,
+                                        activeBrandFilterId = coord.consoleBrandFilterId,
+                                        onSelectBrandFilter = onSelectConsoleBrandFilter,
                                         modifier = Modifier
-                                            .align(Alignment.TopCenter)
+                                            .align(Alignment.TopStart)
                                             .zIndex(4f)
                                     )
                                 }
@@ -831,21 +886,13 @@ fun SingleScreenHomeScreen(
                                             allGamesCount = uiState.allGamesCount,
                                             platformsById = platformsById,
                                             selectedGameId = uiState.selectedGame?.id,
-                                            sortOrderLabel = coord.sortOrder.label,
-                                            filterOnlyFavorites = coord.filterOnlyFavorites,
-                                            filterRegion = coord.filterRegion,
-                                            availableRegions = uiState.availableRegions,
                                             layoutMode = coord.gameBrowseLayoutMode,
+                                            gridColumns = LOCKED_GRID_COLUMNS,
+                                            gridRows = LOCKED_GRID_ROWS,
                                             isControllerMode = isControllerMode,
                                             accent = accent,
-                                            showSortIcon = false,
-                                            filterHorizontalPadding = 14.dp,
-                                            onCycleSortOrder = onCycleSortOrder,
-                                            onToggleFilterFavorites = onToggleFilterFavorites,
-                                            onSelectRegionFilter = onSelectRegionFilter,
                                             onSelectGame = onSelectGame,
                                             onLaunchGame = onLaunchGame,
-                                            onToggleFavorite = onToggleFavorite,
                                             onOpenDetails = onOpenDetails,
                                             onOpenSettings = onOpenSettings,
                                             modifier = Modifier
@@ -855,64 +902,70 @@ fun SingleScreenHomeScreen(
                                     }
 
                                     useTwoPane -> {
+                                        // Single-Screen Grid/List split: Auto-hide smoked-glass info panel on LEFT (peeks when paused), 4x3 grid/list on RIGHT
                                         Row(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxWidth()
                                         ) {
+                                            AnimatedVisibility(
+                                                visible = shouldPeekSingleScreenInfo && selectedGame != null,
+                                                enter = fadeIn(tween(180)) + expandHorizontally(
+                                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                                                    expandFrom = Alignment.Start
+                                                ),
+                                                exit = fadeOut(tween(130)) + shrinkHorizontally(
+                                                    animationSpec = tween(150),
+                                                    shrinkTowards = Alignment.Start
+                                                )
+                                            ) {
+                                                Row(modifier = Modifier.fillMaxHeight()) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(248.dp)
+                                                            .fillMaxHeight()
+                                                            .padding(start = 10.dp, top = 4.dp, bottom = 8.dp, end = 6.dp)
+                                                    ) {
+                                                        SingleScreenLandscapeShowcasePane(
+                                                            selectedGame = selectedGame,
+                                                            selectedPlatform = selectedPlatform,
+                                                            resolvedEmulator = resolvedEmulator,
+                                                            isControllerMode = isControllerMode,
+                                                            isChildMode = uiState.settings.isChildModeActive,
+                                                            accent = accent,
+                                                            onLaunchGame = onLaunchGame,
+                                                            onToggleFavorite = onToggleFavorite,
+                                                            onOpenDetails = onOpenDetails
+                                                        )
+                                                    }
+                                                    VerticalDivider(
+                                                        thickness = 0.8.dp,
+                                                        color = InfinityColors.HairlineBorder,
+                                                        modifier = Modifier
+                                                            .fillMaxHeight()
+                                                            .width(0.8.dp)
+                                                    )
+                                                }
+                                            }
+
                                             LocalLibraryGameListPane(
                                                 games = uiState.displayedGames,
                                                 allGamesCount = uiState.allGamesCount,
                                                 platformsById = platformsById,
                                                 selectedGameId = uiState.selectedGame?.id,
-                                                sortOrderLabel = coord.sortOrder.label,
-                                                filterOnlyFavorites = coord.filterOnlyFavorites,
-                                                filterRegion = coord.filterRegion,
-                                                availableRegions = uiState.availableRegions,
                                                 layoutMode = coord.gameBrowseLayoutMode,
+                                                gridColumns = SINGLE_SCREEN_SPLIT_GRID_COLUMNS,
+                                                gridRows = SINGLE_SCREEN_SPLIT_GRID_ROWS,
                                                 isControllerMode = isControllerMode,
                                                 accent = accent,
-                                                showSortIcon = false,
-                                                filterHorizontalPadding = 10.dp,
-                                                onCycleSortOrder = onCycleSortOrder,
-                                                onToggleFilterFavorites = onToggleFilterFavorites,
-                                                onSelectRegionFilter = onSelectRegionFilter,
                                                 onSelectGame = onSelectGame,
                                                 onLaunchGame = onLaunchGame,
-                                                onToggleFavorite = onToggleFavorite,
                                                 onOpenDetails = onOpenDetails,
                                                 onOpenSettings = onOpenSettings,
                                                 modifier = Modifier
-                                                    .weight(0.56f)
+                                                    .weight(1f)
                                                     .fillMaxHeight()
                                             )
-
-                                            VerticalDivider(
-                                                thickness = 1.dp,
-                                                color = InfinityColors.BorderSubtle,
-                                                modifier = Modifier
-                                                    .fillMaxHeight()
-                                                    .width(1.dp)
-                                            )
-
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(0.44f)
-                                                    .fillMaxHeight()
-                                                    .padding(10.dp)
-                                            ) {
-                                                SingleScreenLandscapeShowcasePane(
-                                                    selectedGame = selectedGame,
-                                                    selectedPlatform = selectedPlatform,
-                                                    resolvedEmulator = resolvedEmulator,
-                                                    isControllerMode = isControllerMode,
-                                                    isChildMode = uiState.settings.isChildModeActive,
-                                                    accent = accent,
-                                                    onLaunchGame = onLaunchGame,
-                                                    onToggleFavorite = onToggleFavorite,
-                                                    onOpenDetails = onOpenDetails
-                                                )
-                                            }
                                         }
                                     }
 
@@ -925,7 +978,7 @@ fun SingleScreenHomeScreen(
                                             if (selectedGame != null) {
                                                 Surface(
                                                     shape = RoundedCornerShape(14.dp),
-                                                    color = InfinityColors.SurfaceObsidian,
+                                                    color = InfinityColors.ObsidianContainer,
                                                     border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -948,8 +1001,8 @@ fun SingleScreenHomeScreen(
                                                                 .background(
                                                                     Brush.horizontalGradient(
                                                                         listOf(
-                                                                            InfinityColors.SurfaceObsidian.copy(alpha = 0.96f),
-                                                                            InfinityColors.SurfaceObsidian.copy(alpha = 0.72f)
+                                                                            InfinityColors.ObsidianContainer.copy(alpha = 0.96f),
+                                                                            InfinityColors.ObsidianContainer.copy(alpha = 0.72f)
                                                                         )
                                                                     )
                                                                 )
@@ -1042,21 +1095,11 @@ fun SingleScreenHomeScreen(
                                                 allGamesCount = uiState.allGamesCount,
                                                 platformsById = platformsById,
                                                 selectedGameId = uiState.selectedGame?.id,
-                                                sortOrderLabel = coord.sortOrder.label,
-                                                filterOnlyFavorites = coord.filterOnlyFavorites,
-                                                filterRegion = coord.filterRegion,
-                                                availableRegions = uiState.availableRegions,
                                                 layoutMode = coord.gameBrowseLayoutMode,
                                                 isControllerMode = isControllerMode,
                                                 accent = accent,
-                                                showSortIcon = true,
-                                                filterHorizontalPadding = 14.dp,
-                                                onCycleSortOrder = onCycleSortOrder,
-                                                onToggleFilterFavorites = onToggleFilterFavorites,
-                                                onSelectRegionFilter = onSelectRegionFilter,
                                                 onSelectGame = onSelectGame,
                                                 onLaunchGame = onLaunchGame,
-                                                onToggleFavorite = onToggleFavorite,
                                                 onOpenDetails = onOpenDetails,
                                                 onOpenSettings = onOpenSettings,
                                                 modifier = Modifier
@@ -1073,31 +1116,61 @@ fun SingleScreenHomeScreen(
             }
         }
 
-        val isRommRootCoverflow = coord.activeSection == FrontendSection.ROMM_SERVER &&
-            uiState.rommState.isConnected &&
-            uiState.rommState.openedPlatformId == null &&
-            uiState.rommState.searchQuery.isBlank() &&
-            coord.consoleBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
-        val isRommGameCoverflow = coord.activeSection == FrontendSection.ROMM_SERVER &&
-            uiState.rommState.isConnected &&
-            (uiState.rommState.openedPlatformId != null || uiState.rommState.searchQuery.isNotBlank()) &&
-            coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
-        val isLocalConsoleRoot = coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
-            coord.openedConsoleId == null &&
-            coord.consoleBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
-        val isLocalAndroidOrCustom = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
-            parseCustomFolderId(coord.openedConsoleId) != null
-        val isLocalGameCoverflow = coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
-            coord.openedConsoleId != null &&
-            !isLocalAndroidOrCustom &&
-            coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D
-        val hideBottomPrompts = isLocalConsoleRoot || isLocalGameCoverflow || isRommRootCoverflow || isRommGameCoverflow
+        // Layer 2: Borderless floating top-right Wi-Fi, Battery, and Clock with soft shadow
+        ConsoleCornerHud(
+            telemetry = uiState.telemetry,
+            activeChildProfileName = uiState.settings.activeChildProfile?.name,
+            childRemainingTimeLabel = uiState.childPlaytimeStatus?.formattedRemaining(),
+            isGuestModeLocked = uiState.settings.guestModeLocked,
+            onRequestParentPinExit = onRequestParentUnlockPin,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .zIndex(8f)
+        )
 
-        if (!hideBottomPrompts) {
-            ButtonPromptBar(
-                prompts = contextButtonPromptsFor(uiState)
-            )
-        }
+        // Layer 3: 4-second idle-reveal floating frosted controller prompt pills (hidden while actively navigating)
+        val suppressIdlePrompts = coord.isPageDrawerOpen ||
+            coord.isAppDrawerOpen ||
+            coord.activeOverlayModalKey != null ||
+            coord.activeTextEditId != null ||
+            uiState.detailGame != null
+        IdleRevealFloatingPromptBar(
+            prompts = contextButtonPromptsFor(uiState),
+            forceHidden = suppressIdlePrompts,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(8f)
+        )
+
+        // Layer 4: Invisible 24dp left-edge swipe trigger for touch users (zero chrome)
+        LeftEdgeDrawerSwipeZone(
+            enabled = !uiState.settings.isChildModeActive && !coord.isPageDrawerOpen && !coord.isAppDrawerOpen,
+            onOpenDrawer = onOpenPageDrawer,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .zIndex(9f)
+        )
+
+        // Layer 5: Full-height edge-anchored deep smoked-glass Left Slide-Out Page Drawer
+        LeftSlideOutPageDrawerOverlay(
+            visible = coord.isPageDrawerOpen && !uiState.settings.isChildModeActive,
+            activeSection = coord.activeSection,
+            focusedIndex = coord.pageDrawerFocusIndex,
+            activeActivityCount = uiState.activeActivityCount,
+            isDualScreenActive = isDualScreenPrimary || uiState.isDualScreenActive,
+            isControllerMode = isControllerMode,
+            onSelectSection = { section ->
+                onClosePageDrawer()
+                onSelectSection(section)
+            },
+            onOpenAllApps = {
+                onSetPageDrawerFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
+                onActivatePageDrawerSelection()
+            },
+            onFocusIndex = onSetPageDrawerFocusIndex,
+            onDismiss = onClosePageDrawer,
+            modifier = Modifier.zIndex(10f)
+        )
     }
 }
 
@@ -1141,8 +1214,11 @@ private fun SingleScreenLandscapeShowcasePane(
 
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = InfinityColors.SurfaceObsidian,
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+            color = InfinityColors.GlassSurfaceTop,
+            border = BorderStroke(
+                width = 0.85.dp,
+                brush = Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
+            ),
             modifier = Modifier.fillMaxSize()
         ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1152,7 +1228,7 @@ private fun SingleScreenLandscapeShowcasePane(
                     model = bgModel,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().alpha(0.24f)
+                    modifier = Modifier.fillMaxSize().alpha(0.22f)
                 )
             }
             Box(
@@ -1161,8 +1237,8 @@ private fun SingleScreenLandscapeShowcasePane(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                InfinityColors.SurfaceObsidian.copy(alpha = 0.72f),
-                                InfinityColors.SurfaceObsidian.copy(alpha = 0.96f)
+                                InfinityColors.DrawerSheetTop.copy(alpha = 0.72f),
+                                InfinityColors.DrawerSheetBottom.copy(alpha = 0.94f)
                             )
                         )
                     )
@@ -1283,21 +1359,13 @@ private fun LocalLibraryGameListPane(
     allGamesCount: Int,
     platformsById: Map<String, PlatformEntity>,
     selectedGameId: Long?,
-    @Suppress("UNUSED_PARAMETER") sortOrderLabel: String,
-    @Suppress("UNUSED_PARAMETER") filterOnlyFavorites: Boolean,
-    @Suppress("UNUSED_PARAMETER") filterRegion: String?,
-    @Suppress("UNUSED_PARAMETER") availableRegions: List<String>,
     layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
+    gridColumns: Int = LOCKED_GRID_COLUMNS,
+    gridRows: Int = LOCKED_GRID_ROWS,
     isControllerMode: Boolean,
     accent: Color,
-    @Suppress("UNUSED_PARAMETER") showSortIcon: Boolean,
-    @Suppress("UNUSED_PARAMETER") filterHorizontalPadding: Dp,
-    @Suppress("UNUSED_PARAMETER") onCycleSortOrder: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onToggleFilterFavorites: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSelectRegionFilter: (String?) -> Unit,
     onSelectGame: (Long) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
-    onToggleFavorite: (Long) -> Unit = {},
     onOpenDetails: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -1319,11 +1387,9 @@ private fun LocalLibraryGameListPane(
                     games = games,
                     platformsById = platformsById,
                     selectedGameId = selectedGameId,
-                    isControllerMode = isControllerMode,
                     accent = accent,
                     onSelectGame = onSelectGame,
                     onLaunchGame = onLaunchGame,
-                    onToggleFavorite = onToggleFavorite,
                     onOpenDetails = onOpenDetails,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -1331,6 +1397,8 @@ private fun LocalLibraryGameListPane(
                     games = games,
                     platformsById = platformsById,
                     selectedGameId = selectedGameId,
+                    columns = gridColumns,
+                    rows = gridRows,
                     accent = accent,
                     onSelectGame = onSelectGame,
                     onLaunchGame = onLaunchGame,

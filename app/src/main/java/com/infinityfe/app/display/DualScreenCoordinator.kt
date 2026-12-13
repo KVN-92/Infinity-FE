@@ -26,6 +26,8 @@ class DualScreenCoordinator(
             val targetSection = if (current.childModeLocked) FrontendSection.LOCAL_LIBRARY else section
             current.copy(
                 activeSection = targetSection,
+                isPageDrawerOpen = false,
+                pageDrawerFocusIndex = targetSection.ordinal,
                 emulatorPickerTarget = null,
                 isBottomDockEditMode = false,
                 activeTextEditId = null,
@@ -35,6 +37,66 @@ class DualScreenCoordinator(
                 downloadsActionFocusIndex = null
             )
         }
+    }
+
+    fun openPageDrawer() {
+        _state.update { current ->
+            if (current.childModeLocked) {
+                current
+            } else {
+                current.copy(
+                    isPageDrawerOpen = true,
+                    pageDrawerFocusIndex = current.activeSection.ordinal.coerceIn(0, 5),
+                    activeTextEditId = null,
+                    textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
+                    pageSearchBarFocused = false,
+                    activePageOptionsMenu = null
+                )
+            }
+        }
+    }
+
+    fun closePageDrawer() {
+        _state.update { current ->
+            if (!current.isPageDrawerOpen) current
+            else current.copy(isPageDrawerOpen = false)
+        }
+    }
+
+    fun togglePageDrawer(): Boolean {
+        val current = _state.value
+        if (current.childModeLocked) return false
+        return if (current.isPageDrawerOpen) {
+            closePageDrawer()
+            false
+        } else {
+            openPageDrawer()
+            true
+        }
+    }
+
+    fun setPageDrawerFocusIndex(index: Int, itemCount: Int = 6) {
+        val safeCount = itemCount.coerceAtLeast(1)
+        val clamped = index.coerceIn(0, safeCount - 1)
+        _state.update { current ->
+            if (current.pageDrawerFocusIndex == clamped) current
+            else current.copy(pageDrawerFocusIndex = clamped)
+        }
+    }
+
+    fun movePageDrawerFocus(delta: Int, itemCount: Int = 6): com.infinityfe.app.ui.input.ClampedStepOutcome {
+        val safeCount = itemCount.coerceAtLeast(1)
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        _state.update { current ->
+            val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                currentIndex = current.pageDrawerFocusIndex,
+                itemCount = safeCount,
+                delta = delta
+            )
+            outcome = step.outcome
+            if (step.didMove) current.copy(pageDrawerFocusIndex = step.nextIndex) else current
+        }
+        return outcome
     }
 
     fun cycleSection(delta: Int): com.infinityfe.app.ui.input.ClampedStepOutcome {
@@ -944,7 +1006,7 @@ class DualScreenCoordinator(
         }
     }
 
-    fun moveFocusedSettingsCategoryGrid(deltaRow: Int, deltaCol: Int) {
+    fun moveFocusedSettingsCategoryRail(delta: Int) {
         val categories = SettingsCategory.entries
         if (categories.isEmpty()) {
             com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
@@ -952,37 +1014,8 @@ class DualScreenCoordinator(
         }
         var hitBoundary = false
         _state.update { current ->
-            val cols = current.settingsCategoryGridColumns.coerceAtLeast(1)
             val idx = categories.indexOf(current.focusedSettingsCategory).coerceAtLeast(0)
-            val curRow = idx / cols
-            val curCol = idx % cols
-            val nextIdx = when {
-                deltaCol != 0 -> {
-                    val targetCol = curCol + deltaCol
-                    if (targetCol in 0 until cols) {
-                        val candidate = curRow * cols + targetCol
-                        if (candidate in categories.indices) candidate else idx
-                    } else {
-                        idx
-                    }
-                }
-                deltaRow != 0 -> {
-                    val totalRows = (categories.size + cols - 1) / cols
-                    val targetRow = curRow + deltaRow
-                    if (targetRow in 0 until totalRows) {
-                        val candidate = targetRow * cols + curCol
-                        if (candidate in categories.indices) {
-                            candidate
-                        } else {
-                            // Snap to the last card in a shorter bottom row
-                            (categories.size - 1).coerceAtLeast(targetRow * cols)
-                        }
-                    } else {
-                        idx
-                    }
-                }
-                else -> idx
-            }
+            val nextIdx = (idx + delta).coerceIn(0, categories.lastIndex)
             val next = categories[nextIdx]
             if (next == current.focusedSettingsCategory &&
                 current.selectedSettingsCategory == null &&
@@ -1005,33 +1038,6 @@ class DualScreenCoordinator(
             }
         }
         if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
-    }
-
-    fun moveFocusedSettingsCategoryPage(deltaPage: Int, visibleRows: Int = 2) {
-        val categories = SettingsCategory.entries
-        if (categories.isEmpty()) return
-        _state.update { current ->
-            val cols = current.settingsCategoryGridColumns.coerceAtLeast(1)
-            val pageSize = (cols * visibleRows.coerceAtLeast(1)).coerceAtLeast(1)
-            val totalPages = ((categories.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-            val idx = categories.indexOf(current.focusedSettingsCategory).coerceAtLeast(0)
-            val curPage = idx / pageSize
-            val offsetInPage = idx % pageSize
-            val nextPage = (curPage + deltaPage).mod(totalPages)
-            val nextIdx = (nextPage * pageSize + offsetInPage).coerceIn(0, categories.size - 1)
-            val next = categories[nextIdx]
-            current.copy(
-                focusedSettingsCategory = next,
-                selectedSettingsCategory = null,
-                selectedSettingsSubcategory = null,
-                settingsDetailFocused = false,
-                settingsDetailItemCount = 0,
-                focusedSettingsItemIndex = 0,
-                focusedSettingsItemMeta = null,
-                settingsGridPositions = null,
-                activeTextEditId = null
-            )
-        }
     }
 
     fun openSettingsSearch() {
@@ -1880,6 +1886,7 @@ class DualScreenCoordinator(
         _state.update { current ->
             val needsReopen = current.userDismissedSecondary && !showOnPrimaryTop
             current.copy(
+                isPageDrawerOpen = false,
                 isAppDrawerOpen = true,
                 appDrawerControllerFocused = controllerFocused,
                 appDrawerOnPrimaryTop = showOnPrimaryTop,
@@ -1994,6 +2001,7 @@ class DualScreenCoordinator(
                 isSettingsSearchOpen = false,
                 settingsSearchQuery = "",
                 settingsSearchFocusIndex = 0,
+                isPageDrawerOpen = false,
                 isAppDrawerOpen = false,
                 appDrawerControllerFocused = false,
                 appDrawerOnPrimaryTop = false,
@@ -2003,7 +2011,6 @@ class DualScreenCoordinator(
                 appDrawerActionMenuFocusIndex = 0,
                 appDrawerAssigningDockSlot = null,
                 isBottomDockEditMode = false,
-                yHoldProgress = 0f,
                 favoriteHoldOverlay = null,
                 isCompanionBlackout = false,
                 secondarySuppressedForSession = false,
@@ -2054,13 +2061,6 @@ class DualScreenCoordinator(
                     dynamicAccentColorArgb = backdropGlowArgb
                 )
             }
-        }
-    }
-
-    fun setYHoldProgress(progress: Float) {
-        val clamped = progress.coerceIn(0f, 1f)
-        if (_state.value.yHoldProgress != clamped) {
-            _state.update { it.copy(yHoldProgress = clamped) }
         }
     }
 
@@ -2387,6 +2387,7 @@ class DualScreenCoordinator(
                 emulatorPickerTarget = null,
                 activeOverlayModalKey = null,
                 activePageOptionsMenu = null,
+                isPageDrawerOpen = false,
                 isAppDrawerOpen = false,
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
@@ -2397,12 +2398,13 @@ class DualScreenCoordinator(
 
     fun setChildModeLocked(locked: Boolean) {
         _state.update { current ->
-            if (current.childModeLocked == locked && (!locked || current.activeSection == FrontendSection.LOCAL_LIBRARY)) {
+            if (current.childModeLocked == locked && (!locked || (current.activeSection == FrontendSection.LOCAL_LIBRARY && !current.isPageDrawerOpen))) {
                 current
             } else {
                 current.copy(
                     childModeLocked = locked,
                     activeSection = if (locked) FrontendSection.LOCAL_LIBRARY else current.activeSection,
+                    isPageDrawerOpen = if (locked) false else current.isPageDrawerOpen,
                     kidShelfTab = if (locked) KidShelfTab.ALL_GAMES else current.kidShelfTab,
                     kidSelectedAppIndex = if (locked) 0 else current.kidSelectedAppIndex,
                     detailModalGameId = if (locked) null else current.detailModalGameId,

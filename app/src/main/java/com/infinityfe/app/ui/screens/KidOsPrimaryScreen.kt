@@ -316,14 +316,14 @@ private fun KidOsTopShelfBar(
                     KidShelfTab.APPS -> Triple(Icons.Rounded.Apps, appsCount, palette.secondaryAccent)
                 }
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (selected) accent.copy(alpha = 0.26f) else palette.surfaceTop.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) accent.copy(alpha = 0.28f) else palette.surfaceTop.copy(alpha = 0.56f),
                     border = BorderStroke(
-                        width = if (selected) 2.dp else 1.25.dp,
-                        color = if (selected) accent else Color.White.copy(alpha = 0.16f)
+                        width = if (selected) 1.6.dp else 0.9.dp,
+                        color = if (selected) accent.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.22f)
                     ),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .clickable { onSelectTab(tab) }
                         .testTag("kid_shelf_tab_${tab.name.lowercase()}")
                 ) {
@@ -538,7 +538,7 @@ private fun KidChunkyPictureGameCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = RoundedCornerShape(22.dp)
     val artPath = game.coverArtPath ?: game.heroArtPath ?: game.screenshotPath
     val artReq = remember(context, artPath) {
         artworkImageRequest(context, artPath, 420, 320)
@@ -551,14 +551,14 @@ private fun KidChunkyPictureGameCard(
         accent = palette.primaryAccent,
         secondaryAccent = palette.secondaryAccent,
         shape = cardShape,
-        focusedScale = 1.045f,
-        containerColor = palette.surfaceTop,
-        containerBottomColor = palette.surfaceBottom,
-        restingBorderColor = palette.cardBorderResting,
+        focusedScale = 1.055f,
+        containerColor = palette.surfaceTop.copy(alpha = 0.62f),
+        containerBottomColor = palette.surfaceBottom.copy(alpha = 0.72f),
+        restingBorderColor = Color.White.copy(alpha = 0.24f),
         onFocused = onSelect,
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1.38f)
+            .aspectRatio(1.36f)
             .clickable {
                 if (isSelected || !isControllerMode) {
                     onSelect()
@@ -875,9 +875,9 @@ private fun KidApprovedAppsBubbleGrid(
                 secondaryAccent = palette.primaryAccent,
                 shape = bubbleShape,
                 focusedScale = 1.06f,
-                containerColor = palette.surfaceTop,
-                containerBottomColor = palette.surfaceBottom,
-                restingBorderColor = palette.secondaryAccent.copy(alpha = 0.34f),
+                containerColor = palette.surfaceTop.copy(alpha = 0.58f),
+                containerBottomColor = palette.surfaceBottom.copy(alpha = 0.72f),
+                restingBorderColor = Color.White.copy(alpha = 0.22f),
                 onFocused = { onSelectIndex(idx) },
                 modifier = Modifier
                     .fillMaxWidth()

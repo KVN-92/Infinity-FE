@@ -153,7 +153,6 @@ fun VirtualThorControllerDeck(
     buttonGlyphStyle: ButtonGlyphStyle,
     swapConfirmBackButtons: Boolean,
     analogDeadzone: Float,
-    yHoldProgress: Float,
     isControllerMode: Boolean,
     onDispatchKeyEvent: (KeyEvent) -> Boolean,
     onDispatchMotionEvent: (MotionEvent) -> Boolean,
@@ -334,10 +333,9 @@ fun VirtualThorControllerDeck(
             )
             VirtualHoldActionButton(
                 label = glyphs.selectShort,
-                contentDesc = "${glyphs.select} Apps Drawer, hold 2 seconds to swap screens",
+                contentDesc = "${glyphs.select} Open Page Drawer",
                 keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
                 accent = accent,
-                holdProgress = yHoldProgress,
                 onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                 modifier = Modifier
@@ -427,7 +425,6 @@ fun VirtualThorControllerDeck(
                     eastHighlighted = !swapConfirmBackButtons,
                     southHighlighted = swapConfirmBackButtons,
                     accent = accent,
-                    yHoldProgress = yHoldProgress,
                     onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                     onKeyUp = { code, downMs -> dispatchKeyUp(code, downMs, InputDevice.SOURCE_GAMEPAD) },
                     modifier = Modifier.align(Alignment.TopEnd)
@@ -481,7 +478,6 @@ private fun VirtualHoldActionButton(
     contentDesc: String,
     keyCode: Int,
     accent: Color,
-    holdProgress: Float = 0f,
     onKeyDown: (Int, Long) -> Unit,
     onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
@@ -499,10 +495,10 @@ private fun VirtualHoldActionButton(
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = if (pressed || holdProgress > 0f) accent.copy(alpha = 0.24f) else idleFill,
+        color = if (pressed) accent.copy(alpha = 0.24f) else idleFill,
         border = BorderStroke(
-            width = if (pressed || holdProgress > 0f) 1.75.dp else 1.25.dp,
-            color = if (pressed || holdProgress > 0f) accent else idleBorder
+            width = if (pressed) 1.75.dp else 1.25.dp,
+            color = if (pressed) accent else idleBorder
         ),
         shadowElevation = 0.dp,
         modifier = modifier
@@ -540,29 +536,18 @@ private fun VirtualHoldActionButton(
                 }
             }
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontFamily = InfinityMonoFont,
-                    fontSize = if (label.length >= 4) 11.sp else 13.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (pressed || holdProgress > 0f) accent else InfinityColors.BrushedSilverLight,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (holdProgress > 0f) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth(holdProgress.coerceIn(0f, 1f))
-                        .height(3.dp)
-                        .background(accent)
-                )
-            }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontFamily = InfinityMonoFont,
+                fontSize = if (label.length >= 4) 11.sp else 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (pressed) accent else InfinityColors.BrushedSilverLight,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -761,7 +746,6 @@ private fun VirtualAbxyCluster(
     eastHighlighted: Boolean,
     southHighlighted: Boolean,
     accent: Color,
-    yHoldProgress: Float,
     onKeyDown: (Int, Long) -> Unit,
     onKeyUp: (Int, Long) -> Unit,
     modifier: Modifier = Modifier
@@ -785,13 +769,14 @@ private fun VirtualAbxyCluster(
                 .align(Alignment.TopCenter)
                 .testTag("vpad_btn_favorite")
         )
-        VirtualYHoldButton(
+        VirtualFaceButton(
             label = westLabel,
+            contentDesc = "$westLabel Search Button",
+            keyCode = KeyEvent.KEYCODE_BUTTON_Y,
             size = buttonSize,
             buttonGlyphStyle = buttonGlyphStyle,
             buttonGlyphGeneration = buttonGlyphGeneration,
             accent = accent,
-            yHoldProgress = 0f,
             onKeyDown = onKeyDown,
             onKeyUp = onKeyUp,
             modifier = Modifier
@@ -1036,157 +1021,6 @@ private fun VirtualFaceButton(
                     color = glyphTint,
                     maxLines = 1,
                     softWrap = false
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun VirtualYHoldButton(
-    label: String,
-    size: Dp,
-    buttonGlyphStyle: ButtonGlyphStyle,
-    buttonGlyphGeneration: ButtonGlyphGeneration,
-    accent: Color,
-    yHoldProgress: Float,
-    onKeyDown: (Int, Long) -> Unit,
-    onKeyUp: (Int, Long) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var pressed by remember { mutableStateOf(false) }
-    val currentOnKeyDown by rememberUpdatedState(onKeyDown)
-    val currentOnKeyUp by rememberUpdatedState(onKeyUp)
-    val idleFill = virtualKeycapFill()
-    val idleBorder = lerp(virtualKeycapBorder(), accent, 0.32f)
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.91f else 1f,
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 780f),
-        label = "vpad_y_hold_scale"
-    )
-
-    val visualSpec = remember(label, buttonGlyphGeneration, accent) {
-        buttonGlyphVisualSpec(
-            key = label,
-            generation = buttonGlyphGeneration,
-            fallbackAccent = accent,
-            highlighted = false
-        )
-    }
-    val isNeutral = buttonGlyphGeneration == ButtonGlyphGeneration.GENERIC_NEUTRAL
-    val holdFill = when {
-        isNeutral && pressed -> accent.copy(alpha = 0.38f)
-        isNeutral -> idleFill
-        pressed -> lerp(visualSpec.capContainerColor, visualSpec.accentColor, 0.35f)
-        else -> visualSpec.capContainerColor
-    }
-    val holdBorder = when {
-        isNeutral && pressed -> accent
-        isNeutral -> idleBorder
-        pressed -> visualSpec.accentColor
-        else -> visualSpec.capBorderColor
-    }
-    val holdTint = when {
-        !isNeutral -> visualSpec.contentColor
-        pressed -> accent
-        else -> InfinityColors.TextPrimary
-    }
-    val capShape = remember(visualSpec.capShape) { virtualFaceButtonShape(visualSpec.capShape) }
-    val capWidth = when (visualSpec.capShape) {
-        ButtonGlyphCapShape.KIDNEY_HORIZONTAL -> size * 1.12f
-        ButtonGlyphCapShape.KIDNEY_VERTICAL -> size * 0.84f
-        else -> size
-    }
-    val capHeight = when (visualSpec.capShape) {
-        ButtonGlyphCapShape.KIDNEY_HORIZONTAL -> size * 0.84f
-        ButtonGlyphCapShape.KIDNEY_VERTICAL -> size * 1.12f
-        else -> size
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .width(capWidth)
-            .height(capHeight)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clipToBounds()
-            .clip(capShape)
-            .focusProperties { canFocus = false }
-            .semantics {
-                role = Role.Button
-                contentDescription = "$label Search Button"
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    val pointerId = down.id
-                    val downTimeMs = SystemClock.uptimeMillis()
-                    pressed = true
-                    currentOnKeyDown(KeyEvent.KEYCODE_BUTTON_Y, downTimeMs)
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            event.changes.forEach { it.consume() }
-                            val tracked = event.changes.firstOrNull { it.id == pointerId }
-                            if (tracked == null || !tracked.pressed) break
-                        }
-                    } finally {
-                        pressed = false
-                        currentOnKeyUp(KeyEvent.KEYCODE_BUTTON_Y, downTimeMs)
-                    }
-                }
-            }
-    ) {
-        Surface(
-            shape = capShape,
-            color = holdFill,
-            border = BorderStroke(
-                width = if (pressed) 2.5.dp else 1.75.dp,
-                color = holdBorder
-            ),
-            shadowElevation = 0.dp,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .virtualFaceCapSurfaceEffect(visualSpec)
-            ) {
-                val psSymbol = visualSpec.psSymbol
-                if (psSymbol != null) {
-                    ButtonGlyphSymbolCanvas(
-                        symbol = psSymbol,
-                        color = holdTint,
-                        strokeWidthDp = 3.dp,
-                        modifier = Modifier.size(size * 0.52f)
-                    )
-                } else {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontFamily = InfinityMonoFont,
-                        fontSize = if (label.length >= 2) 15.sp else 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = holdTint,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-        }
-        if (yHoldProgress > 0f) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawArc(
-                    color = accent,
-                    startAngle = -90f,
-                    sweepAngle = 360f * yHoldProgress.coerceIn(0f, 1f),
-                    useCenter = false,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.5.dp.toPx())
                 )
             }
         }

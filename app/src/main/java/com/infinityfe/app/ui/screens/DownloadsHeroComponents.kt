@@ -423,22 +423,13 @@ private fun ActiveRomTransferHeroCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Emerald-to-Mint glowing progress bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(InfinityColors.TrackGraphite)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(entry.fraction.coerceIn(0.02f, 1f))
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(Brush.horizontalGradient(listOf(accent, secondary)))
-                    )
-                }
+                // Sleek glowing thin progress bar
+                ThinGlowingProgressBar(
+                    fraction = entry.fraction.coerceIn(0.02f, 1f),
+                    startColor = accent,
+                    endColor = secondary,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 // Live telemetry strip: Speed • ETA • File size
                 Row(
@@ -539,21 +530,12 @@ private fun ActiveArtworkScrapeHeroCard(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(CircleShape)
-                    .background(InfinityColors.TrackGraphite)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction.coerceIn(0.02f, 1f))
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(accent, secondary)))
-                )
-            }
+            ThinGlowingProgressBar(
+                fraction = fraction.coerceIn(0.02f, 1f),
+                startColor = accent,
+                endColor = secondary,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -604,5 +586,59 @@ private fun HeroTelemetryChip(
             color = color,
             maxLines = 1
         )
+    }
+}
+
+/**
+ * Minimalist thin glowing progress bar used across active ROM transfers, artwork scraping,
+ * and download rows.
+ */
+@Composable
+internal fun ThinGlowingProgressBar(
+    fraction: Float,
+    startColor: Color,
+    endColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val clamped = fraction.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier.height(10.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Subtle outer glow bloom beneath the active progress bar
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                startColor.copy(alpha = 0.24f),
+                                endColor.copy(alpha = 0.34f)
+                            )
+                        )
+                    )
+            )
+        }
+        // Thin hairline glass track
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.5.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f))
+        ) {
+            if (clamped > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(clamped)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(Brush.horizontalGradient(listOf(startColor, endColor)))
+                )
+            }
+        }
     }
 }

@@ -1937,14 +1937,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun moveConsoleSelection(deltaX: Int, deltaY: Int, @Suppress("UNUSED_PARAMETER") columns: Int) {
-        if (deltaY != 0) {
-            moveLocalLibraryCarouselTier(if (deltaY > 0) 1 else -1)
-        } else if (deltaX != 0) {
-            moveLocalLibraryCarouselHorizontal(deltaX)
-        }
-    }
-
     fun moveGameSelection(deltaX: Int, deltaY: Int, columns: Int) {
         val state = uiState.value
         val games = state.displayedGames
@@ -2490,7 +2482,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun setScreenMode(mode: ScreenMode) = setScreenModeImpl(mode)
     fun setPortraitTestMode(active: Boolean) = coordinator.setPortraitTestMode(active)
-    fun setYHoldProgress(progress: Float) = coordinator.setYHoldProgress(progress)
 
     fun canHoldXToToggleFavorite(state: InfinityUiState = uiState.value): GameEntity? =
         canHoldXToToggleFavoriteImpl(state)
@@ -2500,7 +2491,13 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun completeFavoriteHold(gameId: Long, gameTitle: String, targetIsFavorite: Boolean) =
         completeFavoriteHoldImpl(gameId, gameTitle, targetIsFavorite)
 
-    fun toggleScreenSwap() = toggleScreenSwapImpl()
+    fun openPageDrawer() = openPageDrawerImpl()
+    fun closePageDrawer() = closePageDrawerImpl()
+    fun togglePageDrawer(): Boolean = togglePageDrawerImpl()
+    fun setPageDrawerFocusIndex(index: Int) = coordinator.setPageDrawerFocusIndex(index)
+    fun activatePageDrawerSelection(index: Int = coordinator.state.value.pageDrawerFocusIndex) =
+        activatePageDrawerSelectionImpl(index)
+
     fun setPreferredSecondaryDisplayId(displayId: Int?) {
         viewModelScope.launch { settingsRepo.setPreferredSecondaryDisplayId(displayId) }
     }
@@ -2596,7 +2593,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     internal fun activeUiDisplayId(state: InfinityUiState): Int = resolveActiveUiDisplayId(
         isDualScreenActive = state.isDualScreenActive,
-        isScreenSwapped = state.settings.isScreenSwapped,
+        isScreenSwapped = false,
         primaryDisplayId = state.topology.primaryDisplay?.id,
         secondaryDisplayId = state.topology.secondaryDisplay?.id
     )

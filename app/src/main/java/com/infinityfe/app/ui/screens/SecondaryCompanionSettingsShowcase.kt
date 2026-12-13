@@ -216,11 +216,11 @@ fun SettingsTopShowcasePane(
                 shape = guideShape,
                 color = Color.Transparent,
                 border = BorderStroke(
-                    width = 1.4.dp,
-                    brush = Brush.linearGradient(
+                    width = 0.9.dp,
+                    brush = Brush.verticalGradient(
                         listOf(
-                            guideAccent.copy(alpha = 0.86f),
-                            guideSecondary.copy(alpha = 0.52f)
+                            InfinityColors.TopLitGlassEdge,
+                            guideAccent.copy(alpha = 0.36f)
                         )
                     )
                 ),
@@ -230,8 +230,8 @@ fun SettingsTopShowcasePane(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.GlassSurfaceFocusedTop.copy(alpha = 0.88f),
-                                InfinityColors.GlassSurfaceFocusedBottom.copy(alpha = 0.94f)
+                                InfinityColors.SmokedGlassTop,
+                                InfinityColors.SmokedGlassBottom
                             )
                         )
                     )
@@ -268,17 +268,17 @@ fun SettingsTopShowcasePane(
                     }
 
                     Row(modifier = Modifier.fillMaxSize()) {
-                        // Category color-matched glowing vertical accent stripe
+                        // Sleek 4dp category color-matched luminous accent stripe
                         Box(
                             modifier = Modifier
-                                .width(6.dp)
+                                .width(4.dp)
                                 .fillMaxHeight()
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
                                             guideAccent,
                                             guideSecondary,
-                                            guideAccent.copy(alpha = 0.45f)
+                                            guideAccent.copy(alpha = 0.35f)
                                         )
                                     )
                                 )

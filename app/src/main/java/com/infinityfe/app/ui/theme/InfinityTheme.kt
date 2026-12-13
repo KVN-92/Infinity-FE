@@ -55,37 +55,49 @@ data class PageThemePalette(
 }
 
 object InfinityColors {
-    // Deep futuristic midnight-navy OLED foundations matching the Infinity Holographic OS HUD
+    // Modern Luxury Console OLED foundations: rich midnight black with smoked frosted glass & whisper-thin white edges
     val OledBlack = Color(0xFF000000)
-    val ObsidianBase = Color(0xFF040711)
-    val ObsidianContainer = Color(0xFF080E1E)
-    val ObsidianElevated = Color(0xFF0F172A)
-    val ObsidianCapsule = Color(0xEC060B17)
-    val HairlineBorder = Color(0xFF1A2942)
+    val ObsidianBase = Color(0xFF03050A)
+    val ObsidianContainer = Color(0xFF070B14)
+    val ObsidianElevated = Color(0xFF0E1422)
+    val ObsidianCapsule = Color(0xCC090D17)
+    val HairlineBorder = Color(0x1EFFFFFF)
+    val HairlineTopRim = Color(0x36FFFFFF)
+    val HairlineBottomRim = Color(0x0CFFFFFF)
     val HairlineBorderFocus = Color(0xFF22D3EE)
 
-    // Holographic Cyan -> Violet OS Accent Pair
+    // Restrained ambient accent defaults (neutral chrome energized by dynamic cover-art glow)
     const val HolographicCyanArgb: Long = 0xFF22D3EEL
     const val HolographicVioletArgb: Long = 0xFFA855F7L
     val HolographicCyan = Color(HolographicCyanArgb)
     val HolographicViolet = Color(HolographicVioletArgb)
-    val BlueprintGridLine = Color(0xFF1E3A5F)
 
-    // Neutral dark OLED glass surfaces
-    val GlassSurfaceTop = Color(0xDF0A1124)
-    val GlassSurfaceBottom = Color(0xF2060B18)
-    val GlassSurfaceFocusedTop = Color(0xED101B36)
-    val GlassSurfaceFocusedBottom = Color(0xF5080E20)
-    val GlassInnerChamberTop = Color(0xDC080F20)
-    val GlassInnerChamberBottom = Color(0xEB050914)
-    val BentoCardTop = Color(0xE8091022)
-    val BentoCardBottom = Color(0xF4060A16)
-    val ModalSurfaceTop = Color(0xF60C152B)
-    val ModalSurfaceBottom = Color(0xFA060A16)
-    val ModalScrim = Color(0xCC02040A)
-    val TrackGraphite = Color(0xFF14213B)
-    val GlassRimHighlight = Color(0x28FFFFFF)
-    val GlassRimShadow = Color(0x10FFFFFF)
+    // Lightly translucent smoked dark glass surfaces (calm neutral charcoal-midnight ink)
+    val GlassSurfaceTop = Color(0xC20C111D)
+    val GlassSurfaceBottom = Color(0xD8060912)
+    val GlassSurfaceFocusedTop = Color(0xDC131B2C)
+    val GlassSurfaceFocusedBottom = Color(0xEA090E1A)
+    val GlassInnerChamberTop = Color(0xB8090D18)
+    val GlassInnerChamberBottom = Color(0xD0050810)
+    val BentoCardTop = Color(0xCC0A0F1A)
+    val BentoCardBottom = Color(0xDF060912)
+    val ModalSurfaceTop = Color(0xEB0B101C)
+    val ModalSurfaceBottom = Color(0xF5050810)
+    val DrawerSheetTop = Color(0xE6090D17)
+    val DrawerSheetBottom = Color(0xF204070E)
+    val ModalScrim = Color(0xB8020408)
+    val TrackGraphite = Color(0xFF182235)
+    val GlassRimHighlight = Color(0x34FFFFFF)
+    val GlassRimShadow = Color(0x0DFFFFFF)
+
+    // Minimalist smoked-glass semantic aliases
+    val SmokedGlassTop = GlassSurfaceTop
+    val SmokedGlassBottom = GlassSurfaceBottom
+    val SmokedGlassSheetTop = DrawerSheetTop
+    val SmokedGlassSheetBottom = DrawerSheetBottom
+    val TopLitGlassEdge = HairlineTopRim
+    val TopLitGlassEdgeBottom = HairlineBottomRim
+    val TopLitRimWhite = HairlineTopRim
 
     // Theme mode sentinel for Holographic Auto
     const val AUTO_PER_PAGE_ACCENT_HEX: String = "AUTO"
@@ -99,6 +111,7 @@ object InfinityColors {
     const val RommAccentArgb: Long = 0xFFA855F7L
     const val RommSecondaryArgb: Long = 0xFFE879F9L
     val RommAccent = Color(RommAccentArgb)
+    val RommPrimary = RommAccent
     val RommAccentSecondary = Color(RommSecondaryArgb)
     val RommSecondary = Color(RommSecondaryArgb)
     val RommAccentLight = Color(0xFFD8B4FE)
@@ -106,17 +119,20 @@ object InfinityColors {
     const val RaAccentArgb: Long = 0xFFFBBF24L
     const val RaSecondaryArgb: Long = 0xFFF59E0BL
     val RaAccent = Color(RaAccentArgb)
+    val RaGoldPrimary = RaAccent
     val RaSecondary = Color(RaSecondaryArgb)
     val TrophyGold = Color(RaAccentArgb)
 
     const val DownloadsAccentArgb: Long = 0xFF10B981L
     const val DownloadsSecondaryArgb: Long = 0xFF34D399L
     val DownloadsAccent = Color(DownloadsAccentArgb)
+    val DownloadsPrimary = DownloadsAccent
     val DownloadsSecondary = Color(DownloadsSecondaryArgb)
 
     const val SettingsAccentArgb: Long = 0xFF3B82F6L
     const val SettingsSecondaryArgb: Long = 0xFF38BDF8L
     val SettingsAccent = Color(SettingsAccentArgb)
+    val SettingsPrimary = SettingsAccent
     val SettingsSecondary = Color(SettingsSecondaryArgb)
 
     // 5-page spectrum gradient ribbon
@@ -139,8 +155,6 @@ object InfinityColors {
     val BrushedSilverLight = Color(0xFFE2E8F4)
     val BrushedSilverMid = Color(0xFF9AA6C4)
     val BrushedSilverDark = Color(0xFF4F5975)
-    val BrushedSilverHigh = BrushedSilverLight
-    val BrushedSilverLow = BrushedSilverDark
 
     // Calibrated semantic status tokens
     val Success = Color(0xFF10B981)
@@ -156,26 +170,11 @@ object InfinityColors {
     val EnabledLabelTint = lerp(TextPrimary, EnabledGreen, 0.36f)
     val ActiveSelectionLabelTint = lerp(TextPrimary, ActiveSelectionPaleYellow, 0.44f)
 
-    // Legacy aliases mapped cleanly to Holographic HUD tokens
-    val SpaceBase = ObsidianBase
-    val MidnightViolet = Color(0xFF101324)
-    val DeepVioletGlow = Color(0xFF181C36)
-    val SurfaceObsidian = ObsidianContainer
+    // Active compatibility aliases mapped to Obsidian & Holographic tokens
     val SurfaceElevated = ObsidianElevated
     val SurfaceCard = Color(0xFF0A1124)
     val BorderSubtle = HairlineBorder
-    val BorderCyan = Color(0x8822D3EE)
     val NeonCyan = HolographicCyan
-    val NeonViolet = HolographicViolet
-    val NeonMagenta = Color(0xFFD946EF)
-    val NeonLime = Success
-    val AuroraCyan = HolographicCyan
-    val AuroraEmerald = Success
-    val AuroraViolet = HolographicViolet
-    val AuroraMagenta = Color(0xFFD946EF)
-    val AuroraGold = TrophyGold
-    val AuroraLime = Color(0xFF65D670)
-    val AuroraCoral = Color(0xFFFB7185)
 
     fun sectionPalette(section: FrontendSection): PageThemePalette = when (section) {
         FrontendSection.LOCAL_LIBRARY -> PageThemePalette(
@@ -427,8 +426,6 @@ val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = listOf(
     "#EC4899" to "Plasma Magenta"
 )
 
-val RESTRAINED_THEME_SWATCHES: List<Pair<String, String>> = CYBERPUNK_THEME_SWATCHES
-
 val InfinityDisplayFont = FontFamily(
     Font(R.font.outfit, FontWeight.Normal),
     Font(R.font.outfit, FontWeight.Medium),
@@ -587,71 +584,41 @@ object BackdropBitmapCache {
                 size = Size(w, h)
             ) {
                 drawRect(InfinityColors.ObsidianBase)
+                // Soft glowing color wash from upper-left & subtle secondary warmth at lower-right
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            primary.copy(alpha = 0.14f),
-                            primary.copy(alpha = 0.04f),
+                            primary.copy(alpha = 0.22f),
+                            primary.copy(alpha = 0.08f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.28f, h * 0.18f),
-                        radius = maxDim * 0.72f
+                        center = Offset(w * 0.34f, h * 0.26f),
+                        radius = maxDim * 0.78f
                     )
                 )
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            secondary.copy(alpha = 0.11f),
+                            secondary.copy(alpha = 0.12f),
                             secondary.copy(alpha = 0.03f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.80f, h * 0.82f),
-                        radius = maxDim * 0.70f
+                        center = Offset(w * 0.82f, h * 0.84f),
+                        radius = maxDim * 0.72f
                     )
                 )
+                // Soft midnight vignette along outer screen edges for calm luxury depth
                 drawRect(
-                    brush = Brush.linearGradient(
+                    brush = Brush.radialGradient(
                         colors = listOf(
-                            primary.copy(alpha = 0.025f),
                             Color.Transparent,
-                            secondary.copy(alpha = 0.025f)
+                            Color.Transparent,
+                            InfinityColors.OledBlack.copy(alpha = 0.52f)
                         ),
-                        start = Offset.Zero,
-                        end = Offset(w, h)
+                        center = Offset(w * 0.5f, h * 0.46f),
+                        radius = maxDim * 0.76f
                     )
                 )
-
-                val minorStep = 24f * density * scale
-                val minorColor = lerp(InfinityColors.BlueprintGridLine, primary, 0.30f).copy(alpha = 0.09f)
-                val majorColor = lerp(InfinityColors.BlueprintGridLine, primary, 0.45f).copy(alpha = 0.16f)
-                if (minorStep >= 4f) {
-                    var x = 0f
-                    var colIdx = 0
-                    while (x <= w) {
-                        val isMajor = colIdx % 3 == 0
-                        drawLine(
-                            color = if (isMajor) majorColor else minorColor,
-                            start = Offset(x, 0f),
-                            end = Offset(x, h),
-                            strokeWidth = if (isMajor) 1.0f else 0.65f
-                        )
-                        x += minorStep
-                        colIdx++
-                    }
-                    var y = 0f
-                    var rowIdx = 0
-                    while (y <= h) {
-                        val isMajor = rowIdx % 3 == 0
-                        drawLine(
-                            color = if (isMajor) majorColor else minorColor,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = if (isMajor) 1.0f else 0.65f
-                        )
-                        y += minorStep
-                        rowIdx++
-                    }
-                }
             }
             bitmap
         }.getOrNull()

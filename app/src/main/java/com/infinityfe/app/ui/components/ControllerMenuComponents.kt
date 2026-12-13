@@ -173,7 +173,7 @@ fun highContrastOnAccent(accent: Color): Color =
 
 fun Modifier.neonCornerBrackets(
     color: Color = InfinityColors.NeonCyan,
-    secondaryColor: Color = InfinityColors.NeonViolet,
+    secondaryColor: Color = InfinityColors.HolographicViolet,
     strokeDp: Dp = 2.5.dp,
     bracketLengthDp: Dp = 14.dp,
     insetDp: Dp = 1.5.dp
@@ -769,9 +769,9 @@ fun ConsoleFocusRowShell(
     bringIntoViewOnFocus: Boolean = true,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    restingContainerColor: Color = InfinityColors.GlassSurfaceTop,
-    restingContainerBottomColor: Color = InfinityColors.GlassSurfaceBottom,
-    restingBorderColor: Color = InfinityColors.HairlineBorder,
+    restingContainerColor: Color = InfinityColors.SmokedGlassTop,
+    restingContainerBottomColor: Color = InfinityColors.SmokedGlassBottom,
+    restingBorderColor: Color = InfinityColors.TopLitRimWhite,
     restingHaloAlpha: Float = 0f,
     fillWidth: Boolean = true,
     modifier: Modifier = Modifier,
@@ -789,7 +789,7 @@ fun ConsoleFocusRowShell(
     }
 
     val rowScaleState = animateFloatAsState(
-        targetValue = if (isFocused) 1.015f else 1f,
+        targetValue = if (isFocused) 1.016f else 1f,
         animationSpec = ConsoleMotion.FocusSpring,
         label = "rowScale"
     )
@@ -799,7 +799,7 @@ fun ConsoleFocusRowShell(
         label = "rowFocusProgress"
     )
 
-    val cornerRadiusDp = 12.dp
+    val cornerRadiusDp = 14.dp
     val shape = RoundedCornerShape(cornerRadiusDp)
     Box(
         modifier = modifier
@@ -851,14 +851,15 @@ fun ConsoleFocusRowShell(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val baseBorderW = if (restingHaloAlpha > 0f) 1.35.dp.toPx() else 1.dp.toPx()
-                val borderW = lerpFloat(baseBorderW, 1.9.dp.toPx(), p)
+                val baseBorderW = if (restingHaloAlpha > 0f) 1.2.dp.toPx() else 0.85.dp.toPx()
+                val borderW = lerpFloat(baseBorderW, 1.85.dp.toPx(), p)
+                val restingBottomRim = InfinityColors.HairlineBorder
                 drawOutline(
                     outline = outline,
-                    brush = Brush.linearGradient(
+                    brush = Brush.verticalGradient(
                         colors = listOf(
                             lerp(restingBorderColor, accent, p),
-                            lerp(restingBorderColor, secondaryAccent, p)
+                            lerp(restingBottomRim, secondaryAccent, p)
                         )
                     ),
                     style = Stroke(width = borderW)
@@ -1013,18 +1014,18 @@ fun AnimatedNeonToggle(
 
     Box(
         modifier = modifier
-            .size(width = 42.dp, height = 24.dp)
+            .size(width = 44.dp, height = 22.dp)
             .clip(CircleShape)
             .drawBehind {
                 val p = checkedProgressState.value.coerceIn(0f, 1f)
-                val offTrack = InfinityColors.SurfaceElevated.copy(alpha = if (enabled) 0.95f else 0.45f)
-                val onTrackStart = if (enabled) accent.copy(alpha = 0.42f) else offTrack
-                val onTrackEnd = if (enabled) secondaryAccent.copy(alpha = 0.34f) else offTrack
+                val offTrack = Color.White.copy(alpha = if (enabled) 0.10f else 0.05f)
+                val onTrackStart = if (enabled) accent.copy(alpha = 0.86f) else offTrack
+                val onTrackEnd = if (enabled) lerp(accent, secondaryAccent, 0.35f).copy(alpha = 0.78f) else offTrack
 
-                val offBorder = if (enabled) InfinityColors.BorderSubtle else InfinityColors.BorderSubtle.copy(alpha = 0.4f)
-                val onBorderStart = if (enabled) accent else offBorder
-                val onBorderEnd = if (enabled) secondaryAccent else offBorder
-                val borderW = if (enabled) lerpFloat(1.dp.toPx(), 1.6.dp.toPx(), p) else 1.dp.toPx()
+                val offBorder = Color.White.copy(alpha = if (enabled) 0.22f else 0.10f)
+                val onBorderStart = if (enabled) accent.copy(alpha = 0.96f) else offBorder
+                val onBorderEnd = if (enabled) Color.White.copy(alpha = 0.35f) else offBorder
+                val borderW = if (enabled) lerpFloat(0.85.dp.toPx(), 1.15.dp.toPx(), p) else 0.8.dp.toPx()
 
                 val cornerR = size.height / 2f
                 drawRoundRect(
@@ -1042,10 +1043,18 @@ fun AnimatedNeonToggle(
                 )
 
                 val thumbDiameter = 16.dp.toPx()
-                val thumbX = lerpFloat(3.dp.toPx(), 22.dp.toPx(), p) + thumbDiameter / 2f
+                val pad = 3.dp.toPx()
+                val thumbX = lerpFloat(pad, size.width - pad - thumbDiameter, p) + thumbDiameter / 2f
                 val thumbY = size.height / 2f
-                val offThumb = if (enabled) InfinityColors.TextSecondary else InfinityColors.TextMuted
-                val onThumb = if (enabled) lerp(Color.White, accent, 0.25f) else InfinityColors.TextMuted
+                if (enabled && p > 0.25f) {
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.24f * p),
+                        radius = thumbDiameter * 0.68f,
+                        center = Offset(thumbX, thumbY)
+                    )
+                }
+                val offThumb = if (enabled) Color.White.copy(alpha = 0.72f) else InfinityColors.TextMuted
+                val onThumb = if (enabled) Color.White else InfinityColors.TextMuted
                 drawCircle(
                     color = lerp(offThumb, onThumb, p),
                     radius = thumbDiameter / 2f,
@@ -1498,33 +1507,47 @@ fun ConsoleSliderRow(
                                 }
                             }
                             .drawBehind {
-                                val trackH = 7.dp.toPx()
+                                val trackH = 4.dp.toPx()
                                 val trackTop = (size.height - trackH) / 2f
                                 val corner = CornerRadius(trackH / 2f, trackH / 2f)
                                 drawRoundRect(
-                                    color = InfinityColors.TrackGraphite,
+                                    color = Color.White.copy(alpha = 0.14f),
                                     topLeft = Offset(0f, trackTop),
                                     size = Size(size.width, trackH),
                                     cornerRadius = corner
                                 )
                                 val fillW = (size.width * animatedFill).coerceIn(0f, size.width)
                                 if (fillW > 1f) {
+                                    // Soft glowing bloom under the active slim track
+                                    val glowH = 9.dp.toPx()
+                                    val glowTop = (size.height - glowH) / 2f
                                     drawRoundRect(
                                         brush = Brush.horizontalGradient(
-                                            colors = listOf(accent, lerp(accent, secondaryAccent, 0.55f))
+                                            colors = listOf(
+                                                accent.copy(alpha = 0.26f),
+                                                lerp(accent, secondaryAccent, 0.45f).copy(alpha = 0.34f)
+                                            )
+                                        ),
+                                        topLeft = Offset(0f, glowTop),
+                                        size = Size(fillW, glowH),
+                                        cornerRadius = CornerRadius(glowH / 2f, glowH / 2f)
+                                    )
+                                    drawRoundRect(
+                                        brush = Brush.horizontalGradient(
+                                            colors = listOf(accent, lerp(accent, secondaryAccent, 0.45f))
                                         ),
                                         topLeft = Offset(0f, trackTop),
                                         size = Size(fillW, trackH),
                                         cornerRadius = corner
                                     )
                                 }
-                                val thumbR = if (isFocused) 7.dp.toPx() else 5.8.dp.toPx()
+                                val thumbR = if (isFocused) 6.4.dp.toPx() else 5.2.dp.toPx()
                                 val thumbX = fillW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
                                 val thumbCenter = Offset(thumbX, size.height / 2f)
-                                if (isFocused && !isMuted) {
+                                if (!isMuted) {
                                     drawCircle(
-                                        color = accent.copy(alpha = 0.28f),
-                                        radius = thumbR * 1.65f,
+                                        color = accent.copy(alpha = if (isFocused) 0.34f else 0.18f),
+                                        radius = thumbR * 1.75f,
                                         center = thumbCenter
                                     )
                                 }
@@ -1534,10 +1557,10 @@ fun ConsoleSliderRow(
                                     center = thumbCenter
                                 )
                                 drawCircle(
-                                    color = if (isMuted) InfinityColors.BorderSubtle else accent,
+                                    color = if (isMuted) InfinityColors.BorderSubtle else accent.copy(alpha = 0.88f),
                                     radius = thumbR,
                                     center = thumbCenter,
-                                    style = Stroke(width = 1.8.dp.toPx())
+                                    style = Stroke(width = 1.4.dp.toPx())
                                 )
                             }
                     )

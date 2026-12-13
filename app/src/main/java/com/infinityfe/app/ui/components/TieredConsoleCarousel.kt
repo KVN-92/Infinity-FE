@@ -82,7 +82,7 @@ fun orderFlatCoverflowTiles(
     return platforms + folders
 }
 
-private fun shortBrandFilterLabel(tier: ConsoleBrandTier): String = when (tier) {
+internal fun shortBrandFilterLabel(tier: ConsoleBrandTier): String = when (tier) {
     ConsoleBrandTier.QUICK_VIEWS -> "Folders"
     ConsoleBrandTier.PLAYSTATION -> "PlayStation"
     ConsoleBrandTier.NINTENDO -> "Nintendo"
@@ -103,7 +103,6 @@ private fun shortBrandFilterLabel(tier: ConsoleBrandTier): String = when (tier) 
 fun TieredConsolesCarouselView(
     tiers: List<ConsoleTierGroup>,
     highlightedTileId: String?,
-    @Suppress("UNUSED_PARAMETER") rememberedTileIdByTier: Map<String, String>,
     isControllerMode: Boolean,
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
     onHighlightTile: (String) -> Unit,
@@ -114,6 +113,7 @@ fun TieredConsolesCarouselView(
     secondaryAccentOverride: Color = LocalSecondaryAccentColor.current,
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
+    showInlineBrandFilterBar: Boolean = false,
     layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
     modifier: Modifier = Modifier
 ) {
@@ -133,7 +133,7 @@ fun TieredConsolesCarouselView(
     val activeIndex = remember(tiles, highlightedTileId) {
         tiles.indexOfFirst { it.id == highlightedTileId }.coerceAtLeast(0)
     }
-    val hasBrandFilterRow = availableTiers.size > 1 && onSelectBrandFilter != null
+    val hasBrandFilterRow = showInlineBrandFilterBar && availableTiers.size > 1 && onSelectBrandFilter != null
 
     Column(
         modifier = modifier
@@ -372,8 +372,6 @@ fun TieredConsolesCarouselView(
                                     },
                                     onDoubleClickOrOpen = { onOpenTile(console.id) },
                                     compact = compactHeight || heroCardSize < 132.dp,
-                                    isControllerMode = isControllerMode,
-                                    buttonGlyphStyle = buttonGlyphStyle,
                                     accentOverride = unifiedAccent,
                                     cornerSecondaryColor = secondaryAccent,
                                     modifier = Modifier
@@ -440,8 +438,6 @@ private fun HolographicConsolePosterGrid(
                 console = console,
                 isSelected = isSelected,
                 compact = squareSize < 138.dp,
-                isControllerMode = isControllerMode,
-                buttonGlyphStyle = buttonGlyphStyle,
                 accentOverride = accent,
                 cornerSecondaryColor = secondaryAccent,
                 onClick = {

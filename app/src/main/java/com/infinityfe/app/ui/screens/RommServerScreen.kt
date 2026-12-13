@@ -121,9 +121,13 @@ import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.HolographicRommCoverflowStage
 import com.infinityfe.app.ui.components.HolographicRommPosterGrid
+import com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
+import com.infinityfe.app.ui.components.LOCKED_GRID_ROWS
 import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
 import com.infinityfe.app.ui.components.LazyLayoutKeys
 import com.infinityfe.app.ui.components.LockedPagedListStage
+import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
+import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_ROWS
 import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.formatBytes
@@ -169,7 +173,6 @@ fun RommNavigatorPane(
     onEndTextEdit: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
     onSelectBrandFilter: (String?) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onCycleBrowseLayoutMode: () -> Unit = {},
     onToggleBatchSelectRom: (Int) -> Unit = {},
     onDownloadSelectedBatch: () -> Unit = {},
     onClearBatchSelection: () -> Unit = {},
@@ -298,14 +301,10 @@ fun RommNavigatorPane(
                                     )
                                 }
                             } else {
-                                val rememberedTileByTier = remember(romm.rememberedPlatformIdByTier) {
-                                    romm.rememberedPlatformIdByTier.mapValues { (_, pid) -> rommPlatformTileId(pid) }
-                                }
                                 val highlightedTileId = romm.highlightedPlatform?.id?.let(::rommPlatformTileId)
                                 TieredConsolesCarouselView(
                                     tiers = uiState.rommConsoleTiers,
                                     highlightedTileId = highlightedTileId,
-                                    rememberedTileIdByTier = rememberedTileByTier,
                                     isControllerMode = isControllerMode,
                                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                     accentOverride = accent,
@@ -541,6 +540,8 @@ fun RommNavigatorPane(
                                             onDownloadRom = onDownloadRom,
                                             onLaunchLocalGame = onLaunchLocalGame,
                                             onLoadMoreRoms = onLoadMoreRoms,
+                                            columns = if (uiState.isDualScreenActive) LOCKED_GRID_COLUMNS else SINGLE_SCREEN_SPLIT_GRID_COLUMNS,
+                                            rows = if (uiState.isDualScreenActive) LOCKED_GRID_ROWS else SINGLE_SCREEN_SPLIT_GRID_ROWS,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -810,8 +811,8 @@ fun RommTopShowcasePane(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        InfinityColors.SurfaceObsidian.copy(alpha = 0.72f),
-                                        InfinityColors.SurfaceObsidian.copy(alpha = 0.96f)
+                                        InfinityColors.ObsidianContainer.copy(alpha = 0.72f),
+                                        InfinityColors.ObsidianContainer.copy(alpha = 0.96f)
                                     )
                                 )
                             )

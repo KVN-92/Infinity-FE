@@ -78,12 +78,10 @@ fun HolographicGameCoverflowStage(
     games: List<GameEntity>,
     platformsById: Map<String, PlatformEntity>,
     selectedGameId: Long?,
-    @Suppress("UNUSED_PARAMETER") isControllerMode: Boolean,
     accent: Color = LocalAccentColor.current,
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
     onSelectGame: (Long) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -118,11 +116,13 @@ fun HolographicGameCoverflowStage(
     ) {
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
-        val titleReserve = if (compactHeight) 28.dp else 36.dp
-        val shadowReserve = if (compactHeight) 12.dp else 18.dp
-        val shadowGap = if (compactHeight) 4.dp else 6.dp
+        val titleReserve = if (compactHeight) 26.dp else 32.dp
+        val shadowReserve = if (compactHeight) 10.dp else 14.dp
+        val shadowGap = if (compactHeight) 3.dp else 5.dp
         val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
-        val maxBoxHeight = ((stageHeight - shadowReserve - shadowGap) * 0.88f).coerceIn(124.dp, 390.dp)
+        // Large hero cover filling ~75% of screen height
+        val maxBoxHeight = (maxHeight * 0.75f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
+            .coerceIn(132.dp, 420.dp)
         val heroSlotWidth = computeMaxHeroSlotWidthDp(
             stageMaxWidth = stageMaxWidth,
             maxHeroHeight = maxBoxHeight,
@@ -251,12 +251,12 @@ fun HolographicGameCoverflowStage(
                                     } else {
                                         Brush.verticalGradient(
                                             listOf(
-                                                glass.rimGlow.copy(alpha = 0.42f),
-                                                glass.rimGlow.copy(alpha = 0.14f)
+                                                InfinityColors.HairlineTopRim,
+                                                InfinityColors.HairlineBottomRim
                                             )
                                         )
                                     },
-                                    style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 1.1.dp.toPx())
+                                    style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 0.85.dp.toPx())
                                 )
                             }
                             .combinedClickable(
@@ -300,21 +300,52 @@ fun HolographicGameCoverflowStage(
                                 )
                             }
                         }
-                        if (game.isFavorite) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .clip(CircleShape)
-                                    .background(InfinityColors.OledBlack.copy(alpha = 0.72f))
-                                    .padding(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Favorite,
-                                    contentDescription = "Favorite",
-                                    tint = InfinityColors.Danger,
-                                    modifier = Modifier.size(12.dp)
-                                )
+                        // Subtle heart & completion badge on highlighted center game only
+                        if (isCentered) {
+                            val compStatus = remember(game.completionStatus) {
+                                com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus)
+                            }
+                            if (compStatus != com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED) {
+                                val statusTint = when (compStatus) {
+                                    com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING -> accent
+                                    com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN -> InfinityColors.EnabledGreen
+                                    com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100 -> InfinityColors.TrophyGold
+                                    com.infinityfe.app.data.prefs.GameCompletionStatus.DROPPED -> InfinityColors.TextMuted
+                                    com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED -> accent
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(InfinityColors.OledBlack.copy(alpha = 0.78f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = compStatus.shortBadge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                        fontFamily = InfinityMonoFont,
+                                        fontWeight = FontWeight.Bold,
+                                        color = statusTint
+                                    )
+                                }
+                            }
+                            if (game.isFavorite) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .clip(CircleShape)
+                                        .background(InfinityColors.OledBlack.copy(alpha = 0.72f))
+                                        .padding(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Favorite,
+                                        contentDescription = "Favorite",
+                                        tint = InfinityColors.Danger,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -387,11 +418,12 @@ fun HolographicRommCoverflowStage(
     ) {
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
-        val titleReserve = if (compactHeight) 28.dp else 36.dp
-        val shadowReserve = if (compactHeight) 12.dp else 18.dp
-        val shadowGap = if (compactHeight) 4.dp else 6.dp
+        val titleReserve = if (compactHeight) 26.dp else 32.dp
+        val shadowReserve = if (compactHeight) 10.dp else 14.dp
+        val shadowGap = if (compactHeight) 3.dp else 5.dp
         val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
-        val maxBoxHeight = ((stageHeight - shadowReserve - shadowGap) * 0.88f).coerceIn(124.dp, 390.dp)
+        val maxBoxHeight = (maxHeight * 0.75f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
+            .coerceIn(132.dp, 420.dp)
         val heroSlotWidth = computeMaxHeroSlotWidthDp(
             stageMaxWidth = stageMaxWidth,
             maxHeroHeight = maxBoxHeight,
@@ -562,19 +594,28 @@ fun HolographicRommCoverflowStage(
                             }
                         }
                         if (localMatch != null) {
-                            Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(6.dp)
-                                    .clip(CircleShape)
-                                    .background(InfinityColors.OledBlack.copy(alpha = 0.78f))
-                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(InfinityColors.OledBlack.copy(alpha = 0.82f))
+                                    .drawBehind {
+                                        drawRoundRect(
+                                            color = InfinityColors.EnabledGreen.copy(alpha = 0.55f),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f),
+                                            style = Stroke(width = 1.dp.toPx())
+                                        )
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "On Device",
-                                    tint = InfinityColors.Success,
-                                    modifier = Modifier.size(12.dp)
+                                    contentDescription = "Installed on Device",
+                                    tint = InfinityColors.EnabledGreen,
+                                    modifier = Modifier.size(11.dp)
                                 )
                             }
                         }
@@ -630,6 +671,8 @@ fun HolographicGamePosterGrid(
     games: List<GameEntity>,
     platformsById: Map<String, PlatformEntity>,
     selectedGameId: Long?,
+    columns: Int = LOCKED_GRID_COLUMNS,
+    rows: Int = LOCKED_GRID_ROWS,
     accent: Color = LocalAccentColor.current,
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
     onSelectGame: (Long) -> Unit,
@@ -650,11 +693,11 @@ fun HolographicGamePosterGrid(
         items = games,
         selectedIndex = selectedIdx,
         stageTestTag = "game_poster_grid",
-        columns = LOCKED_GRID_COLUMNS,
-        rows = LOCKED_GRID_ROWS,
-        contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+        columns = columns,
+        rows = rows,
+        contentPadding = PaddingValues(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
         columnSpacing = 8.dp,
-        rowSpacing = 8.dp,
+        rowSpacing = 6.dp,
         accent = accent,
         secondaryAccent = secondaryAccent,
         onSelectIndex = { idx ->
@@ -667,7 +710,6 @@ fun HolographicGamePosterGrid(
         GameCoverCard(
             game = game,
             platformShortName = plat?.shortName ?: game.platformId.uppercase(),
-            platformAccentHex = plat?.accentHex ?: "#22D3EE",
             isSelected = selected,
             centerInUniformCell = isMixedPlatforms,
             fillCellBounds = true,
@@ -687,6 +729,8 @@ fun HolographicRommPosterGrid(
     selectedRomId: Int?,
     matchedLocalGameByRomId: Map<Int, GameEntity>,
     downloadsByRomId: Map<Int, DownloadUiEntry>,
+    columns: Int = LOCKED_GRID_COLUMNS,
+    rows: Int = LOCKED_GRID_ROWS,
     canLoadMore: Boolean = false,
     isLoadingMore: Boolean = false,
     accent: Color = LocalAccentColor.current,
@@ -708,11 +752,11 @@ fun HolographicRommPosterGrid(
             items = roms,
             selectedIndex = selectedIdx,
             stageTestTag = "romm_poster_grid",
-            columns = LOCKED_GRID_COLUMNS,
-            rows = LOCKED_GRID_ROWS,
-            contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+            columns = columns,
+            rows = rows,
+            contentPadding = PaddingValues(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 6.dp),
             columnSpacing = 8.dp,
-            rowSpacing = 8.dp,
+            rowSpacing = 6.dp,
             accent = accent,
             secondaryAccent = secondaryAccent,
             onSelectIndex = { idx ->
@@ -819,15 +863,22 @@ fun HolographicRommPosterGrid(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(5.dp)
-                                    .clip(CircleShape)
-                                    .background(InfinityColors.OledBlack.copy(alpha = 0.80f))
-                                    .padding(3.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(InfinityColors.OledBlack.copy(alpha = 0.82f))
+                                    .drawBehind {
+                                        drawRoundRect(
+                                            color = InfinityColors.EnabledGreen.copy(alpha = 0.55f),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f, size.height / 2f),
+                                            style = Stroke(width = 0.9.dp.toPx())
+                                        )
+                                    }
+                                    .padding(horizontal = 4.5.dp, vertical = 2.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "On Device",
-                                    tint = InfinityColors.Success,
-                                    modifier = Modifier.size(12.dp)
+                                    contentDescription = "Installed on Device",
+                                    tint = InfinityColors.EnabledGreen,
+                                    modifier = Modifier.size(11.dp)
                                 )
                             }
                         }
@@ -853,18 +904,19 @@ fun HolographicRommPosterGrid(
                 Text(
                     text = rom.name,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 11.sp,
-                        lineHeight = 13.5.sp
+                        fontSize = 10.5.sp,
+                        lineHeight = 12.5.sp
                     ),
-                    color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = InfinityColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    minLines = 2,
+                    maxLines = 1,
+                    minLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp)
+                        .graphicsLayer { alpha = if (selected) 1f else 0f }
                 )
             }
         }

@@ -176,8 +176,7 @@ internal data class WizardStepMeta(
 )
 
 internal fun wizardStepMetaFor(
-    step: Int,
-    @Suppress("UNUSED_PARAMETER") accent: Color = InfinityColors.DefaultAccent
+    step: Int
 ): WizardStepMeta = when (step.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)) {
     1 -> WizardStepMeta(
         step = 1,
@@ -258,7 +257,7 @@ fun SetupWizardScreen(
     val wiz = uiState.coordinator.setupWizard
     val accent = LocalAccentColor.current
     val step = wiz.currentStep.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
-    val meta = wizardStepMetaFor(step, accent)
+    val meta = wizardStepMetaFor(step)
     val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
     val focusManager = LocalFocusManager.current
@@ -538,13 +537,71 @@ private fun SetupWizardTopBar(
 ) {
     val telemetry = uiState.telemetry
     val secondaryAccent = meta.secondaryAccent
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val hPad = UiTokens.wizardContentHorizontalPadding(compactWidth) + 4.dp
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("setup_wizard_top_bar")
+    ) {
+        // Sleek thin segmented light bar floating near the very top edge
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = hPad, end = hPad, top = if (compact) 7.dp else 10.dp, bottom = 2.dp)
+                .testTag("setup_wizard_segmented_light_bar"),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (idx in 1..SetupWizardUiState.TOTAL_STEPS) {
+                val idxMeta = wizardStepMetaFor(idx)
+                val reached = idx < step
+                val current = idx == step
+                val segmentBrush = when {
+                    current -> Brush.horizontalGradient(listOf(meta.accent, secondaryAccent))
+                    reached -> Brush.horizontalGradient(
+                        listOf(
+                            idxMeta.accent.copy(alpha = 0.78f),
+                            idxMeta.secondaryAccent.copy(alpha = 0.65f)
+                        )
+                    )
+                    else -> Brush.horizontalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            Color.White.copy(alpha = 0.08f)
+                        )
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(if (current) 1.55f else 1f)
+                        .height(if (current) 3.5.dp else 2.5.dp)
+                        .drawBehind {
+                            if (current) {
+                                drawRoundRect(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(
+                                            meta.accent.copy(alpha = 0.36f),
+                                            secondaryAccent.copy(alpha = 0.28f)
+                                        )
+                                    ),
+                                    topLeft = Offset(-2.dp.toPx(), -3.dp.toPx()),
+                                    size = Size(size.width + 4.dp.toPx(), size.height + 6.dp.toPx()),
+                                    cornerRadius = CornerRadius(size.height * 2f, size.height * 2f)
+                                )
+                            }
+                        }
+                        .clip(CircleShape)
+                        .background(segmentBrush)
+                )
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = UiTokens.wizardContentHorizontalPadding(compactWidth) + 4.dp,
-                    vertical = UiTokens.wizardTopBarVerticalPadding(compact)
+                    horizontal = hPad,
+                    vertical = if (compact) 4.dp else 7.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -565,8 +622,8 @@ private fun SetupWizardTopBar(
                         icon = meta.icon,
                         accent = meta.accent,
                         isFocused = true,
-                        size = if (compact) 28.dp else 34.dp,
-                        iconSize = if (compact) 15.dp else 18.dp,
+                        size = if (compact) 28.dp else 32.dp,
+                        iconSize = if (compact) 15.dp else 17.dp,
                         cornerRadius = 9.dp
                     )
                 }
@@ -604,102 +661,45 @@ private fun SetupWizardTopBar(
                             text = meta.subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = InfinityColors.TextSecondary,
-                            maxLines = 2
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
+            // Borderless floating corner telemetry matching redesigned ConsoleCornerHud
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                // Segmented 8-step holographic progress indicator
-                if (step > 1) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        for (idx in 1..SetupWizardUiState.TOTAL_STEPS) {
-                            val idxMeta = wizardStepMetaFor(idx)
-                            val reached = idx <= step
-                            val current = idx == step
-                            val w = if (current) (if (compact) 16.dp else 22.dp) else (if (compact) 6.dp else 8.dp)
-                            val segmentBrush = when {
-                                current -> Brush.horizontalGradient(listOf(meta.accent, secondaryAccent))
-                                reached -> Brush.horizontalGradient(
-                                    listOf(idxMeta.accent.copy(alpha = 0.85f), idxMeta.secondaryAccent.copy(alpha = 0.72f))
-                                )
-                                else -> Brush.horizontalGradient(
-                                    listOf(InfinityColors.HairlineBorder, InfinityColors.HairlineBorder)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .height(4.dp)
-                                    .width(w)
-                                    .clip(CircleShape)
-                                    .background(segmentBrush)
-                            )
-                        }
-                    }
-                }
-
-                // Borderless top-HUD telemetry matching ConsoleCornerHud
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Wifi,
-                        contentDescription = null,
-                        tint = if (telemetry.isWifiConnected) InfinityColors.TextPrimary else InfinityColors.TextMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(1.dp, InfinityColors.BrushedSilverMid.copy(alpha = 0.65f))
-                    ) {
-                        Text(
-                            text = "${telemetry.batteryPercent}%",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = InfinityMonoFont,
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
-                            ),
-                            color = InfinityColors.TextPrimary,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                    Text(
-                        text = telemetry.clockText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = InfinityMonoFont,
-                            fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = InfinityColors.TextPrimary
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Wifi,
+                    contentDescription = null,
+                    tint = if (telemetry.isWifiConnected) Color.White else InfinityColors.TextMuted,
+                    modifier = Modifier.size(13.dp)
+                )
+                Text(
+                    text = "${telemetry.batteryPercent}%",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp
+                    ),
+                    color = Color.White.copy(alpha = 0.92f)
+                )
+                Text(
+                    text = telemetry.clockText,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color.White
+                )
             }
         }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            meta.accent.copy(alpha = 0.75f),
-                            secondaryAccent.copy(alpha = 0.45f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
     }
 }
 

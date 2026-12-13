@@ -517,8 +517,7 @@ fun GamepadAction.toUiSoundKind(): UiSoundKind = when (this) {
     GamepadAction.CYCLE_SORT,
     GamepadAction.SETTINGS,
     GamepadAction.TOGGLE_APP_DRAWER,
-    GamepadAction.QUICK_JUMP_AZ,
-    GamepadAction.SWAP_SCREENS -> UiSoundKind.TAB_NEXT
+    GamepadAction.QUICK_JUMP_AZ -> UiSoundKind.TAB_NEXT
 }
 
 /**
