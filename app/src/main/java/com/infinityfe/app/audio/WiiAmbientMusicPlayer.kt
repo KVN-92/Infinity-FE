@@ -195,7 +195,8 @@ class WiiAmbientMusicPlayer {
         musicVolume: Float,
         homeMusicEnabled: Boolean,
         softenHomeForOverlayOrSettings: Boolean = false,
-        externalGameRunning: Boolean
+        externalGameRunning: Boolean,
+        kidToyboxMode: Boolean = false
     ) {
         if (!isHydrated || released) return
         synchronized(lock) {
@@ -212,10 +213,10 @@ class WiiAmbientMusicPlayer {
             val wasInWizard = this.inSetupWizard
             this.inSetupWizard = nowInWizard
 
-            val desiredHomeScene = if (homeMusicEnabled) {
-                AmbientMusicScene.forHome(softenHomeForOverlayOrSettings)
-            } else {
-                AmbientMusicScene.SILENT
+            val desiredHomeScene = when {
+                !homeMusicEnabled -> AmbientMusicScene.SILENT
+                kidToyboxMode -> AmbientMusicScene.forKidToybox(softenHomeForOverlayOrSettings)
+                else -> AmbientMusicScene.forHome(softenHomeForOverlayOrSettings)
             }
 
             if (!homeMusicEnabled || clampedVol <= 0.005f) {
@@ -230,6 +231,10 @@ class WiiAmbientMusicPlayer {
                     hasEverPlayedWizardInSession = true
                 }
                 dsp.setScene(AmbientMusicScene.forWizardStep(this.wizardStep))
+            } else if (kidToyboxMode) {
+                hasEverPlayedWizardInSession = false
+                usingPreRenderedStream = false
+                dsp.setScene(desiredHomeScene)
             } else {
                 if (wasInWizard && hasEverPlayedWizardInSession && clampedVol > 0.005f) {
                     hasEverPlayedWizardInSession = false

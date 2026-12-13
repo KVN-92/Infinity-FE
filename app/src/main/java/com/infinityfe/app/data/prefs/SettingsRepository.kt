@@ -325,6 +325,7 @@ data class AppSettings(
     val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" },
     val activeChildProfileIndex: Int = -1,
     val childProfiles: List<ChildProfileConfig> = defaultChildProfiles(),
+    val childAutoMidnightResetEnabled: Boolean = true,
     val hasParentPin: Boolean = false,
     val pinFailedAttempts: Int = 0,
     val pinCooldownUntilEpochMs: Long = 0L,
@@ -354,6 +355,9 @@ data class AppSettings(
 
     val activeChildProfile: ChildProfileConfig?
         get() = if (isChildModeActive) childProfiles.getOrNull(activeChildProfileIndex) else null
+
+    val effectiveNightModeDim: Boolean
+        get() = nightModeDimEnabled || (activeChildProfile?.nightDimEnabled == true)
 
     val isDestructiveActionsLocked: Boolean
         get() = isChildModeActive || guestModeLocked
@@ -428,6 +432,7 @@ class SettingsRepository(
         val BOTTOM_DOCK_PACKAGES = stringPreferencesKey("bottom_dock_packages")
         val ACTIVE_CHILD_PROFILE_INDEX = intPreferencesKey("active_child_profile_index")
         val CHILD_PROFILES_JSON = stringPreferencesKey("child_profiles_json")
+        val CHILD_AUTO_MIDNIGHT_RESET_ENABLED = booleanPreferencesKey("child_auto_midnight_reset_enabled")
         val PARENT_PIN_HASH = stringPreferencesKey("parent_pin_hash")
         val PIN_FAILED_ATTEMPTS = intPreferencesKey("pin_failed_attempts")
         val PIN_COOLDOWN_UNTIL_MS = longPreferencesKey("pin_cooldown_until_ms")
@@ -561,6 +566,7 @@ class SettingsRepository(
             activeChildProfileIndex = (prefs[Keys.ACTIVE_CHILD_PROFILE_INDEX] ?: -1)
                 .let { if (it in 0 until MAX_CHILD_PROFILES) it else -1 },
             childProfiles = decodeChildProfiles(prefs[Keys.CHILD_PROFILES_JSON]),
+            childAutoMidnightResetEnabled = prefs[Keys.CHILD_AUTO_MIDNIGHT_RESET_ENABLED] ?: true,
             hasParentPin = readSecret(creds, prefs, Keys.PARENT_PIN_HASH).isNotBlank(),
             pinFailedAttempts = (prefs[Keys.PIN_FAILED_ATTEMPTS] ?: 0).coerceAtLeast(0),
             pinCooldownUntilEpochMs = (prefs[Keys.PIN_COOLDOWN_UNTIL_MS] ?: 0L).coerceAtLeast(0L),
@@ -949,16 +955,31 @@ class SettingsRepository(
         context.dataStore.edit { prefs ->
             prefs[Keys.ACTIVE_CHILD_PROFILE_INDEX] = normalized
             if (normalized >= 0) {
-                val profiles = decodeChildProfiles(prefs[Keys.CHILD_PROFILES_JSON]).toMutableList()
+                val autoMidnight = prefs[Keys.CHILD_AUTO_MIDNIGHT_RESET_ENABLED] ?: true
+                val todayEpochDay = java.time.LocalDate.now().toEpochDay()
+                val decoded = decodeChildProfiles(prefs[Keys.CHILD_PROFILES_JSON])
+                val (afterMidnight, midnightChanged) = applyMidnightPlaytimeResetIfNeeded(
+                    profiles = decoded,
+                    autoMidnightResetEnabled = autoMidnight,
+                    currentEpochDay = todayEpochDay
+                )
+                val profiles = afterMidnight.toMutableList()
                 val target = profiles.getOrNull(normalized)
-                if (target != null && target.hasPlaytimeLimit && target.remainingSeconds <= 0L) {
+                if (target != null && target.hasPlaytimeLimit && target.lastResetEpochDay == 0L && target.remainingSeconds <= 0L) {
                     profiles[normalized] = target.copy(
-                        remainingSeconds = target.playtimeLimitMinutes * 60L
+                        remainingSeconds = target.playtimeLimitMinutes * 60L,
+                        lastResetEpochDay = todayEpochDay
                     )
+                    prefs[Keys.CHILD_PROFILES_JSON] = encodeChildProfiles(profiles)
+                } else if (midnightChanged) {
                     prefs[Keys.CHILD_PROFILES_JSON] = encodeChildProfiles(profiles)
                 }
             }
         }
+    }
+
+    suspend fun setChildAutoMidnightResetEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.CHILD_AUTO_MIDNIGHT_RESET_ENABLED] = enabled }
     }
 
     suspend fun updateChildProfile(
@@ -1155,6 +1176,7 @@ class SettingsRepository(
             if (snapshot.childProfiles.isNotEmpty()) {
                 prefs[Keys.CHILD_PROFILES_JSON] = encodeChildProfiles(snapshot.childProfiles)
             }
+            prefs[Keys.CHILD_AUTO_MIDNIGHT_RESET_ENABLED] = snapshot.childAutoMidnightResetEnabled
             if (snapshot.consoleBrowseMemoryEncoded.isNotBlank()) {
                 prefs[Keys.CONSOLE_BROWSE_MEMORY] = snapshot.consoleBrowseMemoryEncoded
             }

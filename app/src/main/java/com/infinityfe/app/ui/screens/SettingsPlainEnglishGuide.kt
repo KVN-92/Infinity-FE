@@ -85,7 +85,7 @@ fun friendlyExplanationForCategory(category: SettingsCategory): String = when (c
     SettingsCategory.EMULATORS ->
         "Match emulators to every console, organize Android games into custom shelves, grant permissions, and set Infinity as your Home screen."
     SettingsCategory.CONTROLS ->
-        "Pick your controller button icons, tune menu sounds and ambient music, dial out stick drift, and personalize accent colors."
+        "Pick your controller button icons, tune menu sounds and ambient music, dial out stick drift, customize accent colors, and manage Child & Guest Mode."
     SettingsCategory.ABOUT ->
         "Check your app version, game and play-time totals, live battery and screen diagnostics, and export password-free activity logs."
 }
@@ -142,6 +142,8 @@ fun friendlyExplanationForSubcategory(subcategory: SettingsSubcategory?): String
         "Adjust how far the left analog stick must tilt before moving focus so worn or sensitive sticks never drift."
     SettingsSubcategory.APPEARANCE_AND_THEME ->
         "Choose between 5-Color Page Mode or one unified accent color everywhere, plus soft ambient glow pulled from box art."
+    SettingsSubcategory.CHILD_AND_GUEST_MODE ->
+        "Personalize 3 kid-friendly profiles with selectable Kid OS Worlds, approved games & apps, daily screen-time timers, isolated Kids Stats, Parent PIN, and Guest Mode Lock."
     SettingsSubcategory.SETUP_WIZARD_RESET ->
         "Restore default folder settings and relaunch the 7-step Startup Wizard from Step 1."
     SettingsSubcategory.ABOUT_OVERVIEW ->
@@ -186,6 +188,8 @@ fun friendlyWhyItHelpsForSubcategory(subcategory: SettingsSubcategory?): String?
         "Stops phantom scrolling if your thumbstick rests slightly off-center."
     SettingsSubcategory.APPEARANCE_AND_THEME ->
         "Gives every page an unmistakable color identity or a sleek uniform look."
+    SettingsSubcategory.CHILD_AND_GUEST_MODE ->
+        "Transforms your handheld into a cheerful, zero-clutter Kid OS when handing it to your kids while keeping their playtime stats separate from your backlog."
     SettingsSubcategory.SETUP_WIZARD_RESET ->
         "Handy whenever you move your ROM card or want a fresh guided setup."
     SettingsSubcategory.ABOUT_OVERVIEW ->
@@ -306,6 +310,38 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
         "Pick a custom folder for this console, or press the secondary button to return to standard folder layout."
     key.startsWith("pe_console_") ->
         "Press Confirm to pick which RetroArch core or standalone emulator launches games for this console."
+    key == "child_handoff" ->
+        "Opens the Child Profile switcher so you can hand the console to Child 1, 2, or 3 in their chosen Kid OS World right away."
+    key == "child_set_pin" ->
+        "Sets or changes your 4-digit Parent PIN (stored hashed with SHA-256) used to exit Child Mode or grant bonus playtime."
+    key == "child_auto_midnight" ->
+        "Automatically refills each child's daily screen-time allowance to full at midnight every new calendar day."
+    key == "guest_mode_lock" ->
+        "Keeps your full library playable for friends while blocking edits, hides, scraping, downloads, and settings changes."
+    key.startsWith("child_profile_name") ->
+        "Customize this child's display name shown on their Kid OS greeting header, profile tab, and Bedtime Star screen."
+    key.startsWith("child_profile_icon") ->
+        "Pick a playful avatar badge (Star, Rocket, Gamepad, Crown, Robot, or Shield) for this child's profile."
+    key.startsWith("child_profile_color") ->
+        "Choose this child's signature accent color swatch across cards, badges, and playtime charts."
+    key.startsWith("child_profile_world") ->
+        "Switch this child's visual OS between Starry Space, Candy Arcade, Sunny Toybox, Dino Jungle, or Classic Dark OS."
+    key.startsWith("child_profile_allowlist") ->
+        "Opens the full batch checklist pre-selected to this child so you can approve entire consoles, collections, individual games, or Android apps."
+    key.startsWith("child_profile_limit") ->
+        "Sets this child's daily play allowance (Unlimited or 15 to 120 minutes) before the gentle Bedtime Star break screen appears."
+    key.startsWith("child_profile_reset_now") ->
+        "Immediately refills this child's remaining screen time back to their full daily allowance for today."
+    key.startsWith("child_profile_bonus_15") ->
+        "Adds 15 extra bonus minutes right now on top of this child's remaining time for today."
+    key.startsWith("child_profile_safe_vol") ->
+        "Caps maximum speaker and headphone loudness while this child profile is active to protect young ears."
+    key.startsWith("child_profile_lock_brightness") ->
+        "Locks the Bottom Kid Deck brightness slider with a padlock badge so kids cannot crank screen brightness to maximum."
+    key.startsWith("child_profile_night_dim") ->
+        "Automatically applies the warm sub-zero OLED Night Dim filter whenever this child profile is active."
+    key.startsWith("child_profile_reset_stats") ->
+        "Clears all recorded Kids Stats and recent session history for this child without affecting your Parent backlog."
     else -> null
 }
 
@@ -330,6 +366,10 @@ fun friendlyWhyItHelpsForSettingKey(key: String): String? = when {
         "Prevents the companion screen from blocking native second-screen emulators like Azahar, Citra, or MelonDS."
     key == "ctrl_deadzone" ->
         "A slightly higher deadzone stops accidental double-moves while keeping directional input snappy."
+    key.startsWith("child_") ->
+        "All Child Mode sessions are tracked separately so kids never overwrite your personal play counts, completion status, or daily averages."
+    key == "guest_mode_lock" ->
+        "Lets you pass your handheld around at a party or family gathering with zero risk of deleted saves or changed folders."
     else -> null
 }
 

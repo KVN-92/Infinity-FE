@@ -57,6 +57,7 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
@@ -65,6 +66,7 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.parseCustomFolderId
@@ -154,8 +156,35 @@ fun SingleScreenHomeScreen(
     onOpenAzQuickJump: () -> Unit = {},
     onOpenSurpriseMe: () -> Unit = {},
     onCycleCompletionStatusFilter: () -> Unit = {},
-    onRequestParentUnlockPin: () -> Unit = {}
+    onRequestParentUnlockPin: () -> Unit = {},
+    onSelectKidShelfTab: (KidShelfTab) -> Unit = {},
+    onStepKidShelfTab: (Int) -> Unit = {},
+    onToggleKidBrowseMode: () -> Unit = {},
+    onSpinKidMysteryGame: () -> Unit = {},
+    onSelectKidAppIndex: (Int, Int) -> Unit = { _, _ -> },
+    onLaunchKidAndroidApp: (AndroidAppInfo) -> Unit = {}
 ) {
+    val activeChildProfile = uiState.settings.activeChildProfile
+    if (activeChildProfile != null && activeChildProfile.usesKidOsChrome) {
+        KidOsPrimaryScreen(
+            uiState = uiState,
+            profile = activeChildProfile,
+            onSelectGame = onSelectGame,
+            onLaunchGame = onLaunchGame,
+            onToggleFavorite = onToggleFavorite,
+            onSelectKidShelfTab = onSelectKidShelfTab,
+            onStepKidShelfTab = onStepKidShelfTab,
+            onToggleKidBrowseMode = onToggleKidBrowseMode,
+            onSpinKidMysteryGame = onSpinKidMysteryGame,
+            onSelectKidAppIndex = onSelectKidAppIndex,
+            onLaunchKidAndroidApp = onLaunchKidAndroidApp,
+            onRequestParentUnlockPin = onRequestParentUnlockPin,
+            onTouchInput = onTouchInput,
+            modifier = modifier
+        )
+        return
+    }
+
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
     val useTwoPane = metrics.useTwoPaneLandscape

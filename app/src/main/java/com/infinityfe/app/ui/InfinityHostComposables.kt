@@ -100,6 +100,7 @@ import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 
+import com.infinityfe.app.ui.viewmodel.addChildProfileBonusMinutesNow
 import com.infinityfe.app.ui.viewmodel.attachGameReferenceImageFromUri
 import com.infinityfe.app.ui.viewmodel.cleanMissingRomsFromAudit
 import com.infinityfe.app.ui.viewmodel.clearCustomMusicFolder
@@ -120,17 +121,27 @@ import com.infinityfe.app.ui.viewmodel.purgeOrphanedArtworkFromAudit
 import com.infinityfe.app.ui.viewmodel.refreshBiosReadinessNow
 import com.infinityfe.app.ui.viewmodel.requestChangeParentPinModal
 import com.infinityfe.app.ui.viewmodel.requestParentPinToExitChildMode
+import com.infinityfe.app.ui.viewmodel.resetChildProfileActivityStats
+import com.infinityfe.app.ui.viewmodel.resetChildProfileRemainingTimeNow
 import com.infinityfe.app.ui.viewmodel.resumeLastPlayedGame
 import com.infinityfe.app.ui.viewmodel.runLibraryHealthAudit
+import com.infinityfe.app.ui.viewmodel.selectChildSettingsTab
+import com.infinityfe.app.ui.viewmodel.selectKidAppIndex
 import com.infinityfe.app.ui.viewmodel.setAmoledSaverTimeoutMinutes
+import com.infinityfe.app.ui.viewmodel.setChildAutoMidnightResetEnabled
 import com.infinityfe.app.ui.viewmodel.setCompanionOverviewShowStats
 import com.infinityfe.app.ui.viewmodel.setGuestModeLocked
 import com.infinityfe.app.ui.viewmodel.setHomeMusicSource
 import com.infinityfe.app.ui.viewmodel.setInGameCompanionTabIndex
+import com.infinityfe.app.ui.viewmodel.setKidShelfTab
 import com.infinityfe.app.ui.viewmodel.setLaunchZoomAnimationEnabled
 import com.infinityfe.app.ui.viewmodel.setNightModeDimEnabled
 import com.infinityfe.app.ui.viewmodel.setSaveVaultFoldersCsv
 import com.infinityfe.app.ui.viewmodel.setSessionBreakTimerMinutes
+import com.infinityfe.app.ui.viewmodel.spinKidMysteryGame
+import com.infinityfe.app.ui.viewmodel.stepChildSettingsTabClamped
+import com.infinityfe.app.ui.viewmodel.stepKidShelfTabClamped
+import com.infinityfe.app.ui.viewmodel.toggleKidBrowseMode
 import com.infinityfe.app.ui.viewmodel.toggleRommBatchSelection
 import com.infinityfe.app.ui.viewmodel.updateChildProfileConfig
 
@@ -298,6 +309,12 @@ fun TopRoleContent(
                     onOpenSurpriseMe = { viewModel.openSurpriseMeRoulette() },
                     onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
                     onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
+                    onSelectKidShelfTab = viewModel::setKidShelfTab,
+                    onStepKidShelfTab = { delta -> viewModel.stepKidShelfTabClamped(delta) },
+                    onToggleKidBrowseMode = viewModel::toggleKidBrowseMode,
+                    onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
+                    onSelectKidAppIndex = viewModel::selectKidAppIndex,
+                    onLaunchKidAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -408,6 +425,7 @@ fun BottomRoleContent(
                 onResumeLastGame = viewModel::resumeLastPlayedGame,
                 onOpenMatchedRaSet = viewModel::openMatchedRaGameInAchievementsTab,
                 onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
+                onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
                 modifier = Modifier
                     .fillMaxSize()
                     .dismissTextEditOnOutsideTap(
@@ -566,6 +584,12 @@ fun SingleScreenRootHost(
                     onOpenSurpriseMe = { viewModel.openSurpriseMeRoulette() },
                     onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
                     onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
+                    onSelectKidShelfTab = viewModel::setKidShelfTab,
+                    onStepKidShelfTab = { delta -> viewModel.stepKidShelfTabClamped(delta) },
+                    onToggleKidBrowseMode = viewModel::toggleKidBrowseMode,
+                    onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
+                    onSelectKidAppIndex = viewModel::selectKidAppIndex,
+                    onLaunchKidAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -1298,7 +1322,14 @@ fun rememberSettingsActions(
             onRefreshBiosReadiness = viewModel::refreshBiosReadinessNow,
             onOpenChildModeHandoff = viewModel::openChildModeHandoffSheet,
             onOpenChangeParentPin = viewModel::requestChangeParentPinModal,
-            onOpenChildBatchAllowlist = viewModel::openChildBatchAllowlistModal,
+            onOpenChildBatchAllowlist = { viewModel.openChildBatchAllowlistModal() },
+            onOpenChildBatchAllowlistForProfile = { idx -> viewModel.openChildBatchAllowlistModal(idx) },
+            onSelectChildSettingsTab = viewModel::selectChildSettingsTab,
+            onStepChildSettingsTabClamped = viewModel::stepChildSettingsTabClamped,
+            onSetChildAutoMidnightResetEnabled = viewModel::setChildAutoMidnightResetEnabled,
+            onResetChildProfileTimeNow = viewModel::resetChildProfileRemainingTimeNow,
+            onAddChildProfileBonusMinutes = viewModel::addChildProfileBonusMinutesNow,
+            onResetChildProfileStats = viewModel::resetChildProfileActivityStats,
             onUpdateChildProfileConfig = { idx, updated ->
                 viewModel.updateChildProfileConfig(idx) { updated }
             },

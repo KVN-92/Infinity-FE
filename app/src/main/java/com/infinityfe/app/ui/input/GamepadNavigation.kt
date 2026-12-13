@@ -977,7 +977,12 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                            if (coordinator.stepSelectedChildSettingsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(-1)
                             true
                         } else {
@@ -985,7 +990,12 @@ fun handleSettingsGamepadAction(
                         }
                     }
                     GamepadAction.NEXT_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                            if (coordinator.stepSelectedChildSettingsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(1)
                             true
                         } else {
@@ -1025,7 +1035,12 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                            if (coordinator.stepSelectedChildSettingsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(-1)
                             true
                         } else {
@@ -1033,7 +1048,12 @@ fun handleSettingsGamepadAction(
                         }
                     }
                     GamepadAction.NEXT_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                            if (coordinator.stepSelectedChildSettingsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(1)
                             true
                         } else {

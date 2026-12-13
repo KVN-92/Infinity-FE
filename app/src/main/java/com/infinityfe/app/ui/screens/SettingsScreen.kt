@@ -174,6 +174,13 @@ data class SettingsActions(
     val onOpenChildModeHandoff: () -> Unit = {},
     val onOpenChangeParentPin: () -> Unit = {},
     val onOpenChildBatchAllowlist: () -> Unit = {},
+    val onOpenChildBatchAllowlistForProfile: (Int) -> Unit = {},
+    val onSelectChildSettingsTab: (Int) -> Unit = {},
+    val onStepChildSettingsTabClamped: (Int) -> Boolean = { false },
+    val onSetChildAutoMidnightResetEnabled: (Boolean) -> Unit = {},
+    val onResetChildProfileTimeNow: (Int) -> Unit = {},
+    val onAddChildProfileBonusMinutes: (Int, Int) -> Unit = { _, _ -> },
+    val onResetChildProfileStats: (Int) -> Unit = {},
     val onUpdateChildProfileConfig: (Int, com.infinityfe.app.data.prefs.ChildProfileConfig) -> Unit = { _, _ -> },
     val onSetGuestModeLocked: (Boolean) -> Unit = {},
     val onSetHomeMusicSource: (com.infinityfe.app.data.prefs.HomeMusicSource) -> Unit = {},
@@ -647,6 +654,17 @@ private fun SettingsSubcategoryContent(
     modifier: Modifier = Modifier
 ) {
     when (subcategory) {
+        SettingsSubcategory.CHILD_AND_GUEST_MODE -> {
+            ChildAndGuestModeSubpage(
+                uiState = uiState,
+                actions = actions,
+                isActivePane = isActivePane,
+                modalOverlayActive = modalOverlayActive,
+                modifier = modifier,
+                onRequestConfirm = onRequestConfirm
+            )
+        }
+
         SettingsSubcategory.MANAGE_ALL_EMULATORS -> {
             ManageAllEmulatorsSubpage(
                 uiState = uiState,

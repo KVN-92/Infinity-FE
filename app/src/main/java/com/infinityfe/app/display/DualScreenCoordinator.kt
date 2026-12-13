@@ -1465,6 +1465,8 @@ class DualScreenCoordinator(
         companionEnabled: Boolean,
         autoYieldDualScreenEmulators: Boolean,
         initialBlackout: Boolean = false,
+        childProfileIndex: Int = -1,
+        androidPackageName: String? = null,
         nowMs: Long = Long.MIN_VALUE,
         nowElapsedMs: Long = Long.MIN_VALUE
     ) {
@@ -1487,7 +1489,9 @@ class DualScreenCoordinator(
                     accumulatedActiveSeconds = 0L,
                     isPaused = false,
                     lastResumedWallMs = wall,
-                    lastResumedElapsedMs = elapsed
+                    lastResumedElapsedMs = elapsed,
+                    childProfileIndex = childProfileIndex,
+                    androidPackageName = androidPackageName
                 ),
                 launchFallback = null,
                 launchFallbackFocusIndex = 0,
@@ -1611,7 +1615,12 @@ class DualScreenCoordinator(
         return CompletedSession(
             gameId = session.gameId,
             title = session.title,
-            elapsedSeconds = elapsedSeconds
+            elapsedSeconds = elapsedSeconds,
+            platformId = session.platformId,
+            platformName = session.platformName,
+            startedAtMs = session.startedAtMs,
+            childProfileIndex = session.childProfileIndex,
+            androidPackageName = session.androidPackageName
         )
     }
 
@@ -2082,11 +2091,144 @@ class DualScreenCoordinator(
                 current.copy(
                     childModeLocked = locked,
                     activeSection = if (locked) FrontendSection.LOCAL_LIBRARY else current.activeSection,
+                    kidShelfTab = if (locked) KidShelfTab.ALL_GAMES else current.kidShelfTab,
+                    kidSelectedAppIndex = if (locked) 0 else current.kidSelectedAppIndex,
                     detailModalGameId = if (locked) null else current.detailModalGameId,
                     emulatorPickerTarget = if (locked) null else current.emulatorPickerTarget,
                     isBottomDockEditMode = if (locked) false else current.isBottomDockEditMode,
                     activePageOptionsMenu = if (locked) null else current.activePageOptionsMenu
                 )
+            }
+        }
+    }
+
+    fun setKidShelfTab(tab: KidShelfTab) {
+        _state.update { current ->
+            if (current.kidShelfTab == tab) current
+            else current.copy(kidShelfTab = tab, kidSelectedAppIndex = 0)
+        }
+    }
+
+    fun stepKidShelfTabClamped(
+        availableTabs: List<KidShelfTab>,
+        delta: Int
+    ): Pair<KidShelfTab, com.infinityfe.app.ui.input.ClampedStepOutcome> {
+        val tabs = availableTabs.ifEmpty { listOf(KidShelfTab.ALL_GAMES) }
+        var chosen = _state.value.kidShelfTab
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        _state.update { current ->
+            val curIdx = tabs.indexOf(current.kidShelfTab).coerceAtLeast(0)
+            val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                currentIndex = curIdx,
+                itemCount = tabs.size,
+                delta = delta
+            )
+            outcome = step.outcome
+            chosen = tabs[step.nextIndex]
+            if (step.didMove) {
+                current.copy(kidShelfTab = chosen, kidSelectedAppIndex = 0)
+            } else {
+                current
+            }
+        }
+        return chosen to outcome
+    }
+
+    fun setKidBrowseMode(mode: KidBrowseMode) {
+        _state.update { current ->
+            if (current.kidBrowseMode == mode) current else current.copy(kidBrowseMode = mode)
+        }
+    }
+
+    fun toggleKidBrowseMode() {
+        _state.update { current ->
+            val next = if (current.kidBrowseMode == KidBrowseMode.BIG_GRID_3X2) {
+                KidBrowseMode.GIANT_CAROUSEL
+            } else {
+                KidBrowseMode.BIG_GRID_3X2
+            }
+            current.copy(kidBrowseMode = next)
+        }
+    }
+
+    fun setKidSelectedAppIndex(index: Int, totalCount: Int) {
+        val clamped = if (totalCount <= 0) 0 else index.coerceIn(0, totalCount - 1)
+        _state.update { current ->
+            if (current.kidSelectedAppIndex == clamped) current
+            else current.copy(kidSelectedAppIndex = clamped)
+        }
+    }
+
+    fun triggerKidMysterySpin() {
+        _state.update { current ->
+            current.copy(kidMysterySpinNonce = current.kidMysterySpinNonce + 1)
+        }
+    }
+
+    fun setSelectedChildSettingsTabIndex(index: Int) {
+        val clamped = index.coerceIn(0, com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES - 1)
+        _state.update { current ->
+            if (current.selectedChildSettingsTabIndex == clamped) current
+            else current.copy(selectedChildSettingsTabIndex = clamped)
+        }
+    }
+
+    fun stepSelectedChildSettingsTabClamped(delta: Int): com.infinityfe.app.ui.input.ClampedStepOutcome {
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        _state.update { current ->
+            val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                currentIndex = current.selectedChildSettingsTabIndex,
+                itemCount = com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES,
+                delta = delta
+            )
+            outcome = step.outcome
+            if (step.didMove) {
+                current.copy(selectedChildSettingsTabIndex = step.nextIndex)
+            } else {
+                current
+            }
+        }
+        return outcome
+    }
+
+    fun setChildAllowlistInitialProfileIndex(profileIndex: Int) {
+        val clamped = profileIndex.coerceIn(0, com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES - 1)
+        _state.update { current ->
+            current.copy(childAllowlistInitialProfileIndex = clamped)
+        }
+    }
+
+    fun triggerChildPortalTransition(
+        enteringChildMode: Boolean,
+        profileName: String,
+        iconKey: String,
+        accentHex: String,
+        kidWorldKey: String
+    ): Int {
+        var nextNonce = 0
+        _state.update { current ->
+            nextNonce = (current.childPortalTransition?.nonce ?: 0) + 1
+            current.copy(
+                childPortalTransition = ChildPortalTransitionState(
+                    enteringChildMode = enteringChildMode,
+                    profileName = profileName,
+                    iconKey = iconKey,
+                    accentHex = accentHex,
+                    kidWorldKey = kidWorldKey,
+                    nonce = nextNonce
+                )
+            )
+        }
+        return nextNonce
+    }
+
+    fun clearChildPortalTransition(expectedNonce: Int? = null) {
+        _state.update { current ->
+            val active = current.childPortalTransition ?: return@update current
+            if (expectedNonce != null && active.nonce != expectedNonce) {
+                current
+            } else {
+                current.copy(childPortalTransition = null)
             }
         }
     }

@@ -30,6 +30,7 @@ data class PersistedPlaySession(
     val gameId: Long,
     val title: String,
     val platformId: String,
+    val platformName: String = "",
     val emulatorName: String,
     val startedWallMs: Long,
     val startedElapsedMs: Long,
@@ -37,15 +38,22 @@ data class PersistedPlaySession(
     val isPaused: Boolean = false,
     val lastHeartbeatWallMs: Long,
     val lastHeartbeatElapsedMs: Long,
-    val lastSavedAtMs: Long
+    val lastSavedAtMs: Long,
+    val childProfileIndex: Int = -1,
+    val androidPackageName: String? = null
 )
 
 data class RecoveredSessionPlaytime(
     val gameId: Long,
     val title: String,
+    val platformId: String = "",
+    val platformName: String = "",
+    val startedWallMs: Long = 0L,
     val elapsedSeconds: Long,
     val wasClamped: Boolean,
-    val usedWallClockFallback: Boolean
+    val usedWallClockFallback: Boolean,
+    val childProfileIndex: Int = -1,
+    val androidPackageName: String? = null
 )
 
 data class PlaytimeComputation(
@@ -148,7 +156,10 @@ class PlaytimeSessionTracker(
         gameId: Long,
         title: String,
         platformId: String,
-        emulatorName: String
+        emulatorName: String,
+        platformName: String = "",
+        childProfileIndex: Int = -1,
+        androidPackageName: String? = null
     ): PersistedPlaySession = synchronized(lock) {
         val wall = wallClockMs()
         val elapsed = resolvedElapsed(wall)
@@ -156,6 +167,7 @@ class PlaytimeSessionTracker(
             gameId = gameId,
             title = title,
             platformId = platformId,
+            platformName = platformName,
             emulatorName = emulatorName,
             startedWallMs = wall,
             startedElapsedMs = elapsed,
@@ -163,7 +175,9 @@ class PlaytimeSessionTracker(
             isPaused = false,
             lastHeartbeatWallMs = wall,
             lastHeartbeatElapsedMs = elapsed,
-            lastSavedAtMs = wall
+            lastSavedAtMs = wall,
+            childProfileIndex = childProfileIndex,
+            androidPackageName = androidPackageName
         )
         writeAtomic(persisted)
         persisted
@@ -178,6 +192,7 @@ class PlaytimeSessionTracker(
             gameId = session.gameId,
             title = session.title,
             platformId = session.platformId,
+            platformName = session.platformName,
             emulatorName = session.emulatorName,
             startedWallMs = existing?.startedWallMs ?: session.startedAtMs,
             startedElapsedMs = existing?.startedElapsedMs ?: session.startedElapsedMs,
@@ -185,7 +200,9 @@ class PlaytimeSessionTracker(
             isPaused = session.isPaused,
             lastHeartbeatWallMs = wall,
             lastHeartbeatElapsedMs = elapsed,
-            lastSavedAtMs = wall
+            lastSavedAtMs = wall,
+            childProfileIndex = session.childProfileIndex,
+            androidPackageName = session.androidPackageName
         )
         writeAtomic(persisted)
         persisted
@@ -217,16 +234,23 @@ class PlaytimeSessionTracker(
         if (!PlaytimePolicy.isRecordable(computed.totalSeconds)) {
             return null
         }
-        recordDailyPlaytimeUnlocked(
-            seconds = computed.totalSeconds,
-            timestampMs = persisted.lastHeartbeatWallMs.takeIf { it > 0L } ?: wall
-        )
+        if (persisted.childProfileIndex < 0) {
+            recordDailyPlaytimeUnlocked(
+                seconds = computed.totalSeconds,
+                timestampMs = persisted.lastHeartbeatWallMs.takeIf { it > 0L } ?: wall
+            )
+        }
         RecoveredSessionPlaytime(
             gameId = persisted.gameId,
             title = persisted.title,
+            platformId = persisted.platformId,
+            platformName = persisted.platformName,
+            startedWallMs = persisted.startedWallMs,
             elapsedSeconds = computed.totalSeconds,
             wasClamped = computed.wasClamped,
-            usedWallClockFallback = computed.usedWallClockFallback
+            usedWallClockFallback = computed.usedWallClockFallback,
+            childProfileIndex = persisted.childProfileIndex,
+            androidPackageName = persisted.androidPackageName
         )
     }
 

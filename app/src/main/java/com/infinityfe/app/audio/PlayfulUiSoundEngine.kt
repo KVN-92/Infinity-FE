@@ -328,6 +328,109 @@ object PlayfulUiSoundSynthesizer {
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
     }
 
+    /**
+     * Playful upward pitch-popped bubble tone for Kid OS directional navigation.
+     */
+    fun buildKidDirectionalBubblePopWav(tone: MoveDirectionTone): ByteArray {
+        val baseFreq = tone.frequencyHz * 1.12f
+        val frames = (SAMPLE_RATE * 0.082f).toInt()
+        val pcm = ShortArray(frames)
+        var phase = 0.0
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            // Cheerful upward pitch sweep (+32% over 55ms) gives an unmistakable bubbly pop
+            val bubbleSweep = 0.78f + 0.34f * (1f - exp(-t * 54.0f))
+            val instFreq = baseFreq * bubbleSweep
+            phase += (2.0 * PI * instFreq) / SAMPLE_RATE
+            val att = raisedCosineAttack(i, 36)
+            val env = exp(-t * 34.0f)
+            val body = sin(phase).toFloat() * env
+            val sparkle = 0.24f * sin(phase * 2.0).toFloat() * exp(-t * 62.0f)
+            val raw = (body + sparkle) * att * tailFade(i, frames, 180) * 0.56f * REFERENCE_SFX_SCALE
+            lp += (raw - lp) * 0.68f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildKidConfirmBubbleChimeWav(): ByteArray {
+        // Cheerful 3-note bubbly toybox pop-arpeggio: C5 -> E5 -> G5 (+ C6 sparkle)
+        val notes = floatArrayOf(523.25f, 659.25f, 783.99f)
+        val starts = floatArrayOf(0f, 0.032f, 0.064f)
+        val frames = (SAMPLE_RATE * 0.195f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        for (i in 0 until frames) {
+            var sample = 0f
+            for (n in notes.indices) {
+                val startFrame = (starts[n] * SAMPLE_RATE).toInt()
+                if (i >= startFrame) {
+                    val j = i - startFrame
+                    val t = j.toFloat() / SAMPLE_RATE
+                    val att = raisedCosineAttack(j, 36)
+                    val sweep = 0.90f + 0.13f * (1f - exp(-t * 70.0f))
+                    val w = (2.0 * PI * notes[n] * sweep * t).toFloat()
+                    sample += (
+                        sin(w) * exp(-t * 22.0f) +
+                            0.26f * sin(w * 2.0f) * exp(-t * 48.0f)
+                        ) * att * 0.34f
+                }
+            }
+            sample *= tailFade(i, frames, 240) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.72f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildKidBackBubbleBoingWav(): ByteArray {
+        // Friendly gentle descending bubble boing: G5 -> D5
+        val frames = (SAMPLE_RATE * 0.135f).toInt()
+        val pcm = ShortArray(frames)
+        var phase = 0.0
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            val freq = 523.25f + 220.0f * exp(-t * 26.0f)
+            phase += (2.0 * PI * freq) / SAMPLE_RATE
+            val att = raisedCosineAttack(i, 42)
+            val sample = (
+                sin(phase).toFloat() * exp(-t * 24.0f) +
+                    0.20f * sin(phase * 2.0).toFloat() * exp(-t * 52.0f)
+                ) * att * tailFade(i, frames, 190) * 0.48f * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.64f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildKidTabSparkleWav(brightForward: Boolean): ByteArray {
+        val f1 = if (brightForward) 587.33f else 659.25f
+        val f2 = if (brightForward) 880.00f else 523.25f
+        val frames = (SAMPLE_RATE * 0.13f).toInt()
+        val stagger = (SAMPLE_RATE * 0.022f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val a1 = raisedCosineAttack(i, 36)
+            val w1 = (2.0 * PI * f1 * t1).toFloat()
+            var sample = (sin(w1) * exp(-t1 * 28.0f) + 0.24f * sin(w1 * 2.0f) * exp(-t1 * 56.0f)) * a1 * 0.38f
+            if (i >= stagger) {
+                val j = i - stagger
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val a2 = raisedCosineAttack(j, 36)
+                val w2 = (2.0 * PI * f2 * t2).toFloat()
+                sample += (sin(w2) * exp(-t2 * 24.0f) + 0.26f * sin(w2 * 2.0f) * exp(-t2 * 50.0f)) * a2 * 0.40f
+            }
+            sample *= tailFade(i, frames, 180) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.72f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
     private fun raisedCosineAttack(sampleIdx: Int, attackSamples: Int): Float {
         if (sampleIdx >= attackSamples) return 1f
         return 0.5f * (1f - cos(PI.toFloat() * sampleIdx / attackSamples.toFloat()))
@@ -432,6 +535,9 @@ class PlayfulUiSoundPlayer(
     @Volatile
     private var uiVolume: Float = 0.55f
 
+    @Volatile
+    private var kidBubblyMode: Boolean = false
+
     private var soundPool: SoundPool? = null
     private val directionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
     private var confirmSoundId: Int = 0
@@ -441,6 +547,13 @@ class PlayfulUiSoundPlayer(
     private var boundaryBumpSoundId: Int = 0
     private var gameLaunchSoundId: Int = 0
 
+    // Bubbly Kid OS sound IDs
+    private val kidDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
+    private var kidConfirmSoundId: Int = 0
+    private var kidBackSoundId: Int = 0
+    private var kidTabPrevSoundId: Int = 0
+    private var kidTabNextSoundId: Int = 0
+
     @Volatile
     private var soundsReady: Boolean = false
     private var lastTriggerAtMs: Long = -1_000L
@@ -448,12 +561,12 @@ class PlayfulUiSoundPlayer(
 
     fun initializeBank() {
         runCatching {
-            // Versioned v4 cache ensures crisp glassy C/G WAVs + dull boundary bump WAV replace older caches
-            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v4").apply {
+            // Versioned v5 cache includes crisp glassy C/G WAVs, dull boundary bump, and bubbly Kid OS WAVs
+            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v5").apply {
                 if (!exists()) mkdirs()
             }
             val pool = SoundPool.Builder()
-                .setMaxStreams(8)
+                .setMaxStreams(10)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -466,6 +579,10 @@ class PlayfulUiSoundPlayer(
                 val f = File(cacheDir, "move_glass_${tone.name.lowercase()}.wav")
                 f.writeBytes(PlayfulUiSoundSynthesizer.buildDirectionalMoveMarimbaWav(tone))
                 directionalMoveSoundIds[tone.index] = pool.load(f.absolutePath, 1)
+
+                val kf = File(cacheDir, "move_kid_bubble_${tone.name.lowercase()}.wav")
+                kf.writeBytes(PlayfulUiSoundSynthesizer.buildKidDirectionalBubblePopWav(tone))
+                kidDirectionalMoveSoundIds[tone.index] = pool.load(kf.absolutePath, 1)
             }
             confirmSoundId = File(cacheDir, "confirm_glass.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildConfirmDyadWav())
@@ -491,6 +608,22 @@ class PlayfulUiSoundPlayer(
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildGameLaunchChimeWav())
             }.let { pool.load(it.absolutePath, 1) }
 
+            kidConfirmSoundId = File(cacheDir, "confirm_kid_bubble.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildKidConfirmBubbleChimeWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            kidBackSoundId = File(cacheDir, "back_kid_bubble.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildKidBackBubbleBoingWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            kidTabPrevSoundId = File(cacheDir, "tab_prev_kid_sparkle.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildKidTabSparkleWav(brightForward = false))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            kidTabNextSoundId = File(cacheDir, "tab_next_kid_sparkle.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildKidTabSparkleWav(brightForward = true))
+            }.let { pool.load(it.absolutePath, 1) }
+
             synchronized(lock) {
                 soundPool = pool
                 soundsReady = true
@@ -503,6 +636,12 @@ class PlayfulUiSoundPlayer(
     }
 
     fun getVolume(): Float = uiVolume
+
+    fun setKidBubblyMode(enabled: Boolean) {
+        kidBubblyMode = enabled
+    }
+
+    fun isKidBubblyMode(): Boolean = kidBubblyMode
 
     /**
      * Plays the requested [kind] UI sound deterministically at fixed `1.0x` pitch and notifies
@@ -519,6 +658,7 @@ class PlayfulUiSoundPlayer(
 
         synchronized(lock) {
             val pool = soundPool ?: return
+            val useBubbly = kidBubblyMode
             val sinceLastAny = nowMs - lastTriggerAtMs
             if (previewVolumeOverride == null && sinceLastAny in 0L until 34L) {
                 if (kind != UiSoundKind.GAME_LAUNCH || lastTriggerKind == UiSoundKind.GAME_LAUNCH) {
@@ -534,18 +674,22 @@ class PlayfulUiSoundPlayer(
                 }
                 if (!decision.shouldPlay) return
                 val tone = MoveDirectionTone.forSoundKind(kind)
-                soundId = directionalMoveSoundIds[tone.index]
+                soundId = if (useBubbly) {
+                    kidDirectionalMoveSoundIds[tone.index]
+                } else {
+                    directionalMoveSoundIds[tone.index]
+                }
                 finalGain = (baseVol * decision.gainMultiplier).coerceIn(0f, 1f)
             } else {
                 fastScrollGovernor.reset()
                 soundId = when (kind) {
-                    UiSoundKind.CONFIRM -> confirmSoundId
-                    UiSoundKind.BACK -> backSoundId
-                    UiSoundKind.TAB_PREV -> tabPrevSoundId
-                    UiSoundKind.TAB_NEXT -> tabNextSoundId
+                    UiSoundKind.CONFIRM -> if (useBubbly) kidConfirmSoundId else confirmSoundId
+                    UiSoundKind.BACK -> if (useBubbly) kidBackSoundId else backSoundId
+                    UiSoundKind.TAB_PREV -> if (useBubbly) kidTabPrevSoundId else tabPrevSoundId
+                    UiSoundKind.TAB_NEXT -> if (useBubbly) kidTabNextSoundId else tabNextSoundId
                     UiSoundKind.BOUNDARY_BUMP -> boundaryBumpSoundId
                     UiSoundKind.GAME_LAUNCH -> gameLaunchSoundId
-                    else -> confirmSoundId
+                    else -> if (useBubbly) kidConfirmSoundId else confirmSoundId
                 }
             }
 

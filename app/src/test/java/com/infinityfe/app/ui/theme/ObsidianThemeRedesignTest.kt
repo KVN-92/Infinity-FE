@@ -81,14 +81,14 @@ class ObsidianThemeRedesignTest {
         assertEquals(6, SettingsCategory.entries.size)
         assertEquals(SettingsCategory.LIBRARY, SettingsCategory.entries.first())
         assertEquals(SettingsCategory.ABOUT, SettingsCategory.entries.last())
-        assertEquals(20, SettingsSubcategory.entries.size)
+        assertEquals(21, SettingsSubcategory.entries.size)
 
         val expectedCounts = mapOf(
             SettingsCategory.LIBRARY to 4,
             SettingsCategory.DISPLAY to 3,
             SettingsCategory.ACCOUNTS to 4,
             SettingsCategory.EMULATORS to 4,
-            SettingsCategory.CONTROLS to 4,
+            SettingsCategory.CONTROLS to 5,
             SettingsCategory.ABOUT to 1
         )
         SettingsCategory.entries.forEach { category ->
@@ -105,7 +105,7 @@ class ObsidianThemeRedesignTest {
             )
         }
         val assigned = SettingsCategory.entries.flatMap { it.subcategories }.toSet()
-        assertEquals(20, assigned.size)
+        assertEquals(21, assigned.size)
         assertEquals(SettingsSubcategory.entries.toSet(), assigned)
 
         // Dual-Screen exposes Bottom Dock; Single-Screen hides Dock category & search hits completely

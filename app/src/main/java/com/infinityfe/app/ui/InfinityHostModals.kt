@@ -24,6 +24,7 @@ import com.infinityfe.app.ui.components.AlphabetQuickJumpHostModal
 import com.infinityfe.app.ui.components.AmoledBlackoutAndNightScrimOverlay
 import com.infinityfe.app.ui.components.ChildBatchAllowlistHostModal
 import com.infinityfe.app.ui.components.ChildModeHandoffHostModal
+import com.infinityfe.app.ui.components.ChildPortalTransitionOverlay
 import com.infinityfe.app.ui.components.ChildScreenTimeLockedHostOverlay
 import com.infinityfe.app.ui.components.ChildScreenTimeWarningBanner
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
@@ -210,11 +211,15 @@ fun InfinityPowerOverlaysHost(
 
         AmoledBlackoutAndNightScrimOverlay(
             isAmoledBlackoutActive = uiState.coordinator.isAmoledBlackoutActive,
-            nightModeDimEnabled = uiState.settings.nightModeDimEnabled,
+            nightModeDimEnabled = uiState.settings.effectiveNightModeDim,
             onWakeFromBlackout = {
                 UserInteractionThrottle.markUserActivity()
                 viewModel.setAmoledBlackoutActive(false)
             }
+        )
+
+        ChildPortalTransitionOverlay(
+            transition = uiState.coordinator.childPortalTransition
         )
     }
 }

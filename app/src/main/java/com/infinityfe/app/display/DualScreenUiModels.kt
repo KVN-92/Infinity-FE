@@ -94,7 +94,9 @@ data class ActiveGameSession(
     val accumulatedActiveSeconds: Long = 0L,
     val isPaused: Boolean = false,
     val lastResumedWallMs: Long = startedAtMs,
-    val lastResumedElapsedMs: Long = startedAtMs
+    val lastResumedElapsedMs: Long = startedAtMs,
+    val childProfileIndex: Int = -1,
+    val androidPackageName: String? = null
 ) {
     fun currentActiveSeconds(
         nowElapsedMs: Long,
@@ -114,7 +116,12 @@ data class ActiveGameSession(
 data class CompletedSession(
     val gameId: Long,
     val title: String,
-    val elapsedSeconds: Long
+    val elapsedSeconds: Long,
+    val platformId: String = "",
+    val platformName: String = "",
+    val startedAtMs: Long = 0L,
+    val childProfileIndex: Int = -1,
+    val androidPackageName: String? = null
 )
 
 enum class InputMode {
@@ -253,6 +260,26 @@ data class ParentalPinModalRequest(
     val errorMessage: String? = null
 )
 
+enum class KidShelfTab(val label: String) {
+    ALL_GAMES("All Games"),
+    FAVORITES("Favorites"),
+    APPS("Apps")
+}
+
+enum class KidBrowseMode(val label: String) {
+    BIG_GRID_3X2("Big Cards"),
+    GIANT_CAROUSEL("Carousel")
+}
+
+data class ChildPortalTransitionState(
+    val enteringChildMode: Boolean,
+    val profileName: String,
+    val iconKey: String,
+    val accentHex: String,
+    val kidWorldKey: String,
+    val nonce: Int = 0
+)
+
 data class DualScreenUiState(
     val inputMode: InputMode = InputMode.CONTROLLER,
     val activeSection: FrontendSection = FrontendSection.LOCAL_LIBRARY,
@@ -337,6 +364,13 @@ data class DualScreenUiState(
     val gameSwitchPrompt: GameSwitchPromptState? = null,
     val gameSwitchPromptFocusIndex: Int = 2,
     val childModeLocked: Boolean = false,
+    val kidShelfTab: KidShelfTab = KidShelfTab.ALL_GAMES,
+    val kidBrowseMode: KidBrowseMode = KidBrowseMode.BIG_GRID_3X2,
+    val kidSelectedAppIndex: Int = 0,
+    val kidMysterySpinNonce: Int = 0,
+    val selectedChildSettingsTabIndex: Int = 0,
+    val childAllowlistInitialProfileIndex: Int = 0,
+    val childPortalTransition: ChildPortalTransitionState? = null,
     val companionOverviewShowStats: Boolean = false,
     val inGameCompanionTabIndex: Int = 0,
     val launchIgnitionOverlay: LaunchIgnitionOverlayState? = null,

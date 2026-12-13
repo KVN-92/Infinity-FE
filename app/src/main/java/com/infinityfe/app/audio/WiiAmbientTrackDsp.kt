@@ -20,13 +20,18 @@ enum class AmbientMusicScene {
     WIZARD_STEP_6,
     WIZARD_STEP_7,
     HOME_BROWSING,
-    HOME_FOCUSED_PADS;
+    HOME_FOCUSED_PADS,
+    KID_TOYBOX_BROWSING,
+    KID_TOYBOX_SOFT;
 
     val isWizardScene: Boolean
         get() = this in WIZARD_STEP_1..WIZARD_STEP_7
 
     val isHomeScene: Boolean
         get() = this == HOME_BROWSING || this == HOME_FOCUSED_PADS
+
+    val isKidToyboxScene: Boolean
+        get() = this == KID_TOYBOX_BROWSING || this == KID_TOYBOX_SOFT
 
     companion object {
         val HOME_MENU: AmbientMusicScene = HOME_BROWSING
@@ -43,12 +48,16 @@ enum class AmbientMusicScene {
 
         fun forHome(softenedForOverlayOrSettings: Boolean): AmbientMusicScene =
             if (softenedForOverlayOrSettings) HOME_FOCUSED_PADS else HOME_BROWSING
+
+        fun forKidToybox(softenedForOverlay: Boolean): AmbientMusicScene =
+            if (softenedForOverlay) KID_TOYBOX_SOFT else KID_TOYBOX_BROWSING
     }
 }
 
 enum class AmbientTrackKind {
     SETUP_WIZARD,
-    HOME_LOUNGE
+    HOME_LOUNGE,
+    KID_TOYBOX
 }
 
 /**
@@ -84,10 +93,12 @@ class WiiAmbientTrackDsp(
 
         const val WIZARD_LOOP_SIXTEENTHS = 128 // 8 bars * 16 sixteenth-notes
         const val HOME_LOOP_SIXTEENTHS = 256   // 16 bars * 16 sixteenth-notes (A/B aquatic chord progression)
+        const val KID_LOOP_SIXTEENTHS = 128    // 8 bars * 16 sixteenth-notes cheerful 3DS-style toybox melody
         const val LOOP_SIXTEENTHS = WIZARD_LOOP_SIXTEENTHS
 
         const val WIZARD_LOOP_TOTAL_FRAMES = WIZARD_LOOP_SIXTEENTHS * FRAMES_PER_SIXTEENTH
         const val HOME_LOOP_TOTAL_FRAMES = HOME_LOOP_SIXTEENTHS * FRAMES_PER_SIXTEENTH
+        const val KID_LOOP_TOTAL_FRAMES = KID_LOOP_SIXTEENTHS * FRAMES_PER_SIXTEENTH
         const val LOOP_TOTAL_FRAMES = WIZARD_LOOP_TOTAL_FRAMES
 
         // Near-instant 16th-note grid quantization (~0..172ms) so finishing setup celebrates immediately
@@ -299,11 +310,12 @@ class WiiAmbientTrackDsp(
         val desiredTrack = when {
             scene.isWizardScene -> AmbientTrackKind.SETUP_WIZARD
             scene.isHomeScene -> AmbientTrackKind.HOME_LOUNGE
+            scene.isKidToyboxScene -> AmbientTrackKind.KID_TOYBOX
             else -> activeTrack
         }
         if (desiredTrack != activeTrack) {
             switchTrackTransport(desiredTrack)
-        } else if (currentScene == AmbientMusicScene.SILENT && scene.isHomeScene && currentPadGain <= 0.002f) {
+        } else if (currentScene == AmbientMusicScene.SILENT && (scene.isHomeScene || scene.isKidToyboxScene) && currentPadGain <= 0.002f) {
             loopFrameCursor = 0
             lastTriggeredStep = -1
         }
@@ -408,10 +420,10 @@ class WiiAmbientTrackDsp(
         loopFrameCursor = 0
         lastTriggeredStep = -1
         voices.forEach { it.active = false }
-        val initialChord = if (newTrack == AmbientTrackKind.HOME_LOUNGE) {
-            HOME_PAD_CHORDS[0]
-        } else {
-            WIZARD_PAD_CHORDS[0]
+        val initialChord = when (newTrack) {
+            AmbientTrackKind.HOME_LOUNGE -> HOME_PAD_CHORDS[0]
+            AmbientTrackKind.KID_TOYBOX -> KID_TOYBOX_PAD_CHORDS[0]
+            AmbientTrackKind.SETUP_WIZARD -> WIZARD_PAD_CHORDS[0]
         }
         for (c in 0 until 5) {
             padCurrentFreqs[c] = midiToHz(initialChord[c])
@@ -492,6 +504,21 @@ class WiiAmbientTrackDsp(
                 targetRippleGain = 0.12f
                 targetBassGain = 0.36f
                 targetWarmLayerGain = 0.0f
+            }
+            AmbientMusicScene.KID_TOYBOX_BROWSING -> {
+                // Cheerful 3DS-style sunny toybox marimba + celesta sparkle + bouncy bass
+                targetPadGain = 0.88f
+                targetSetupLeadGain = 0.96f
+                targetRippleGain = 0.90f
+                targetBassGain = 0.88f
+                targetWarmLayerGain = 0.72f
+            }
+            AmbientMusicScene.KID_TOYBOX_SOFT -> {
+                targetPadGain = 0.76f
+                targetSetupLeadGain = 0.38f
+                targetRippleGain = 0.30f
+                targetBassGain = 0.42f
+                targetWarmLayerGain = 0.15f
             }
         }
     }
@@ -594,26 +621,33 @@ class WiiAmbientTrackDsp(
                     }
                 }
             } else if (!isOutroCompleted && (currentScene != AmbientMusicScene.SILENT || currentPadGain > 0.01f || currentRippleGain > 0.01f)) {
-                val totalLoopFrames = if (activeTrack == AmbientTrackKind.HOME_LOUNGE) {
-                    HOME_LOOP_TOTAL_FRAMES
-                } else {
-                    WIZARD_LOOP_TOTAL_FRAMES
+                val totalLoopFrames = when (activeTrack) {
+                    AmbientTrackKind.HOME_LOUNGE -> HOME_LOOP_TOTAL_FRAMES
+                    AmbientTrackKind.KID_TOYBOX -> KID_LOOP_TOTAL_FRAMES
+                    AmbientTrackKind.SETUP_WIZARD -> WIZARD_LOOP_TOTAL_FRAMES
                 }
                 val step = loopFrameCursor / FRAMES_PER_SIXTEENTH
                 if (step != lastTriggeredStep) {
                     lastTriggeredStep = step
-                    if (activeTrack == AmbientTrackKind.HOME_LOUNGE) {
-                        triggerHomeLoopStep(step)
-                    } else {
-                        triggerWizardLoopStep(step)
+                    when (activeTrack) {
+                        AmbientTrackKind.HOME_LOUNGE -> triggerHomeLoopStep(step)
+                        AmbientTrackKind.KID_TOYBOX -> triggerKidToyboxLoopStep(step)
+                        AmbientTrackKind.SETUP_WIZARD -> triggerWizardLoopStep(step)
                     }
                 }
-                targetChord = if (activeTrack == AmbientTrackKind.HOME_LOUNGE) {
-                    val bar = (step / 16).coerceIn(0, 15)
-                    HOME_PAD_CHORDS[bar]
-                } else {
-                    val bar = (step / 16).coerceIn(0, 7)
-                    WIZARD_PAD_CHORDS[bar]
+                targetChord = when (activeTrack) {
+                    AmbientTrackKind.HOME_LOUNGE -> {
+                        val bar = (step / 16).coerceIn(0, 15)
+                        HOME_PAD_CHORDS[bar]
+                    }
+                    AmbientTrackKind.KID_TOYBOX -> {
+                        val bar = (step / 16).coerceIn(0, 7)
+                        KID_TOYBOX_PAD_CHORDS[bar]
+                    }
+                    AmbientTrackKind.SETUP_WIZARD -> {
+                        val bar = (step / 16).coerceIn(0, 7)
+                        WIZARD_PAD_CHORDS[bar]
+                    }
                 }
                 val posInBar = (loopFrameCursor % barFrames).toFloat() * invBarFrames
                 padEnvelope = 0.88f + 0.12f * fastSin01(posInBar * 0.5f)
@@ -1015,6 +1049,73 @@ class WiiAmbientTrackDsp(
     }
 
     /**
+     * Cheerful 3DS-style Toybox Groove for Kid OS (8 bars in sunny C major / F major):
+     * Playful staccato marimba melody, sparkling celesta bell accents on sunny phrase peaks,
+     * bouncy off-beat water-drop plucks, and happy root-fifth bass bounce.
+     */
+    private fun triggerKidToyboxLoopStep(step: Int) {
+        val clampedStep = step.coerceIn(0, KID_LOOP_SIXTEENTHS - 1)
+        val bar = (clampedStep / 16).coerceIn(0, 7)
+        val stepInBar = clampedStep % 16
+        val arpChord = KID_TOYBOX_ARP_VOICINGS[bar]
+
+        // 1. Playful 3DS-style Toybox Marimba Melody + Sparkling Celesta Bell Doubles
+        val leadMidi = KID_TOYBOX_MELODY[clampedStep]
+        if (leadMidi > 0) {
+            val leadPan = if ((stepInBar / 2) % 2 == 0) -0.14f else 0.14f
+            spawnVoice(
+                midi = leadMidi,
+                durationFrames = (sampleRate * 0.54f).toInt(),
+                velocity = if (stepInBar % 4 == 0) 0.62f else 0.54f,
+                pan = leadPan,
+                timbre = VoiceTimbre.SUBTLE_FELT_LEAD_MARIMBA
+            )
+            // Add delicate toybox celesta bell sparkle on phrase accents
+            if (stepInBar == 0 || stepInBar == 6 || stepInBar == 12) {
+                spawnVoice(
+                    midi = (leadMidi + 12).coerceAtMost(88),
+                    durationFrames = (sampleRate * 0.92f).toInt(),
+                    velocity = 0.34f,
+                    pan = -leadPan * 1.3f,
+                    timbre = VoiceTimbre.CELEBRATION_CHIME_SHIMMER
+                )
+            }
+        }
+
+        // 2. Bouncy Off-Beat Toybox Plucks (steps 2, 6, 10, 14)
+        if (stepInBar == 2 || stepInBar == 6 || stepInBar == 10 || stepInBar == 14) {
+            val chordToneIdx = (stepInBar / 4) % arpChord.size
+            val pan = ((chordToneIdx % 3) - 1) * 0.25f
+            spawnVoice(
+                midi = arpChord[chordToneIdx],
+                durationFrames = (sampleRate * 0.42f).toInt(),
+                velocity = if (leadMidi > 0) 0.26f else 0.38f,
+                pan = pan,
+                timbre = VoiceTimbre.WATER_DROP_PLUCK
+            )
+        }
+
+        // 3. Cheerful Two-Beat Toybox Root-Fifth Bounce Bass
+        val bassRoot = KID_TOYBOX_BASS_ROOTS[bar]
+        val bassFifth = KID_TOYBOX_BASS_FIFTHS[bar]
+        when (stepInBar) {
+            0 -> spawnVoice(bassRoot, (sampleRate * 0.50f).toInt(), 0.78f, 0f, VoiceTimbre.BOUNCY_BASS)
+            4 -> spawnVoice(bassFifth, (sampleRate * 0.42f).toInt(), 0.56f, 0f, VoiceTimbre.BOUNCY_BASS)
+            8 -> spawnVoice(bassRoot, (sampleRate * 0.48f).toInt(), 0.72f, 0f, VoiceTimbre.BOUNCY_BASS)
+            12 -> {
+                val walkNote = if (bar == 7) 55 else bassFifth
+                spawnVoice(walkNote, (sampleRate * 0.42f).toInt(), 0.58f, 0f, VoiceTimbre.BOUNCY_BASS)
+            }
+        }
+
+        // 4. Light Toy Shaker Brush on Off-Beats
+        if (stepInBar == 4 || stepInBar == 12) {
+            val pan = if (stepInBar == 4) -0.18f else 0.18f
+            spawnVoice(64, (sampleRate * 0.07f).toInt(), 0.42f, pan, VoiceTimbre.SOFT_BRUSH)
+        }
+    }
+
+    /**
      * Joyful, triumphant Setup-Complete celebration fanfare:
      * Rising cheerful felt-marimba arpeggio (`C4 -> D4 -> F4 -> G4 -> A4 -> C5/F5`) + happy bass
      * walkup (`Bb2 -> C3 -> F2`) blossoming into a bright open `Fmaj9` chord crowned by a cascading
@@ -1288,3 +1389,49 @@ private val HOME_BASS_FIFTHS = intArrayOf(
     48, 52, 53, 55, 48, 57, 48, 48,
     57, 52, 53, 55, 53, 57, 48, 48
 )
+
+// ── Track 3: 8-Bar Cheerful 3DS-Style Kid Toybox Groove in Sunny C Major ───────────────────────────
+
+private val KID_TOYBOX_MELODY = intArrayOf(
+    // Bar 1 (Cmaj9): E5 -> G5 -> C6 -> A5 -> G5
+    76, -1, 79, -1,  84, -1, 81, -1,  79, -1, -1, -1,  76, -1, -1, -1,
+    // Bar 2 (Am9): E5 -> G5 -> A5 -> E5
+    76, -1, 79, -1,  -1, -1, 81, -1,  -1, -1, 76, -1,  -1, -1, -1, -1,
+    // Bar 3 (Fmaj9): F5 -> A5 -> C6 -> A5
+    77, -1, 81, -1,  84, -1, 81, -1,  79, -1, 77, -1,  -1, -1, -1, -1,
+    // Bar 4 (G13sus4): D5 -> G5 -> B5 -> G5
+    74, -1, 79, -1,  -1, -1, 83, -1,  -1, -1, 79, -1,  -1, -1, -1, -1,
+    // Bar 5 (Cmaj9): E5 -> G5 -> C6 -> D6 -> C6
+    76, -1, 79, -1,  84, -1, 86, -1,  84, -1, -1, -1,  79, -1, -1, -1,
+    // Bar 6 (Fmaj9): A5 -> C6 -> A5 -> F5
+    81, -1, -1, -1,  84, -1, 81, -1,  -1, -1, 77, -1,  -1, -1, -1, -1,
+    // Bar 7 (Dm9 -> G13): F5 -> G5 -> A5 -> B5
+    77, -1, -1, -1,  79, -1, -1, -1,  81, -1, -1, -1,  83, -1, -1, -1,
+    // Bar 8 (Cmaj9): Sunny C6 resolution + cheerful breath
+    84, -1, -1, -1,  -1, -1, 79, -1,  76, -1, -1, -1,  -1, -1, -1, -1
+)
+
+private val KID_TOYBOX_PAD_CHORDS: Array<IntArray> = arrayOf(
+    intArrayOf(48, 55, 60, 64, 67), // Bar 1: Cmaj9
+    intArrayOf(57, 60, 64, 67, 71), // Bar 2: Am9
+    intArrayOf(53, 57, 60, 64, 67), // Bar 3: Fmaj9
+    intArrayOf(55, 60, 62, 65, 69), // Bar 4: G13sus4
+    intArrayOf(48, 55, 60, 64, 67), // Bar 5: Cmaj9
+    intArrayOf(53, 57, 60, 64, 69), // Bar 6: Fmaj6/9
+    intArrayOf(50, 57, 60, 65, 69), // Bar 7: Dm9/G13
+    intArrayOf(48, 55, 60, 64, 67)  // Bar 8: Cmaj9
+)
+
+private val KID_TOYBOX_ARP_VOICINGS: Array<IntArray> = arrayOf(
+    intArrayOf(64, 67, 72), // Bar 1: Cmaj
+    intArrayOf(64, 69, 72), // Bar 2: Am7
+    intArrayOf(65, 69, 72), // Bar 3: Fmaj
+    intArrayOf(65, 67, 71), // Bar 4: G7
+    intArrayOf(64, 67, 74), // Bar 5: Cadd9
+    intArrayOf(65, 69, 74), // Bar 6: F6/9
+    intArrayOf(65, 69, 71), // Bar 7: Dm7/G
+    intArrayOf(64, 67, 72)  // Bar 8: Cmaj
+)
+
+private val KID_TOYBOX_BASS_ROOTS = intArrayOf(48, 45, 53, 55, 48, 53, 50, 48)
+private val KID_TOYBOX_BASS_FIFTHS = intArrayOf(55, 52, 60, 62, 55, 60, 55, 55)

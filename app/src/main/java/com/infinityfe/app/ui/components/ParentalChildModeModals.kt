@@ -2,6 +2,7 @@ package com.infinityfe.app.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreTime
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
@@ -54,6 +56,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.prefs.hasChildProfile
+import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.display.ParentalPinModalRequest
@@ -516,18 +521,35 @@ fun ChildModeHandoffHostModal(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
+                                InfinityIconBadge(
+                                    icon = childProfileAvatarIcon(profile.resolvedIcon),
+                                    accent = pAccent,
+                                    isFocused = selectedProfileIdx == idx,
+                                    size = 38.dp,
+                                    iconSize = 20.dp
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = profile.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InfinityColors.TextPrimary
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = profile.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InfinityColors.TextPrimary
+                                        )
+                                        InfinityPillBadge(
+                                            text = profile.resolvedKidWorld.shortLabel,
+                                            accent = pAccent,
+                                            compact = true
+                                        )
+                                    }
                                     val limitLabel = if (profile.hasPlaytimeLimit) {
                                         "${profile.playtimeLimitMinutes}m screen time"
                                     } else {
@@ -618,8 +640,15 @@ fun ChildBatchAllowlistHostModal(
         enter = ConsoleMotion.backdropEnterTransition(),
         exit = ConsoleMotion.backdropExitTransition()
     ) {
-        BackHandler { viewModel.setActiveOverlayModal("child_handoff_modal") }
-        var profileIdx by remember { mutableIntStateOf(0) }
+        val dismissTarget = if (uiState.coordinator.activeSection == FrontendSection.SETTINGS) {
+            null
+        } else {
+            "child_handoff_modal"
+        }
+        BackHandler { viewModel.setActiveOverlayModal(dismissTarget) }
+        val initialProfile = uiState.coordinator.childAllowlistInitialProfileIndex
+            .coerceIn(0, (uiState.settings.childProfiles.size - 1).coerceAtLeast(0))
+        var profileIdx by remember(initialProfile) { mutableIntStateOf(initialProfile) }
         var tabIdx by remember { mutableIntStateOf(0) } // 0=Consoles, 1=Collections, 2=Games, 3=Android Apps
         var focusedItemIdx by remember { mutableIntStateOf(0) }
         val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
@@ -694,7 +723,7 @@ fun ChildBatchAllowlistHostModal(
                         }
                     }
                 }
-                ModalGamepadCommand.BACK -> viewModel.setActiveOverlayModal("child_handoff_modal")
+                ModalGamepadCommand.BACK -> viewModel.setActiveOverlayModal(dismissTarget)
                 else -> Unit
             }
         }
@@ -741,7 +770,7 @@ fun ChildBatchAllowlistHostModal(
                             )
                         }
                         InfinityCard(
-                            onClick = { viewModel.setActiveOverlayModal("child_handoff_modal") },
+                            onClick = { viewModel.setActiveOverlayModal(dismissTarget) },
                             cornerRadius = 10.dp,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp)
                         ) {
@@ -994,8 +1023,13 @@ fun ChildScreenTimeLockedHostOverlay(
         BackHandler {
             // Prevent child from backing out of screen-time lock without Parent PIN
         }
-        val profileName = uiState.settings.activeChildProfile?.name ?: "Child Mode"
-        val accent = InfinityColors.WizardCoral
+        val activeProfile = uiState.settings.activeChildProfile
+        val profileName = activeProfile?.name ?: "Child Mode"
+        val usesBedtimeKidTheme = activeProfile?.usesKidOsChrome == true
+        val starGold = Color(0xFFFBBF24)
+        val bedtimeNavyTop = Color(0xFF10193A)
+        val bedtimeNavyBot = Color(0xFF070C1F)
+        val accent = if (usesBedtimeKidTheme) starGold else InfinityColors.WizardCoral
         val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
         var focusedBtn by remember { mutableIntStateOf(0) } // 0 = +15m, 1 = +30m, 2 = Exit Child Mode
 
@@ -1023,47 +1057,118 @@ fun ChildScreenTimeLockedHostOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(InfinityColors.OledBlack.copy(alpha = 0.96f))
+                .background(
+                    if (usesBedtimeKidTheme) bedtimeNavyBot.copy(alpha = 0.97f)
+                    else InfinityColors.OledBlack.copy(alpha = 0.96f)
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {}
                 .padding(24.dp)
-                .testTag("child_screen_time_locked_overlay"),
+                .testTag(if (usesBedtimeKidTheme) "child_bedtime_star_locked_overlay" else "child_screen_time_locked_overlay"),
             contentAlignment = Alignment.Center
         ) {
+            if (usesBedtimeKidTheme) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                starGold.copy(alpha = 0.20f),
+                                Color(0xFF818CF8).copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.25f),
+                            radius = size.maxDimension * 0.55f
+                        ),
+                        radius = size.maxDimension * 0.55f,
+                        center = Offset(size.width * 0.5f, size.height * 0.25f)
+                    )
+                    val twinkleSpots = listOf(
+                        0.12f to 0.18f, 0.22f to 0.34f, 0.16f to 0.72f,
+                        0.84f to 0.20f, 0.76f to 0.36f, 0.88f to 0.70f,
+                        0.34f to 0.14f, 0.66f to 0.16f
+                    )
+                    twinkleSpots.forEachIndexed { idx, (rx, ry) ->
+                        val r = if (idx % 2 == 0) 6.dp.toPx() else 4.dp.toPx()
+                        drawFourPointSparkle(
+                            center = Offset(size.width * rx, size.height * ry),
+                            radius = r,
+                            color = starGold.copy(alpha = 0.42f)
+                        )
+                    }
+                }
+            }
+
             InfinityCard(
                 accent = accent,
-                containerColor = InfinityColors.ModalSurfaceTop,
-                containerBottomColor = InfinityColors.ModalSurfaceBottom,
-                contentPadding = PaddingValues(22.dp),
+                containerColor = if (usesBedtimeKidTheme) bedtimeNavyTop else InfinityColors.ModalSurfaceTop,
+                containerBottomColor = if (usesBedtimeKidTheme) bedtimeNavyBot else InfinityColors.ModalSurfaceBottom,
+                cornerRadius = if (usesBedtimeKidTheme) 28.dp else 18.dp,
+                contentPadding = PaddingValues(24.dp),
                 modifier = Modifier
-                    .widthIn(max = 520.dp)
+                    .widthIn(max = 540.dp)
                     .fillMaxWidth()
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    InfinityIconBadge(
-                        icon = Icons.Rounded.HourglassEmpty,
-                        accent = accent,
-                        isFocused = true,
-                        size = 52.dp,
-                        iconSize = 26.dp
-                    )
-                    Text(
-                        text = "SCREEN TIME IS UP",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary
-                    )
-                    Text(
-                        text = "$profileName's play timer has finished. Ask a parent to add more time or unlock the device.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextSecondary,
-                        textAlign = TextAlign.Center
-                    )
+                    if (usesBedtimeKidTheme) {
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(CircleShape)
+                                .background(starGold.copy(alpha = 0.18f))
+                                .border(2.5.dp, starGold.copy(alpha = 0.80f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NightsStay,
+                                contentDescription = "Bedtime Star Moon",
+                                tint = starGold,
+                                modifier = Modifier.size(38.dp)
+                            )
+                        }
+                        Text(
+                            text = "Great Playing, $profileName!",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Time for a Break — Your games are safely tucked in until next time.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color(0xFFCBD5E1),
+                            textAlign = TextAlign.Center
+                        )
+                        InfinityPillBadge(
+                            text = "ASK PARENT FOR PIN",
+                            accent = starGold,
+                            filled = false
+                        )
+                    } else {
+                        InfinityIconBadge(
+                            icon = Icons.Rounded.HourglassEmpty,
+                            accent = accent,
+                            isFocused = true,
+                            size = 52.dp,
+                            iconSize = 26.dp
+                        )
+                        Text(
+                            text = "SCREEN TIME IS UP",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary
+                        )
+                        Text(
+                            text = "$profileName's play timer has finished. Ask a parent to add more time or unlock the device.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InfinityColors.TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

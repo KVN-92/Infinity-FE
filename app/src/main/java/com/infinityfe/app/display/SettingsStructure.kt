@@ -229,6 +229,12 @@ enum class SettingsSubcategory(
         description = "Give each main page its own accent color, lock one color everywhere, or toggle cover art glow",
         searchKeywords = "theme colors neon violet coral gold cyan emerald look cover art glow dynamic backdrop ambient tint"
     ),
+    CHILD_AND_GUEST_MODE(
+        label = "Child & Guest Mode",
+        description = "Configure 3 kid-friendly profiles, selectable Kid OS Worlds, screen-time limits, Kids Stats, Parent PIN, and Guest Mode Lock",
+        searchKeywords = "child mode kids kid os world starry space candy arcade sunny toybox dino jungle parental pin lock screen time limit bonus reset safe volume brightness night dim approved games allowlist kids stats playtime chart sessions guest mode edit lock",
+        supportsScopeJump = true
+    ),
     SETUP_WIZARD_RESET(
         label = "Setup Guide",
         description = "Open the friendly 7-step setup guide again from the beginning anytime",
@@ -308,11 +314,12 @@ enum class SettingsCategory(
     ),
     CONTROLS(
         label = "Controls & Look",
-        description = "Button icon style, sound & music volume, vibration, thumbstick feel, page colors and cover glow, and setup guide",
+        description = "Button icon style, sound & music volume, vibration, thumbstick feel, page colors, Child & Guest Mode, and setup guide",
         subcategories = listOf(
             SettingsSubcategory.CONTROLLER_MAPPING,
             SettingsSubcategory.ANALOG_SENSITIVITY,
             SettingsSubcategory.APPEARANCE_AND_THEME,
+            SettingsSubcategory.CHILD_AND_GUEST_MODE,
             SettingsSubcategory.SETUP_WIZARD_RESET
         )
     ),

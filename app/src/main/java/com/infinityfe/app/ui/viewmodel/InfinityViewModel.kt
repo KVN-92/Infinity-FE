@@ -20,8 +20,10 @@ import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.CompanionTelemetryMetric
 import com.infinityfe.app.data.prefs.GameCompletionStatus
+import com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.data.prefs.hasChildProfile
 import com.infinityfe.app.data.prefs.toggleChildProfile
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.diagnostics.DiagnosticLogEntry
@@ -41,6 +43,7 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.RECENT_FOLDER_ID
@@ -84,6 +87,7 @@ import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.romm.RommUiState
 import com.infinityfe.app.scanner.ScanProgress
 import com.infinityfe.app.scraper.ScrapeProgress
+import com.infinityfe.app.session.ChildActivityLedger
 import com.infinityfe.app.session.PlaytimePolicy
 import com.infinityfe.app.storage.LibraryHealthReport
 import com.infinityfe.app.ui.components.ConnectionTestPhase
@@ -122,6 +126,7 @@ private data class ChildSandboxSnapshot(
     val rawGames: List<GameEntity> = emptyList(),
     val rawCollections: List<CollectionWithCount> = emptyList(),
     val rawAndroidApps: List<AndroidAppInfo> = emptyList(),
+    val childAllowlistSummaries: List<ChildAllowlistCountsSummary> = emptyList(),
     val effectiveSettings: AppSettings = AppSettings(),
     val effectivePlatforms: List<PlatformWithCount> = emptyList(),
     val effectiveGames: List<GameEntity> = emptyList(),
@@ -178,6 +183,7 @@ private data class PowerUiBundle(
     val detailMultiDiscSiblings: List<MultiDiscEntry> = emptyList(),
     val detailGameplayScreenshots: List<String> = emptyList(),
     val childPlaytimeStatus: ChildPlaytimeStatus? = null,
+    val childActivityLedger: ChildActivityLedger = ChildActivityLedger(),
     val libraryHealthReport: LibraryHealthReport? = null,
     val isAuditingLibraryHealth: Boolean = false,
     val isBusyStorageOperation: Boolean = false
@@ -247,6 +253,25 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         appsRepo.appsFlow
     ) { settings, rawPlatforms, rawGames, (rawCollections, crossRefs), rawApps ->
         val platformsById = rawPlatforms.associate { it.platform.id to it.platform }
+        val allowlistSummaries = (0 until MAX_CHILD_PROFILES).map { pIdx ->
+            val pAllowedPlatforms = ParentalChildSandboxEngine.resolveAllowedPlatformIds(pIdx, rawPlatforms)
+            val pAllowedCollections = ParentalChildSandboxEngine.resolveAllowedCollectionIds(pIdx, rawCollections)
+            val playableCount = ParentalChildSandboxEngine.filterGamesForChildProfile(
+                profileIndex = pIdx,
+                games = rawGames,
+                allowedPlatformIds = pAllowedPlatforms,
+                allowedCollectionIds = pAllowedCollections,
+                collectionCrossRefs = crossRefs
+            ).size
+            ChildAllowlistCountsSummary(
+                profileIndex = pIdx,
+                consolesCount = rawPlatforms.count { it.platform.childAllowedMask.hasChildProfile(pIdx) },
+                collectionsCount = rawCollections.count { it.collection.childAllowedMask.hasChildProfile(pIdx) },
+                individualGamesCount = rawGames.count { !it.isHidden && it.childAllowedMask.hasChildProfile(pIdx) },
+                androidAppsCount = rawApps.count { !it.isHidden && it.childAllowedMask.hasChildProfile(pIdx) },
+                totalPlayableGamesCount = playableCount
+            )
+        }
         if (settings.isChildModeActive) {
             val idx = settings.activeChildProfileIndex
             val allowedPlatformIds = ParentalChildSandboxEngine.resolveAllowedPlatformIds(idx, rawPlatforms)
@@ -285,6 +310,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 rawGames = rawGames,
                 rawCollections = rawCollections,
                 rawAndroidApps = rawApps,
+                childAllowlistSummaries = allowlistSummaries,
                 effectiveSettings = safeSettings,
                 effectivePlatforms = childPlatforms,
                 effectiveGames = childGames,
@@ -300,6 +326,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 rawGames = rawGames,
                 rawCollections = rawCollections,
                 rawAndroidApps = rawApps,
+                childAllowlistSummaries = allowlistSummaries,
                 effectiveSettings = settings,
                 effectivePlatforms = rawPlatforms,
                 effectiveGames = rawGames,
@@ -752,13 +779,20 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         Pair(siblings to shots, Triple(report, auditing, busy))
     }
 
+    private val childStatsAndTimerFlow = combine(
+        _childPlaytimeStatus,
+        container.childActivityStatsStore.ledgerFlow
+    ) { childTimer, childLedger ->
+        childTimer to childLedger
+    }
+
     private val powerUiFlow = combine(
         _biosReadinessByPlatform,
         matchedRaByGameIdFlow,
         _activeSessionRaDetail,
-        _childPlaytimeStatus,
+        childStatsAndTimerFlow,
         powerDetailAndHealthPairFlow
-    ) { bios, matchedRa, sessionRa, childTimer, detailAndHealth ->
+    ) { bios, matchedRa, sessionRa, (childTimer, childLedger), detailAndHealth ->
         val (detailPair, healthTriple) = detailAndHealth
         PowerUiBundle(
             biosReadinessByPlatform = bios,
@@ -767,6 +801,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             detailMultiDiscSiblings = detailPair.first,
             detailGameplayScreenshots = detailPair.second,
             childPlaytimeStatus = childTimer,
+            childActivityLedger = childLedger,
             libraryHealthReport = healthTriple.first,
             isAuditingLibraryHealth = healthTriple.second,
             isBusyStorageOperation = healthTriple.third
@@ -785,7 +820,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val filterCompletionStatus: GameCompletionStatus? = null,
         val sortOrder: GameSortOrder = GameSortOrder.TITLE_ASC,
         val recentFolderSortOverridden: Boolean = false,
-        val androidAppSortDescending: Boolean = false
+        val androidAppSortDescending: Boolean = false,
+        val usesKidOsChrome: Boolean = false,
+        val kidShelfTab: KidShelfTab = KidShelfTab.ALL_GAMES
     )
 
     private data class LibrarySelectionSlice(
@@ -823,23 +860,31 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val effectiveSelectedRomId: Int? = null
     )
 
-    private val libraryFilterSortSliceFlow: Flow<LibraryViewSlice> = coordinator.state
-        .map { coord ->
-            LibraryViewSlice(
-                activeSection = coord.activeSection,
-                localLibraryViewMode = coord.localLibraryViewMode,
-                openedConsoleId = coord.openedConsoleId,
-                highlightedConsoleId = coord.highlightedConsoleId,
-                selectedPlatformId = coord.selectedPlatformId,
-                searchQuery = coord.searchQuery,
-                filterOnlyFavorites = coord.filterOnlyFavorites,
-                filterRegion = coord.filterRegion,
-                filterCompletionStatus = coord.filterCompletionStatus,
-                sortOrder = coord.sortOrder,
-                recentFolderSortOverridden = coord.recentFolderSortOverridden,
-                androidAppSortDescending = coord.androidAppSortDescending
-            )
-        }
+    private val kidOsChromeActiveFlow: Flow<Boolean> = settingsRepo.settingsFlow
+        .map { it.activeChildProfile?.usesKidOsChrome == true }
+        .distinctUntilChanged()
+
+    private val libraryFilterSortSliceFlow: Flow<LibraryViewSlice> = combine(
+        coordinator.state,
+        kidOsChromeActiveFlow
+    ) { coord, usesKidChrome ->
+        LibraryViewSlice(
+            activeSection = coord.activeSection,
+            localLibraryViewMode = coord.localLibraryViewMode,
+            openedConsoleId = coord.openedConsoleId,
+            highlightedConsoleId = coord.highlightedConsoleId,
+            selectedPlatformId = coord.selectedPlatformId,
+            searchQuery = coord.searchQuery,
+            filterOnlyFavorites = coord.filterOnlyFavorites,
+            filterRegion = coord.filterRegion,
+            filterCompletionStatus = coord.filterCompletionStatus,
+            sortOrder = coord.sortOrder,
+            recentFolderSortOverridden = coord.recentFolderSortOverridden,
+            androidAppSortDescending = coord.androidAppSortDescending,
+            usesKidOsChrome = usesKidChrome,
+            kidShelfTab = coord.kidShelfTab
+        )
+    }
         .distinctUntilChanged()
 
     private val librarySelectionSliceFlow: Flow<LibrarySelectionSlice> = coordinator.state
@@ -916,31 +961,39 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
         val selectedPlatform = effectivePlatformId?.let { index.platformsById[it] }
 
-        val sectionGames = when (slice.activeSection) {
-            FrontendSection.LOCAL_LIBRARY -> when (slice.openedConsoleId) {
-                ALL_GAMES_FOLDER_ID -> allGames
-                FAVORITES_FOLDER_ID -> index.favoriteGames
-                RECENT_FOLDER_ID -> index.recentGames
-                CURRENTLY_PLAYING_FOLDER_ID -> index.currentlyPlayingGames
-                COLLECTIONS_FOLDER_ID -> collectionGames
-                null -> when (slice.localLibraryViewMode) {
-                    LocalLibraryViewMode.FAVORITES -> index.favoriteGames
-                    LocalLibraryViewMode.RECENT -> index.recentGames
-                    LocalLibraryViewMode.COLLECTIONS -> collectionGames
-                    LocalLibraryViewMode.CONSOLES -> {
-                        if (highlightedRomId == null) emptyList()
-                        else index.gamesByPlatform[highlightedRomId].orEmpty()
+        val sectionGames = if (slice.usesKidOsChrome) {
+            when (slice.kidShelfTab) {
+                KidShelfTab.FAVORITES -> index.favoriteGames
+                KidShelfTab.ALL_GAMES,
+                KidShelfTab.APPS -> allGames
+            }
+        } else {
+            when (slice.activeSection) {
+                FrontendSection.LOCAL_LIBRARY -> when (slice.openedConsoleId) {
+                    ALL_GAMES_FOLDER_ID -> allGames
+                    FAVORITES_FOLDER_ID -> index.favoriteGames
+                    RECENT_FOLDER_ID -> index.recentGames
+                    CURRENTLY_PLAYING_FOLDER_ID -> index.currentlyPlayingGames
+                    COLLECTIONS_FOLDER_ID -> collectionGames
+                    null -> when (slice.localLibraryViewMode) {
+                        LocalLibraryViewMode.FAVORITES -> index.favoriteGames
+                        LocalLibraryViewMode.RECENT -> index.recentGames
+                        LocalLibraryViewMode.COLLECTIONS -> collectionGames
+                        LocalLibraryViewMode.CONSOLES -> {
+                            if (highlightedRomId == null) emptyList()
+                            else index.gamesByPlatform[highlightedRomId].orEmpty()
+                        }
+                    }
+                    else -> {
+                        val targetRomId = openedRomId ?: highlightedRomId
+                        if (targetRomId == null) emptyList()
+                        else index.gamesByPlatform[targetRomId].orEmpty()
                     }
                 }
                 else -> {
-                    val targetRomId = openedRomId ?: highlightedRomId
-                    if (targetRomId == null) emptyList()
-                    else index.gamesByPlatform[targetRomId].orEmpty()
+                    if (effectivePlatformId == null) allGames
+                    else index.gamesByPlatform[effectivePlatformId].orEmpty()
                 }
-            }
-            else -> {
-                if (effectivePlatformId == null) allGames
-                else index.gamesByPlatform[effectivePlatformId].orEmpty()
             }
         }
 
@@ -975,10 +1028,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val isInRecentSmartView = slice.openedConsoleId == RECENT_FOLDER_ID ||
             slice.openedConsoleId == CURRENTLY_PLAYING_FOLDER_ID ||
             (slice.openedConsoleId == null && slice.localLibraryViewMode == LocalLibraryViewMode.RECENT)
-        val effectiveSortOrder = if (isInRecentSmartView && !slice.recentFolderSortOverridden) {
-            GameSortOrder.RECENTLY_PLAYED
-        } else {
-            slice.sortOrder
+        val effectiveSortOrder = when {
+            slice.usesKidOsChrome -> GameSortOrder.TITLE_ASC
+            isInRecentSmartView && !slice.recentFolderSortOverridden -> GameSortOrder.RECENTLY_PLAYED
+            else -> slice.sortOrder
         }
 
         val sorted = when (effectiveSortOrder) {
@@ -1282,6 +1335,8 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             detailMultiDiscSiblings = power.detailMultiDiscSiblings,
             detailGameplayScreenshots = power.detailGameplayScreenshots,
             childPlaytimeStatus = power.childPlaytimeStatus,
+            childAllowlistSummaries = snap.childAllowlistSummaries,
+            childActivityLedger = power.childActivityLedger,
             libraryHealthReport = power.libraryHealthReport,
             isAuditingLibraryHealth = power.isAuditingLibraryHealth,
             isBusyStorageOperation = power.isBusyStorageOperation,
@@ -1332,7 +1387,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             uiState
                 .map { state ->
                     val activeSection = state.coordinator.activeSection
-                    val onConsoleLevel1 = activeSection == FrontendSection.LOCAL_LIBRARY &&
+                    val childProfile = state.settings.activeChildProfile
+                    val usesKidChrome = childProfile?.usesKidOsChrome == true
+                    val onConsoleLevel1 = !usesKidChrome &&
+                        activeSection == FrontendSection.LOCAL_LIBRARY &&
                         state.coordinator.localLibraryViewMode == LocalLibraryViewMode.CONSOLES &&
                         state.coordinator.openedConsoleId == null
                     val artPath = when {
@@ -1340,18 +1398,27 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                         onConsoleLevel1 -> state.highlightedConsole?.previewCovers?.firstOrNull()
                         else -> state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
                     }
-                    Triple(activeSection, artPath, state.settings.dynamicAccentEnabled) to
+                    val accentKey = if (childProfile != null) {
+                        "CHILD:${childProfile.accentHex}:${childProfile.resolvedKidWorld.secondaryHex}"
+                    } else {
                         state.settings.fixedAccentHex
+                    }
+                    Triple(activeSection, artPath, state.settings.dynamicAccentEnabled) to accentKey
                 }
                 .distinctUntilChanged()
-                .collectLatest { (tuple, fixedHex) ->
+                .collectLatest { (tuple, accentKey) ->
                     val (activeSection, artPath, dynamicEnabled) = tuple
-                    val (primaryArgb, secondaryArgb) = if (InfinityColors.isPerPageAuto(fixedHex)) {
+                    val (primaryArgb, secondaryArgb) = if (accentKey.startsWith("CHILD:")) {
+                        val parts = accentKey.removePrefix("CHILD:").split(':')
+                        val pHex = parts.getOrNull(0).orEmpty().ifBlank { InfinityColors.DefaultAccentHex }
+                        val sHex = parts.getOrNull(1).orEmpty().ifBlank { pHex }
+                        DynamicPaletteExtractor.parseColorArgb(pHex) to DynamicPaletteExtractor.parseColorArgb(sHex)
+                    } else if (InfinityColors.isPerPageAuto(accentKey)) {
                         val palette = InfinityColors.sectionPalette(activeSection)
                         palette.primaryArgb to palette.secondaryArgb
                     } else {
-                        val customPrimary = DynamicPaletteExtractor.parseColorArgb(fixedHex)
-                        val customSecondary = InfinityColors.complementarySecondaryArgb(fixedHex)
+                        val customPrimary = DynamicPaletteExtractor.parseColorArgb(accentKey)
+                        val customSecondary = InfinityColors.complementarySecondaryArgb(accentKey)
                         customPrimary to customSecondary
                     }
                     if (activeSection != FrontendSection.LOCAL_LIBRARY || !dynamicEnabled) {
@@ -1928,8 +1995,35 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             container.playtimeSessionTracker.clearSession()
             if (PlaytimePolicy.isRecordable(completed.elapsedSeconds)) {
-                container.playtimeSessionTracker.recordDailyPlaytime(completed.elapsedSeconds)
-                libraryRepo.addPlaytime(completed.gameId, completed.elapsedSeconds)
+                if (completed.childProfileIndex in 0 until MAX_CHILD_PROFILES) {
+                    val pkg = completed.androidPackageName
+                    if (!pkg.isNullOrBlank()) {
+                        container.childActivityStatsStore.recordChildAndroidAppSession(
+                            profileIndex = completed.childProfileIndex,
+                            packageName = pkg,
+                            appLabel = completed.title,
+                            elapsedSeconds = completed.elapsedSeconds,
+                            startedAtEpochMs = completed.startedAtMs.takeIf { it > 0L }
+                                ?: (System.currentTimeMillis() - completed.elapsedSeconds * 1000L)
+                        )
+                    } else if (completed.gameId > 0L) {
+                        container.childActivityStatsStore.recordChildGameSession(
+                            profileIndex = completed.childProfileIndex,
+                            gameId = completed.gameId,
+                            title = completed.title,
+                            platformId = completed.platformId,
+                            platformName = completed.platformName,
+                            elapsedSeconds = completed.elapsedSeconds,
+                            startedAtEpochMs = completed.startedAtMs.takeIf { it > 0L }
+                                ?: (System.currentTimeMillis() - completed.elapsedSeconds * 1000L)
+                        )
+                    }
+                } else {
+                    container.playtimeSessionTracker.recordDailyPlaytime(completed.elapsedSeconds)
+                    if (completed.gameId > 0L) {
+                        libraryRepo.addPlaytime(completed.gameId, completed.elapsedSeconds)
+                    }
+                }
             }
         }
     }

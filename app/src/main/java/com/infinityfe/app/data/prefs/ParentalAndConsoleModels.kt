@@ -9,6 +9,112 @@ import java.security.SecureRandom
 
 const val MAX_CHILD_PROFILES = 3
 
+enum class ChildProfileIcon(val displayLabel: String) {
+    STAR("Star"),
+    ROCKET("Rocket"),
+    GAMEPAD("Gamepad"),
+    CROWN("Crown"),
+    ROBOT("Robot"),
+    SHIELD("Hero Shield");
+
+    fun next(): ChildProfileIcon {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): ChildProfileIcon {
+            if (raw.isNullOrBlank()) return STAR
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: STAR
+        }
+    }
+}
+
+enum class KidOsWorld(
+    val displayLabel: String,
+    val shortLabel: String,
+    val subtitle: String,
+    val baseBgHex: String,
+    val surfaceTopHex: String,
+    val surfaceBottomHex: String,
+    val primaryHex: String,
+    val secondaryHex: String,
+    val isKidThemed: Boolean = true
+) {
+    STARRY_SPACE(
+        displayLabel = "Starry Space",
+        shortLabel = "Space",
+        subtitle = "Cozy midnight cosmos with twinkling pastel stars and rocket glow",
+        baseBgHex = "#070B1E",
+        surfaceTopHex = "#131C3D",
+        surfaceBottomHex = "#0A1026",
+        primaryHex = "#38BDF8",
+        secondaryHex = "#A855F7"
+    ),
+    CANDY_ARCADE(
+        displayLabel = "Candy Arcade",
+        shortLabel = "Arcade",
+        subtitle = "Playful berry-plum arcade bubbles with bubblegum & cyan pops",
+        baseBgHex = "#12081F",
+        surfaceTopHex = "#24113A",
+        surfaceBottomHex = "#150A24",
+        primaryHex = "#FB7185",
+        secondaryHex = "#22D3EE"
+    ),
+    SUNNY_TOYBOX(
+        displayLabel = "Sunny Toybox",
+        shortLabel = "Toybox",
+        subtitle = "Warm twilight toy blocks with sunny gold, coral & mint accents",
+        baseBgHex = "#091426",
+        surfaceTopHex = "#162642",
+        surfaceBottomHex = "#0C172B",
+        primaryHex = "#FBBF24",
+        secondaryHex = "#34D399"
+    ),
+    DINO_JUNGLE(
+        displayLabel = "Dino Jungle",
+        shortLabel = "Jungle",
+        subtitle = "Lush emerald canopy with friendly firefly & golden amber sparkles",
+        baseBgHex = "#061814",
+        surfaceTopHex = "#0F2E26",
+        surfaceBottomHex = "#081D18",
+        primaryHex = "#10B981",
+        secondaryHex = "#FBBF24"
+    ),
+    CLASSIC_OS(
+        displayLabel = "Classic Dark OS",
+        shortLabel = "Classic OS",
+        subtitle = "Standard Infinity dark console look for older kids while keeping Child locks",
+        baseBgHex = "#040711",
+        surfaceTopHex = "#0A1124",
+        surfaceBottomHex = "#060B18",
+        primaryHex = "#22D3EE",
+        secondaryHex = "#A855F7",
+        isKidThemed = false
+    );
+
+    fun next(): KidOsWorld {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): KidOsWorld {
+            if (raw.isNullOrBlank()) return STARRY_SPACE
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: STARRY_SPACE
+        }
+    }
+}
+
+val CHILD_PROFILE_COLOR_SWATCHES: List<Pair<String, String>> = listOf(
+    "#22D3EE" to "Electric Cyan",
+    "#10B981" to "Mint Emerald",
+    "#FBBF24" to "Sunny Gold",
+    "#FB7185" to "Candy Coral",
+    "#A855F7" to "Cosmic Violet",
+    "#38BDF8" to "Sky Blue"
+)
+
 enum class GameCompletionStatus(
     val displayLabel: String,
     val shortBadge: String,
@@ -69,15 +175,29 @@ data class ChildProfileConfig(
     val index: Int,
     val name: String,
     val accentHex: String = "#22D3EE",
+    val iconKey: String = ChildProfileIcon.STAR.name,
+    val kidWorldKey: String = KidOsWorld.STARRY_SPACE.name,
     val playtimeLimitMinutes: Int = 0, // 0 = Unlimited
     val remainingSeconds: Long = 0L,
-    val maxVolumePercent: Int = 75 // 0 or 100 = Uncapped, 50..90 = Capped
+    val lastResetEpochDay: Long = 0L,
+    val maxVolumePercent: Int = 75, // 0 or 100 = Uncapped, 10..95 = Capped
+    val lockBrightnessSlider: Boolean = false,
+    val nightDimEnabled: Boolean = false
 ) {
     val hasPlaytimeLimit: Boolean
         get() = playtimeLimitMinutes > 0
 
     val hasVolumeCap: Boolean
         get() = maxVolumePercent in 10..95
+
+    val resolvedIcon: ChildProfileIcon
+        get() = ChildProfileIcon.fromRaw(iconKey)
+
+    val resolvedKidWorld: KidOsWorld
+        get() = KidOsWorld.fromRaw(kidWorldKey)
+
+    val usesKidOsChrome: Boolean
+        get() = resolvedKidWorld.isKidThemed
 }
 
 fun defaultChildProfiles(): List<ChildProfileConfig> = listOf(
@@ -85,6 +205,8 @@ fun defaultChildProfiles(): List<ChildProfileConfig> = listOf(
         index = 0,
         name = "Child 1",
         accentHex = "#22D3EE",
+        iconKey = ChildProfileIcon.STAR.name,
+        kidWorldKey = KidOsWorld.STARRY_SPACE.name,
         playtimeLimitMinutes = 45,
         remainingSeconds = 45L * 60L,
         maxVolumePercent = 70
@@ -92,7 +214,9 @@ fun defaultChildProfiles(): List<ChildProfileConfig> = listOf(
     ChildProfileConfig(
         index = 1,
         name = "Child 2",
-        accentHex = "#10B981",
+        accentHex = "#FB7185",
+        iconKey = ChildProfileIcon.ROCKET.name,
+        kidWorldKey = KidOsWorld.CANDY_ARCADE.name,
         playtimeLimitMinutes = 60,
         remainingSeconds = 60L * 60L,
         maxVolumePercent = 80
@@ -101,11 +225,53 @@ fun defaultChildProfiles(): List<ChildProfileConfig> = listOf(
         index = 2,
         name = "Child 3",
         accentHex = "#FBBF24",
+        iconKey = ChildProfileIcon.CROWN.name,
+        kidWorldKey = KidOsWorld.SUNNY_TOYBOX.name,
         playtimeLimitMinutes = 0,
         remainingSeconds = 0L,
         maxVolumePercent = 75
     )
 )
+
+/**
+ * Evaluates automatic daily midnight screen-time reset across all 3 Child Profiles.
+ * When [autoMidnightResetEnabled] is true and [currentEpochDay] advances past a profile's
+ * [ChildProfileConfig.lastResetEpochDay], replenishes `remainingSeconds` back to
+ * `playtimeLimitMinutes * 60L` and stamps `lastResetEpochDay = currentEpochDay`.
+ */
+fun applyMidnightPlaytimeResetIfNeeded(
+    profiles: List<ChildProfileConfig>,
+    autoMidnightResetEnabled: Boolean,
+    currentEpochDay: Long
+): Pair<List<ChildProfileConfig>, Boolean> {
+    if (!autoMidnightResetEnabled || currentEpochDay <= 0L) {
+        return profiles to false
+    }
+    var changed = false
+    val updated = profiles.map { profile ->
+        if (!profile.hasPlaytimeLimit) {
+            if (profile.lastResetEpochDay != currentEpochDay) {
+                changed = true
+                profile.copy(lastResetEpochDay = currentEpochDay)
+            } else {
+                profile
+            }
+        } else if (profile.lastResetEpochDay == 0L) {
+            // First initialization: stamp today without wiping already configured remaining time
+            changed = true
+            profile.copy(lastResetEpochDay = currentEpochDay)
+        } else if (currentEpochDay > profile.lastResetEpochDay) {
+            changed = true
+            profile.copy(
+                remainingSeconds = profile.playtimeLimitMinutes * 60L,
+                lastResetEpochDay = currentEpochDay
+            )
+        } else {
+            profile
+        }
+    }
+    return updated to changed
+}
 
 fun childProfileBit(profileIndex: Int): Int {
     if (profileIndex !in 0 until MAX_CHILD_PROFILES) return 0
@@ -154,15 +320,20 @@ fun normalizeChildProfiles(input: List<ChildProfileConfig>): List<ChildProfileCo
         val cleanRemaining = if (cleanLimit <= 0) {
             0L
         } else {
-            existing.remainingSeconds.coerceIn(0L, cleanLimit * 60L + 7200L)
+            existing.remainingSeconds.coerceIn(0L, cleanLimit * 60L + 10_800L)
         }
         existing.copy(
             index = idx,
             name = existing.name.trim().ifBlank { fallback.name }.take(24),
             accentHex = existing.accentHex.trim().ifBlank { fallback.accentHex },
+            iconKey = ChildProfileIcon.fromRaw(existing.iconKey).name,
+            kidWorldKey = KidOsWorld.fromRaw(existing.kidWorldKey).name,
             playtimeLimitMinutes = cleanLimit,
             remainingSeconds = cleanRemaining,
-            maxVolumePercent = existing.maxVolumePercent.coerceIn(0, 100)
+            lastResetEpochDay = existing.lastResetEpochDay.coerceAtLeast(0L),
+            maxVolumePercent = existing.maxVolumePercent.coerceIn(0, 100),
+            lockBrightnessSlider = existing.lockBrightnessSlider,
+            nightDimEnabled = existing.nightDimEnabled
         )
     }
 }

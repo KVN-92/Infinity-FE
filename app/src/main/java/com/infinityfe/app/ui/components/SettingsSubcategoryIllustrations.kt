@@ -66,6 +66,7 @@ internal data class SubArtPalette(
 internal fun subcategoryColorTriad(subcategory: SettingsSubcategory): Triple<Color, Color, Color> = when (subcategory) {
     SettingsSubcategory.ROMM_ACCOUNT -> Triple(Color(0xFFA855F7), Color(0xFF6366F1), Color(0xFFC084FC))
     SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT -> Triple(Color(0xFFFACC15), Color(0xFFFB923C), Color(0xFFFDE047))
+    SettingsSubcategory.CHILD_AND_GUEST_MODE -> Triple(Color(0xFF38BDF8), Color(0xFFA855F7), Color(0xFFFBBF24))
     else -> categoryColorTriad(SettingsCategory.parentOf(subcategory))
 }
 
@@ -173,6 +174,7 @@ fun SettingsSubcategoryIllustration(
             SettingsSubcategory.CONTROLLER_MAPPING -> drawControllerMappingArt(cx, cy, unit, p)
             SettingsSubcategory.ANALOG_SENSITIVITY -> drawAnalogSensitivityArt(cx, cy, unit, p)
             SettingsSubcategory.APPEARANCE_AND_THEME -> drawAppearanceThemeArt(cx, cy, unit, p)
+            SettingsSubcategory.CHILD_AND_GUEST_MODE -> drawChildAndGuestModeArt(cx, cy, unit, p)
             SettingsSubcategory.SETUP_WIZARD_RESET -> drawSetupWizardResetArt(cx, cy, unit, p)
             SettingsSubcategory.ABOUT_OVERVIEW -> drawAboutAppVersionArt(cx, cy, unit, p)
         }
@@ -1322,6 +1324,169 @@ internal fun DrawScope.drawSetupWizardResetArt(cx: Float, cy: Float, u: Float, p
 
     drawMiniSparkle(Offset(cx, cy), u * 0.22f, p.detailStroke(NaturalGoldTop), p.fillProgress)
     drawMiniSparkle(Offset(cx, cy), u * 0.11f, p.highlight, p.fillProgress)
+}
+
+internal fun DrawScope.drawChildAndGuestModeArt(cx: Float, cy: Float, u: Float, p: SubArtPalette) {
+    // 1. Protective Guardian Shield Crest (left-center)
+    val shCx = cx - u * 0.12f
+    val shTop = cy - u * 0.44f
+    val shW = u * 0.78f
+    val shH = u * 0.86f
+    val shieldPath = Path().apply {
+        moveTo(shCx, shTop)
+        lineTo(shCx + shW * 0.48f, shTop + shH * 0.15f)
+        lineTo(shCx + shW * 0.44f, shTop + shH * 0.54f)
+        cubicTo(
+            shCx + shW * 0.38f, shTop + shH * 0.78f,
+            shCx + shW * 0.16f, shTop + shH * 0.93f,
+            shCx, shTop + shH
+        )
+        cubicTo(
+            shCx - shW * 0.16f, shTop + shH * 0.93f,
+            shCx - shW * 0.38f, shTop + shH * 0.78f,
+            shCx - shW * 0.44f, shTop + shH * 0.54f
+        )
+        lineTo(shCx - shW * 0.48f, shTop + shH * 0.15f)
+        close()
+    }
+    drawPath(
+        path = shieldPath,
+        brush = Brush.verticalGradient(
+            colors = listOf(p.shellTop, p.altShellBottom),
+            startY = shTop,
+            endY = shTop + shH
+        )
+    )
+    drawPath(
+        path = shieldPath,
+        brush = Brush.linearGradient(listOf(p.highlight, p.primary, p.secondary)),
+        style = Stroke(width = p.strokePx * 1.35f, join = StrokeJoin.Round)
+    )
+
+    // 2. Mini Dual-Screen Clamshell Handheld nestled safely inside the Shield
+    val hhW = shW * 0.50f
+    val topScrH = shH * 0.22f
+    val botDeckH = shH * 0.24f
+    val hhLeft = shCx - hhW * 0.5f
+    val topScrY = shTop + shH * 0.24f
+    val botDeckY = topScrY + topScrH + u * 0.03f
+
+    // Top Screen lid
+    drawRoundRect(
+        brush = p.detailFillBrush(NaturalCyan, NaturalBlue),
+        topLeft = Offset(hhLeft, topScrY),
+        size = Size(hhW, topScrH),
+        cornerRadius = CornerRadius(u * 0.035f)
+    )
+    drawRoundRect(
+        color = p.highlight,
+        topLeft = Offset(hhLeft, topScrY),
+        size = Size(hhW, topScrH),
+        cornerRadius = CornerRadius(u * 0.035f),
+        style = Stroke(width = p.strokePx * 0.8f)
+    )
+    // Friendly gold star emblem on top screen
+    drawMiniSparkle(
+        center = Offset(shCx, topScrY + topScrH * 0.5f),
+        radius = u * 0.058f,
+        color = p.detailStroke(NaturalGoldTop),
+        fillProgress = p.fillProgress
+    )
+
+    // Bottom Clamshell Base (D-pad + Companion screen + colorful buttons)
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(p.tertiaryShellTop, p.shellBottom)),
+        topLeft = Offset(hhLeft - u * 0.015f, botDeckY),
+        size = Size(hhW + u * 0.03f, botDeckH),
+        cornerRadius = CornerRadius(u * 0.04f)
+    )
+    drawRoundRect(
+        color = p.primary,
+        topLeft = Offset(hhLeft - u * 0.015f, botDeckY),
+        size = Size(hhW + u * 0.03f, botDeckH),
+        cornerRadius = CornerRadius(u * 0.04f),
+        style = Stroke(width = p.strokePx * 0.78f)
+    )
+    val subScrW = hhW * 0.44f
+    val subScrH = botDeckH * 0.58f
+    drawRoundRect(
+        brush = p.detailFillBrush(NaturalViolet, NaturalBlue),
+        topLeft = Offset(shCx - subScrW * 0.5f, botDeckY + (botDeckH - subScrH) * 0.5f),
+        size = Size(subScrW, subScrH),
+        cornerRadius = CornerRadius(u * 0.02f)
+    )
+    drawCircle(
+        color = p.detailStroke(NaturalEmeraldTop),
+        radius = u * 0.022f,
+        center = Offset(hhLeft + hhW * 0.84f, botDeckY + botDeckH * 0.42f)
+    )
+    drawCircle(
+        color = p.detailStroke(NaturalRose),
+        radius = u * 0.022f,
+        center = Offset(hhLeft + hhW * 0.90f, botDeckY + botDeckH * 0.58f)
+    )
+
+    // 3. Overlapping 4-Dot Parent PIN Pad Card (bottom-right)
+    val padW = u * 0.46f
+    val padH = u * 0.52f
+    val padX = cx + u * 0.06f
+    val padY = cy - u * 0.04f
+    drawRoundRect(
+        color = Color.Black.copy(alpha = 0.50f),
+        topLeft = Offset(padX - u * 0.015f, padY + u * 0.025f),
+        size = Size(padW, padH),
+        cornerRadius = CornerRadius(u * 0.065f)
+    )
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(p.altShellTop, p.recess)),
+        topLeft = Offset(padX, padY),
+        size = Size(padW, padH),
+        cornerRadius = CornerRadius(u * 0.065f)
+    )
+    drawRoundRect(
+        brush = Brush.linearGradient(listOf(p.highlight, p.detailStroke(NaturalGoldMid), p.secondary)),
+        topLeft = Offset(padX, padY),
+        size = Size(padW, padH),
+        cornerRadius = CornerRadius(u * 0.065f),
+        style = Stroke(width = p.strokePx * 1.15f)
+    )
+
+    // Top 4 PIN Entry Dots inside recessed header pill
+    val pillMargin = u * 0.045f
+    val pillH = padH * 0.24f
+    drawRoundRect(
+        color = p.recess,
+        topLeft = Offset(padX + pillMargin, padY + pillMargin),
+        size = Size(padW - pillMargin * 2f, pillH),
+        cornerRadius = CornerRadius(pillH * 0.5f)
+    )
+    val dotSpan = padW - pillMargin * 3.1f
+    for (i in 0..3) {
+        val dx = padX + pillMargin * 1.55f + (dotSpan / 3f) * i
+        val dy = padY + pillMargin + pillH * 0.5f
+        val dotCol = if (i < 3) NaturalGoldTop else NaturalEmeraldTop
+        drawCircle(p.detailFillTop(dotCol), u * 0.024f, Offset(dx, dy))
+        drawCircle(p.detailStroke(dotCol), u * 0.024f, Offset(dx, dy), style = Stroke(p.strokePx * 0.5f))
+    }
+
+    // 3x2 tactile keypad buttons underneath the 4-dot PIN strip
+    val keyStartX = padX + padW * 0.22f
+    val keyStepX = padW * 0.28f
+    val keyStartY = padY + padH * 0.54f
+    val keyStepY = padH * 0.22f
+    for (r in 0..1) {
+        for (c in 0..2) {
+            val kx = keyStartX + c * keyStepX
+            val ky = keyStartY + r * keyStepY
+            drawRoundRect(
+                color = p.highlight.copy(alpha = 0.80f),
+                topLeft = Offset(kx - u * 0.032f, ky - u * 0.024f),
+                size = Size(u * 0.064f, u * 0.048f),
+                cornerRadius = CornerRadius(u * 0.015f)
+            )
+        }
+    }
+    drawMiniSparkle(Offset(cx + u * 0.44f, cy - u * 0.32f), u * 0.085f, p.detailStroke(NaturalGoldTop), p.fillProgress)
 }
 
 // ---------------------------------------------------------------------------

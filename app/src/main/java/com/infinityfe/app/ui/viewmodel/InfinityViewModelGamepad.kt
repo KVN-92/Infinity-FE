@@ -8,6 +8,8 @@ import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.DownloadsFilterTab
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
+import com.infinityfe.app.display.KidBrowseMode
+import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.display.ParentalPinPurpose
@@ -486,13 +488,13 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
     // 7. Global shortcuts available regardless of section
     when (action) {
         GamepadAction.PREV_SECTION -> {
-            if (cycleSection(-1) == ClampedStepOutcome.AT_BOUNDARY) {
+            if (state.settings.isChildModeActive || cycleSection(-1) == ClampedStepOutcome.AT_BOUNDARY) {
                 recordBoundaryBump()
             }
             return true
         }
         GamepadAction.NEXT_SECTION -> {
-            if (cycleSection(1) == ClampedStepOutcome.AT_BOUNDARY) {
+            if (state.settings.isChildModeActive || cycleSection(1) == ClampedStepOutcome.AT_BOUNDARY) {
                 recordBoundaryBump()
             }
             return true
@@ -649,6 +651,9 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
     state: InfinityUiState,
     action: GamepadAction
 ): Boolean {
+    if (state.settings.activeChildProfile?.usesKidOsChrome == true) {
+        return handleKidOsGamepad(state, action)
+    }
     val coord = state.coordinator
     val isAndroidFolderOpen = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
         parseCustomFolderId(coord.openedConsoleId) != null
@@ -1646,3 +1651,140 @@ internal fun findMatchingLocalGame(rom: RommRom, allGames: List<GameEntity>): Ga
                 (rom.platformSlug.isBlank() || g.platformId.equals(rom.platformSlug, ignoreCase = true)))
     }
 }
+
+private fun InfinityViewModel.handleKidOsGamepad(
+    state: InfinityUiState,
+    action: GamepadAction
+): Boolean {
+    val coord = state.coordinator
+    val tabs = availableKidShelfTabs()
+    val activeTab = if (coord.kidShelfTab in tabs) coord.kidShelfTab else KidShelfTab.ALL_GAMES
+
+    when (action) {
+        GamepadAction.PREV_PLATFORM -> {
+            stepKidShelfTabClamped(-1)
+            return true
+        }
+        GamepadAction.NEXT_PLATFORM -> {
+            stepKidShelfTabClamped(1)
+            return true
+        }
+        GamepadAction.CYCLE_SORT -> {
+            spinKidMysteryGame()
+            return true
+        }
+        GamepadAction.SEARCH -> {
+            if (activeTab != KidShelfTab.APPS && state.displayedGames.isNotEmpty()) {
+                toggleKidBrowseMode()
+            } else {
+                recordBoundaryBump()
+            }
+            return true
+        }
+        GamepadAction.BACK -> {
+            if (activeTab != KidShelfTab.ALL_GAMES) {
+                setKidShelfTab(KidShelfTab.ALL_GAMES)
+            } else {
+                recordBoundaryBump()
+            }
+            return true
+        }
+        else -> Unit
+    }
+
+    if (activeTab == KidShelfTab.APPS) {
+        val apps = state.androidApps.filter { !it.isHidden }
+        if (apps.isEmpty()) {
+            recordBoundaryBump()
+            return true
+        }
+        val curIdx = coord.kidSelectedAppIndex.coerceIn(0, apps.lastIndex)
+        return when (action) {
+            GamepadAction.LEFT -> {
+                if (curIdx > 0) coordinator.setKidSelectedAppIndex(curIdx - 1, apps.size)
+                else recordBoundaryBump()
+                true
+            }
+            GamepadAction.RIGHT -> {
+                if (curIdx < apps.lastIndex) coordinator.setKidSelectedAppIndex(curIdx + 1, apps.size)
+                else recordBoundaryBump()
+                true
+            }
+            GamepadAction.UP -> {
+                if (curIdx >= 4) coordinator.setKidSelectedAppIndex(curIdx - 4, apps.size)
+                else recordBoundaryBump()
+                true
+            }
+            GamepadAction.DOWN -> {
+                val target = curIdx + 4
+                if (target <= apps.lastIndex) coordinator.setKidSelectedAppIndex(target, apps.size)
+                else if (curIdx / 4 < apps.lastIndex / 4) coordinator.setKidSelectedAppIndex(apps.lastIndex, apps.size)
+                else recordBoundaryBump()
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                apps.getOrNull(curIdx)?.let { launchAndroidAppSmart(it.packageName) }
+                true
+            }
+            else -> true
+        }
+    }
+
+    // Game tabs: ALL_GAMES or FAVORITES
+    val games = state.displayedGames
+    if (games.isEmpty()) {
+        if (action == GamepadAction.LEFT || action == GamepadAction.RIGHT ||
+            action == GamepadAction.UP || action == GamepadAction.DOWN ||
+            action == GamepadAction.CONFIRM || action == GamepadAction.FAVORITE
+        ) {
+            recordBoundaryBump()
+        }
+        return true
+    }
+    val curIdx = games.indexOfFirst { it.id == state.selectedGame?.id }.coerceAtLeast(0)
+    return when (action) {
+        GamepadAction.LEFT -> {
+            if (curIdx > 0) coordinator.selectGame(games[curIdx - 1].id)
+            else recordBoundaryBump()
+            true
+        }
+        GamepadAction.RIGHT -> {
+            if (curIdx < games.lastIndex) coordinator.selectGame(games[curIdx + 1].id)
+            else recordBoundaryBump()
+            true
+        }
+        GamepadAction.UP -> {
+            if (coord.kidBrowseMode == KidBrowseMode.BIG_GRID_3X2 && curIdx >= 3) {
+                coordinator.selectGame(games[curIdx - 3].id)
+            } else {
+                recordBoundaryBump()
+            }
+            true
+        }
+        GamepadAction.DOWN -> {
+            if (coord.kidBrowseMode == KidBrowseMode.BIG_GRID_3X2) {
+                val target = curIdx + 3
+                if (target <= games.lastIndex) {
+                    coordinator.selectGame(games[target].id)
+                } else if (curIdx / 3 < games.lastIndex / 3) {
+                    coordinator.selectGame(games[games.lastIndex].id)
+                } else {
+                    recordBoundaryBump()
+                }
+            } else {
+                recordBoundaryBump()
+            }
+            true
+        }
+        GamepadAction.CONFIRM -> {
+            games.getOrNull(curIdx)?.let { launchGame(it) }
+            true
+        }
+        GamepadAction.FAVORITE -> {
+            games.getOrNull(curIdx)?.let { toggleFavorite(it.id) }
+            true
+        }
+        else -> true
+    }
+}
+

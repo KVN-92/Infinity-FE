@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Brightness6
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
@@ -160,33 +161,51 @@ fun CompanionQuickControlsAndMediaStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            // Brightness Slider
+            // Brightness Slider (locked with padlock badge when profile.lockBrightnessSlider == true)
+            val brightnessLocked = activeChildProfile?.lockBrightnessSlider == true
             Icon(
                 imageVector = Icons.Rounded.Brightness6,
-                contentDescription = "Brightness",
-                tint = InfinityColors.TrophyGold,
+                contentDescription = if (brightnessLocked) "Brightness Locked" else "Brightness",
+                tint = if (brightnessLocked) InfinityColors.TextMuted else InfinityColors.TrophyGold,
                 modifier = Modifier.size(16.dp)
             )
+            if (brightnessLocked) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Brightness Locked by Parent",
+                    tint = InfinityColors.Warning,
+                    modifier = Modifier
+                        .size(13.dp)
+                        .testTag("companion_brightness_locked_icon")
+                )
+            }
             Slider(
                 value = brightness,
+                enabled = !brightnessLocked,
                 onValueChange = { next ->
-                    val clamped = next.coerceIn(0.06f, 1f)
-                    brightness = clamped
-                    activity?.window?.let { win ->
-                        val lp = win.attributes
-                        lp.screenBrightness = clamped
-                        win.attributes = lp
+                    if (!brightnessLocked) {
+                        val clamped = next.coerceIn(0.06f, 1f)
+                        brightness = clamped
+                        activity?.window?.let { win ->
+                            val lp = win.attributes
+                            lp.screenBrightness = clamped
+                            win.attributes = lp
+                        }
                     }
                 },
                 valueRange = 0.06f..1f,
                 colors = SliderDefaults.colors(
                     thumbColor = InfinityColors.TrophyGold,
                     activeTrackColor = InfinityColors.TrophyGold,
-                    inactiveTrackColor = InfinityColors.TrackGraphite
+                    inactiveTrackColor = InfinityColors.TrackGraphite,
+                    disabledThumbColor = InfinityColors.TextMuted,
+                    disabledActiveTrackColor = InfinityColors.TextMuted.copy(alpha = 0.45f),
+                    disabledInactiveTrackColor = InfinityColors.TrackGraphite
                 ),
                 modifier = Modifier
                     .weight(1f)
                     .height(24.dp)
+                    .testTag("companion_brightness_slider")
             )
 
             // Safe Volume Slider (clamped in Child Mode)

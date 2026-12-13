@@ -5,6 +5,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -71,6 +72,7 @@ internal fun settingsSubcategoryIcon(subcategory: SettingsSubcategory): ImageVec
     SettingsSubcategory.CONTROLLER_MAPPING -> Icons.Rounded.Gamepad
     SettingsSubcategory.ANALOG_SENSITIVITY -> Icons.Rounded.Tune
     SettingsSubcategory.APPEARANCE_AND_THEME -> Icons.Rounded.Palette
+    SettingsSubcategory.CHILD_AND_GUEST_MODE -> Icons.Rounded.ChildCare
     SettingsSubcategory.SETUP_WIZARD_RESET -> Icons.Rounded.RestartAlt
 
     // About & Logs
@@ -165,6 +167,12 @@ internal fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityU
         SettingsSubcategory.CONTROLLER_MAPPING -> s.resolvedGlyphGeneration.shortLabel
         SettingsSubcategory.ANALOG_SENSITIVITY -> "${(s.analogDeadzone * 100).toInt()}% Buffer"
         SettingsSubcategory.APPEARANCE_AND_THEME -> presetName
+        SettingsSubcategory.CHILD_AND_GUEST_MODE -> when {
+            s.isChildModeActive -> "${s.activeChildProfile?.name ?: "Child"} Active"
+            s.guestModeLocked -> if (s.hasParentPin) "Guest Lock • PIN Ready" else "Guest Locked"
+            s.hasParentPin -> "PIN Ready • 3 Profiles"
+            else -> "3 Kid Profiles"
+        }
         SettingsSubcategory.SETUP_WIZARD_RESET -> "Steps 1–7"
 
         SettingsSubcategory.ABOUT_OVERVIEW -> "v${BuildConfig.VERSION_NAME} • ${uiState.diagnosticLogs.size} logs"

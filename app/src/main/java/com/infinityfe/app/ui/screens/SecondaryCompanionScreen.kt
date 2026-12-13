@@ -10,10 +10,13 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,16 +32,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -79,15 +87,20 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.domain.ParentalChildSandboxEngine
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.KidWorldCanvasBackdrop
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.blurredAmbientBackdropRequest
+import com.infinityfe.app.ui.components.childProfileAvatarIcon
+import com.infinityfe.app.ui.components.rememberAppIconBitmap
+import com.infinityfe.app.ui.components.rememberKidWorldPalette
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -140,7 +153,8 @@ fun SecondaryCompanionHost(
     onOpenLibraryStatsModal: () -> Unit = {},
     onResumeLastGame: () -> Unit = {},
     onOpenMatchedRaSet: (Int) -> Unit = {},
-    onRequestParentUnlockPin: () -> Unit = {}
+    onRequestParentUnlockPin: () -> Unit = {},
+    onSpinKidMysteryGame: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val context = LocalContext.current
@@ -150,9 +164,9 @@ fun SecondaryCompanionHost(
     val isChildMode = activeChildProfile != null
     val inActiveCompanion = activeSession != null && !coord.secondarySuppressedForSession
     val isCompanionBlackout = inActiveCompanion && coord.isCompanionBlackout
-    val isBottomDrawerVisible = coord.isAppDrawerOpen && !coord.appDrawerOnPrimaryTop && !isCompanionBlackout
+    val isBottomDrawerVisible = coord.isAppDrawerOpen && !coord.appDrawerOnPrimaryTop && !isCompanionBlackout && !isChildMode
     val isDualMode = uiState.settings.screenMode == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL
-    val dockEnabled = isDualMode && uiState.settings.bottomDockEnabled
+    val dockEnabled = isDualMode && uiState.settings.bottomDockEnabled && !isChildMode
     val autoHideDock = uiState.settings.autoHideBottomDock
     val dockAlwaysOnReserved = dockEnabled && !autoHideDock && !isCompanionBlackout
     val dockAutoHideOverlay = dockEnabled && autoHideDock && !isCompanionBlackout
@@ -323,6 +337,7 @@ fun SecondaryCompanionHost(
                             onResumeLastGame = onResumeLastGame,
                             onOpenMatchedRaSet = onOpenMatchedRaSet,
                             onRequestParentUnlockPin = onRequestParentUnlockPin,
+                            onSpinKidMysteryGame = onSpinKidMysteryGame,
                             rommNavigatorContent = rommNavigatorContent,
                             raNavigatorContent = raNavigatorContent,
                             downloadsNavigatorContent = downloadsNavigatorContent,
@@ -548,6 +563,7 @@ private fun SecondaryPageCompanionContent(
     onResumeLastGame: () -> Unit,
     onOpenMatchedRaSet: (Int) -> Unit,
     onRequestParentUnlockPin: () -> Unit,
+    onSpinKidMysteryGame: () -> Unit,
     rommNavigatorContent: (@Composable () -> Unit)?,
     raNavigatorContent: (@Composable () -> Unit)?,
     downloadsNavigatorContent: (@Composable () -> Unit)?,
@@ -564,6 +580,7 @@ private fun SecondaryPageCompanionContent(
             onToggleFavorite = onToggleFavorite,
             onLaunchAndroidApp = onLaunchAndroidApp,
             onRequestParentUnlockPin = onRequestParentUnlockPin,
+            onSpinKidMysteryGame = onSpinKidMysteryGame,
             modifier = modifier.fillMaxSize()
         )
         return
@@ -679,185 +696,422 @@ private fun KidCompanionDeck(
     onToggleFavorite: (Long) -> Unit,
     onLaunchAndroidApp: (AndroidAppInfo) -> Unit,
     onRequestParentUnlockPin: () -> Unit,
+    onSpinKidMysteryGame: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val childAccent = DynamicPaletteExtractor.parseColorSafe(childProfile.accentHex, InfinityColors.WizardCoral)
+    val usesKidWorld = childProfile.usesKidOsChrome
+    val palette = rememberKidWorldPalette(
+        world = childProfile.resolvedKidWorld,
+        profileAccentHex = childProfile.accentHex
+    )
+    val childAccent = palette.primaryAccent
     val coord = uiState.coordinator
-    val isAtConsoleCarousel = coord.openedConsoleId == null
-    val isAndroidFolder = coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID ||
-        parseCustomFolderId(coord.openedConsoleId) != null
-    val selectedGame = if (!isAtConsoleCarousel && !isAndroidFolder) uiState.selectedGame else null
-    val selectedApp = if (isAndroidFolder) {
-        uiState.currentAndroidFolderApps.firstOrNull { it.packageName == coord.selectedAndroidAppPackage }
-            ?: uiState.currentAndroidFolderApps.firstOrNull()
-    } else null
+    val approvedApps = remember(uiState.androidApps) {
+        uiState.androidApps.filter { !it.isHidden }
+    }
+    val selectedGame = when {
+        usesKidWorld && coord.kidShelfTab == KidShelfTab.APPS -> null
+        usesKidWorld -> uiState.selectedGame ?: uiState.displayedGames.firstOrNull()
+        coord.openedConsoleId == null -> null
+        coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID || parseCustomFolderId(coord.openedConsoleId) != null -> null
+        else -> uiState.selectedGame
+    }
+    val selectedApp = when {
+        usesKidWorld && coord.kidShelfTab == KidShelfTab.APPS -> {
+            approvedApps.getOrNull(coord.kidSelectedAppIndex) ?: approvedApps.firstOrNull()
+        }
+        !usesKidWorld && (coord.openedConsoleId == ANDROID_APPS_PLATFORM_ID || parseCustomFolderId(coord.openedConsoleId) != null) -> {
+            uiState.currentAndroidFolderApps.firstOrNull { it.packageName == coord.selectedAndroidAppPackage }
+                ?: uiState.currentAndroidFolderApps.firstOrNull()
+        }
+        else -> null
+    }
     val highlightedConsole = uiState.highlightedConsole
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .focusProperties { canFocus = false }
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-            .testTag("kid_companion_deck"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .testTag("kid_companion_deck")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            InfinityPillBadge(
-                text = "${childProfile.name.uppercase()} • ${uiState.childPlaytimeStatus?.formattedRemaining() ?: "CHILD MODE"}",
-                accent = childAccent,
-                filled = true
-            )
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.ObsidianElevated,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable { onRequestParentUnlockPin() }
-                    .testTag("kid_companion_parent_unlock")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Parent Unlock",
-                        tint = InfinityColors.TextSecondary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = "Parent PIN",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextSecondary
-                    )
-                }
-            }
+        if (usesKidWorld) {
+            KidWorldCanvasBackdrop(world = childProfile.resolvedKidWorld, palette = palette)
         }
 
-        CompanionQuickControlsAndMediaStrip(
-            activeChildProfile = childProfile,
-            showMediaButtons = false,
-            compact = true
-        )
-
-        InfinityCard(
-            accent = childAccent,
-            isSelected = true,
-            cornerRadius = 16.dp,
-            contentPadding = PaddingValues(14.dp),
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            when {
-                selectedGame != null -> {
-                    val isFav = selectedGame.isFavorite
+            // 1. Kid Profile Avatar + Time Remaining + Parent PIN Button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (usesKidWorld) palette.surfaceTop.copy(alpha = 0.92f) else InfinityColors.ObsidianElevated,
+                    border = BorderStroke(1.5.dp, childAccent.copy(alpha = 0.72f))
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val artReq = remember(context, selectedGame.coverArtPath, selectedGame.screenshotPath) {
-                            artworkImageRequest(context, selectedGame.coverArtPath ?: selectedGame.screenshotPath, 320, 420)
-                        }
-                        if (artReq != null) {
-                            AsyncImage(
-                                model = artReq,
-                                contentDescription = selectedGame.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .aspectRatio(0.75f)
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = selectedGame.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Icon(
+                            imageVector = childProfileAvatarIcon(childProfile.resolvedIcon),
+                            contentDescription = null,
+                            tint = childAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${childProfile.name} • ${uiState.childPlaytimeStatus?.formattedRemaining() ?: "Free Play"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = InfinityColors.ObsidianElevated.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable { onRequestParentUnlockPin() }
+                        .testTag("kid_companion_parent_unlock")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Parent Unlock",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Parent PIN",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextSecondary
+                        )
+                    }
+                }
+            }
+
+            // 2. Brightness (Lockable) + Safe Volume Strip
+            CompanionQuickControlsAndMediaStrip(
+                activeChildProfile = childProfile,
+                showMediaButtons = false,
+                compact = true
+            )
+
+            // 3. Giant Kid Play & Star Stage Card
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = if (usesKidWorld) palette.surfaceTop.copy(alpha = 0.90f) else InfinityColors.GlassSurfaceTop,
+                border = BorderStroke(2.dp, childAccent.copy(alpha = 0.62f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp)
+                ) {
+                    when {
+                        selectedGame != null -> {
+                            val isFav = selectedGame.isFavorite
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                ConsoleOsActionButton(
-                                    label = "PLAY",
-                                    leadingIcon = Icons.Rounded.PlayArrow,
-                                    accent = childAccent,
-                                    primary = true,
-                                    onClick = { onLaunchGame(selectedGame) },
-                                    modifier = Modifier.testTag("kid_companion_play_button")
+                                val artReq = remember(context, selectedGame.coverArtPath, selectedGame.screenshotPath) {
+                                    artworkImageRequest(context, selectedGame.coverArtPath ?: selectedGame.screenshotPath, 340, 440)
+                                }
+                                if (artReq != null) {
+                                    AsyncImage(
+                                        model = artReq,
+                                        contentDescription = selectedGame.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .aspectRatio(0.78f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .border(2.dp, childAccent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .aspectRatio(0.78f)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(childAccent.copy(alpha = 0.18f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SportsEsports,
+                                            contentDescription = null,
+                                            tint = childAccent,
+                                            modifier = Modifier.size(36.dp)
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = selectedGame.title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    // Giant Bouncy PLAY! Button
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = palette.playGreen,
+                                        border = BorderStroke(2.dp, Color.White.copy(alpha = 0.72f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .clickable { onLaunchGame(selectedGame) }
+                                            .testTag("kid_companion_play_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlayArrow,
+                                                contentDescription = null,
+                                                tint = Color(0xFF031910),
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = "PLAY!",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Black,
+                                                color = Color(0xFF031910)
+                                            )
+                                        }
+                                    }
+                                    // Giant Gold Star Favorite Toggle Button
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (isFav) palette.starGold else palette.surfaceBottom.copy(alpha = 0.85f),
+                                        border = BorderStroke(2.dp, palette.starGold),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable { onToggleFavorite(selectedGame.id) }
+                                            .testTag("kid_companion_favorite_button")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                                contentDescription = null,
+                                                tint = if (isFav) Color(0xFF1A1100) else palette.starGold,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isFav) "STARRED!" else "ADD STAR",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (isFav) Color(0xFF1A1100) else Color.White
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        selectedApp != null -> {
+                            val iconBitmap = rememberAppIconBitmap(selectedApp.packageName, selectedApp.icon)
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                if (iconBitmap != null) {
+                                    Image(
+                                        bitmap = iconBitmap,
+                                        contentDescription = selectedApp.label,
+                                        modifier = Modifier
+                                            .size(56.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                Text(
+                                    text = selectedApp.label,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                ConsoleOsActionButton(
-                                    label = if (isFav) "Favorited" else "Favorite",
-                                    leadingIcon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                    accent = InfinityColors.Danger,
-                                    primary = isFav,
-                                    onClick = { onToggleFavorite(selectedGame.id) },
-                                    modifier = Modifier.testTag("kid_companion_favorite_button")
+                                Spacer(Modifier.height(10.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = palette.playGreen,
+                                    border = BorderStroke(2.dp, Color.White.copy(alpha = 0.72f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .clickable { onLaunchAndroidApp(selectedApp) }
+                                        .testTag("kid_companion_open_app_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color(0xFF031910),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Text(
+                                            text = "OPEN APP!",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Black,
+                                            color = Color(0xFF031910)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        else -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = highlightedConsole?.displayName ?: "Pick a Game Above!",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
                                 )
+                                Spacer(Modifier.height(10.dp))
+                                if (!usesKidWorld && highlightedConsole != null) {
+                                    ConsoleOsActionButton(
+                                        label = "OPEN ${highlightedConsole.shortName}",
+                                        leadingIcon = Icons.Rounded.PlayArrow,
+                                        accent = childAccent,
+                                        primary = true,
+                                        onClick = { onOpenConsole(highlightedConsole.id) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                selectedApp != null -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = selectedApp.label,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InfinityColors.TextPrimary
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        ConsoleOsActionButton(
-                            label = "OPEN APP",
-                            leadingIcon = Icons.Rounded.PlayArrow,
-                            accent = childAccent,
-                            primary = true,
-                            onClick = { onLaunchAndroidApp(selectedApp) }
-                        )
+            }
+
+            // 4. Tappable Approved Kid App Bubbles + Mystery Spin Bubble (Kid OS Mode)
+            if (usesKidWorld && (approvedApps.isNotEmpty() || uiState.allGames.size > 1)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("kid_companion_bubbles_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (uiState.allGames.size > 1) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.starGold.copy(alpha = 0.22f),
+                            border = BorderStroke(1.5.dp, palette.starGold.copy(alpha = 0.80f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onSpinKidMysteryGame() }
+                                .testTag("kid_companion_mystery_bubble")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Casino,
+                                    contentDescription = "Mystery Game",
+                                    tint = palette.starGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Mystery!",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
-                }
-                else -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = highlightedConsole?.displayName ?: "Choose a Game Shelf",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InfinityColors.TextPrimary
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        if (highlightedConsole != null) {
-                            ConsoleOsActionButton(
-                                label = "OPEN ${highlightedConsole.shortName}",
-                                leadingIcon = Icons.Rounded.PlayArrow,
-                                accent = childAccent,
-                                primary = true,
-                                onClick = { onOpenConsole(highlightedConsole.id) }
-                            )
+
+                    approvedApps.take(8).forEach { app ->
+                        val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.surfaceTop.copy(alpha = 0.88f),
+                            border = BorderStroke(1.5.dp, palette.secondaryAccent.copy(alpha = 0.50f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onLaunchAndroidApp(app) }
+                                .testTag("kid_companion_app_bubble_${app.packageName}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (iconBitmap != null) {
+                                    Image(
+                                        bitmap = iconBitmap,
+                                        contentDescription = app.label,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Apps,
+                                        contentDescription = null,
+                                        tint = palette.secondaryAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

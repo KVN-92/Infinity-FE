@@ -31,6 +31,7 @@ import com.infinityfe.app.romm.RommClient
 import com.infinityfe.app.romm.RommRepository
 import com.infinityfe.app.scanner.RomScanner
 import com.infinityfe.app.scraper.MetadataScraperManager
+import com.infinityfe.app.session.ChildActivityStatsStore
 import com.infinityfe.app.session.PlaytimeSessionTracker
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +84,7 @@ class AppContainer(val appContext: Context) {
     val displayTopologyManager = DisplayTopologyManager(appContext)
     val dualScreenCoordinator = DualScreenCoordinator()
     val playtimeSessionTracker = PlaytimeSessionTracker(appContext)
+    val childActivityStatsStore = ChildActivityStatsStore(appContext)
     val deviceTelemetryMonitor = DeviceTelemetryMonitor(appContext)
     val homeLauncherManager = HomeLauncherManager(appContext)
     val systemPermissionsManager = SystemPermissionsManager(appContext, homeLauncherManager)
@@ -261,7 +263,34 @@ class AppContainer(val appContext: Context) {
             }
             val recovered = runCatching { playtimeSessionTracker.recoverOrphanedSession() }.getOrNull()
             if (recovered != null) {
-                runCatching { libraryRepository.addPlaytime(recovered.gameId, recovered.elapsedSeconds) }
+                if (recovered.childProfileIndex in 0 until com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES) {
+                    runCatching {
+                        val pkg = recovered.androidPackageName
+                        if (!pkg.isNullOrBlank()) {
+                            childActivityStatsStore.recordChildAndroidAppSession(
+                                profileIndex = recovered.childProfileIndex,
+                                packageName = pkg,
+                                appLabel = recovered.title,
+                                elapsedSeconds = recovered.elapsedSeconds,
+                                startedAtEpochMs = recovered.startedWallMs.takeIf { it > 0L }
+                                    ?: (System.currentTimeMillis() - recovered.elapsedSeconds * 1000L)
+                            )
+                        } else if (recovered.gameId > 0L) {
+                            childActivityStatsStore.recordChildGameSession(
+                                profileIndex = recovered.childProfileIndex,
+                                gameId = recovered.gameId,
+                                title = recovered.title,
+                                platformId = recovered.platformId,
+                                platformName = recovered.platformName,
+                                elapsedSeconds = recovered.elapsedSeconds,
+                                startedAtEpochMs = recovered.startedWallMs.takeIf { it > 0L }
+                                    ?: (System.currentTimeMillis() - recovered.elapsedSeconds * 1000L)
+                            )
+                        }
+                    }
+                } else if (recovered.gameId > 0L) {
+                    runCatching { libraryRepository.addPlaytime(recovered.gameId, recovered.elapsedSeconds) }
+                }
                 diagnosticsLogStore.info(
                     category = LogCategory.SYSTEM,
                     tag = "PlaytimeRecovery",

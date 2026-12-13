@@ -613,15 +613,22 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
                     )
                 )
             }
-            viewModelScope.launch {
-                libraryRepo.recordGameLaunch(game.id)
-                if (com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus) ==
-                    com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED
-                ) {
-                    libraryRepo.setGameCompletionStatus(
-                        gameId = game.id,
-                        status = com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING.name
-                    )
+            val activeChildIdx = if (state.settings.isChildModeActive) {
+                state.settings.activeChildProfileIndex
+            } else {
+                -1
+            }
+            if (activeChildIdx < 0) {
+                viewModelScope.launch {
+                    libraryRepo.recordGameLaunch(game.id)
+                    if (com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus) ==
+                        com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED
+                    ) {
+                        libraryRepo.setGameCompletionStatus(
+                            gameId = game.id,
+                            status = com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING.name
+                        )
+                    }
                 }
             }
             viewModelScope.launch(Dispatchers.IO) {
@@ -629,7 +636,9 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
                     gameId = game.id,
                     title = game.title,
                     platformId = platform.id,
-                    emulatorName = result.emulatorName
+                    emulatorName = result.emulatorName,
+                    platformName = platform.displayName,
+                    childProfileIndex = activeChildIdx
                 )
             }
             coordinator.startGameSession(
@@ -644,7 +653,8 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
                 emulatorUsesDualScreen = effectiveDualYield,
                 companionEnabled = state.settings.companionEnabled,
                 autoYieldDualScreenEmulators = effectiveAutoYield,
-                initialBlackout = state.settings.companionDimOled
+                initialBlackout = state.settings.companionDimOled,
+                childProfileIndex = activeChildIdx
             )
         }
         is LaunchResult.Failure -> {
@@ -726,11 +736,51 @@ internal fun InfinityViewModel.launchAndroidAppImpl(packageName: String, onBotto
     )
     if (launched) {
         InfinityAudioBridge.onGameLaunching()
+        val activeChildIdx = if (state.settings.isChildModeActive) {
+            state.settings.activeChildProfileIndex
+        } else {
+            -1
+        }
+        val appLabel = state.androidApps.firstOrNull { it.packageName == packageName }?.label
+            ?: state.rawUnfilteredAndroidApps.firstOrNull { it.packageName == packageName }?.label
+            ?: packageName
         if (!onBottomScreen) {
             container.onExternalGameLaunched()
-            coordinator.markExternalLaunchHandoff()
+            if (activeChildIdx >= 0) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    container.playtimeSessionTracker.startSession(
+                        gameId = -1L,
+                        title = appLabel,
+                        platformId = "android",
+                        emulatorName = appLabel,
+                        platformName = "Android App",
+                        childProfileIndex = activeChildIdx,
+                        androidPackageName = packageName
+                    )
+                }
+                coordinator.startGameSession(
+                    gameId = -1L,
+                    title = appLabel,
+                    platformId = "android",
+                    platformName = "Android App",
+                    coverArtPath = null,
+                    heroArtPath = null,
+                    notes = "",
+                    emulatorName = appLabel,
+                    emulatorUsesDualScreen = false,
+                    companionEnabled = state.settings.companionEnabled,
+                    autoYieldDualScreenEmulators = false,
+                    initialBlackout = state.settings.companionDimOled,
+                    childProfileIndex = activeChildIdx,
+                    androidPackageName = packageName
+                )
+            } else {
+                coordinator.markExternalLaunchHandoff()
+            }
         }
-        viewModelScope.launch { appsRepo.recordLaunch(packageName) }
+        if (activeChildIdx < 0) {
+            viewModelScope.launch { appsRepo.recordLaunch(packageName) }
+        }
     } else {
         coordinator.postStatus("Unable to launch $packageName")
     }

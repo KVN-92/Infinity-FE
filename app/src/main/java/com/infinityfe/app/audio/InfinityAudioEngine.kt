@@ -92,6 +92,7 @@ class InfinityAudioEngine(
         isSettingsHydrated = true
         latestSettings = settings
         uiSoundPlayer.setVolume(settings.uiSoundVolume)
+        uiSoundPlayer.setKidBubblyMode(settings.activeChildProfile?.usesKidOsChrome == true)
         syncMusicPlayer()
     }
 
@@ -118,11 +119,14 @@ class InfinityAudioEngine(
     private fun syncMusicPlayer() {
         val settings = latestSettings
         val coord = latestCoordinator
+        val kidOsActive = settings.activeChildProfile?.usesKidOsChrome == true
+        uiSoundPlayer.setKidBubblyMode(kidOsActive)
         val externalGameRunning = coord.activeSession != null && !anyActivityForeground
         val mutedByBlackout = coord.isAmoledBlackoutActive
         val soften = coord.shouldSoftenHomeMusicToWarmPads()
         val customFolder = settings.customMusicFolderPath.orEmpty()
-        val useCustomFolder = isSettingsHydrated &&
+        val useCustomFolder = !kidOsActive &&
+            isSettingsHydrated &&
             settings.onboardingComplete &&
             settings.homeMusicEnabled &&
             settings.homeMusicSource == com.infinityfe.app.data.prefs.HomeMusicSource.CUSTOM_FOLDER &&
@@ -137,7 +141,8 @@ class InfinityAudioEngine(
                 musicVolume = settings.musicVolume,
                 homeMusicEnabled = false,
                 softenHomeForOverlayOrSettings = soften,
-                externalGameRunning = externalGameRunning
+                externalGameRunning = externalGameRunning,
+                kidToyboxMode = false
             )
             customFolderMusicPlayer.updateState(
                 folderPath = customFolder,
@@ -160,7 +165,8 @@ class InfinityAudioEngine(
                 musicVolume = settings.musicVolume,
                 homeMusicEnabled = settings.homeMusicEnabled && !mutedByBlackout,
                 softenHomeForOverlayOrSettings = soften,
-                externalGameRunning = externalGameRunning
+                externalGameRunning = externalGameRunning,
+                kidToyboxMode = kidOsActive
             )
         }
     }

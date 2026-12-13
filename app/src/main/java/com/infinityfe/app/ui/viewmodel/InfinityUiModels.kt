@@ -167,6 +167,16 @@ fun buildAppQuickActions(
 }
 
 @Immutable
+data class ChildAllowlistCountsSummary(
+    val profileIndex: Int,
+    val consolesCount: Int = 0,
+    val collectionsCount: Int = 0,
+    val individualGamesCount: Int = 0,
+    val androidAppsCount: Int = 0,
+    val totalPlayableGamesCount: Int = 0
+)
+
+@Immutable
 data class InfinityUiState(
     val settings: AppSettings = AppSettings(),
     val topology: DisplayTopology = DisplayTopology(),
@@ -225,6 +235,8 @@ data class InfinityUiState(
     val detailMultiDiscSiblings: List<com.infinityfe.app.data.db.MultiDiscEntry> = emptyList(),
     val detailGameplayScreenshots: List<String> = emptyList(),
     val childPlaytimeStatus: com.infinityfe.app.domain.ChildPlaytimeStatus? = null,
+    val childAllowlistSummaries: List<ChildAllowlistCountsSummary> = emptyList(),
+    val childActivityLedger: com.infinityfe.app.session.ChildActivityLedger = com.infinityfe.app.session.ChildActivityLedger(),
     val libraryHealthReport: com.infinityfe.app.storage.LibraryHealthReport? = null,
     val isAuditingLibraryHealth: Boolean = false,
     val isBusyStorageOperation: Boolean = false,

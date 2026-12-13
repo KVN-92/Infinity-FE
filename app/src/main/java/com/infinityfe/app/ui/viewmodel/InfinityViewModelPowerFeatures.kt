@@ -10,12 +10,15 @@ import com.infinityfe.app.MainActivity
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.findMultiDiscSiblings
 import com.infinityfe.app.data.prefs.ChildProfileConfig
+import com.infinityfe.app.data.prefs.ChildProfileIcon
 import com.infinityfe.app.data.prefs.GameCompletionStatus
 import com.infinityfe.app.data.prefs.GameDisplayTarget
 import com.infinityfe.app.data.prefs.HomeMusicSource
+import com.infinityfe.app.data.prefs.KidOsWorld
 import com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES
 import com.infinityfe.app.data.prefs.ParentalPinHasher
 import com.infinityfe.app.data.prefs.PinVerifyOutcome
+import com.infinityfe.app.data.prefs.applyMidnightPlaytimeResetIfNeeded
 import com.infinityfe.app.data.prefs.encodeCsvPaths
 import com.infinityfe.app.data.prefs.parseCsvPaths
 import com.infinityfe.app.data.prefs.toggleChildProfile
@@ -23,6 +26,7 @@ import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.GameSortOrder
+import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.ParentalPinModalRequest
 import com.infinityfe.app.display.ParentalPinPurpose
 import com.infinityfe.app.display.PreLaunchPromptState
@@ -64,6 +68,20 @@ internal fun InfinityViewModel.initializePowerFeatureWatchers() {
             }
     }
 
+    // 1b. Evaluate automatic daily midnight screen-time reset on startup
+    viewModelScope.launch {
+        val snap = runCatching { settingsRepo.settingsFlow.first() }.getOrNull() ?: return@launch
+        val today = java.time.LocalDate.now().toEpochDay()
+        val (resetProfiles, changed) = applyMidnightPlaytimeResetIfNeeded(
+            profiles = snap.childProfiles,
+            autoMidnightResetEnabled = snap.childAutoMidnightResetEnabled,
+            currentEpochDay = today
+        )
+        if (changed) {
+            settingsRepo.setChildProfiles(resetProfiles)
+        }
+    }
+
     // 2. Child Mode 1s Playtime Timer + Safe Volume Cap Enforcer
     viewModelScope.launch {
         settingsRepo.settingsFlow
@@ -78,7 +96,17 @@ internal fun InfinityViewModel.initializePowerFeatureWatchers() {
                 var sixtySecToastShown = false
                 while (true) {
                     val latestSettings = uiState.value.settings
-                    val profile = latestSettings.activeChildProfile ?: break
+                    val todayEpochDay = java.time.LocalDate.now().toEpochDay()
+                    val (midnightProfiles, midnightChanged) = applyMidnightPlaytimeResetIfNeeded(
+                        profiles = latestSettings.childProfiles,
+                        autoMidnightResetEnabled = latestSettings.childAutoMidnightResetEnabled,
+                        currentEpochDay = todayEpochDay
+                    )
+                    if (midnightChanged) {
+                        settingsRepo.setChildProfiles(midnightProfiles)
+                    }
+                    val profile = (if (midnightChanged) midnightProfiles.getOrNull(activeIdx) else latestSettings.activeChildProfile)
+                        ?: break
                     val hasExternalSession = coordinator.state.value.activeSession != null
                     val isDeviceInUse = container.isMainActivityResumed() ||
                         container.isSecondaryActivityResumed() ||
@@ -1261,8 +1289,13 @@ fun InfinityViewModel.submitParentalPin(pin: String) {
                                 activateChildModeProfile(req.targetProfileIndex)
                             }
                             ParentalPinPurpose.EXIT_CHILD_MODE -> {
+                                val exitingProfile = uiState.value.settings.activeChildProfile
                                 settingsRepo.setActiveChildProfileIndex(-1)
                                 coordinator.setChildModeLocked(false)
+                                launchChildPortalOverlay(
+                                    enteringChildMode = false,
+                                    profile = exitingProfile
+                                )
                                 coordinator.postStatus("Exited Child Mode — Parent controls restored")
                             }
                             ParentalPinPurpose.EXTEND_TIME_LOCK -> {
@@ -1287,13 +1320,35 @@ fun InfinityViewModel.submitParentalPin(pin: String) {
                     PinVerifyOutcome.NoPinConfigured -> {
                         coordinator.setPinModalRequest(null)
                         if (req.purpose == ParentalPinPurpose.EXIT_CHILD_MODE) {
+                            val exitingProfile = uiState.value.settings.activeChildProfile
                             settingsRepo.setActiveChildProfileIndex(-1)
                             coordinator.setChildModeLocked(false)
+                            launchChildPortalOverlay(
+                                enteringChildMode = false,
+                                profile = exitingProfile
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+internal fun InfinityViewModel.launchChildPortalOverlay(
+    enteringChildMode: Boolean,
+    profile: ChildProfileConfig?
+) {
+    val nonce = coordinator.triggerChildPortalTransition(
+        enteringChildMode = enteringChildMode,
+        profileName = profile?.name ?: if (enteringChildMode) "Kid Mode" else "Parent Mode",
+        iconKey = profile?.iconKey ?: ChildProfileIcon.STAR.name,
+        accentHex = profile?.accentHex ?: "#22D3EE",
+        kidWorldKey = profile?.kidWorldKey ?: KidOsWorld.STARRY_SPACE.name
+    )
+    viewModelScope.launch {
+        delay(680L)
+        coordinator.clearChildPortalTransition(expectedNonce = nonce)
     }
 }
 
@@ -1314,15 +1369,14 @@ fun InfinityViewModel.activateChildModeProfile(profileIndex: Int) {
             return@launch
         }
         val profile = uiState.value.settings.childProfiles.getOrNull(safeIdx)
-        if (profile != null && profile.hasPlaytimeLimit) {
-            settingsRepo.updateChildProfile(safeIdx) {
-                it.copy(remainingSeconds = it.playtimeLimitMinutes * 60L)
-            }
-        }
         settingsRepo.setActiveChildProfileIndex(safeIdx)
         coordinator.setChildModeLocked(true)
         coordinator.setActiveOverlayModal(null)
         coordinator.resetConsoleNavigation()
+        launchChildPortalOverlay(
+            enteringChildMode = true,
+            profile = profile
+        )
         coordinator.postStatus("Child Mode Active: ${profile?.name ?: "Child ${safeIdx + 1}"}")
     }
 }
@@ -1434,9 +1488,122 @@ fun InfinityViewModel.openLibraryStatsModal() {
     coordinator.setActiveOverlayModal("library_stats_modal")
 }
 
-fun InfinityViewModel.openChildBatchAllowlistModal() {
+fun InfinityViewModel.selectChildSettingsTab(index: Int) {
+    coordinator.setSelectedChildSettingsTabIndex(index)
+}
+
+fun InfinityViewModel.stepChildSettingsTabClamped(delta: Int): Boolean {
+    return coordinator.stepSelectedChildSettingsTabClamped(delta) ==
+        com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED
+}
+
+fun InfinityViewModel.openChildBatchAllowlistModal(
+    initialProfileIndex: Int = coordinator.state.value.selectedChildSettingsTabIndex
+) {
     if (uiState.value.settings.isChildModeActive) return
+    coordinator.setChildAllowlistInitialProfileIndex(initialProfileIndex)
     coordinator.setActiveOverlayModal("child_batch_allowlist_modal")
+}
+
+fun InfinityViewModel.setChildAutoMidnightResetEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+        settingsRepo.setChildAutoMidnightResetEnabled(enabled)
+        coordinator.postStatus(
+            if (enabled) "Auto Midnight Screen-Time Reset ON"
+            else "Auto Midnight Screen-Time Reset OFF"
+        )
+    }
+}
+
+fun InfinityViewModel.resetChildProfileRemainingTimeNow(profileIndex: Int) {
+    if (profileIndex !in 0 until MAX_CHILD_PROFILES) return
+    val today = java.time.LocalDate.now().toEpochDay()
+    viewModelScope.launch {
+        settingsRepo.updateChildProfile(profileIndex) { cur ->
+            val replenished = if (cur.playtimeLimitMinutes > 0) cur.playtimeLimitMinutes * 60L else 0L
+            cur.copy(
+                remainingSeconds = replenished,
+                lastResetEpochDay = today
+            )
+        }
+        val profileName = uiState.value.settings.childProfiles.getOrNull(profileIndex)?.name ?: "Child ${profileIndex + 1}"
+        coordinator.postStatus("Reset today's screen time for $profileName")
+    }
+}
+
+fun InfinityViewModel.addChildProfileBonusMinutesNow(profileIndex: Int, extraMinutes: Int = 15) {
+    if (profileIndex !in 0 until MAX_CHILD_PROFILES) return
+    val addSecs = extraMinutes.coerceIn(5, 180) * 60L
+    viewModelScope.launch {
+        settingsRepo.updateChildProfile(profileIndex) { cur ->
+            val nextLimit = if (cur.playtimeLimitMinutes <= 0) extraMinutes else cur.playtimeLimitMinutes
+            cur.copy(
+                playtimeLimitMinutes = nextLimit,
+                remainingSeconds = cur.remainingSeconds.coerceAtLeast(0L) + addSecs
+            )
+        }
+        val profileName = uiState.value.settings.childProfiles.getOrNull(profileIndex)?.name ?: "Child ${profileIndex + 1}"
+        coordinator.postStatus("Added +${extraMinutes}m bonus time for $profileName")
+    }
+}
+
+fun InfinityViewModel.resetChildProfileActivityStats(profileIndex: Int) {
+    if (profileIndex !in 0 until MAX_CHILD_PROFILES) return
+    viewModelScope.launch(Dispatchers.IO) {
+        container.childActivityStatsStore.resetProfileStats(profileIndex)
+        val profileName = uiState.value.settings.childProfiles.getOrNull(profileIndex)?.name ?: "Child ${profileIndex + 1}"
+        coordinator.postStatus("Cleared play stats for $profileName")
+    }
+}
+
+fun InfinityViewModel.availableKidShelfTabs(): List<KidShelfTab> {
+    val state = uiState.value
+    val hasApps = state.androidApps.any { !it.isHidden }
+    return if (hasApps) {
+        listOf(KidShelfTab.ALL_GAMES, KidShelfTab.FAVORITES, KidShelfTab.APPS)
+    } else {
+        listOf(KidShelfTab.ALL_GAMES, KidShelfTab.FAVORITES)
+    }
+}
+
+fun InfinityViewModel.setKidShelfTab(tab: KidShelfTab) {
+    coordinator.setKidShelfTab(tab)
+}
+
+fun InfinityViewModel.stepKidShelfTabClamped(delta: Int): com.infinityfe.app.ui.input.ClampedStepOutcome {
+    val tabs = availableKidShelfTabs()
+    val (_, outcome) = coordinator.stepKidShelfTabClamped(tabs, delta)
+    if (outcome == com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY) {
+        recordBoundaryBump()
+    }
+    return outcome
+}
+
+fun InfinityViewModel.toggleKidBrowseMode() {
+    coordinator.toggleKidBrowseMode()
+}
+
+fun InfinityViewModel.selectKidAppIndex(index: Int, totalCount: Int) {
+    coordinator.setKidSelectedAppIndex(index, totalCount)
+}
+
+fun InfinityViewModel.spinKidMysteryGame() {
+    val state = uiState.value
+    val pool = state.allGames
+    if (pool.isEmpty()) {
+        coordinator.postStatus("Ask a parent to add games first!")
+        return
+    }
+    val currentId = state.selectedGame?.id
+    val candidates = if (pool.size > 1 && currentId != null) {
+        pool.filter { it.id != currentId }
+    } else {
+        pool
+    }
+    val picked = candidates[Random.nextInt(candidates.size)]
+    coordinator.setKidShelfTab(KidShelfTab.ALL_GAMES)
+    coordinator.selectGame(picked.id)
+    coordinator.triggerKidMysterySpin()
 }
 
 fun InfinityViewModel.requestParentPinToExitChildMode() {
