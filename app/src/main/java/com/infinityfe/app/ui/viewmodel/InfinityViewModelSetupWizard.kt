@@ -309,6 +309,40 @@ internal fun InfinityViewModel.handleWizardGamepadAction(
 ): Boolean {
     val wiz = state.coordinator.setupWizard
     val step = wiz.currentStep
+    if (wiz.isAdjustingSlider) {
+        return when (action) {
+            GamepadAction.SWAP_SCREENS -> {
+                toggleScreenSwap()
+                true
+            }
+            GamepadAction.LEFT,
+            GamepadAction.PREV_PLATFORM -> {
+                coordinator.stepWizardFocusedItem(-1)
+                true
+            }
+            GamepadAction.RIGHT,
+            GamepadAction.NEXT_PLATFORM -> {
+                coordinator.stepWizardFocusedItem(1)
+                true
+            }
+            GamepadAction.CONFIRM,
+            GamepadAction.BACK -> {
+                coordinator.setWizardAdjustingSlider(false)
+                true
+            }
+            GamepadAction.UP -> {
+                coordinator.setWizardAdjustingSlider(false)
+                coordinator.moveWizardGridFocus(deltaRow = -1, deltaCol = 0)
+                true
+            }
+            GamepadAction.DOWN -> {
+                coordinator.setWizardAdjustingSlider(false)
+                coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+                true
+            }
+            else -> true
+        }
+    }
     return when (action) {
         GamepadAction.SWAP_SCREENS -> {
             toggleScreenSwap()

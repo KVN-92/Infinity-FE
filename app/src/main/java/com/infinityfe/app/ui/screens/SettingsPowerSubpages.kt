@@ -136,6 +136,7 @@ internal fun SettingsLibraryHealthAndEsdeSection(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .settingsFullWidthSpan(focusableSlots = 0)
                 .focusProperties { canFocus = false }
         ) {
             Column(
@@ -191,6 +192,7 @@ internal fun SettingsLibraryHealthAndEsdeSection(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .settingsFullWidthSpan(focusableSlots = 0)
                     .focusProperties { canFocus = false }
                     .testTag("settings_health_report_card")
             ) {
@@ -458,6 +460,7 @@ internal fun SettingsBiosReadinessSection(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .settingsFullWidthSpan(focusableSlots = 0)
             .focusProperties { canFocus = false }
             .testTag("settings_bios_readiness_card")
     ) {
@@ -577,7 +580,7 @@ internal fun SettingsControllerShortcutsAndCustomMusicSection(
     glyphs: ButtonGlyphLabels
 ) {
     val fShortcuts = focusScope.item(
-        "ctrl_thor_shortcut_map", 35,
+        "ctrl_thor_shortcut_map", 65,
         meta = FocusedSettingsItemMeta(
             key = "ctrl_thor_shortcut_map",
             title = "AYN Thor Controller Shortcut Map",

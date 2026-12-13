@@ -99,6 +99,7 @@ internal fun WizardSoundAndControlsStep(
         0f
     }
     val selectedGlyphStyle = settings.buttonGlyphStyle
+    val isAdjustingSlider = wiz.isAdjustingSlider
 
     fun updateMusicVolume(target: Float, fromStep: Boolean = false) {
         val clamped = target.coerceIn(0f, 1f)
@@ -144,7 +145,7 @@ internal fun WizardSoundAndControlsStep(
         compact = compact,
         scrollable = false,
         footer = {
-            val (idxNext, focusNext) = scope.register("wiz_audio_continue", row = 4, col = 0) {
+            val (idxNext, focusNext) = scope.register("wiz_audio_continue", row = 5, col = 0) {
                 viewModel.advanceWizardStep()
             }
             val ctaAccent = wizardSmartContinueAccent(isEdited = isStepEdited, stepAccent = accent)
@@ -154,9 +155,13 @@ internal fun WizardSoundAndControlsStep(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Use [${glyphs.bumpers}] or drag sliders to test live sound & vibration",
+                    text = if (isAdjustingSlider) {
+                        "Adjusting slider — use ◀/▶ or [${glyphs.bumpers}], press [$glyphConfirm] when done"
+                    } else {
+                        "Press [$glyphConfirm] to adjust sliders with ◀/▶, or [${glyphs.bumpers}] to quick-step"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
-                    color = InfinityColors.TextSecondary,
+                    color = if (isAdjustingSlider) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -194,7 +199,7 @@ internal fun WizardSoundAndControlsStep(
                 .testTag("wizard_sound_controls_step"),
             horizontalArrangement = Arrangement.spacedBy(rowSpacing)
         ) {
-            // LEFT COLUMN: Background Music On/Off + 3 Interactive 0–100% Sliders
+            // LEFT COLUMN: Background Music On/Off + 3 Interactive 0–100% Sliders (col = 0)
             Column(
                 modifier = Modifier
                     .weight(1.12f)
@@ -240,10 +245,15 @@ internal fun WizardSoundAndControlsStep(
                     value = musicVolume,
                     accent = InfinityColors.WizardRose,
                     row = 1,
+                    isAdjusting = isAdjustingSlider,
+                    glyphConfirm = glyphConfirm,
+                    bumpersGlyph = glyphs.bumpers,
                     scope = scope,
                     compactWidth = compactWidth,
                     compact = compact,
                     onTouchInput = viewModel::onTouchInput,
+                    onToggleAdjust = { viewModel.setWizardAdjustingSlider(!isAdjustingSlider) },
+                    onSetAdjusting = { viewModel.setWizardAdjustingSlider(it) },
                     onValueChange = { next -> updateMusicVolume(next, fromStep = false) },
                     onStepDelta = { delta -> updateMusicVolume(musicVolume + delta * 0.10f, fromStep = true) },
                     modifier = Modifier
@@ -260,10 +270,15 @@ internal fun WizardSoundAndControlsStep(
                     value = uiSoundVolume,
                     accent = InfinityColors.NeonCyan,
                     row = 2,
+                    isAdjusting = isAdjustingSlider,
+                    glyphConfirm = glyphConfirm,
+                    bumpersGlyph = glyphs.bumpers,
                     scope = scope,
                     compactWidth = compactWidth,
                     compact = compact,
                     onTouchInput = viewModel::onTouchInput,
+                    onToggleAdjust = { viewModel.setWizardAdjustingSlider(!isAdjustingSlider) },
+                    onSetAdjusting = { viewModel.setWizardAdjustingSlider(it) },
                     onValueChange = { next -> updateUiSoundVolume(next, fromStep = false) },
                     onStepDelta = { delta -> updateUiSoundVolume(uiSoundVolume + delta * 0.10f, fromStep = true) },
                     modifier = Modifier
@@ -280,10 +295,15 @@ internal fun WizardSoundAndControlsStep(
                     value = hapticStrength,
                     accent = InfinityColors.CyberPurple,
                     row = 3,
+                    isAdjusting = isAdjustingSlider,
+                    glyphConfirm = glyphConfirm,
+                    bumpersGlyph = glyphs.bumpers,
                     scope = scope,
                     compactWidth = compactWidth,
                     compact = compact,
                     onTouchInput = viewModel::onTouchInput,
+                    onToggleAdjust = { viewModel.setWizardAdjustingSlider(!isAdjustingSlider) },
+                    onSetAdjusting = { viewModel.setWizardAdjustingSlider(it) },
                     onValueChange = { next -> updateHapticStrength(next, fromStep = false) },
                     onStepDelta = { delta -> updateHapticStrength(hapticStrength + delta * 0.10f, fromStep = true) },
                     modifier = Modifier
@@ -293,7 +313,7 @@ internal fun WizardSoundAndControlsStep(
                 )
             }
 
-            // RIGHT COLUMN: Button Glyph Styles (2×2 Visual Controller Cards)
+            // RIGHT COLUMN: Button Glyph Styles (2×2 Visual Controller Cards, cols = 1..2)
             InfinityCard(
                 isHighlighted = true,
                 accent = InfinityColors.NeonCyan,
@@ -370,7 +390,7 @@ internal fun WizardSoundAndControlsStep(
                             accent = Color(0xFF22C55E),
                             isSelected = selectedGlyphStyle == ButtonGlyphStyle.XBOX,
                             row = 0,
-                            col = 3,
+                            col = 1,
                             scope = scope,
                             compact = compact,
                             onTouchInput = viewModel::onTouchInput,
@@ -390,7 +410,7 @@ internal fun WizardSoundAndControlsStep(
                             accent = Color(0xFF60A5FA),
                             isSelected = selectedGlyphStyle == ButtonGlyphStyle.PLAYSTATION,
                             row = 0,
-                            col = 4,
+                            col = 2,
                             scope = scope,
                             compact = compact,
                             onTouchInput = viewModel::onTouchInput,
@@ -417,8 +437,8 @@ internal fun WizardSoundAndControlsStep(
                             subtitle = "BAYX Switch / SNES",
                             accent = Color(0xFFEF4444),
                             isSelected = selectedGlyphStyle == ButtonGlyphStyle.NINTENDO,
-                            row = 2,
-                            col = 3,
+                            row = 3,
+                            col = 1,
                             scope = scope,
                             compact = compact,
                             onTouchInput = viewModel::onTouchInput,
@@ -437,8 +457,8 @@ internal fun WizardSoundAndControlsStep(
                             subtitle = "Clean Monochrome Caps",
                             accent = InfinityColors.BrushedSilverMid,
                             isSelected = selectedGlyphStyle == ButtonGlyphStyle.GENERIC,
-                            row = 2,
-                            col = 4,
+                            row = 3,
+                            col = 2,
                             scope = scope,
                             compact = compact,
                             onTouchInput = viewModel::onTouchInput,
@@ -474,67 +494,79 @@ private fun WizardInteractiveLevelSliderCard(
     value: Float,
     accent: Color,
     row: Int,
+    isAdjusting: Boolean,
+    glyphConfirm: String,
+    bumpersGlyph: String,
     scope: WizardFocusScope,
     compactWidth: Boolean,
     compact: Boolean,
     onTouchInput: () -> Unit,
+    onToggleAdjust: () -> Unit,
+    onSetAdjusting: (Boolean) -> Unit,
     onValueChange: (Float) -> Unit,
     onStepDelta: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val pct = (value.coerceIn(0f, 1f) * 100f).roundToInt()
-    val (idxMinus, focusMinus) = scope.register(
-        key = "${keyPrefix}_minus",
+    val (idx, isFocused) = scope.register(
+        key = keyPrefix,
         row = row,
         col = 0,
         onStep = onStepDelta
     ) {
-        onStepDelta(-1)
+        onToggleAdjust()
     }
-    val (idxPlus, focusPlus) = scope.register(
-        key = "${keyPrefix}_plus",
-        row = row,
-        col = 1,
-        onStep = onStepDelta
-    ) {
-        onStepDelta(+1)
-    }
-    val anyFocused = focusMinus || focusPlus
+    val activeAdjust = isFocused && isAdjusting
+    val activeAccent = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent
+    val readoutText = if (pct == 0) "OFF" else "$pct%"
 
-    InfinityCard(
-        isHighlighted = anyFocused,
-        accent = accent,
-        cornerRadius = 14.dp,
-        containerColor = if (anyFocused) {
+    ConsoleFocusItem(
+        focusKey = "${keyPrefix}_card",
+        isSelected = isFocused,
+        isControllerMode = scope.isControllerMode,
+        accent = activeAccent,
+        shape = RoundedCornerShape(14.dp),
+        focusedScale = if (activeAdjust) 1.035f else 1.02f,
+        containerColor = InfinityColors.GlassSurfaceTop,
+        containerBottomColor = InfinityColors.GlassSurfaceBottom,
+        focusedContainerColor = if (activeAdjust) {
+            InfinityColors.semanticGlassTop(InfinityColors.ActiveSelectionPaleYellow, 0.28f)
+        } else {
             InfinityColors.semanticGlassTop(accent, 0.24f)
-        } else {
-            InfinityColors.GlassSurfaceTop
         },
-        containerBottomColor = if (anyFocused) {
+        focusedContainerBottomColor = if (activeAdjust) {
+            InfinityColors.semanticGlassBottom(accent, strength = 0.20f)
+        } else {
             InfinityColors.semanticGlassBottom(accent, strength = 0.16f)
-        } else {
-            InfinityColors.GlassSurfaceBottom
         },
-        restingBorderColor = if (anyFocused) accent.copy(alpha = 0.72f) else accent.copy(alpha = 0.30f),
-        contentPadding = PaddingValues(
-            horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
-            vertical = if (compact) 4.dp else 6.dp
-        ),
+        restingBorderColor = accent.copy(alpha = 0.30f),
+        bringIntoViewOnFocus = false,
+        onFocused = { scope.onSelectIndex(idx) },
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .focusProperties { canFocus = false }
+                .clickable {
+                    onTouchInput()
+                    scope.onSelectIndex(idx)
+                }
+                .padding(
+                    horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
+                    vertical = if (compact) 4.dp else 6.dp
+                ),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 InfinityIconBadge(
                     icon = icon,
-                    accent = if (pct > 0) accent else InfinityColors.TextMuted,
-                    isFocused = anyFocused,
+                    accent = if (pct > 0 || activeAdjust) activeAccent else InfinityColors.TextMuted,
+                    isFocused = isFocused,
                     size = if (compact) 24.dp else 28.dp,
                     iconSize = if (compact) 13.dp else 15.dp
                 )
@@ -559,18 +591,36 @@ private fun WizardInteractiveLevelSliderCard(
                             fontSize = if (compact) 9.5.sp else 10.sp,
                             lineHeight = if (compact) 11.5.sp else 12.5.sp
                         ),
-                        color = InfinityColors.TextSecondary,
+                        color = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.90f) else InfinityColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                InfinityPillBadge(
-                    text = if (pct == 0) "OFF" else "$pct%",
-                    accent = if (pct > 0) accent else InfinityColors.TextMuted,
-                    filled = anyFocused && pct > 0,
-                    compact = true,
-                    monospace = true
-                )
+                if (activeAdjust) {
+                    InfinityPillBadge(
+                        text = "◀ $readoutText ▶",
+                        accent = InfinityColors.ActiveSelectionPaleYellow,
+                        filled = true,
+                        compact = true,
+                        monospace = true
+                    )
+                } else {
+                    if (isFocused) {
+                        InfinityPillBadge(
+                            text = "$glyphConfirm Adjust • $bumpersGlyph",
+                            accent = accent,
+                            filled = false,
+                            compact = true
+                        )
+                    }
+                    InfinityPillBadge(
+                        text = readoutText,
+                        accent = if (pct > 0) accent else InfinityColors.TextMuted,
+                        filled = isFocused && pct > 0,
+                        compact = true,
+                        monospace = true
+                    )
+                }
             }
 
             Row(
@@ -578,31 +628,32 @@ private fun WizardInteractiveLevelSliderCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                ConsoleFocusItem(
-                    focusKey = "${keyPrefix}_dec_btn",
-                    isSelected = focusMinus,
-                    isControllerMode = scope.isControllerMode,
-                    accent = accent,
+                Surface(
                     shape = RoundedCornerShape(8.dp),
-                    focusedScale = 1.08f,
-                    bringIntoViewOnFocus = false,
-                    onFocused = { scope.onSelectIndex(idxMinus) }
+                    color = if (activeAdjust) {
+                        InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.22f)
+                    } else {
+                        InfinityColors.ObsidianElevated.copy(alpha = 0.72f)
+                    },
+                    border = BorderStroke(
+                        width = if (activeAdjust) 1.4.dp else 1.dp,
+                        color = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent.copy(alpha = 0.42f)
+                    ),
+                    modifier = Modifier
+                        .size(if (compact) 26.dp else 30.dp)
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            onTouchInput()
+                            scope.onSelectIndex(idx)
+                            onSetAdjusting(false)
+                            onStepDelta(-1)
+                        }
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(if (compact) 26.dp else 30.dp)
-                            .focusProperties { canFocus = false }
-                            .clickable {
-                                onTouchInput()
-                                scope.onSelectIndex(idxMinus)
-                                onStepDelta(-1)
-                            }
-                    ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = Icons.Rounded.Remove,
                             contentDescription = "Decrease $title",
-                            tint = if (focusMinus) InfinityColors.TextPrimary else accent,
+                            tint = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -612,12 +663,14 @@ private fun WizardInteractiveLevelSliderCard(
                     value = value.coerceIn(0f, 1f),
                     onValueChange = { next ->
                         onTouchInput()
+                        scope.onSelectIndex(idx)
+                        onSetAdjusting(false)
                         onValueChange(next)
                     },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = accent,
+                        thumbColor = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else Color.White,
+                        activeTrackColor = activeAccent,
                         inactiveTrackColor = InfinityColors.ObsidianElevated
                     ),
                     modifier = Modifier
@@ -626,31 +679,32 @@ private fun WizardInteractiveLevelSliderCard(
                         .focusProperties { canFocus = false }
                 )
 
-                ConsoleFocusItem(
-                    focusKey = "${keyPrefix}_inc_btn",
-                    isSelected = focusPlus,
-                    isControllerMode = scope.isControllerMode,
-                    accent = accent,
+                Surface(
                     shape = RoundedCornerShape(8.dp),
-                    focusedScale = 1.08f,
-                    bringIntoViewOnFocus = false,
-                    onFocused = { scope.onSelectIndex(idxPlus) }
+                    color = if (activeAdjust) {
+                        InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.22f)
+                    } else {
+                        InfinityColors.ObsidianElevated.copy(alpha = 0.72f)
+                    },
+                    border = BorderStroke(
+                        width = if (activeAdjust) 1.4.dp else 1.dp,
+                        color = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent.copy(alpha = 0.42f)
+                    ),
+                    modifier = Modifier
+                        .size(if (compact) 26.dp else 30.dp)
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            onTouchInput()
+                            scope.onSelectIndex(idx)
+                            onSetAdjusting(false)
+                            onStepDelta(+1)
+                        }
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(if (compact) 26.dp else 30.dp)
-                            .focusProperties { canFocus = false }
-                            .clickable {
-                                onTouchInput()
-                                scope.onSelectIndex(idxPlus)
-                                onStepDelta(+1)
-                            }
-                    ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Increase $title",
-                            tint = if (focusPlus) InfinityColors.TextPrimary else accent,
+                            tint = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent,
                             modifier = Modifier.size(15.dp)
                         )
                     }

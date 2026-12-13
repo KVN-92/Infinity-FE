@@ -1225,6 +1225,7 @@ fun ConsoleStepperRow(
                 }
             }
 
+            val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
             if (isAdjusting) {
                 ConsoleActionBadge(
                     text = "◄ ► • $confirmGlyph Done",
@@ -1233,7 +1234,7 @@ fun ConsoleStepperRow(
                 )
             } else if (isFocused && isTwoColumn) {
                 ConsoleActionBadge(
-                    text = "$confirmGlyph Adjust",
+                    text = "$confirmGlyph Adjust • ${glyphs.bumpers}",
                     accent = accent,
                     solid = false
                 )
@@ -1424,6 +1425,7 @@ fun ConsoleSliderRow(
                 }
             }
 
+            val sliderGlyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
             if (isAdjusting) {
                 ConsoleActionBadge(
                     text = "◄ ► • $resolvedConfirmGlyph Done",
@@ -1432,7 +1434,7 @@ fun ConsoleSliderRow(
                 )
             } else if (isFocused) {
                 ConsoleActionBadge(
-                    text = if (isTwoColumn) "$resolvedConfirmGlyph Adjust" else "$resolvedConfirmGlyph ${if (isMuted) "Unmute" else "Mute"}",
+                    text = if (isTwoColumn) "$resolvedConfirmGlyph / ${sliderGlyphs.bumpers}" else "$resolvedConfirmGlyph ${if (isMuted) "Unmute" else "Mute"}",
                     accent = accent,
                     solid = false
                 )
@@ -1553,7 +1555,7 @@ fun ConsoleSliderRow(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = "Increase $title",
-                            tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                            tint = if (isAdjusting) InfinityColors.ActiveSelectionPaleYellow else if (isFocused) accent else InfinityColors.TextSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1781,6 +1783,7 @@ fun ControllerTextFieldRow(
 
     Box(
         modifier = modifier
+            .settingsFocusableTileFallback()
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
                 ActiveTextFieldBoundsRegistry.updateBounds(fieldId, coords.boundsInWindow())

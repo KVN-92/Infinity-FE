@@ -1379,13 +1379,17 @@ class DualScreenCoordinator(
                     }
                     nextIdx = match?.key ?: currentIdx
                 } else if (deltaRow != 0) {
-                    val existingRows = positions.values.map { it.first }.distinct().sorted()
-                    val curRowIndex = existingRows.indexOf(curRow)
+                    val rowsPool = if (current.settingsGridAllowCrossRowColumnJump && curRow > 0 && deltaRow > 0) {
+                        positions.values.filter { it.second == curCol }.map { it.first }.distinct().sorted()
+                    } else {
+                        positions.values.map { it.first }.distinct().sorted()
+                    }
+                    val curRowIndex = rowsPool.indexOf(curRow)
                     val targetRow = when {
-                        deltaRow > 0 && curRowIndex >= 0 && curRowIndex < existingRows.size - 1 ->
-                            existingRows[curRowIndex + 1]
+                        deltaRow > 0 && curRowIndex >= 0 && curRowIndex < rowsPool.size - 1 ->
+                            rowsPool[curRowIndex + 1]
                         deltaRow < 0 && curRowIndex > 0 ->
-                            existingRows[curRowIndex - 1]
+                            rowsPool[curRowIndex - 1]
                         else -> null
                     }
                     if (targetRow != null) {
@@ -2091,6 +2095,8 @@ class DualScreenCoordinator(
                     focusedIndex = 0,
                     itemCount = 1,
                     gridPositions = null,
+                    allowCrossRowColumnJump = false,
+                    isAdjustingSlider = false,
                     editingPlatformId = null,
                     editingOnlineService = null
                 )
@@ -2098,13 +2104,18 @@ class DualScreenCoordinator(
         }
     }
 
-    fun setWizardLayout(itemCount: Int, gridPositions: Map<Int, Pair<Int, Int>>?) {
+    fun setWizardLayout(
+        itemCount: Int,
+        gridPositions: Map<Int, Pair<Int, Int>>?,
+        allowCrossRowColumnJump: Boolean = false
+    ) {
         val safeCount = itemCount.coerceAtLeast(1)
         _state.update { current ->
             val clampedIdx = current.setupWizard.focusedIndex.coerceIn(0, safeCount - 1)
             if (current.setupWizard.itemCount == safeCount &&
                 current.setupWizard.focusedIndex == clampedIdx &&
-                current.setupWizard.gridPositions == gridPositions
+                current.setupWizard.gridPositions == gridPositions &&
+                current.setupWizard.allowCrossRowColumnJump == allowCrossRowColumnJump
             ) {
                 current
             } else {
@@ -2112,7 +2123,13 @@ class DualScreenCoordinator(
                     setupWizard = current.setupWizard.copy(
                         itemCount = safeCount,
                         focusedIndex = clampedIdx,
-                        gridPositions = gridPositions
+                        gridPositions = gridPositions,
+                        allowCrossRowColumnJump = allowCrossRowColumnJump,
+                        isAdjustingSlider = if (clampedIdx != current.setupWizard.focusedIndex) {
+                            false
+                        } else {
+                            current.setupWizard.isAdjustingSlider
+                        }
                     )
                 )
             }
@@ -2124,7 +2141,19 @@ class DualScreenCoordinator(
             val safeCount = current.setupWizard.itemCount.coerceAtLeast(1)
             val clamped = index.coerceIn(0, safeCount - 1)
             if (current.setupWizard.focusedIndex == clamped) current
-            else current.copy(setupWizard = current.setupWizard.copy(focusedIndex = clamped))
+            else current.copy(
+                setupWizard = current.setupWizard.copy(
+                    focusedIndex = clamped,
+                    isAdjustingSlider = false
+                )
+            )
+        }
+    }
+
+    fun setWizardAdjustingSlider(adjusting: Boolean) {
+        _state.update { current ->
+            if (current.setupWizard.isAdjustingSlider == adjusting) current
+            else current.copy(setupWizard = current.setupWizard.copy(isAdjustingSlider = adjusting))
         }
     }
 
@@ -2143,26 +2172,63 @@ class DualScreenCoordinator(
                         .filter { it.value.first == curRow }
                         .sortedBy { it.value.second }
                     val posInRow = sameRow.indexOfFirst { it.key == currentIdx }
-                    if (posInRow >= 0) {
-                        val targetPos = (posInRow + deltaCol).coerceIn(0, sameRow.lastIndex)
-                        sameRow[targetPos].key
+                    val sameRowMatch = if (posInRow >= 0) {
+                        val targetPos = posInRow + deltaCol
+                        if (targetPos in sameRow.indices) sameRow[targetPos].key else null
+                    } else {
+                        null
+                    }
+                    if (sameRowMatch != null) {
+                        sameRowMatch
+                    } else if (wiz.allowCrossRowColumnJump) {
+                        val candidateCols = positions.values
+                            .map { it.second }
+                            .distinct()
+                            .filter { if (deltaCol > 0) it > curCol else it < curCol }
+                        val nearestCol = if (deltaCol > 0) candidateCols.minOrNull() else candidateCols.maxOrNull()
+                        val crossMatch = nearestCol?.let { targetCol ->
+                            positions.entries
+                                .filter { it.value.second == targetCol && kotlin.math.abs(it.value.first - curRow) <= 1 }
+                                .minWithOrNull(
+                                    compareBy<Map.Entry<Int, Pair<Int, Int>>> {
+                                        kotlin.math.abs(it.value.first - curRow)
+                                    }.thenBy { it.value.first }
+                                )
+                        }
+                        crossMatch?.key ?: currentIdx
                     } else {
                         currentIdx
                     }
                 } else if (deltaRow != 0) {
-                    val existingRows = positions.values.map { it.first }.distinct().sorted()
-                    val curRowIndex = existingRows.indexOf(curRow)
-                    val targetRow = when {
-                        deltaRow > 0 && curRowIndex >= 0 && curRowIndex < existingRows.size - 1 ->
-                            existingRows[curRowIndex + 1]
-                        deltaRow < 0 && curRowIndex > 0 ->
-                            existingRows[curRowIndex - 1]
-                        else -> null
+                    val sameColRows = positions.entries
+                        .filter { it.value.second == curCol }
+                        .map { it.value.first }
+                        .distinct()
+                        .sorted()
+                    val sameColTargetRow = if (deltaRow > 0) {
+                        sameColRows.firstOrNull { it > curRow }
+                    } else {
+                        sameColRows.lastOrNull { it < curRow }
+                    }
+                    val targetRow = sameColTargetRow ?: run {
+                        val existingRows = positions.values.map { it.first }.distinct().sorted()
+                        val curRowIndex = existingRows.indexOf(curRow)
+                        when {
+                            deltaRow > 0 && curRowIndex >= 0 && curRowIndex < existingRows.size - 1 ->
+                                existingRows[curRowIndex + 1]
+                            deltaRow < 0 && curRowIndex > 0 ->
+                                existingRows[curRowIndex - 1]
+                            else -> null
+                        }
                     }
                     if (targetRow != null) {
                         positions.entries
                             .filter { it.value.first == targetRow }
-                            .minByOrNull { kotlin.math.abs(it.value.second - curCol) }
+                            .minWithOrNull(
+                                compareBy<Map.Entry<Int, Pair<Int, Int>>> {
+                                    kotlin.math.abs(it.value.second - curCol)
+                                }.thenBy { it.key }
+                            )
                             ?.key ?: currentIdx
                     } else {
                         currentIdx
@@ -2180,9 +2246,18 @@ class DualScreenCoordinator(
             }
             if (nextIdx == currentIdx) {
                 hitBoundary = true
-                current
+                if (wiz.isAdjustingSlider) {
+                    current.copy(setupWizard = wiz.copy(isAdjustingSlider = false))
+                } else {
+                    current
+                }
             } else {
-                current.copy(setupWizard = wiz.copy(focusedIndex = nextIdx))
+                current.copy(
+                    setupWizard = wiz.copy(
+                        focusedIndex = nextIdx,
+                        isAdjustingSlider = false
+                    )
+                )
             }
         }
         if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
@@ -2279,7 +2354,8 @@ class DualScreenCoordinator(
                     editingPlatformId = platformId,
                     editingOnlineService = null,
                     focusedIndex = 0,
-                    gridPositions = null
+                    gridPositions = null,
+                    isAdjustingSlider = false
                 )
             )
         }
@@ -2293,7 +2369,8 @@ class DualScreenCoordinator(
                     editingOnlineService = service,
                     editingPlatformId = null,
                     focusedIndex = 0,
-                    gridPositions = null
+                    gridPositions = null,
+                    isAdjustingSlider = false
                 )
             )
         }

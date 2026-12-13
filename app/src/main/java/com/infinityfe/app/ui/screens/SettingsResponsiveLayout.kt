@@ -5,13 +5,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -65,8 +70,9 @@ fun Modifier.settingsFullWidthSpan(focusableSlots: Int = 0): Modifier =
 
 /**
  * Fallback tag applied at the root of [com.infinityfe.app.ui.components.ConsoleFocusRowShell]
- * so every standard Settings row (Action, Toggle, Stepper, Slider, TextField, Permission)
- * automatically participates in 2-column pairing unless explicitly marked [settingsFullWidthSpan].
+ * and [com.infinityfe.app.ui.components.ControllerTextFieldRow] so every standard Settings row
+ * (Action, Toggle, Stepper, Slider, TextField, Permission) automatically participates in
+ * 2-column pairing unless explicitly marked [settingsFullWidthSpan].
  */
 fun Modifier.settingsFocusableTileFallback(): Modifier =
     this.then(
@@ -106,15 +112,23 @@ internal fun SettingsResponsiveTwoColumnContainer(
     val gridReportState = remember(paneKey) {
         object {
             var measuredValue: Map<Int, Pair<Int, Int>>? = null
-            var lastReportedValue: Map<Int, Pair<Int, Int>>? = null
-            var hasReported: Boolean = false
+        }
+    }
+    var reportedGridPositions by remember(paneKey) {
+        mutableStateOf<Map<Int, Pair<Int, Int>>?>(null)
+    }
+    val latestOnGridPositionsChanged by rememberUpdatedState(onGridPositionsChanged)
+
+    LaunchedEffect(paneKey, isActivePane, reportedGridPositions) {
+        if (isActivePane) {
+            latestOnGridPositionsChanged(reportedGridPositions)
         }
     }
 
     DisposableEffect(paneKey, isActivePane) {
         onDispose {
             if (isActivePane) {
-                onGridPositionsChanged(null)
+                latestOnGridPositionsChanged(null)
             }
         }
     }
@@ -128,14 +142,10 @@ internal fun SettingsResponsiveTwoColumnContainer(
                 content = content,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned {
-                        if (isActivePane) {
-                            val targetMap = gridReportState.measuredValue
-                            if (!gridReportState.hasReported || gridReportState.lastReportedValue != targetMap) {
-                                gridReportState.hasReported = true
-                                gridReportState.lastReportedValue = targetMap
-                                onGridPositionsChanged(targetMap)
-                            }
+                    .onPlaced {
+                        val measured = gridReportState.measuredValue
+                        if (reportedGridPositions != measured) {
+                            reportedGridPositions = measured
                         }
                     }
             ) { measurables, constraints ->

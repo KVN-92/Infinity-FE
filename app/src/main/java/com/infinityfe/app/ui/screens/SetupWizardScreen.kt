@@ -290,8 +290,13 @@ fun SetupWizardScreen(
         }
     }
 
+    val wizardView = androidx.compose.ui.platform.LocalView.current
     BackHandler(enabled = uiState.coordinator.activeTextEditId == null) {
-        viewModel.stepBackWizard()
+        if (wiz.isAdjustingSlider) {
+            viewModel.setWizardAdjustingSlider(false)
+        } else {
+            viewModel.stepBackWizard()
+        }
     }
 
     val latestActionsHolder = remember { WizardActionsHolder() }
@@ -308,7 +313,16 @@ fun SetupWizardScreen(
     LaunchedEffect(wiz.stepNonce) {
         if (wiz.stepNonce > lastHandledStepNonce) {
             lastHandledStepNonce = wiz.stepNonce
-            latestActionsHolder.stepActions.getOrNull(wiz.focusedIndex)?.invoke(wiz.stepDelta)
+            val stepFn = latestActionsHolder.stepActions.getOrNull(wiz.focusedIndex)
+            if (stepFn != null) {
+                stepFn.invoke(wiz.stepDelta)
+            } else {
+                com.infinityfe.app.ui.input.ControllerFeedback.dispatchBoundaryBump(
+                    view = wizardView,
+                    hapticsEnabled = uiState.settings.hapticFeedbackEnabled,
+                    audioTickEnabled = uiState.settings.uiSoundVolume > 0.005f
+                )
+            }
         }
     }
 
@@ -318,16 +332,21 @@ fun SetupWizardScreen(
         previousStep = step
     }
 
-    val prompts = remember(step, wiz.editingPlatformId, wiz.editingOnlineService, glyphs) {
+    val prompts = remember(step, wiz.editingPlatformId, wiz.editingOnlineService, wiz.isAdjustingSlider, glyphs) {
         buildList {
             if (wiz.editingPlatformId != null || wiz.editingOnlineService != null) {
                 add(ButtonPrompt("D-Pad", "Navigate"))
                 add(ButtonPrompt(glyphs.back, "Close"))
                 add(ButtonPrompt(glyphs.confirm, "Select", highlighted = true))
+            } else if (step == 7 && wiz.isAdjustingSlider) {
+                add(ButtonPrompt("◀ / ▶", "Adjust Level", highlighted = true))
+                add(ButtonPrompt("▲ / ▼", "Next Control"))
+                add(ButtonPrompt(glyphs.back, "Done"))
+                add(ButtonPrompt(glyphs.confirm, "Done", highlighted = true))
             } else {
                 add(ButtonPrompt("D-Pad", "Navigate"))
                 if (step == 7) {
-                    add(ButtonPrompt(glyphs.bumpers, "Adjust"))
+                    add(ButtonPrompt(glyphs.bumpers, "Quick Adjust"))
                 }
                 if (step > 1) {
                     add(ButtonPrompt(glyphs.back, "Back"))
@@ -335,7 +354,12 @@ fun SetupWizardScreen(
                 add(
                     ButtonPrompt(
                         glyphs.confirm,
-                        if (step == 1) "Start" else if (step == SetupWizardUiState.TOTAL_STEPS) "Launch" else "Select",
+                        when (step) {
+                            1 -> "Start"
+                            7 -> "Select / Adjust"
+                            SetupWizardUiState.TOTAL_STEPS -> "Launch"
+                            else -> "Select"
+                        },
                         highlighted = true
                     )
                 )
@@ -472,7 +496,11 @@ fun SetupWizardScreen(
                         SideEffect {
                             latestActionsHolder.actions = snapshotEntries.map { it.action }
                             latestActionsHolder.stepActions = snapshotEntries.map { it.onStep }
-                            viewModel.setWizardLayout(snapshotEntries.size, gridMap)
+                            viewModel.setWizardLayout(
+                                itemCount = snapshotEntries.size,
+                                gridPositions = gridMap,
+                                allowCrossRowColumnJump = activeStep == 7
+                            )
                         }
                     }
                 }

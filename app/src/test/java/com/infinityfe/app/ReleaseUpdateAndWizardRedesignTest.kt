@@ -242,4 +242,191 @@ class ReleaseUpdateAndWizardRedesignTest {
         )
         assertEquals(2, bothTargets.size)
     }
+
+    @Test
+    fun setupWizardStep7ColumnAwareNavigationAndSliderAdjustLockWorkPredictably() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.setWizardStep(7)
+        // Step 7 layout:
+        // Left col (col = 0): 0=(0,0) Music toggle, 1=(1,0) Music vol, 2=(2,0) UI vol, 3=(3,0) Vibration
+        // Right 2x2 glyphs:   4=(0,1) Xbox, 5=(0,2) PS, 6=(3,1) Nintendo, 7=(3,2) Generic
+        // Footer:             8=(5,0) Continue
+        val step7Grid = mapOf(
+            0 to (0 to 0),
+            1 to (1 to 0),
+            2 to (2 to 0),
+            3 to (3 to 0),
+            4 to (0 to 1),
+            5 to (0 to 2),
+            6 to (3 to 1),
+            7 to (3 to 2),
+            8 to (5 to 0)
+        )
+        coordinator.setWizardLayout(
+            itemCount = 9,
+            gridPositions = step7Grid,
+            allowCrossRowColumnJump = true
+        )
+
+        // Straight down left column: 0 -> 1 -> 2 -> 3 -> 8
+        assertEquals(0, coordinator.state.value.setupWizard.focusedIndex)
+        coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+        assertEquals(1, coordinator.state.value.setupWizard.focusedIndex)
+        coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+        assertEquals(2, coordinator.state.value.setupWizard.focusedIndex)
+        coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+        assertEquals(3, coordinator.state.value.setupWizard.focusedIndex)
+        coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+        assertEquals(8, coordinator.state.value.setupWizard.focusedIndex)
+
+        // Right from Continue (row 4, col 0) stays on Continue (dead-end, does not jump up to row 2 glyphs)
+        coordinator.moveWizardGridFocus(deltaRow = 0, deltaCol = 1)
+        assertEquals(8, coordinator.state.value.setupWizard.focusedIndex)
+
+        // Right from Music Volume (1, 0) jumps cleanly across to Xbox (0, 1)
+        coordinator.setWizardFocusedIndex(1)
+        coordinator.moveWizardGridFocus(deltaRow = 0, deltaCol = 1)
+        assertEquals(4, coordinator.state.value.setupWizard.focusedIndex)
+
+        // Down from Xbox (0, 1) goes straight down col 1 to Nintendo (2, 1), NOT into sliders
+        coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+        assertEquals(6, coordinator.state.value.setupWizard.focusedIndex)
+
+        // Down from Nintendo (2, 1) reaches footer Continue (4, 0)
+        coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+        assertEquals(8, coordinator.state.value.setupWizard.focusedIndex)
+
+        // Right from Vibration (3, 0) jumps cleanly across to Nintendo (2, 1)
+        coordinator.setWizardFocusedIndex(3)
+        coordinator.moveWizardGridFocus(deltaRow = 0, deltaCol = 1)
+        assertEquals(6, coordinator.state.value.setupWizard.focusedIndex)
+
+        // Right from Nintendo (2, 1) -> Generic (2, 2) -> Up -> PlayStation (0, 2) -> Left -> Xbox (0, 1)
+        coordinator.moveWizardGridFocus(deltaRow = 0, deltaCol = 1)
+        assertEquals(7, coordinator.state.value.setupWizard.focusedIndex)
+        coordinator.moveWizardGridFocus(deltaRow = -1, deltaCol = 0)
+        assertEquals(5, coordinator.state.value.setupWizard.focusedIndex)
+        coordinator.moveWizardGridFocus(deltaRow = 0, deltaCol = -1)
+        assertEquals(4, coordinator.state.value.setupWizard.focusedIndex)
+
+        // Slider adjust lock clears automatically on navigation, focus jump, or step change
+        coordinator.setWizardFocusedIndex(1)
+        coordinator.setWizardAdjustingSlider(true)
+        assertTrue(coordinator.state.value.setupWizard.isAdjustingSlider)
+        coordinator.moveWizardGridFocus(deltaRow = 1, deltaCol = 0)
+        assertFalse(coordinator.state.value.setupWizard.isAdjustingSlider)
+        assertEquals(2, coordinator.state.value.setupWizard.focusedIndex)
+
+        coordinator.setWizardAdjustingSlider(true)
+        coordinator.setWizardStep(8)
+        assertFalse(coordinator.state.value.setupWizard.isAdjustingSlider)
+    }
+
+    @Test
+    fun settingsTwoColumnQuickStepAndAsymmetricVerticalIsolationWork() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLLER_MAPPING)
+        coordinator.setSettingsDetailItemCount(6)
+        coordinator.setSettingsGridPositions(
+            mapOf(
+                0 to (0 to 0),
+                1 to (0 to 1),
+                2 to (1 to 0),
+                3 to (1 to 1),
+                4 to (2 to 0),
+                5 to (2 to 1)
+            )
+        )
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(
+                key = "ctrl_haptic_strength",
+                title = "Haptic Vibration Level",
+                description = "Adjust rumble",
+                kind = SettingsControlKind.STEPPER
+            )
+        )
+
+        // In 2-column Settings browse mode, LB/RB quick-steps a focused STEPPER directly
+        val beforeNonce = coordinator.state.value.settingsStepNonce
+        assertTrue(
+            com.infinityfe.app.ui.input.handleSettingsGamepadAction(
+                coordinator,
+                com.infinityfe.app.ui.input.GamepadAction.NEXT_PLATFORM
+            )
+        )
+        assertEquals(beforeNonce + 1, coordinator.state.value.settingsStepNonce)
+        assertEquals(1, coordinator.state.value.settingsStepDelta)
+
+        assertTrue(
+            com.infinityfe.app.ui.input.handleSettingsGamepadAction(
+                coordinator,
+                com.infinityfe.app.ui.input.GamepadAction.PREV_PLATFORM
+            )
+        )
+        assertEquals(beforeNonce + 2, coordinator.state.value.settingsStepNonce)
+        assertEquals(-1, coordinator.state.value.settingsStepDelta)
+
+        // Pressing [A] locks adjust mode; LEFT/RIGHT and LB/RB both step while locked
+        assertTrue(
+            com.infinityfe.app.ui.input.handleSettingsGamepadAction(
+                coordinator,
+                com.infinityfe.app.ui.input.GamepadAction.CONFIRM
+            )
+        )
+        assertTrue(coordinator.state.value.isAdjustingSettingsControl)
+        assertTrue(
+            com.infinityfe.app.ui.input.handleSettingsGamepadAction(
+                coordinator,
+                com.infinityfe.app.ui.input.GamepadAction.RIGHT
+            )
+        )
+        assertEquals(beforeNonce + 3, coordinator.state.value.settingsStepNonce)
+        assertEquals(1, coordinator.state.value.settingsStepDelta)
+        assertTrue(
+            com.infinityfe.app.ui.input.handleSettingsGamepadAction(
+                coordinator,
+                com.infinityfe.app.ui.input.GamepadAction.PREV_PLATFORM
+            )
+        )
+        assertEquals(beforeNonce + 4, coordinator.state.value.settingsStepNonce)
+        assertEquals(-1, coordinator.state.value.settingsStepDelta)
+
+        // Pressing DOWN unlocks adjust mode and moves straight down col 0 (0 -> 2)
+        assertTrue(
+            com.infinityfe.app.ui.input.handleSettingsGamepadAction(
+                coordinator,
+                com.infinityfe.app.ui.input.GamepadAction.DOWN
+            )
+        )
+        assertFalse(coordinator.state.value.isAdjustingSettingsControl)
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+
+        // Child Mode: LB/RB keeps switching Child 1..3 tabs when not locked in adjust mode,
+        // and asymmetric 2-pane scrolling down the shorter Left pane stays at the Left pane bottom
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+        coordinator.setSettingsDetailItemCount(6)
+        coordinator.setSettingsGridPositions(
+            positions = mapOf(
+                0 to (0 to 0),
+                1 to (0 to 1),
+                2 to (1 to 0), // Left pane top
+                3 to (1 to 1), // Right pane row 1
+                4 to (2 to 1), // Right pane row 2
+                5 to (3 to 1)  // Right pane row 3
+            ),
+            allowCrossRowColumnJump = true
+        )
+        coordinator.focusSettingsDetailItem(2)
+        coordinator.moveSettingsGridFocus(deltaRow = 1, deltaCol = 0, columns = 2)
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+
+        val initialChildTab = coordinator.state.value.selectedChildSettingsTabIndex
+        assertTrue(
+            com.infinityfe.app.ui.input.handleSettingsGamepadAction(
+                coordinator,
+                com.infinityfe.app.ui.input.GamepadAction.NEXT_PLATFORM
+            )
+        )
+        assertEquals(initialChildTab + 1, coordinator.state.value.selectedChildSettingsTabIndex)
+    }
 }

@@ -2100,10 +2100,14 @@ private fun ControllerMappingMenu(
     }
     val stepVibStrength: (Int) -> Unit = { delta ->
         val stepped = (((vibStrength + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
-        actions.onSetHapticVibrationStrength(stepped)
-        if (stepped > 0.005f) {
-            if (!uiState.settings.hapticFeedbackEnabled) actions.onSetHapticFeedbackEnabled(true)
-            ControllerFeedback.dispatchHapticTestBuzz(hapticView, stepped)
+        if (kotlin.math.abs(stepped - vibStrength) < 0.001f) {
+            ControllerFeedback.dispatchBoundaryBump(hapticView)
+        } else {
+            actions.onSetHapticVibrationStrength(stepped)
+            if (stepped > 0.005f) {
+                if (!uiState.settings.hapticFeedbackEnabled) actions.onSetHapticFeedbackEnabled(true)
+                ControllerFeedback.dispatchHapticTestBuzz(hapticView, stepped)
+            }
         }
     }
     val fVibStrength = focusScope.item(
@@ -2159,7 +2163,11 @@ private fun ControllerMappingMenu(
     }
     val stepUiVol: (Int) -> Unit = { delta ->
         val stepped = (((uiVol + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
-        actions.onSetUiSoundVolume(stepped)
+        if (kotlin.math.abs(stepped - uiVol) < 0.001f) {
+            ControllerFeedback.dispatchBoundaryBump(hapticView)
+        } else {
+            actions.onSetUiSoundVolume(stepped)
+        }
     }
     val fUiVol = focusScope.item(
         "ctrl_ui_sound_volume", 40,
@@ -2205,7 +2213,11 @@ private fun ControllerMappingMenu(
     }
     val stepMusicVol: (Int) -> Unit = { delta ->
         val stepped = (((musicVol + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
-        actions.onSetMusicVolume(stepped)
+        if (kotlin.math.abs(stepped - musicVol) < 0.001f) {
+            ControllerFeedback.dispatchBoundaryBump(hapticView)
+        } else {
+            actions.onSetMusicVolume(stepped)
+        }
     }
     val fMusicVol = focusScope.item(
         "ctrl_music_volume", 50,
@@ -2386,7 +2398,10 @@ private fun AppearanceAndThemeMenu(
         shape = RoundedCornerShape(12.dp),
         color = InfinityColors.tintedGlassBottom(accent, secondaryAccent),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsFullWidthSpan(focusableSlots = 0)
+            .focusProperties { canFocus = false }
     ) {
         Row(
             modifier = Modifier

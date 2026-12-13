@@ -434,6 +434,8 @@ data class SetupWizardUiState(
     val focusedIndex: Int = 0,
     val itemCount: Int = 1,
     val gridPositions: Map<Int, Pair<Int, Int>>? = null,
+    val allowCrossRowColumnJump: Boolean = false,
+    val isAdjustingSlider: Boolean = false,
     val activateNonce: Int = 0,
     val stepNonce: Int = 0,
     val stepDelta: Int = 0,

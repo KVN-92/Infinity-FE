@@ -2611,9 +2611,13 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun dismissStatus() = coordinator.clearStatus()
 
     // --- 8-Step Startup Setup Wizard (implementations in InfinityViewModelSetupWizard.kt) ---
-    fun setWizardLayout(itemCount: Int, gridPositions: Map<Int, Pair<Int, Int>>?) =
-        coordinator.setWizardLayout(itemCount, gridPositions)
+    fun setWizardLayout(
+        itemCount: Int,
+        gridPositions: Map<Int, Pair<Int, Int>>?,
+        allowCrossRowColumnJump: Boolean = false
+    ) = coordinator.setWizardLayout(itemCount, gridPositions, allowCrossRowColumnJump)
     fun setWizardFocusedIndex(index: Int) = coordinator.setWizardFocusedIndex(index)
+    fun setWizardAdjustingSlider(adjusting: Boolean) = coordinator.setWizardAdjustingSlider(adjusting)
     fun setWizardCreateConsoleSubfolders(enabled: Boolean) = coordinator.setWizardCreateConsoleSubfolders(enabled)
     fun setWizardEsdeFolderTarget(target: com.infinityfe.app.display.EsdeFolderTarget) =
         coordinator.setWizardEsdeFolderTarget(target)

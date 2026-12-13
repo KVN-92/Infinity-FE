@@ -962,11 +962,13 @@ fun handleSettingsGamepadAction(
 
             if (coord.isAdjustingSettingsControl) {
                 when (action) {
-                    GamepadAction.LEFT -> {
+                    GamepadAction.LEFT,
+                    GamepadAction.PREV_PLATFORM -> {
                         coordinator.stepFocusedSettingsItem(-1)
                         true
                     }
-                    GamepadAction.RIGHT -> {
+                    GamepadAction.RIGHT,
+                    GamepadAction.NEXT_PLATFORM -> {
                         coordinator.stepFocusedSettingsItem(1)
                         true
                     }
@@ -1040,6 +1042,9 @@ fun handleSettingsGamepadAction(
                         } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(-1)
                             true
+                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                            coordinator.stepFocusedSettingsItem(-1)
+                            true
                         } else {
                             false
                         }
@@ -1057,6 +1062,9 @@ fun handleSettingsGamepadAction(
                             true
                         } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(1)
+                            true
+                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                            coordinator.stepFocusedSettingsItem(1)
                             true
                         } else {
                             false
@@ -1108,6 +1116,9 @@ fun handleSettingsGamepadAction(
                         } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(-1)
                             true
+                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                            coordinator.stepFocusedSettingsItem(-1)
+                            true
                         } else {
                             false
                         }
@@ -1125,6 +1136,9 @@ fun handleSettingsGamepadAction(
                             true
                         } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(1)
+                            true
+                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                            coordinator.stepFocusedSettingsItem(1)
                             true
                         } else {
                             false
