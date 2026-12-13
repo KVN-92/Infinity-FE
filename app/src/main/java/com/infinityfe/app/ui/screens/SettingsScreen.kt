@@ -3,12 +3,14 @@ package com.infinityfe.app.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -539,10 +541,24 @@ fun SettingsHostScreen(
 
                 is SettingsDrillTarget.Options -> {
                     val parentCat = SettingsCategory.parentOf(target.subcategory)
+                    val isChildModeSubpage = target.subcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE
                     Column(modifier = Modifier.fillMaxSize()) {
                         SettingsDetailTopHeader(
                             parentCategory = parentCat,
                             subcategory = target.subcategory,
+                            titleOverride = if (isChildModeSubpage) "Child Mode" else null,
+                            backLabelOverride = if (isChildModeSubpage) "Back" else null,
+                            compactTitle = isChildModeSubpage,
+                            centerContent = if (isChildModeSubpage) {
+                                {
+                                    ChildProfileHeaderTabStrip(
+                                        uiState = uiState,
+                                        actions = actions
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             isControllerMode = isControllerMode,
                             isEditingText = coord.activeTextEditId != null,
                             searchGlyph = glyphs.search,
@@ -568,7 +584,8 @@ fun SettingsHostScreen(
                             onRequestConfirm = { pendingConfirm = it },
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth()
+                                .fillMaxWidth(),
+                            showInlineChildTabs = false
                         )
                     }
                 }
@@ -579,8 +596,15 @@ fun SettingsHostScreen(
                         SettingsDetailTopHeader(
                             parentCategory = parentCat,
                             subcategory = SettingsSubcategory.CHILD_AND_GUEST_MODE,
-                            titleOverride = "Kids Stats & Activity",
-                            backLabelOverride = "Child Mode",
+                            titleOverride = "Kids Stats",
+                            backLabelOverride = "Back",
+                            compactTitle = true,
+                            centerContent = {
+                                KidsStatsHeaderTabStrip(
+                                    uiState = uiState,
+                                    actions = actions
+                                )
+                            },
                             isControllerMode = isControllerMode,
                             isEditingText = coord.activeTextEditId != null,
                             searchGlyph = glyphs.search,
@@ -601,7 +625,8 @@ fun SettingsHostScreen(
                             onRequestConfirm = { pendingConfirm = it },
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth()
+                                .fillMaxWidth(),
+                            showInlineTabBar = false
                         )
                     }
                 }
@@ -673,7 +698,8 @@ fun SettingsSubcategoryDetailPane(
             onPickFolderApps = { pickingAppsForFolderId = it },
             onShowRowOptions = { rowOptions = it },
             onRequestConfirm = { pendingConfirm = it },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            showInlineChildTabs = true
         )
         SettingsModalsOverlay(
             uiState = uiState,
@@ -708,7 +734,8 @@ private fun SettingsSubcategoryContent(
     onPickFolderApps: (Long) -> Unit,
     onShowRowOptions: (RowOptionsState) -> Unit,
     onRequestConfirm: (SettingsConfirmRequest) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showInlineChildTabs: Boolean = false
 ) {
     when (subcategory) {
         SettingsSubcategory.CHILD_AND_GUEST_MODE -> {
@@ -719,7 +746,8 @@ private fun SettingsSubcategoryContent(
                     isActivePane = isActivePane,
                     modalOverlayActive = modalOverlayActive,
                     onRequestConfirm = onRequestConfirm,
-                    modifier = modifier
+                    modifier = modifier,
+                    showInlineTabBar = showInlineChildTabs
                 )
             } else {
                 ChildAndGuestModeSubpage(
@@ -728,6 +756,7 @@ private fun SettingsSubcategoryContent(
                     isActivePane = isActivePane,
                     modalOverlayActive = modalOverlayActive,
                     modifier = modifier,
+                    showInlineTabBar = showInlineChildTabs,
                     onRequestConfirm = onRequestConfirm
                 )
             }
@@ -939,7 +968,9 @@ private fun SettingsDetailTopHeader(
     onOpenSearch: () -> Unit,
     onBackToSubcategories: () -> Unit,
     titleOverride: String? = null,
-    backLabelOverride: String? = null
+    backLabelOverride: String? = null,
+    compactTitle: Boolean = false,
+    centerContent: (@Composable () -> Unit)? = null
 ) {
     val accent = InfinityColors.SettingsAccent
     val secondary = InfinityColors.SettingsSecondary
@@ -948,63 +979,210 @@ private fun SettingsDetailTopHeader(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (!isControllerMode) {
-                    ConsoleOsActionButton(
-                        label = backLabelOverride ?: if (parentCategory.subcategories.size <= 1) "Settings" else parentCategory.label,
-                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+            if (centerContent == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!isControllerMode) {
+                        ConsoleOsActionButton(
+                            label = backLabelOverride ?: if (parentCategory.subcategories.size <= 1) "Settings" else parentCategory.label,
+                            leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            accent = accent,
+                            primary = false,
+                            compact = true,
+                            onClick = onBackToSubcategories,
+                            modifier = Modifier.testTag("settings_inline_back_button")
+                        )
+                    }
+                    InfinityIconBadge(
+                        icon = settingsCategoryIcon(parentCategory),
                         accent = accent,
-                        primary = false,
-                        compact = true,
-                        onClick = onBackToSubcategories,
-                        modifier = Modifier.testTag("settings_inline_back_button")
+                        size = 24.dp,
+                        iconSize = 14.dp,
+                        cornerRadius = 7.dp
                     )
+                    Text(
+                        text = parentCategory.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent.copy(alpha = 0.90f),
+                        maxLines = 1
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = secondary.copy(alpha = 0.72f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = titleOverride ?: subcategory.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isEditingText) {
+                        InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
+                    } else {
+                        HeaderShortcutIconButton(
+                            icon = Icons.Rounded.Search,
+                            contentDescription = "Search Settings",
+                            shortcutGlyph = searchGlyph,
+                            glyphGeneration = LocalButtonGlyphGeneration.current,
+                            accentColor = accent,
+                            onClick = onOpenSearch
+                        )
+                    }
                 }
-                InfinityIconBadge(
-                    icon = settingsCategoryIcon(parentCategory),
-                    accent = accent,
-                    size = 24.dp,
-                    iconSize = 14.dp,
-                    cornerRadius = 7.dp
-                )
-                Text(
-                    text = parentCategory.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent.copy(alpha = 0.90f),
-                    maxLines = 1
-                )
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = secondary.copy(alpha = 0.72f),
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = titleOverride ?: subcategory.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (isEditingText) {
-                    InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
-                } else {
-                    HeaderShortcutIconButton(
-                        icon = Icons.Rounded.Search,
-                        contentDescription = "Search Settings",
-                        shortcutGlyph = searchGlyph,
-                        glyphGeneration = LocalButtonGlyphGeneration.current,
-                        accentColor = accent,
-                        onClick = onOpenSearch
-                    )
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val useSingleLine = maxWidth >= 620.dp
+                    if (useSingleLine) {
+                        val sideReserve = if (!isControllerMode) 152.dp else 124.dp
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .widthIn(max = sideReserve),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                if (!isControllerMode) {
+                                    ConsoleOsActionButton(
+                                        label = backLabelOverride ?: "Back",
+                                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        accent = accent,
+                                        primary = false,
+                                        compact = true,
+                                        onClick = onBackToSubcategories,
+                                        modifier = Modifier.testTag("settings_inline_back_button")
+                                    )
+                                } else {
+                                    InfinityIconBadge(
+                                        icon = settingsCategoryIcon(parentCategory),
+                                        accent = accent,
+                                        size = 24.dp,
+                                        iconSize = 14.dp,
+                                        cornerRadius = 7.dp
+                                    )
+                                }
+                                if (!compactTitle) {
+                                    Text(
+                                        text = parentCategory.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = accent.copy(alpha = 0.90f),
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = secondary.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = titleOverride ?: subcategory.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = sideReserve + 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                centerContent()
+                            }
+
+                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                                if (isEditingText) {
+                                    InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
+                                } else {
+                                    HeaderShortcutIconButton(
+                                        icon = Icons.Rounded.Search,
+                                        contentDescription = "Search Settings",
+                                        shortcutGlyph = searchGlyph,
+                                        glyphGeneration = LocalButtonGlyphGeneration.current,
+                                        accentColor = accent,
+                                        onClick = onOpenSearch
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!isControllerMode) {
+                                    ConsoleOsActionButton(
+                                        label = backLabelOverride ?: "Back",
+                                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        accent = accent,
+                                        primary = false,
+                                        compact = true,
+                                        onClick = onBackToSubcategories,
+                                        modifier = Modifier.testTag("settings_inline_back_button")
+                                    )
+                                }
+                                InfinityIconBadge(
+                                    icon = settingsCategoryIcon(parentCategory),
+                                    accent = accent,
+                                    size = 24.dp,
+                                    iconSize = 14.dp,
+                                    cornerRadius = 7.dp
+                                )
+                                Text(
+                                    text = titleOverride ?: subcategory.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isEditingText) {
+                                    InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
+                                } else {
+                                    HeaderShortcutIconButton(
+                                        icon = Icons.Rounded.Search,
+                                        contentDescription = "Search Settings",
+                                        shortcutGlyph = searchGlyph,
+                                        glyphGeneration = LocalButtonGlyphGeneration.current,
+                                        accentColor = accent,
+                                        onClick = onOpenSearch
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                centerContent()
+                            }
+                        }
+                    }
                 }
             }
             HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)

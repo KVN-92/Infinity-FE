@@ -3,6 +3,7 @@ package com.infinityfe.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -74,6 +76,146 @@ private data class FamilyRankedGame(
     val launches: Int
 )
 
+@Composable
+internal fun KidsStatsHeaderTabStrip(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val profiles = uiState.settings.childProfiles
+    val maxTabIndex = profiles.size
+    val selectedTab = uiState.coordinator.selectedKidsStatsTab.coerceIn(0, maxTabIndex)
+    val activeProfile = if (selectedTab == 0) null else profiles.getOrNull(selectedTab - 1)
+    val pageAccent = activeProfile?.let {
+        DynamicPaletteExtractor.parseColorSafe(it.accentHex, Color(0xFF38BDF8))
+    } ?: Color(0xFF38BDF8)
+
+    val stepTabClamped: (Int) -> Unit = { delta ->
+        val moved = actions.onStepKidsStatsTabClamped(delta)
+        if (!moved) {
+            ControllerFeedback.dispatchBoundaryBump(
+                view = view,
+                hapticsEnabled = uiState.settings.hapticFeedbackEnabled,
+                audioTickEnabled = uiState.settings.uiSoundVolume > 0.005f
+            )
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .testTag("kids_stats_tabs_strip"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        ShoulderBumperStepCap(
+            isLeft = true,
+            canStep = selectedTab > 0,
+            accent = pageAccent,
+            onStep = {
+                actions.onTouchInput()
+                stepTabClamped(-1)
+            },
+            testTag = "kids_stats_tab_lb"
+        )
+
+        val allSelected = selectedTab == 0
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(
+                    if (allSelected) Color(0xFF38BDF8).copy(alpha = 0.24f)
+                    else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
+                )
+                .border(
+                    width = if (allSelected) 1.6.dp else 1.dp,
+                    color = if (allSelected) Color(0xFF38BDF8) else InfinityColors.BorderSubtle,
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .clickable {
+                    actions.onTouchInput()
+                    actions.onSelectKidsStatsTab(0)
+                }
+                .padding(horizontal = 9.dp, vertical = 5.dp)
+                .testTag("kids_stats_tab_0"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.FamilyRestroom,
+                contentDescription = null,
+                tint = if (allSelected) Color(0xFF38BDF8) else InfinityColors.TextSecondary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "All Kids",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (allSelected) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (allSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                maxLines = 1
+            )
+        }
+
+        profiles.forEachIndexed { idx, child ->
+            val tabIdx = idx + 1
+            val isSelected = selectedTab == tabIdx
+            val tabAccent = DynamicPaletteExtractor.parseColorSafe(
+                child.accentHex,
+                Color(0xFF38BDF8)
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isSelected) tabAccent.copy(alpha = 0.24f)
+                        else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
+                    )
+                    .border(
+                        width = if (isSelected) 1.6.dp else 1.dp,
+                        color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable {
+                        actions.onTouchInput()
+                        actions.onSelectKidsStatsTab(tabIdx)
+                    }
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                    .testTag("kids_stats_tab_$tabIdx"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = childProfileIconVector(child.resolvedIcon),
+                    contentDescription = null,
+                    tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = child.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 82.dp)
+                )
+            }
+        }
+
+        ShoulderBumperStepCap(
+            isLeft = false,
+            canStep = selectedTab < maxTabIndex,
+            accent = pageAccent,
+            onStep = {
+                actions.onTouchInput()
+                stepTabClamped(1)
+            },
+            testTag = "kids_stats_tab_rb"
+        )
+    }
+}
+
 /**
  * Dedicated full-screen Kids Stats dashboard with `[LB]/[RB]` tabs (`All Kids`, `Child 1`,
  * `Child 2`, `Child 3`), family summary, ranked top games, per-child 7-day charts,
@@ -86,7 +228,8 @@ internal fun KidsStatsScreen(
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
     onRequestConfirm: (SettingsConfirmRequest) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showInlineTabBar: Boolean = false
 ) {
     val coord = uiState.coordinator
     val view = LocalView.current
@@ -181,118 +324,13 @@ internal fun KidsStatsScreen(
                 .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ── Top Tab Rail: [LB] All Kids | Child 1 | Child 2 | Child 3 [RB] ──
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .testTag("kids_stats_tabs_strip"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ShoulderBumperStepCap(
-                        isLeft = true,
-                        canStep = selectedTab > 0,
-                        accent = pageAccent,
-                        onStep = {
-                            actions.onTouchInput()
-                            stepTabClamped(-1)
-                        },
-                        testTag = "kids_stats_tab_lb"
-                    )
-
-                    // Tab 0: All Kids (Family Summary)
-                    val allSelected = selectedTab == 0
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (allSelected) Color(0xFF38BDF8).copy(alpha = 0.24f)
-                                else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
-                            )
-                            .border(
-                                width = if (allSelected) 1.6.dp else 1.dp,
-                                color = if (allSelected) Color(0xFF38BDF8) else InfinityColors.BorderSubtle,
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable {
-                                actions.onTouchInput()
-                                actions.onSelectKidsStatsTab(0)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                            .testTag("kids_stats_tab_0"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FamilyRestroom,
-                            contentDescription = null,
-                            tint = if (allSelected) Color(0xFF38BDF8) else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "All Kids",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (allSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (allSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary
-                        )
-                    }
-
-                    // Tabs 1..3: Child 1..3
-                    profiles.forEachIndexed { idx, child ->
-                        val tabIdx = idx + 1
-                        val isSelected = selectedTab == tabIdx
-                        val tabAccent = DynamicPaletteExtractor.parseColorSafe(
-                            child.accentHex,
-                            Color(0xFF38BDF8)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) tabAccent.copy(alpha = 0.24f)
-                                    else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
-                                )
-                                .border(
-                                    width = if (isSelected) 1.6.dp else 1.dp,
-                                    color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    actions.onTouchInput()
-                                    actions.onSelectKidsStatsTab(tabIdx)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                                .testTag("kids_stats_tab_$tabIdx"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = childProfileIconVector(child.resolvedIcon),
-                                contentDescription = null,
-                                tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = child.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    ShoulderBumperStepCap(
-                        isLeft = false,
-                        canStep = selectedTab < maxTabIndex,
-                        accent = pageAccent,
-                        onStep = {
-                            actions.onTouchInput()
-                            stepTabClamped(1)
-                        },
-                        testTag = "kids_stats_tab_rb"
+            // Optional inline fallback tab strip when hosted outside the unified Settings header
+            if (showInlineTabBar) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    KidsStatsHeaderTabStrip(
+                        uiState = uiState,
+                        actions = actions,
+                        modifier = Modifier.align(Alignment.Center)
                     )
                 }
             }

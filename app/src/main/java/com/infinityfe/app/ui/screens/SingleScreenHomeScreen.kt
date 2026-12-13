@@ -617,21 +617,7 @@ fun SingleScreenHomeScreen(
                     }
                 }
                 FrontendSection.DOWNLOADS -> {
-                    if (isDualScreenPrimary) {
-                        Box(modifier = Modifier.fillMaxSize()) { downloadsContent() }
-                    } else if (showInlineSidePreview && downloadsDetailContent != null) {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.weight(0.52f).fillMaxHeight()) { downloadsContent() }
-                            VerticalDivider(
-                                thickness = 1.dp,
-                                color = InfinityColors.HairlineBorder,
-                                modifier = Modifier.fillMaxHeight().width(1.dp)
-                            )
-                            Box(modifier = Modifier.weight(0.48f).fillMaxHeight()) { downloadsDetailContent() }
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) { downloadsContent() }
-                    }
+                    Box(modifier = Modifier.fillMaxSize()) { downloadsContent() }
                 }
                 FrontendSection.SETTINGS -> {
                     Box(modifier = Modifier.fillMaxSize()) { settingsContent() }

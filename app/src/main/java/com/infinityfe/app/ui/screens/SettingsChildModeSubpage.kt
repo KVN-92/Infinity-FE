@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,12 +91,116 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
+internal fun ChildProfileHeaderTabStrip(
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val profiles = uiState.settings.childProfiles
+    val selectedTab = uiState.coordinator.selectedChildSettingsTabIndex
+        .coerceIn(0, (profiles.size - 1).coerceAtLeast(0))
+    val activeProfile = profiles.getOrElse(selectedTab) {
+        ChildProfileConfig(index = selectedTab, name = "Child ${selectedTab + 1}")
+    }
+    val profileAccent = DynamicPaletteExtractor.parseColorSafe(
+        activeProfile.accentHex,
+        Color(0xFF38BDF8)
+    )
+
+    val stepTabClamped: (Int) -> Unit = { delta ->
+        val moved = actions.onStepChildSettingsTabClamped(delta)
+        if (!moved) {
+            ControllerFeedback.dispatchBoundaryBump(
+                view = view,
+                hapticsEnabled = uiState.settings.hapticFeedbackEnabled,
+                audioTickEnabled = uiState.settings.uiSoundVolume > 0.005f
+            )
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .horizontalScroll(rememberScrollState())
+            .testTag("child_profile_tabs_strip"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        ShoulderBumperStepCap(
+            isLeft = true,
+            canStep = selectedTab > 0,
+            accent = profileAccent,
+            onStep = {
+                actions.onTouchInput()
+                stepTabClamped(-1)
+            },
+            testTag = "child_profile_tab_lb"
+        )
+        profiles.forEachIndexed { idx, child ->
+            val isSelected = idx == selectedTab
+            val tabAccent = DynamicPaletteExtractor.parseColorSafe(
+                child.accentHex,
+                Color(0xFF38BDF8)
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isSelected) tabAccent.copy(alpha = 0.24f)
+                        else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
+                    )
+                    .border(
+                        width = if (isSelected) 1.6.dp else 1.dp,
+                        color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .clickable {
+                        actions.onTouchInput()
+                        actions.onSelectChildSettingsTab(idx)
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .testTag("child_profile_tab_$idx"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = childProfileIconVector(child.resolvedIcon),
+                    contentDescription = null,
+                    tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = child.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 92.dp)
+                )
+            }
+        }
+        ShoulderBumperStepCap(
+            isLeft = false,
+            canStep = selectedTab < profiles.lastIndex,
+            accent = profileAccent,
+            onStep = {
+                actions.onTouchInput()
+                stepTabClamped(1)
+            },
+            testTag = "child_profile_tab_rb"
+        )
+    }
+}
+
+@Composable
 internal fun ChildAndGuestModeSubpage(
     uiState: InfinityUiState,
     actions: SettingsActions,
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
     modifier: Modifier = Modifier,
+    showInlineTabBar: Boolean = false,
     onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
     val coord = uiState.coordinator
@@ -146,16 +252,7 @@ internal fun ChildAndGuestModeSubpage(
         }
     }
 
-    val stepTabClamped: (Int) -> Unit = { delta ->
-        val moved = actions.onStepChildSettingsTabClamped(delta)
-        if (!moved) {
-            ControllerFeedback.dispatchBoundaryBump(
-                view = view,
-                hapticsEnabled = uiState.settings.hapticFeedbackEnabled,
-                audioTickEnabled = uiState.settings.uiSoundVolume > 0.005f
-            )
-        }
-    }
+    // Hardware LB/RB switching is observed above via settingsJumpNonce.
 
     // Pre-compute live Auto-Fill match count preview for the active child's tier & unrated rule
     val selectedTier = activeProfile.resolvedAutoFillMaxRating
@@ -262,84 +359,13 @@ internal fun ChildAndGuestModeSubpage(
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // ── 1. Top Bar: True-Centered [LB] Child 1 | Child 2 | Child 3 [RB] + Compact Jump Pills ──
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .testTag("child_profile_tabs_strip"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            ShoulderBumperStepCap(
-                                isLeft = true,
-                                canStep = selectedTab > 0,
-                                accent = profileAccent,
-                                onStep = {
-                                    actions.onTouchInput()
-                                    stepTabClamped(-1)
-                                },
-                                testTag = "child_profile_tab_lb"
-                            )
-                            profiles.forEachIndexed { idx, child ->
-                                val isSelected = idx == selectedTab
-                                val tabAccent = DynamicPaletteExtractor.parseColorSafe(
-                                    child.accentHex,
-                                    Color(0xFF38BDF8)
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            if (isSelected) tabAccent.copy(alpha = 0.24f)
-                                            else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
-                                        )
-                                        .border(
-                                            width = if (isSelected) 1.6.dp else 1.dp,
-                                            color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
-                                            shape = RoundedCornerShape(10.dp)
-                                        )
-                                        .clickable {
-                                            actions.onTouchInput()
-                                            actions.onSelectChildSettingsTab(idx)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        .testTag("child_profile_tab_$idx"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = childProfileIconVector(child.resolvedIcon),
-                                        contentDescription = null,
-                                        tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = child.name,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (isSelected) {
-                                        InfinityPillBadge(
-                                            text = child.resolvedKidWorld.shortLabel,
-                                            accent = tabAccent,
-                                            compact = true
-                                        )
-                                    }
-                                }
-                            }
-                            ShoulderBumperStepCap(
-                                isLeft = false,
-                                canStep = selectedTab < profiles.lastIndex,
-                                accent = profileAccent,
-                                onStep = {
-                                    actions.onTouchInput()
-                                    stepTabClamped(1)
-                                },
-                                testTag = "child_profile_tab_rb"
+                    // Optional inline fallback tab strip when hosted outside the unified Settings header
+                    if (showInlineTabBar) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            ChildProfileHeaderTabStrip(
+                                uiState = uiState,
+                                actions = actions,
+                                modifier = Modifier.align(Alignment.Center)
                             )
                         }
                     }
