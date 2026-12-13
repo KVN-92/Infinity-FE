@@ -148,7 +148,11 @@ internal fun WizardSoundAndControlsStep(
             val (idxNext, focusNext) = scope.register("wiz_audio_continue", row = 5, col = 0) {
                 viewModel.advanceWizardStep()
             }
-            val ctaAccent = wizardSmartContinueAccent(isEdited = isStepEdited, stepAccent = accent)
+            val ctaAccent = wizardSmartContinueAccent(
+                isEdited = isStepEdited,
+                stepAccent = accent,
+                isFocused = focusNext
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -180,6 +184,8 @@ internal fun WizardSoundAndControlsStep(
                     WizardSmartContinuePill(
                         isEdited = isStepEdited,
                         buttonGlyph = glyphConfirm,
+                        startGlyph = glyphs.start,
+                        isFocused = focusNext,
                         accent = accent,
                         onClick = {
                             viewModel.onTouchInput()

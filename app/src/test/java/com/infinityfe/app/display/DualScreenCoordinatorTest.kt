@@ -482,7 +482,8 @@ class DualScreenCoordinatorTest {
         assertFalse(rootPrompts.any { it.key == "LB/RB" })
         assertEquals("Browse", rootPrompts.first { it.highlighted }.label)
         assertTrue(rootPrompts.any { it.key == "Y" && it.label == "Search" })
-        assertTrue(rootPrompts.any { it.key == "View" && it.label == "Pages" })
+        assertTrue(rootPrompts.any { it.key == "Menu" && it.label == "Menu" })
+        assertFalse(rootPrompts.any { it.key == "View" })
 
         // State 2: Subcategories panel focused (omits LB/RB and returns to Rail on B)
         coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
@@ -548,7 +549,8 @@ class DualScreenCoordinatorTest {
             assertTrue("${tc.style} search", prompts.any { it.key == tc.search })
             assertTrue("${tc.style} view", prompts.any { it.key == tc.favorite && it.label == "View" })
             assertFalse("${tc.style} brand moved to search", prompts.any { it.key == tc.bumpers && it.label == "Brand" })
-            assertTrue("${tc.style} select", prompts.any { it.key == tc.select && it.label == "Pages" })
+            assertTrue("${tc.style} start menu", prompts.any { it.key == tc.start && it.label == "Menu" })
+            assertFalse("${tc.style} select unassigned", prompts.any { it.key == tc.select })
 
             val modalPrompts = contextButtonPromptsFor(
                 InfinityUiState(coordinator = coordinator.state.value, settings = settings, detailGame = sampleGame),
@@ -590,7 +592,8 @@ class DualScreenCoordinatorTest {
             assertTrue("$gen search", prompts.any { it.key == glyphs.search })
             assertTrue("$gen view", prompts.any { it.key == glyphs.favorite && it.label == "View" })
             assertFalse("$gen brand moved to search", prompts.any { it.key == glyphs.bumpers && it.label == "Brand" })
-            assertTrue("$gen select", prompts.any { it.key == glyphs.select && it.label == "Pages" })
+            assertTrue("$gen start menu", prompts.any { it.key == glyphs.start && it.label == "Menu" })
+            assertFalse("$gen select unassigned", prompts.any { it.key == glyphs.select })
 
             val raw = listOf(
                 ButtonPrompt(glyphs.confirm, "Play", highlighted = true),

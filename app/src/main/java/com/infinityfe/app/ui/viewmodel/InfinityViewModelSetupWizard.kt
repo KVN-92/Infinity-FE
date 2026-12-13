@@ -178,8 +178,10 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
     if (step == 3 && !state.systemPermissions.allFilesAccess) {
         if (state.coordinator.inputMode == InputMode.TOUCH) {
             InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+        } else {
+            recordBoundaryBump()
         }
-        coordinator.postStatus("Grant All Files Access before continuing")
+        coordinator.postStatus("Allow Full Folder Access first to continue")
         return
     }
     if (state.coordinator.inputMode == InputMode.TOUCH) {
@@ -383,6 +385,20 @@ internal fun InfinityViewModel.handleWizardGamepadAction(
         }
         GamepadAction.CONFIRM -> {
             coordinator.activateWizardFocusedItem()
+            true
+        }
+        GamepadAction.SETTINGS -> {
+            if (wiz.editingPlatformId == null && wiz.editingOnlineService == null) {
+                when {
+                    step == 3 && !state.systemPermissions.allFilesAccess -> {
+                        // Unskippable: ignores Start
+                    }
+                    step in 2..7 -> {
+                        advanceWizardStepImpl(skipOptional = true)
+                    }
+                    else -> Unit
+                }
+            }
             true
         }
         else -> true

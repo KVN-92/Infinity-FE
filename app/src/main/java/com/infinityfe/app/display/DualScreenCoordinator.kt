@@ -2030,6 +2030,7 @@ class DualScreenCoordinator(
     fun requestReopenSecondary() {
         _state.update {
             it.copy(
+                secondarySuppressedForSession = false,
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
                 secondaryExternalActivityOpen = false,

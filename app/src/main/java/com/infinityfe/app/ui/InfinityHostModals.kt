@@ -58,7 +58,6 @@ import com.infinityfe.app.ui.components.LaunchFallbackDialog
 import com.infinityfe.app.ui.components.LibraryStatsHostModal
 import com.infinityfe.app.ui.components.ParentPinPadHostModal
 import com.infinityfe.app.ui.components.PreLaunchPromptHostModal
-import com.infinityfe.app.ui.components.StartQuickMenuHostModal
 import com.infinityfe.app.ui.components.SurpriseMeRouletteHostModal
 import com.infinityfe.app.ui.components.ThorControllerShortcutMapHostModal
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
@@ -199,7 +198,6 @@ fun InfinityPowerOverlaysHost(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (!isSecondaryCompanionOnly) {
-            StartQuickMenuHostModal(uiState = uiState, viewModel = viewModel)
             AlphabetQuickJumpHostModal(uiState = uiState, viewModel = viewModel)
             ThorControllerShortcutMapHostModal(uiState = uiState, viewModel = viewModel)
             SurpriseMeRouletteHostModal(uiState = uiState, viewModel = viewModel)

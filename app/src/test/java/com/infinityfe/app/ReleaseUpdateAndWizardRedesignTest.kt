@@ -429,4 +429,58 @@ class ReleaseUpdateAndWizardRedesignTest {
         )
         assertEquals(initialChildTab + 1, coordinator.state.value.selectedChildSettingsTabIndex)
     }
+
+    @Test
+    fun setupWizardScreenModeDockDefaultsAndSmartContinueStatesWorkCleanly() {
+        val defaultSettings = com.infinityfe.app.data.prefs.AppSettings()
+        assertTrue(defaultSettings.bottomDockEnabled)
+        assertTrue(defaultSettings.autoHideBottomDock)
+
+        assertEquals("Screen Mode", com.infinityfe.app.ui.screens.wizardStepMetaFor(2).title)
+
+        // Skippable & unfocused -> "Start to Continue"
+        assertEquals(
+            "Start to Continue",
+            com.infinityfe.app.ui.screens.wizardContinueButtonLabel(
+                isSkippable = true,
+                isFocused = false,
+                confirmGlyph = "A"
+            )
+        )
+        // Skippable & focused -> "Press <confirmGlyph> to Continue"
+        assertEquals(
+            "Press A to Continue",
+            com.infinityfe.app.ui.screens.wizardContinueButtonLabel(
+                isSkippable = true,
+                isFocused = true,
+                confirmGlyph = "A"
+            )
+        )
+        assertEquals(
+            "Press B to Continue",
+            com.infinityfe.app.ui.screens.wizardContinueButtonLabel(
+                isSkippable = true,
+                isFocused = true,
+                confirmGlyph = "B"
+            )
+        )
+        // Unskippable (Step 3 without Full Folder Access) -> monochrome border & locked label
+        assertEquals(
+            "Start to Continue",
+            com.infinityfe.app.ui.screens.wizardContinueButtonLabel(
+                isSkippable = false,
+                isFocused = true,
+                confirmGlyph = "A"
+            )
+        )
+        assertEquals(
+            com.infinityfe.app.ui.screens.WizardMonochromeBorder,
+            com.infinityfe.app.ui.screens.wizardSmartContinueAccent(
+                isEdited = false,
+                stepAccent = com.infinityfe.app.ui.theme.InfinityColors.Success,
+                enabled = false,
+                isFocused = true
+            )
+        )
+    }
 }

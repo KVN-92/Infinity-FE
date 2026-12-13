@@ -260,9 +260,18 @@ internal fun InfinityViewModel.closePageDrawerImpl() {
     coordinator.closePageDrawer()
 }
 
-internal fun InfinityViewModel.togglePageDrawerImpl(): Boolean {
+internal fun InfinityViewModel.togglePageDrawerImpl(fromController: Boolean = false): Boolean {
     val state = uiState.value
     if (state.settings.isChildModeActive || !state.settings.onboardingComplete) return false
+    if (fromController) {
+        val nowNano = System.nanoTime()
+        if (lastControllerPageDrawerToggleNano != 0L &&
+            (nowNano - lastControllerPageDrawerToggleNano) in 0L..180_000_000L
+        ) {
+            return true
+        }
+        lastControllerPageDrawerToggleNano = nowNano
+    }
     val opened = coordinator.togglePageDrawer()
     if (coordinator.state.value.inputMode == InputMode.TOUCH) {
         InfinityAudioBridge.playUiSound(if (opened) UiSoundKind.TAB_NEXT else UiSoundKind.BACK)
@@ -379,12 +388,22 @@ internal fun InfinityViewModel.setScreenModeImpl(mode: ScreenMode) {
     if (!uiState.value.settings.onboardingComplete) {
         coordinator.markWizardStepEdited(2)
     }
+    fun prepareDualScreenRestore() {
+        container.displayTopologyManager.refresh()
+        container.homeLauncherManager.syncSecondaryHomeComponentEnabled(true)
+        coordinator.clearExternalLaunchGrace()
+        coordinator.markUserDismissedSecondary(false)
+        coordinator.setSecondaryHiddenForBackground(false)
+        coordinator.setSecondaryExternalActivityOpen(false)
+    }
     if (previousMode == mode) {
-        container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
+        if (mode == ScreenMode.AUTO_DUAL) {
+            prepareDualScreenRestore()
+        } else {
+            container.homeLauncherManager.syncSecondaryHomeComponentEnabled(false)
+        }
         viewModelScope.launch { settingsRepo.setScreenMode(mode) }
-        if (mode == ScreenMode.AUTO_DUAL && !coordinator.state.value.secondaryActivityAlive) {
-            coordinator.markUserDismissedSecondary(false)
-            coordinator.setSecondaryHiddenForBackground(false)
+        if (mode == ScreenMode.AUTO_DUAL && !coordinator.state.value.secondaryActivityResumed) {
             coordinator.requestReopenSecondary()
         }
         return
@@ -392,13 +411,10 @@ internal fun InfinityViewModel.setScreenModeImpl(mode: ScreenMode) {
     viewModelScope.launch {
         coordinator.setScreenModeTransitionTarget(mode)
         if (mode == ScreenMode.AUTO_DUAL) {
-            container.homeLauncherManager.syncSecondaryHomeComponentEnabled(true)
-            coordinator.markUserDismissedSecondary(false)
-            coordinator.setSecondaryHiddenForBackground(false)
+            prepareDualScreenRestore()
             settingsRepo.setScreenMode(mode)
-            delay(180L)
             coordinator.requestReopenSecondary()
-            delay(320L)
+            delay(360L)
         } else {
             coordinator.endTextEdit()
             coordinator.closeAppDrawer()

@@ -1,15 +1,9 @@
 package com.infinityfe.app.ui.components
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseInOutSine
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -17,19 +11,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -149,12 +139,12 @@ fun visibleCylindricalRingSlots(
 }
 
 /**
- * Evaluated 3D spotlight projection for a single slot at [signedOffset] from the hero centerpiece:
- * - Hero center (`0`): `scale = 1.00f` (`2.0x` larger than `±1` at `0.50f`), `0°` rotationY,
- *   `0f` spine, `0f` dim veil.
- * - Flanking neighbors (`±1, ±2`): steep scale taper (`0.50f -> 0.36f`), angled perspective
- *   Y-rotation (`±28° -> ±42°`) revealing shaded outer 3D box spines, soft OLED dimming veil
- *   (`0.26f -> 0.44f`), generous breathing gaps around the hero, and monotonic z-order / shadows.
+ * Evaluated 3D spotlight stage projection for a single slot at [signedOffset] from the hero centerpiece:
+ * - Hero center (`0`): large centered hero (`scale = 1.00f`, `alpha = 1.00f`, `0°` rotationY,
+ *   `0f` spine, `0f` dim veil, `0f` blur).
+ * - Flanking outer stage slots (`±1, ±2, ±3`): distinct stage contrast (`0.48f -> 0.36f -> 0.26f`),
+ *   subtle 3D stage angle facing center (`±16° -> ±24° -> ±30°`), rich OLED dimming veil
+ *   (`0.38f -> 0.54f -> 0.68f`), and gentle progressive depth-of-field blur (`2.2dp -> 4.2dp -> 6.0dp`).
  */
 data class CylindricalSlotProjection(
     val signedOffset: Float,
@@ -164,24 +154,11 @@ data class CylindricalSlotProjection(
     val extrudedSpinePx: Float,
     val spineSideSign: Float, // -1f = outer-left spine, 0f = center, +1f = outer-right spine
     val alpha: Float,
-    val dimAlpha: Float, // Soft dark OLED scrim over side cards so the bright center hero locks focus
+    val dimAlpha: Float, // Rich dark OLED scrim over side cards so the bright center hero locks focus
+    val blurRadiusDp: Float = 0f,
     val shadowScale: Float,
     val shadowAlpha: Float,
     val zIndex: Float
-)
-
-/**
- * Deferred [State] holders for the nonstop zero-G hero hover animation.
- * Passing [State] handles instead of raw [Float] values keeps composition 100% static (0 recompositions
- * per vsync) because `.value` is read exclusively inside the centered hero's `graphicsLayer` block.
- */
-@Stable
-class CylindricalHoverStates(
-    val bobDp: State<Float>,
-    val tiltXDeg: State<Float>,
-    val tiltYDeg: State<Float>,
-    val tiltZDeg: State<Float>,
-    val damp: State<Float>
 )
 
 data class CylindricalItemRenderState<T>(
@@ -189,7 +166,6 @@ data class CylindricalItemRenderState<T>(
     val itemIndex: Int,
     val isCentered: Boolean,
     val projection: CylindricalSlotProjection,
-    val hoverStates: CylindricalHoverStates,
     val requestCenterOrActivate: (onAlreadyCentered: () -> Unit) -> Unit
 )
 
@@ -200,8 +176,8 @@ fun computeMaxHeroSlotWidthDp(
 ): Dp {
     val safeAspect = dominantAspect.coerceIn(0.60f, 1.48f)
     val heightDrivenWidth = maxHeroHeight * safeAspect
-    // Keep the center hero large and commanding while letting 3 left + 3 right cards fan edge-to-edge
-    val stageDrivenCap = stageMaxWidth * 0.324f
+    // Large commanding centered hero while letting 3 left + 3 right stage cards recede cleanly
+    val stageDrivenCap = stageMaxWidth * 0.352f
     return minOf(heightDrivenWidth, stageDrivenCap).coerceAtLeast(88.dp)
 }
 
@@ -214,29 +190,27 @@ fun evaluateCylindricalSlotProjection(
     val absOff = abs(signedOffset)
     val dir = sign(signedOffset)
 
-    // 1. Commanding center hero (1.00f) fanning smoothly across 3 visible side cards per side:
-    //    0 -> 1.00f, ±1 -> 0.54f, ±2 -> 0.42f, ±3 -> 0.32f
+    // 1. Large commanding center hero (1.00f) with distinct stage contrast on outer cards:
+    //    0 -> 1.00f, ±1 -> 0.48f, ±2 -> 0.36f, ±3 -> 0.26f
     val scale = when {
         absOff <= 1f -> {
             val t = absOff * absOff * (3f - 2f * absOff)
-            lerpFloat(1.00f, 0.54f, t)
+            lerpFloat(1.00f, 0.48f, t)
         }
-        absOff <= 2f -> lerpFloat(0.54f, 0.42f, absOff - 1f)
-        absOff <= 3f -> lerpFloat(0.42f, 0.32f, absOff - 2f)
-        else -> lerpFloat(0.32f, 0.24f, (absOff - 3f).coerceIn(0f, 1f))
+        absOff <= 2f -> lerpFloat(0.48f, 0.36f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.36f, 0.26f, absOff - 2f)
+        else -> lerpFloat(0.26f, 0.20f, (absOff - 3f).coerceIn(0f, 1f))
     }
 
     // 2. Edge-to-edge horizontal chord placement for 7 visible cards (-3, -2, -1, [0], +1, +2, +3)
-    //    Stretches across the full stage width (up to 49.5% half-span from center) while keeping
-    //    generous visual separation around the hero centerpiece.
     val w0 = heroSlotWidthPx
-    val w1 = heroSlotWidthPx * 0.54f * 0.90f
-    val w2 = heroSlotWidthPx * 0.42f * 0.80f
-    val w3 = heroSlotWidthPx * 0.32f * 0.70f
+    val w1 = heroSlotWidthPx * 0.48f * 0.92f
+    val w2 = heroSlotWidthPx * 0.36f * 0.84f
+    val w3 = heroSlotWidthPx * 0.26f * 0.74f
 
     val usableHalfStage = (stageWidthPx * 0.495f).coerceAtLeast(0.5f * w0 + w1 + w2 * 0.8f)
     val x3Target = (usableHalfStage - 0.34f * w3).coerceAtLeast(0.5f * w0 + w1 + w2 * 0.7f)
-    val minX1 = 0.5f * w0 + 0.5f * w1 + (heroSlotWidthPx * 0.08f)
+    val minX1 = 0.5f * w0 + 0.5f * w1 + (heroSlotWidthPx * 0.085f)
     val spanAfterHero = (x3Target - minX1).coerceAtLeast(w1 + w2)
 
     val x1 = (minX1 + spanAfterHero * 0.07f).coerceAtMost(x3Target * 0.52f)
@@ -251,56 +225,65 @@ fun evaluateCylindricalSlotProjection(
         else -> lerpFloat(x3, x4, (absOff - 3f).coerceIn(0f, 1f))
     }
 
-    // 3. Progressive 3D perspective Y-rotation fanning outward across all 3 side tiers:
-    //    0 -> 0°, ±1 -> 24°, ±2 -> 36°, ±3 -> 46°
+    // 3. Subtle 3D stage angle facing center:
+    //    0 -> 0°, ±1 -> 16°, ±2 -> 24°, ±3 -> 30°
     val absAngle = when {
-        absOff <= 1f -> lerpFloat(0f, 24f, absOff)
-        absOff <= 2f -> lerpFloat(24f, 36f, absOff - 1f)
-        absOff <= 3f -> lerpFloat(36f, 46f, absOff - 2f)
-        else -> lerpFloat(46f, 54f, (absOff - 3f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(0f, 16f, absOff)
+        absOff <= 2f -> lerpFloat(16f, 24f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(24f, 30f, absOff - 2f)
+        else -> lerpFloat(30f, 34f, (absOff - 3f).coerceIn(0f, 1f))
     }
     val rotationYDeg = -dir * absAngle
 
     // 4. Physical 3D Extruded Outer Box Spine thickness (0px at center 0°, opening smoothly on ±1..±3)
     val spineFactor = when {
         absOff <= 0.04f -> 0f
-        absOff <= 1f -> lerpFloat(0f, 0.82f, ((absOff - 0.04f) / 0.96f).coerceIn(0f, 1f))
-        absOff <= 2f -> lerpFloat(0.82f, 0.96f, absOff - 1f)
-        else -> lerpFloat(0.96f, 1.00f, (absOff - 2f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(0f, 0.78f, ((absOff - 0.04f) / 0.96f).coerceIn(0f, 1f))
+        absOff <= 2f -> lerpFloat(0.78f, 0.94f, absOff - 1f)
+        else -> lerpFloat(0.94f, 1.00f, (absOff - 2f).coerceIn(0f, 1f))
     }
     val extrudedSpinePx = maxSpinePx * spineFactor
     val spineSideSign = if (absOff <= 0.04f) 0f else dir
 
-    // 5. Atmospheric depth opacity & soft OLED side dimming veil (clean horizon fade past ±3)
+    // 5. Distinct stage contrast: bright hero (1.00f / 0.00f dim) vs richly dimmed outer wings
     val alpha = when {
-        absOff <= 1f -> lerpFloat(1.00f, 0.84f, absOff)
-        absOff <= 2f -> lerpFloat(0.84f, 0.62f, absOff - 1f)
-        absOff <= 3f -> lerpFloat(0.62f, 0.38f, absOff - 2f)
-        absOff <= 3.52f -> lerpFloat(0.38f, 0.0f, (absOff - 3f) / 0.52f)
+        absOff <= 1f -> lerpFloat(1.00f, 0.78f, absOff)
+        absOff <= 2f -> lerpFloat(0.78f, 0.54f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.54f, 0.30f, absOff - 2f)
+        absOff <= 3.52f -> lerpFloat(0.30f, 0.0f, (absOff - 3f) / 0.52f)
         else -> 0.0f
     }
 
     val dimAlpha = when {
         absOff <= 1f -> {
             val t = absOff * absOff * (3f - 2f * absOff)
-            lerpFloat(0.00f, 0.22f, t)
+            lerpFloat(0.00f, 0.38f, t)
         }
-        absOff <= 2f -> lerpFloat(0.22f, 0.36f, absOff - 1f)
-        absOff <= 3f -> lerpFloat(0.36f, 0.50f, absOff - 2f)
-        else -> lerpFloat(0.50f, 0.62f, (absOff - 3f).coerceIn(0f, 1f))
+        absOff <= 2f -> lerpFloat(0.38f, 0.54f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.54f, 0.68f, absOff - 2f)
+        else -> lerpFloat(0.68f, 0.76f, (absOff - 3f).coerceIn(0f, 1f))
+    }
+
+    // 6. Gentle progressive depth-of-field blur (0dp on centered hero, softer near, blurrier far)
+    val blurRadiusDp = when {
+        absOff <= 0.12f -> 0f
+        absOff <= 1f -> lerpFloat(0f, 2.2f, ((absOff - 0.12f) / 0.88f).coerceIn(0f, 1f))
+        absOff <= 2f -> lerpFloat(2.2f, 4.2f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(4.2f, 6.0f, absOff - 2f)
+        else -> lerpFloat(6.0f, 7.2f, (absOff - 3f).coerceIn(0f, 1f))
     }
 
     val shadowScale = when {
-        absOff <= 1f -> lerpFloat(1.04f, 0.54f, absOff)
-        absOff <= 2f -> lerpFloat(0.54f, 0.40f, absOff - 1f)
-        absOff <= 3f -> lerpFloat(0.40f, 0.30f, absOff - 2f)
-        else -> lerpFloat(0.30f, 0.20f, (absOff - 3f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(1.06f, 0.48f, absOff)
+        absOff <= 2f -> lerpFloat(0.48f, 0.35f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.35f, 0.25f, absOff - 2f)
+        else -> lerpFloat(0.25f, 0.18f, (absOff - 3f).coerceIn(0f, 1f))
     }
     val shadowAlpha = when {
-        absOff <= 1f -> lerpFloat(0.78f, 0.36f, absOff)
-        absOff <= 2f -> lerpFloat(0.36f, 0.22f, absOff - 1f)
-        absOff <= 3f -> lerpFloat(0.22f, 0.11f, absOff - 2f)
-        else -> lerpFloat(0.11f, 0.0f, ((absOff - 3f) / 0.52f).coerceIn(0f, 1f))
+        absOff <= 1f -> lerpFloat(0.84f, 0.32f, absOff)
+        absOff <= 2f -> lerpFloat(0.32f, 0.18f, absOff - 1f)
+        absOff <= 3f -> lerpFloat(0.18f, 0.09f, absOff - 2f)
+        else -> lerpFloat(0.09f, 0.0f, ((absOff - 3f) / 0.52f).coerceIn(0f, 1f))
     }
 
     val zIndex = (100f - absOff * 20f).coerceAtLeast(1f)
@@ -314,6 +297,7 @@ fun evaluateCylindricalSlotProjection(
         spineSideSign = spineSideSign,
         alpha = alpha,
         dimAlpha = dimAlpha,
+        blurRadiusDp = blurRadiusDp,
         shadowScale = shadowScale,
         shadowAlpha = shadowAlpha,
         zIndex = zIndex
@@ -321,10 +305,18 @@ fun evaluateCylindricalSlotProjection(
 }
 
 /**
+ * Applies gentle hardware-accelerated RenderEffect depth-of-field blur to outer non-selected
+ * stage cards on Android 12+ while keeping the centered hero razor-sharp (`0dp`).
+ */
+fun Modifier.carouselStageBlur(blurRadiusDp: Float): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || blurRadiusDp <= 0.15f) return this
+    return this.blur(radius = blurRadiusDp.dp)
+}
+
+/**
  * Draws a physical 3D extruded outer box spine (shaded side-wall slab + center case seam + crisp
- * architectural top/bottom corner bevel lines matching the reference 3D carousel GIF) along the
- * visible outer edge of angled cards (`left` edge when `spineSideSign < 0`, `right` edge when `> 0`,
- * and `0px` when centered at `0°`).
+ * architectural top/bottom corner bevel lines) along the visible outer edge of angled cards
+ * (`left` edge when `spineSideSign < 0`, `right` edge when `> 0`, and `0px` when centered at `0°`).
  */
 fun Modifier.drawExtruded3DBoxSpine(
     extrudedSpinePxProvider: () -> Float,
@@ -381,7 +373,6 @@ fun Modifier.drawExtruded3DBoxSpine(
         strokeWidth = 1.dp.toPx().coerceAtLeast(0.8f)
     )
 
-    // Architectural crisp rim & corner bevel wireframe highlights matching reference GIF
     val rimColor = lerp(glass.rimGlow, Color.White, 0.38f).copy(alpha = 0.64f)
     val rimWidth = 1.25.dp.toPx()
 
@@ -393,16 +384,14 @@ fun Modifier.drawExtruded3DBoxSpine(
 }
 
 /**
- * Shared 3D Spotlight Box-Ring Carousel Stage used across Local Library Consoles, Local Library
- * Games, RomM Platforms, and RomM ROMs when `GameBrowseLayoutMode.COVERFLOW_3D` ("3D Stage") is active.
+ * Shared 3D Lit Stage Carousel used across Local Library Consoles, Local Library Games, RomM
+ * Platforms, and RomM ROMs when `GameBrowseLayoutMode.COVERFLOW_3D` ("3D Stage") is active.
  *
  * Features:
- * - Supports collections of ANY item count (`1 .. N`), framing up to 2 previous + commanding ~2.0x
- *   Hero + 2 next items simultaneously (`-2, -1, [0], +1, +2`).
- * - Seamless circular ring loop when `items.size >= 5` (and `!hasPendingPagination`), with clean
- *   non-duplicating bounds for `1..4` items.
- * - Stage-level radial hero spotlight glow behind the centerpiece + soft side-card dimming + grounded
- *   floor shadows beneath every visible 3D box (no `< >` arrows and no pagination dots).
+ * - Completely still, grounded stage (zero floating/bobbing/sway animation).
+ * - Large, bright, centered hero spotlighted on stage while outer non-selected cards recede
+ *   smaller, richly dimmed, angled subtly toward center, and progressively blurred.
+ * - Soft radial hero spotlight backdrop + grounded shadow with soft accent spotlight pool beneath center.
  */
 @Composable
 fun <T> Cylindrical3DBoxCarouselStage(
@@ -440,94 +429,6 @@ fun <T> Cylindrical3DBoxCarouselStage(
         Animatable(safeActiveIndex.toFloat())
     }
     var isTouchDragging by remember { mutableStateOf(false) }
-
-    // Zero-gravity floating + subtle 3D sway focused strictly on the centered hero box.
-    // Automatically glides to rest after 20s of zero input and unmounts the infinite frame clock
-    // completely so GPU/CPU drop to true 0 FPS idle, waking on the very next button or touch event.
-    val isUserActive by remember { UserInteractionThrottle.observeUserActive() }
-        .collectAsState(initial = true)
-    val isMoving = isTouchDragging || ringPosition.isRunning
-    val targetHoverDamp = when {
-        !isUserActive -> 0f
-        isMoving -> 0.12f
-        else -> 1f
-    }
-    val hoverDampState = animateFloatAsState(
-        targetValue = targetHoverDamp,
-        animationSpec = if (!isUserActive) {
-            tween(durationMillis = 480, easing = EaseInOutSine)
-        } else {
-            ConsoleMotion.MicroFloatSpec
-        },
-        label = "${pagerTestTag}_damp"
-    )
-    val keepFloatClockMounted = isUserActive || hoverDampState.value > 0.005f
-    val zeroHoverState = remember { mutableFloatStateOf(0f) }
-
-    val floatBobState: State<Float>
-    val floatTiltYState: State<Float>
-    val floatTiltZState: State<Float>
-    val floatTiltXState: State<Float>
-    if (keepFloatClockMounted) {
-        val hoverTransition = rememberInfiniteTransition(label = "${pagerTestTag}_zeroG")
-        floatBobState = hoverTransition.animateFloat(
-            initialValue = -5.0f,
-            targetValue = 5.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2700, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "${pagerTestTag}_floatY"
-        )
-        floatTiltYState = hoverTransition.animateFloat(
-            initialValue = -4.5f,
-            targetValue = 4.5f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "${pagerTestTag}_tiltY"
-        )
-        floatTiltZState = hoverTransition.animateFloat(
-            initialValue = -1.4f,
-            targetValue = 1.4f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 4200, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "${pagerTestTag}_tiltZ"
-        )
-        floatTiltXState = hoverTransition.animateFloat(
-            initialValue = -2.0f,
-            targetValue = 2.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3200, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "${pagerTestTag}_tiltX"
-        )
-    } else {
-        floatBobState = zeroHoverState
-        floatTiltYState = zeroHoverState
-        floatTiltZState = zeroHoverState
-        floatTiltXState = zeroHoverState
-    }
-
-    val hoverStates = remember(
-        floatBobState,
-        floatTiltXState,
-        floatTiltYState,
-        floatTiltZState,
-        hoverDampState
-    ) {
-        CylindricalHoverStates(
-            bobDp = floatBobState,
-            tiltXDeg = floatTiltXState,
-            tiltYDeg = floatTiltYState,
-            tiltZDeg = floatTiltZState,
-            damp = hoverDampState
-        )
-    }
 
     DisposableEffect(isTouchDragging) {
         if (isTouchDragging) {
@@ -579,7 +480,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
     val density = LocalDensity.current
     val stageWidthPx = with(density) { stageMaxWidth.toPx() }.coerceAtLeast(1f)
     val heroSlotWidthPx = with(density) { heroSlotWidth.toPx() }.coerceAtLeast(1f)
-    val maxSpinePx = with(density) { 12.5.dp.toPx() }
+    val maxSpinePx = with(density) { 9.5.dp.toPx() }
     val dragPixelsPerSlot = (heroSlotWidthPx * 0.82f).coerceAtLeast(with(density) { 64.dp.toPx() })
 
     val draggableState = rememberDraggableState { deltaPx ->
@@ -658,7 +559,6 @@ fun <T> Cylindrical3DBoxCarouselStage(
             secondaryColor = animatedSpotlightSecondary,
             heroSlotWidthPx = heroSlotWidthPx,
             heroHeightPx = with(density) { maxCardHeight.toPx() }.coerceAtLeast(1f),
-            hoverStates = hoverStates,
             modifier = Modifier
                 .fillMaxSize()
                 .zIndex(0f)
@@ -713,7 +613,6 @@ fun <T> Cylindrical3DBoxCarouselStage(
                                 itemIndex = slot.itemIndex,
                                 isCentered = isCentered,
                                 projection = projection,
-                                hoverStates = hoverStates,
                                 requestCenterOrActivate = requestCenterOrActivate
                             )
                         )
@@ -724,10 +623,9 @@ fun <T> Cylindrical3DBoxCarouselStage(
                     CylindricalFloorShadow(
                         projection = projection,
                         isCentered = isCentered,
-                        hoverStates = hoverStates,
                         rimTint = if (isCentered) animatedSpotlightPrimary else null,
                         modifier = Modifier
-                            .width((heroSlotWidth * 0.90f).coerceAtLeast(52.dp))
+                            .width((heroSlotWidth * 0.94f).coerceAtLeast(52.dp))
                             .height(shadowHeight)
                     )
                 }
@@ -742,31 +640,27 @@ private fun CylindricalHeroSpotlightBackdrop(
     secondaryColor: Color,
     heroSlotWidthPx: Float,
     heroHeightPx: Float,
-    hoverStates: CylindricalHoverStates,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .graphicsLayer {
-                val breathe = 1f + (hoverStates.bobDp.value / 5.0f) * 0.03f * hoverStates.damp.value
-                scaleX = breathe
-                scaleY = breathe
                 compositingStrategy = CompositingStrategy.Offscreen
             }
             .drawWithCache {
                 val cx = size.width * 0.5f
                 val cy = size.height * 0.47f
-                val outerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 1.18f)
+                val outerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 1.24f)
                     .coerceAtLeast(120f)
-                val innerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 0.72f)
+                val innerRadius = (maxOf(heroSlotWidthPx, heroHeightPx) * 0.76f)
                     .coerceAtLeast(72f)
                 val center = Offset(cx, cy)
 
                 val outerBrush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.0f to secondaryColor.copy(alpha = 0.22f),
-                        0.46f to primaryColor.copy(alpha = 0.11f),
-                        0.78f to secondaryColor.copy(alpha = 0.03f),
+                        0.0f to secondaryColor.copy(alpha = 0.25f),
+                        0.46f to primaryColor.copy(alpha = 0.13f),
+                        0.78f to secondaryColor.copy(alpha = 0.04f),
                         1.0f to Color.Transparent
                     ),
                     center = center,
@@ -774,8 +668,8 @@ private fun CylindricalHeroSpotlightBackdrop(
                 )
                 val innerBrush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.0f to primaryColor.copy(alpha = 0.28f),
-                        0.52f to primaryColor.copy(alpha = 0.10f),
+                        0.0f to primaryColor.copy(alpha = 0.34f),
+                        0.52f to primaryColor.copy(alpha = 0.13f),
                         1.0f to Color.Transparent
                     ),
                     center = center,
@@ -802,26 +696,15 @@ private fun CylindricalHeroSpotlightBackdrop(
 fun CylindricalFloorShadow(
     projection: CylindricalSlotProjection,
     isCentered: Boolean,
-    hoverStates: CylindricalHoverStates,
     rimTint: Color? = null,
     modifier: Modifier = Modifier
 ) {
-    val applyHover = abs(projection.signedOffset) < 0.95f
     Box(
         modifier = modifier
             .graphicsLayer {
-                if (applyHover) {
-                    val focusFraction = (1f - abs(projection.signedOffset).coerceIn(0f, 1f))
-                    val floatWeight = focusFraction * focusFraction * hoverStates.damp.value
-                    val normalizedBob = (hoverStates.bobDp.value / 5.0f) * floatWeight
-                    scaleX = projection.shadowScale * (1f + normalizedBob * 0.08f)
-                    scaleY = (0.72f + 0.28f * projection.shadowScale) * (1f + normalizedBob * 0.05f)
-                    alpha = (projection.shadowAlpha * (1f + normalizedBob * 0.12f)).coerceIn(0f, 1f)
-                } else {
-                    scaleX = projection.shadowScale
-                    scaleY = 0.72f + 0.28f * projection.shadowScale
-                    alpha = projection.shadowAlpha.coerceIn(0f, 1f)
-                }
+                scaleX = projection.shadowScale
+                scaleY = 0.72f + 0.28f * projection.shadowScale
+                alpha = projection.shadowAlpha.coerceIn(0f, 1f)
             }
             .drawWithCache {
                 val cx = size.width * 0.5f
@@ -841,20 +724,21 @@ fun CylindricalFloorShadow(
                 )
                 val rimBrush = if (isCentered && rimTint != null) {
                     Brush.radialGradient(
-                        colors = listOf(
-                            rimTint.copy(alpha = 0.12f),
-                            Color.Transparent
+                        colorStops = arrayOf(
+                            0.0f to rimTint.copy(alpha = 0.28f),
+                            0.55f to rimTint.copy(alpha = 0.11f),
+                            1.0f to Color.Transparent
                         ),
                         center = center,
-                        radius = rx * 0.72f
+                        radius = rx * 0.88f
                     )
                 } else {
                     null
                 }
                 val darkTopLeft = Offset(cx - rx, cy - ry)
                 val darkSize = Size(rx * 2f, ry * 2f)
-                val rimTopLeft = Offset(cx - rx * 0.72f, cy - ry * 0.65f)
-                val rimSize = Size(rx * 1.44f, ry * 1.30f)
+                val rimTopLeft = Offset(cx - rx * 0.88f, cy - ry * 0.82f)
+                val rimSize = Size(rx * 1.76f, ry * 1.64f)
 
                 onDrawBehind {
                     drawOval(

@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ActivityOptions
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -54,7 +53,6 @@ import androidx.lifecycle.lifecycleScope
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.FrontendSection
-import com.infinityfe.app.display.HomeLauncherManager
 import com.infinityfe.app.display.LocalDeviceTelemetryMonitor
 import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.display.applyImmersiveLandscapeSystemBars
@@ -1067,34 +1065,19 @@ class SecondaryDisplayActivity : ComponentActivity() {
             context: Context,
             displayId: Int,
             hostDisplayId: Int = Display.DEFAULT_DISPLAY,
-            preferSecondaryHomeAlias: Boolean = false,
+            @Suppress("UNUSED_PARAMETER") preferSecondaryHomeAlias: Boolean = false,
             diagnostics: DiagnosticsLogStore? = null
         ): Boolean {
-            fun buildLaunchIntent(useAlias: Boolean): Intent {
-                val base = if (useAlias) {
-                    Intent(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_SECONDARY_HOME)
-                        component = ComponentName(
-                            context.packageName,
-                            HomeLauncherManager.SECONDARY_HOME_ALIAS_CLASS_NAME
-                        )
-                    }
-                } else {
-                    Intent(context, SecondaryDisplayActivity::class.java)
-                }
-                return base.apply {
+            return try {
+                val explicitIntent = Intent(context, SecondaryDisplayActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-                    addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
                     putExtra(EXTRA_TARGET_DISPLAY_ID, displayId)
                     putExtra(EXTRA_HOST_DISPLAY_ID, hostDisplayId)
                     putExtra(EXTRA_FROM_PRIMARY_RESTORE, true)
                 }
-            }
-
-            return try {
-                val explicitIntent = buildLaunchIntent(useAlias = false)
                 val am = context.getSystemService(ActivityManager::class.java)
                 val allowed = runCatching {
                     am?.isActivityStartAllowedOnDisplay(context, displayId, explicitIntent) ?: true
@@ -1109,20 +1092,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 val options = ActivityOptions.makeBasic()
                     .setLaunchDisplayId(displayId)
                     .toBundle()
-                var launchedViaAlias = false
-                if (preferSecondaryHomeAlias) {
-                    launchedViaAlias = runCatching {
-                        context.startActivity(buildLaunchIntent(useAlias = true), options)
-                        true
-                    }.getOrDefault(false)
-                }
-                if (!launchedViaAlias) {
-                    context.startActivity(explicitIntent, options)
-                }
+                context.startActivity(explicitIntent, options)
                 diagnostics?.info(
                     category = LogCategory.SYSTEM,
                     tag = "DualScreen",
-                    message = "Launched SecondaryDisplayActivity on display $displayId (host=$hostDisplayId, alias=$launchedViaAlias)"
+                    message = "Launched SecondaryDisplayActivity on display $displayId (host=$hostDisplayId)"
                 )
                 true
             } catch (t: Throwable) {

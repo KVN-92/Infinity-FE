@@ -50,6 +50,7 @@ internal fun shouldHostConsumeGamepadAction(
         state.childPlaytimeStatus?.isLockedOut == true ||
         state.coordinator.activeOverlayModalKey != null ||
         state.coordinator.activePageOptionsMenu != null ||
+        state.coordinator.isPageDrawerOpen ||
         (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
     if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && action == GamepadAction.CONFIRM) {
         return true

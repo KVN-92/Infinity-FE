@@ -227,6 +227,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     internal var pendingRetroArchSwitchRetry: PendingRetroArchSwitchRetry? = null
     internal var favoriteCompletionClearJob: Job? = null
     internal var favoriteCompletionSeq: Int = 0
+    internal var lastControllerPageDrawerToggleNano: Long = 0L
 
     private val rawAllGamesFlow: StateFlow<List<GameEntity>> = settingsRepo.settingsFlow
         .map { it.showHiddenGames && !it.isChildModeActive }
@@ -2493,7 +2494,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun openPageDrawer() = openPageDrawerImpl()
     fun closePageDrawer() = closePageDrawerImpl()
-    fun togglePageDrawer(): Boolean = togglePageDrawerImpl()
+    fun togglePageDrawer(fromController: Boolean = false): Boolean = togglePageDrawerImpl(fromController)
     fun setPageDrawerFocusIndex(index: Int) = coordinator.setPageDrawerFocusIndex(index)
     fun activatePageDrawerSelection(index: Int = coordinator.state.value.pageDrawerFocusIndex) =
         activatePageDrawerSelectionImpl(index)

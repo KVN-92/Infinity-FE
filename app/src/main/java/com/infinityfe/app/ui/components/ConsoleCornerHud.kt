@@ -45,11 +45,11 @@ import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 @Composable
 fun ConsoleCornerHud(
     telemetry: DeviceTelemetry,
+    modifier: Modifier = Modifier,
     activeChildProfileName: String? = null,
     childRemainingTimeLabel: String? = null,
     isGuestModeLocked: Boolean = false,
-    onRequestParentPinExit: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    onRequestParentPinExit: (() -> Unit)? = null
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.compactHud

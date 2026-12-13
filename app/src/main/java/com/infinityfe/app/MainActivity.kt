@@ -503,6 +503,7 @@ class MainActivity : ComponentActivity() {
 
             var consecutiveLaunchAttempts by remember { mutableIntStateOf(0) }
             var lastRestoredSignal by remember { mutableStateOf<String?>(null) }
+            var lastHandledReopenNonce by remember { mutableIntStateOf(coord.reopenSecondaryNonce) }
             var lastSecondaryLaunchElapsedMs by remember { mutableLongStateOf(0L) }
             LaunchedEffect(
                 resumeNonce,
@@ -524,13 +525,16 @@ class MainActivity : ComponentActivity() {
             val hostDisplayId = hostDisplayIdState
             val targetSecondary = resolveTargetSecondaryDisplay(uiState.topology, hostDisplayId)
 
-            // Unified race-free secondary display restoration on Resume, Home intent, Display wake, or Reopen request
+            // Unified race-free secondary display restoration on Resume, Home intent, Display wake, or Reopen request.
+            // Intentionally excludes screenModeTransitionTarget from keys so clearing the transition target after
+            // toggling Dual-Screen never cancels an in-flight Display 1 launch or verification retry loop.
             LaunchedEffect(
                 isMainResumed,
                 resumeNonce,
                 homeIntentNonce,
                 uiState.isHydrated,
                 uiState.isDualScreenActive,
+                uiState.settings.screenMode,
                 targetSecondary?.id,
                 targetSecondary?.isOn,
                 coord.secondarySuppressedForSession,
@@ -539,23 +543,37 @@ class MainActivity : ComponentActivity() {
                 coord.secondaryHiddenForBackground,
                 coord.secondaryActivityAlive,
                 coord.secondaryActivityResumed,
-                coord.reopenSecondaryNonce,
-                coord.screenModeTransitionTarget
+                coord.reopenSecondaryNonce
             ) {
                 if (coord.screenModeTransitionTarget == ScreenMode.FORCE_SINGLE) return@LaunchedEffect
-                val target = targetSecondary ?: return@LaunchedEffect
+                val isExplicitReopen = coord.reopenSecondaryNonce != lastHandledReopenNonce
+                if (isExplicitReopen) {
+                    appContainer.displayTopologyManager.refresh()
+                }
+                val target = resolveTargetSecondaryDisplay(
+                    appContainer.displayTopologyManager.topology.value,
+                    hostDisplayId
+                ) ?: targetSecondary ?: return@LaunchedEffect
                 val nowElapsedMs = SystemClock.elapsedRealtime()
                 val preferHomeAlias = uiState.systemPermissions.defaultHomeLauncher ||
                     appContainer.homeLauncherManager.isDefaultHomeLauncher()
                 val restoreSignal = "$resumeNonce:$homeIntentNonce:${coord.reopenSecondaryNonce}:${uiState.isDualScreenActive}:${target.id}:${target.isOn}"
                 val isNewForegroundSignal = restoreSignal != lastRestoredSignal
-                val canRestoreToFront = isNewForegroundSignal && shouldRestoreSecondaryOnPrimaryForeground(
-                    isHostResumed = isMainResumed,
-                    isHydrated = uiState.isHydrated,
-                    isDualScreenActive = uiState.isDualScreenActive,
-                    targetDisplay = target,
-                    coord = coord,
-                    nowElapsedMs = nowElapsedMs
+                val explicitDualReopenReady = isExplicitReopen &&
+                    isMainResumed &&
+                    uiState.isHydrated &&
+                    (uiState.isDualScreenActive || uiState.settings.screenMode == ScreenMode.AUTO_DUAL) &&
+                    target.isOn &&
+                    !coord.secondaryActivityResumed
+                val canRestoreToFront = explicitDualReopenReady || (
+                    isNewForegroundSignal && shouldRestoreSecondaryOnPrimaryForeground(
+                        isHostResumed = isMainResumed,
+                        isHydrated = uiState.isHydrated,
+                        isDualScreenActive = uiState.isDualScreenActive,
+                        targetDisplay = target,
+                        coord = coord,
+                        nowElapsedMs = nowElapsedMs
+                    )
                 )
                 val shouldAutoLaunchMissing = shouldAutoLaunchSecondaryDisplay(
                     isHostResumed = isMainResumed,
@@ -567,11 +585,20 @@ class MainActivity : ComponentActivity() {
                 ) && consecutiveLaunchAttempts < 4
 
                 if (canRestoreToFront) {
-                    lastRestoredSignal = restoreSignal
-                    if (com.infinityfe.app.display.shouldThrottleSecondaryAutoLaunch(nowElapsedMs, lastSecondaryLaunchElapsedMs, 600L)) {
+                    if (!explicitDualReopenReady &&
+                        com.infinityfe.app.display.shouldThrottleSecondaryAutoLaunch(nowElapsedMs, lastSecondaryLaunchElapsedMs, 600L)
+                    ) {
                         delay(600L)
                     }
-                    if (!viewModel.uiState.value.isDualScreenActive) return@LaunchedEffect
+                    val readyState = viewModel.uiState.value
+                    if (!readyState.isDualScreenActive && readyState.settings.screenMode != ScreenMode.AUTO_DUAL) {
+                        return@LaunchedEffect
+                    }
+                    if (readyState.coordinator.screenModeTransitionTarget == ScreenMode.FORCE_SINGLE) {
+                        return@LaunchedEffect
+                    }
+                    lastRestoredSignal = restoreSignal
+                    lastHandledReopenNonce = coord.reopenSecondaryNonce
                     lastSecondaryLaunchElapsedMs = SystemClock.elapsedRealtime()
                     SecondaryDisplayActivity.launchOnDisplay(
                         context = this@MainActivity,
@@ -580,14 +607,14 @@ class MainActivity : ComponentActivity() {
                         preferSecondaryHomeAlias = preferHomeAlias,
                         diagnostics = appContainer.diagnosticsLogStore
                     )
-                    // Calm verification retries (never a tight relaunch storm)
-                    val verifyDelaysMs = listOf(1200L, 2600L)
+                    // Calm verification retries if WindowManager had not yet promoted Display 1
+                    val verifyDelaysMs = listOf(550L, 1300L, 2600L)
                     for (waitMs in verifyDelaysMs) {
                         delay(waitMs)
                         val latestState = viewModel.uiState.value
                         val latestCoord = latestState.coordinator
                         val latestElapsed = SystemClock.elapsedRealtime()
-                        if (!latestState.isDualScreenActive ||
+                        if ((!latestState.isDualScreenActive && latestState.settings.screenMode != ScreenMode.AUTO_DUAL) ||
                             latestCoord.secondaryActivityResumed ||
                             latestCoord.screenModeTransitionTarget == ScreenMode.FORCE_SINGLE
                         ) {

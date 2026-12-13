@@ -17,7 +17,7 @@
     <string name="crash_recovery_clear_cache">Clear Temp Cache</string>
     <string name="crash_recovery_reset_ui">Reset Display &amp; UI</string>
     <string name="crash_recovery_reset_confirm_title">Reset Display &amp; UI Settings?</string>
-    <string name="crash_recovery_reset_confirm_body">Resets screen mode, dual-screen swap, dock layout, and accent theme back to defaults before relaunching. Your ROM folders, library metadata, collections, favorites, and credentials remain untouched.</string>
+    <string name="crash_recovery_reset_confirm_body">Resets screen mode, dock layout, and accent theme back to defaults before relaunching. Your ROM folders, library metadata, collections, favorites, and credentials remain untouched.</string>
     <string name="crash_recovery_cancel">Cancel</string>
     <string name="crash_recovery_confirm_reset">Reset &amp; Relaunch</string>
     <string name="crash_recovery_copied">Redacted crash report copied to clipboard.</string>

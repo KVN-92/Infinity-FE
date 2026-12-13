@@ -1,6 +1,7 @@
 package com.infinityfe.app.ui.components
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -18,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -362,6 +364,7 @@ fun LeftEdgeDrawerSwipeZone(
         modifier = modifier
             .fillMaxHeight()
             .width(24.dp)
+            .systemGestureExclusion()
             .testTag("left_edge_drawer_swipe_zone")
             .pointerInput(enabled) {
                 detectHorizontalDragGestures(
@@ -433,6 +436,11 @@ fun LeftSlideOutPageDrawerOverlay(
         exit = fadeOut(animationSpec = tween(150)),
         modifier = modifier.fillMaxSize()
     ) {
+        BackHandler(enabled = visible) {
+            onDismiss()
+        }
+        val openedAtMs = remember(visible) { System.nanoTime() / 1_000_000L }
+
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -441,7 +449,7 @@ fun LeftSlideOutPageDrawerOverlay(
             // 1/3 comfortable screen width, bounded cleanly on compact and tablet viewports
             val drawerWidth = (maxWidth * 0.34f).coerceIn(212.dp, 292.dp)
 
-            // Dimmed obsidian scrim — tap or swipe left to close
+            // Dimmed obsidian scrim — tap or swipe left to close (260ms grace prevents swipe-release bounce)
             var scrimSwipeDrag by remember { mutableFloatStateOf(0f) }
             Box(
                 modifier = Modifier
@@ -464,7 +472,12 @@ fun LeftSlideOutPageDrawerOverlay(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { onDismiss() }
+                    ) {
+                        val elapsedMs = (System.nanoTime() / 1_000_000L) - openedAtMs
+                        if (elapsedMs >= 260L) {
+                            onDismiss()
+                        }
+                    }
             )
 
             // Full-height edge-anchored smoked-glass sheet with bright thin right edge

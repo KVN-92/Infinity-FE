@@ -514,7 +514,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 6. Left Slide-Out Page Drawer & App Drawer controller navigation
+    // 6. Left Slide-Out Page Menu & App Drawer controller navigation
     if (state.coordinator.isPageDrawerOpen) {
         return when (action) {
             GamepadAction.UP -> {
@@ -534,8 +534,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
                 true
             }
             GamepadAction.BACK,
-            GamepadAction.RIGHT,
-            GamepadAction.TOGGLE_APP_DRAWER -> {
+            GamepadAction.SETTINGS -> {
                 closePageDrawer()
                 true
             }
@@ -543,7 +542,20 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
+    // Select button: unassigned during normal browsing; opens Parent PIN exit while Child Mode is locked
     if (action == GamepadAction.TOGGLE_APP_DRAWER) {
+        if (state.settings.isChildModeActive) {
+            requestParentalPinModal(
+                purpose = ParentalPinPurpose.EXIT_CHILD_MODE,
+                targetProfileIndex = state.settings.activeChildProfileIndex
+            )
+            return true
+        }
+        return false
+    }
+
+    // Start button: slides out the Left Side Page Menu on every page (or closes App Drawer if open)
+    if (action == GamepadAction.SETTINGS) {
         if (state.settings.isChildModeActive) {
             recordBoundaryBump()
             return true
@@ -552,7 +564,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
             closeAppDrawer()
             return true
         }
-        return togglePageDrawer()
+        return togglePageDrawer(fromController = true)
     }
 
     if (state.coordinator.isAppDrawerOpen &&
@@ -564,31 +576,10 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         return handleAppDrawerGamepad(state, action)
     }
 
-    // 7. Global shortcuts available regardless of section
-    when (action) {
-        GamepadAction.PREV_SECTION,
-        GamepadAction.NEXT_SECTION -> {
-            // LT / RT page switching is completely disabled; pages live in the Select left drawer.
-            return false
-        }
-        GamepadAction.SETTINGS -> {
-            when {
-                state.settings.isChildModeActive -> {
-                    requestParentalPinModal(
-                        purpose = ParentalPinPurpose.EXIT_CHILD_MODE,
-                        targetProfileIndex = state.settings.activeChildProfileIndex
-                    )
-                }
-                state.coordinator.activeSection == FrontendSection.SETTINGS -> {
-                    selectSection(FrontendSection.LOCAL_LIBRARY)
-                }
-                else -> {
-                    coordinator.setActiveOverlayModal("start_quick_menu_modal")
-                }
-            }
-            return true
-        }
-        else -> Unit
+    // 7. Global trigger guards
+    if (action == GamepadAction.PREV_SECTION || action == GamepadAction.NEXT_SECTION) {
+        // LT / RT page switching is completely disabled; pages live in the Start left menu.
+        return false
     }
 
     val coord = state.coordinator
@@ -1861,23 +1852,6 @@ private fun InfinityViewModel.handleDownloadsGamepad(
                     DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED -> cancelDownload(selectedDl.entity.id)
                     else -> requestDeleteDownload(selectedDl.entity.id)
                 }
-                true
-            }
-            selectedScrape != null -> {
-                val activeItem = selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.SCRAPING ||
-                    selectedScrape.status == com.infinityfe.app.scraper.ScrapeItemStatus.QUEUED
-                if (activeItem && state.scrapeProgress.isScraping) {
-                    cancelBatchScrape()
-                } else {
-                    removeScrapeItem(selectedScrape.gameId)
-                }
-                true
-            }
-            else -> false
-        }
-        GamepadAction.TOGGLE_APP_DRAWER -> when {
-            selectedDl != null -> {
-                requestDeleteDownload(selectedDl.entity.id)
                 true
             }
             selectedScrape != null -> {

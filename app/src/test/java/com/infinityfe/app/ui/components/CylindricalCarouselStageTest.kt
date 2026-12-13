@@ -29,11 +29,11 @@ class CylindricalCarouselStageTest {
         val pPos2 = proj(2f)
         val pPos3 = proj(3f)
 
-        // Hero center stays commanding (~1.85x larger than ±1) and tapers smoothly across 3 flanking cards per side
+        // Hero center is large & spotlighted (>2.0x larger than ±1) and tapers distinctly across 3 flanking cards per side
         val heroToFirstNeighborRatio = pCenter.scale / pPos1.scale
         assertTrue(
-            "Expected commanding center hero ~1.85x larger than ±1 neighbor, got $heroToFirstNeighborRatio",
-            heroToFirstNeighborRatio in 1.80f..1.90f
+            "Expected large spotlight hero >2.0x larger than ±1 neighbor, got $heroToFirstNeighborRatio",
+            heroToFirstNeighborRatio in 2.00f..2.20f
         )
         assertTrue(pCenter.scale > pPos1.scale)
         assertTrue(pPos1.scale > pPos2.scale)
@@ -42,14 +42,22 @@ class CylindricalCarouselStageTest {
         assertEquals(pNeg2.scale, pPos2.scale, 0.0001f)
         assertEquals(pNeg3.scale, pPos3.scale, 0.0001f)
 
-        // Soft OLED side dimming is 0 on hero and increases monotonically across ±1, ±2, and ±3
+        // Distinct OLED stage dimming & progressive depth-of-field blur are 0 on hero and increase across ±1, ±2, ±3
         assertEquals(0f, pCenter.dimAlpha, 0.0001f)
-        assertTrue(pPos1.dimAlpha in 0.18f..0.28f)
+        assertTrue(pPos1.dimAlpha in 0.34f..0.44f)
         assertTrue(pPos2.dimAlpha > pPos1.dimAlpha)
         assertTrue(pPos3.dimAlpha > pPos2.dimAlpha)
         assertEquals(pNeg1.dimAlpha, pPos1.dimAlpha, 0.0001f)
         assertEquals(pNeg2.dimAlpha, pPos2.dimAlpha, 0.0001f)
         assertEquals(pNeg3.dimAlpha, pPos3.dimAlpha, 0.0001f)
+
+        assertEquals(0f, pCenter.blurRadiusDp, 0.0001f)
+        assertTrue(pPos1.blurRadiusDp > 1.5f)
+        assertTrue(pPos2.blurRadiusDp > pPos1.blurRadiusDp)
+        assertTrue(pPos3.blurRadiusDp > pPos2.blurRadiusDp)
+        assertEquals(pNeg1.blurRadiusDp, pPos1.blurRadiusDp, 0.0001f)
+        assertEquals(pNeg2.blurRadiusDp, pPos2.blurRadiusDp, 0.0001f)
+        assertEquals(pNeg3.blurRadiusDp, pPos3.blurRadiusDp, 0.0001f)
 
         // Center faces straight-on with 0° Y-tilt and 0px side spine
         assertEquals(0f, pCenter.rotationYDeg, 0.001f)
@@ -127,12 +135,12 @@ class CylindricalCarouselStageTest {
         )
         assertEquals(listOf(0, 1, 2, 3, 4), small5Slots.map { it.itemIndex })
 
-        // Commanding hero slot width caps at ~32.4% of stage width so 7 cards fan edge-to-edge
+        // Large hero slot width fills up to maxHeroHeight (340.dp) within the 36.5% stage width cap
         val slotWidth = computeMaxHeroSlotWidthDp(
             stageMaxWidth = 960.dp,
             maxHeroHeight = 340.dp,
             dominantAspect = 1.0f
         )
-        assertTrue("Expected commanding hero width in 300..320.dp, got $slotWidth", slotWidth > 300.dp && slotWidth <= 320.dp)
+        assertTrue("Expected large hero width in 330..351.dp, got $slotWidth", slotWidth >= 330.dp && slotWidth <= 351.dp)
     }
 }

@@ -41,7 +41,6 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
@@ -184,6 +183,11 @@ internal fun WizardStorageStep(
         )
     }
 
+    val isDefaultRom = settings.romRootTreeUri.isNullOrBlank() &&
+        (settings.romRootPath.isNullOrBlank() || settings.romRootPath == InfinityViewModel.DEFAULT_ROM_ROOT_PATH)
+    val isDefaultMedia = settings.mediaRootTreeUri.isNullOrBlank() &&
+        (settings.mediaRootPath.isNullOrBlank() || settings.mediaRootPath == InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH)
+
     val isStepEdited = 4 in wiz.editedSteps
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
     val showTargetPicker = wiz.createConsoleSubfolders && settings.hasSecondaryRomRoot
@@ -196,7 +200,11 @@ internal fun WizardStorageStep(
             val (idxNext, focusNext) = scope.register("wiz_storage_next", row = continueRowIndex, col = 0) {
                 viewModel.advanceWizardStep()
             }
-            val ctaAccent = wizardSmartContinueAccent(isEdited = isStepEdited, stepAccent = accent)
+            val ctaAccent = wizardSmartContinueAccent(
+                isEdited = isStepEdited,
+                stepAccent = accent,
+                isFocused = focusNext
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -228,6 +236,8 @@ internal fun WizardStorageStep(
                     WizardSmartContinuePill(
                         isEdited = isStepEdited,
                         buttonGlyph = glyphs.confirm,
+                        startGlyph = glyphs.start,
+                        isFocused = focusNext,
                         accent = accent,
                         onClick = {
                             viewModel.onTouchInput()
@@ -267,8 +277,7 @@ internal fun WizardStorageStep(
                 pathLabel = romDisplay,
                 icon = Icons.Rounded.FolderOpen,
                 accent = InfinityColors.WizardTeal,
-                sdLabel = sdVolume?.label ?: "SD Card",
-                hasSd = sdVolume != null,
+                isDefaultSelected = isDefaultRom,
                 row = 0,
                 colOffset = 0,
                 keyPrefix = "wiz_rom",
@@ -276,9 +285,8 @@ internal fun WizardStorageStep(
                 compactWidth = true,
                 compact = compact,
                 onTouchInput = viewModel::onTouchInput,
-                onInternal = { callbacks.onPickRomRootForVolume(internalUri) },
-                onSdCard = { callbacks.onPickRomRootForVolume(sdUri) },
-                onResetDefault = { viewModel.resetWizardStoragePath(isRom = true) },
+                onSelectDefault = { viewModel.resetWizardStoragePath(isRom = true) },
+                onPickFolder = { callbacks.onPickRomRootTree() },
                 modifier = Modifier
                     .weight(1.12f)
                     .fillMaxHeight()
@@ -289,7 +297,7 @@ internal fun WizardStorageStep(
                 hasSecondary = settings.hasSecondaryRomRoot,
                 hasSd = sdVolume != null,
                 row = 0,
-                colOffset = 3,
+                colOffset = 2,
                 scope = scope,
                 compactWidth = compactWidth,
                 compact = compact,
@@ -308,8 +316,7 @@ internal fun WizardStorageStep(
             pathLabel = mediaDisplay,
             icon = Icons.Rounded.PhotoLibrary,
             accent = InfinityColors.WizardRose,
-            sdLabel = sdVolume?.label ?: "SD Card",
-            hasSd = sdVolume != null,
+            isDefaultSelected = isDefaultMedia,
             row = 1,
             colOffset = 0,
             keyPrefix = "wiz_media",
@@ -317,9 +324,8 @@ internal fun WizardStorageStep(
             compactWidth = compactWidth,
             compact = compact,
             onTouchInput = viewModel::onTouchInput,
-            onInternal = { callbacks.onPickMediaRootForVolume(internalUri) },
-            onSdCard = { callbacks.onPickMediaRootForVolume(sdUri) },
-            onResetDefault = { viewModel.resetWizardStoragePath(isRom = false) },
+            onSelectDefault = { viewModel.resetWizardStoragePath(isRom = false) },
+            onPickFolder = { callbacks.onPickMediaRootTree() },
             modifier = if (compact) {
                 Modifier.fillMaxWidth().defaultMinSize(minHeight = 82.dp)
             } else {
@@ -562,8 +568,7 @@ private fun StorageDirectoryChoiceCard(
     pathLabel: String,
     icon: ImageVector,
     accent: Color,
-    sdLabel: String,
-    hasSd: Boolean,
+    isDefaultSelected: Boolean,
     row: Int,
     colOffset: Int = 0,
     keyPrefix: String,
@@ -571,9 +576,8 @@ private fun StorageDirectoryChoiceCard(
     compactWidth: Boolean,
     compact: Boolean,
     onTouchInput: () -> Unit,
-    onInternal: () -> Unit,
-    onSdCard: () -> Unit,
-    onResetDefault: () -> Unit,
+    onSelectDefault: () -> Unit,
+    onPickFolder: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     InfinityCard(
@@ -604,106 +608,106 @@ private fun StorageDirectoryChoiceCard(
                     icon = icon,
                     accent = accent,
                     isFocused = true,
-                    size = if (compact) 26.dp else 30.dp,
-                    iconSize = if (compact) 14.dp else 16.dp
+                    size = if (compact) 24.dp else 28.dp,
+                    iconSize = if (compact) 13.dp else 15.dp
                 )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 1.dp, end = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = if (compact) 11.5.sp else 12.5.sp,
-                            lineHeight = if (compact) 13.5.sp else 15.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = pathLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = if (compact) 9.5.sp else 10.sp,
-                            lineHeight = if (compact) 12.sp else 13.sp
-                        ),
-                        fontFamily = InfinityMonoFont,
-                        color = accent,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = if (compact) 11.5.sp else 12.5.sp,
+                        lineHeight = if (compact) 13.5.sp else 15.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                InfinityPillBadge(
+                    text = if (isDefaultSelected) "DEFAULT" else "CUSTOM",
+                    accent = accent,
+                    filled = !isDefaultSelected,
+                    compact = true
+                )
             }
-
-            Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = if (compact) 2.dp else 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 5.dp else 7.dp)
             ) {
-                val (i0, f0) = scope.register("${keyPrefix}_internal", row = row, col = colOffset, action = onInternal)
-                WizardCompactActionChip(
-                    focusKey = "${keyPrefix}_int_btn",
-                    label = "Internal Folder",
-                    compactLabel = "Internal",
-                    icon = Icons.Rounded.Smartphone,
-                    accent = accent,
-                    isFocused = f0,
-                    isControllerMode = scope.isControllerMode,
-                    compact = compactWidth,
-                    fillWidth = true,
-                    onFocused = { scope.onSelectIndex(i0) },
-                    onClick = {
-                        onTouchInput()
-                        scope.onSelectIndex(i0)
-                        onInternal()
-                    },
-                    modifier = Modifier.weight(1f)
+                val (iDefault, fDefault) = scope.register(
+                    key = "${keyPrefix}_default",
+                    row = row,
+                    col = colOffset,
+                    action = onSelectDefault
                 )
-
-                val (i1, f1) = scope.register("${keyPrefix}_sd", row = row, col = colOffset + 1, action = onSdCard)
                 WizardCompactActionChip(
-                    focusKey = "${keyPrefix}_sd_btn",
-                    label = if (hasSd) "SD Card Folder" else "SD (Browse)",
-                    compactLabel = if (hasSd) "SD Card" else "SD",
-                    icon = Icons.Rounded.SdStorage,
-                    accent = if (hasSd) accent else InfinityColors.TextSecondary,
-                    isFocused = f1,
-                    isControllerMode = scope.isControllerMode,
-                    compact = compactWidth,
-                    fillWidth = true,
-                    onFocused = { scope.onSelectIndex(i1) },
-                    onClick = {
-                        onTouchInput()
-                        scope.onSelectIndex(i1)
-                        onSdCard()
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                val (i2, f2) = scope.register("${keyPrefix}_reset", row = row, col = colOffset + 2, action = onResetDefault)
-                WizardCompactActionChip(
-                    focusKey = "${keyPrefix}_reset_btn",
-                    label = "Reset Default",
+                    focusKey = "${keyPrefix}_default_btn",
+                    label = "Default",
                     compactLabel = "Default",
-                    icon = Icons.Rounded.Restore,
-                    accent = InfinityColors.BrushedSilverMid,
-                    isFocused = f2,
+                    icon = if (isDefaultSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Restore,
+                    accent = accent,
+                    isFocused = fDefault,
+                    isActiveChoice = isDefaultSelected,
                     isControllerMode = scope.isControllerMode,
                     compact = compactWidth,
                     fillWidth = true,
-                    onFocused = { scope.onSelectIndex(i2) },
+                    onFocused = { scope.onSelectIndex(iDefault) },
                     onClick = {
                         onTouchInput()
-                        scope.onSelectIndex(i2)
-                        onResetDefault()
+                        scope.onSelectIndex(iDefault)
+                        onSelectDefault()
                     },
-                    modifier = Modifier.weight(0.84f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${keyPrefix}_default_button")
+                )
+
+                val (iPick, fPick) = scope.register(
+                    key = "${keyPrefix}_pick",
+                    row = row,
+                    col = colOffset + 1,
+                    action = onPickFolder
+                )
+                WizardCompactActionChip(
+                    focusKey = "${keyPrefix}_pick_btn",
+                    label = "Pick Folder",
+                    compactLabel = "Pick Folder",
+                    icon = if (!isDefaultSelected) Icons.Rounded.CheckCircle else Icons.Rounded.FolderOpen,
+                    accent = accent,
+                    isFocused = fPick,
+                    isActiveChoice = !isDefaultSelected,
+                    isControllerMode = scope.isControllerMode,
+                    compact = compactWidth,
+                    fillWidth = true,
+                    onFocused = { scope.onSelectIndex(iPick) },
+                    onClick = {
+                        onTouchInput()
+                        scope.onSelectIndex(iPick)
+                        onPickFolder()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("${keyPrefix}_pick_folder_button")
                 )
             }
+
+            Text(
+                text = pathLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (compact) 9.5.sp else 10.sp,
+                    lineHeight = if (compact) 11.5.sp else 12.5.sp
+                ),
+                fontFamily = InfinityMonoFont,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${keyPrefix}_resolved_path")
+            )
         }
     }
 }
@@ -809,11 +813,12 @@ private fun SecondaryStorageChoiceCard(
                 val (iPick, fPick) = scope.register("wiz_rom2_pick", row = row, col = colOffset, action = onPick)
                 WizardCompactActionChip(
                     focusKey = "wiz_rom2_pick_btn",
-                    label = if (hasSecondary) "Change Folder 2" else if (hasSd) "Pick SD / Folder 2" else "Pick Folder 2",
-                    compactLabel = if (hasSecondary) "Change" else "Pick Folder",
-                    icon = Icons.Rounded.SdStorage,
+                    label = if (hasSecondary) "Pick Folder" else if (hasSd) "Pick Folder" else "Pick Folder",
+                    compactLabel = "Pick Folder",
+                    icon = if (hasSecondary) Icons.Rounded.CheckCircle else Icons.Rounded.SdStorage,
                     accent = cardAccent,
                     isFocused = fPick,
+                    isActiveChoice = hasSecondary,
                     isControllerMode = scope.isControllerMode,
                     compact = compactWidth,
                     fillWidth = true,
@@ -868,6 +873,7 @@ private fun WizardCompactActionChip(
     compact: Boolean,
     onFocused: () -> Unit,
     onClick: () -> Unit,
+    isActiveChoice: Boolean = false,
     fillWidth: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -878,11 +884,23 @@ private fun WizardCompactActionChip(
         accent = accent,
         shape = RoundedCornerShape(10.dp),
         focusedScale = 1.03f,
+        containerColor = if (isActiveChoice) {
+            InfinityColors.semanticGlassTop(accent, 0.30f)
+        } else {
+            InfinityColors.GlassSurfaceTop
+        },
+        containerBottomColor = if (isActiveChoice) {
+            InfinityColors.semanticGlassBottom(accent, strength = 0.18f)
+        } else {
+            InfinityColors.GlassSurfaceBottom
+        },
+        restingBorderColor = if (isActiveChoice) accent.copy(alpha = 0.82f) else InfinityColors.HairlineBorder,
+        restingHaloAlpha = if (isActiveChoice) 0.12f else 0f,
         bringIntoViewOnFocus = true,
         onFocused = onFocused,
         modifier = modifier
             .wrapContentHeight()
-            .defaultMinSize(minHeight = if (compact) 34.dp else 38.dp)
+            .defaultMinSize(minHeight = if (compact) 32.dp else 36.dp)
     ) {
         Row(
             modifier = Modifier
@@ -890,14 +908,14 @@ private fun WizardCompactActionChip(
                 .wrapContentHeight()
                 .focusProperties { canFocus = false }
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (fillWidth) 8.dp else 10.dp, vertical = 6.dp),
+                .padding(horizontal = if (fillWidth) 8.dp else 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isFocused) InfinityColors.TextPrimary else accent,
+                tint = if (isFocused || isActiveChoice) InfinityColors.TextPrimary else accent,
                 modifier = Modifier.size(14.dp)
             )
             Text(
@@ -906,8 +924,8 @@ private fun WizardCompactActionChip(
                     fontSize = if (compact) 10.sp else 11.sp,
                     lineHeight = if (compact) 12.5.sp else 13.5.sp
                 ),
-                fontWeight = FontWeight.SemiBold,
-                color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                fontWeight = if (isActiveChoice || isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (isFocused || isActiveChoice) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 2
             )
@@ -967,7 +985,6 @@ internal fun WizardEmulatorsStep(
         compact = compact,
         scrollable = needsScrolling,
         footer = {
-            val ctaAccent = wizardSmartContinueAccent(isEdited = isStepEdited, stepAccent = accent)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 6.dp else 8.dp),
@@ -1005,6 +1022,11 @@ internal fun WizardEmulatorsStep(
                 val (iNext, fNext) = scope.register("wiz_emu_continue", row = bottomRowIndex, col = 1) {
                     viewModel.advanceWizardStep()
                 }
+                val ctaAccent = wizardSmartContinueAccent(
+                    isEdited = isStepEdited,
+                    stepAccent = accent,
+                    isFocused = fNext
+                )
                 ConsoleFocusItem(
                     focusKey = "wiz_emu_next_btn",
                     isSelected = fNext,
@@ -1017,6 +1039,8 @@ internal fun WizardEmulatorsStep(
                     WizardSmartContinuePill(
                         isEdited = isStepEdited,
                         buttonGlyph = glyphs.confirm,
+                        startGlyph = glyphs.start,
+                        isFocused = fNext,
                         accent = accent,
                         onClick = {
                             viewModel.onTouchInput()
@@ -1526,7 +1550,11 @@ internal fun WizardOnlineServicesStep(
             val (iNext, fNext) = scope.register("online_continue", row = continueRowIndex, col = 0) {
                 viewModel.advanceWizardStep()
             }
-            val ctaAccent = wizardSmartContinueAccent(isEdited = isStepEdited, stepAccent = accent)
+            val ctaAccent = wizardSmartContinueAccent(
+                isEdited = isStepEdited,
+                stepAccent = accent,
+                isFocused = fNext
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -1544,6 +1572,8 @@ internal fun WizardOnlineServicesStep(
                     WizardSmartContinuePill(
                         isEdited = isStepEdited,
                         buttonGlyph = glyphs.confirm,
+                        startGlyph = glyphs.start,
+                        isFocused = fNext,
                         accent = accent,
                         onClick = {
                             viewModel.onTouchInput()
@@ -2579,19 +2609,10 @@ internal fun WizardSummaryStep(
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
     val launchRowIndex = 2
 
-    val displayDetail = buildString {
-        if (settings.screenMode == ScreenMode.AUTO_DUAL) {
-            append("Dual-Screen")
-            append(
-                when {
-                    !settings.bottomDockEnabled -> " • Dock Off"
-                    settings.autoHideBottomDock -> " • Auto-Hide Dock"
-                    else -> " • Dock Always On"
-                }
-            )
-        } else {
-            append("Single-Screen")
-        }
+    val displayDetail = if (settings.screenMode == ScreenMode.AUTO_DUAL) {
+        "Dual-Screen"
+    } else {
+        "Single-Screen"
     }
     val permsDetail = buildString {
         append(if (perms.allFilesAccess) "Folders OK" else "Folders Needed")
@@ -2776,7 +2797,7 @@ internal fun WizardSummaryStep(
             SummaryCheckTile(
                 focusKey = "wiz_sum_disp",
                 icon = Icons.Rounded.DisplaySettings,
-                title = "Screens & Dock",
+                title = "Screen Mode",
                 detail = displayDetail,
                 accent = InfinityColors.WizardSky,
                 isFocused = f0,
@@ -2800,7 +2821,7 @@ internal fun WizardSummaryStep(
                 icon = Icons.Rounded.Security,
                 title = "Permissions & Home",
                 detail = permsDetail,
-                accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Warning,
+                accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Danger,
                 isFocused = f1,
                 isControllerMode = scope.isControllerMode,
                 compactWidth = compactWidth,

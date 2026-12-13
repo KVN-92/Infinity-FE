@@ -333,7 +333,7 @@ fun VirtualThorControllerDeck(
             )
             VirtualHoldActionButton(
                 label = glyphs.selectShort,
-                contentDesc = "${glyphs.select} Open Page Drawer",
+                contentDesc = glyphs.select,
                 keyCode = KeyEvent.KEYCODE_BUTTON_SELECT,
                 accent = accent,
                 onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },
@@ -345,7 +345,7 @@ fun VirtualThorControllerDeck(
             )
             VirtualHoldActionButton(
                 label = glyphs.startShort,
-                contentDesc = "${glyphs.start} Settings",
+                contentDesc = "${glyphs.start} Side Page Menu",
                 keyCode = KeyEvent.KEYCODE_BUTTON_START,
                 accent = accent,
                 onKeyDown = { code, downMs -> dispatchKeyDown(code, downMs, InputDevice.SOURCE_GAMEPAD) },

@@ -1,11 +1,10 @@
 package com.infinityfe.app.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -389,7 +388,7 @@ fun contextButtonPromptsFor(
     val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val coord = uiState.coordinator
     val l1r1Key = glyphs.bumpers
-    val selectKey = glyphs.select
+    val startKey = glyphs.start
 
     if (coord.activeTextEditId != null) {
         return listOf(
@@ -441,20 +440,20 @@ fun contextButtonPromptsFor(
     if (coord.isAppDrawerOpen && coord.appDrawerControllerFocused) {
         if (coord.appDrawerActionMenuPackage != null) {
             return listOf(
-                ButtonPrompt(selectKey, "Close"),
+                ButtonPrompt(startKey, "Close"),
                 ButtonPrompt(glyphs.back, "Back"),
                 ButtonPrompt(glyphs.confirm, "Apply", highlighted = true)
             )
         }
         if (coord.pageSearchBarFocused) {
             return listOf(
-                ButtonPrompt(selectKey, "Close"),
+                ButtonPrompt(startKey, "Close"),
                 ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
                 ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
             )
         }
         return listOf(
-            ButtonPrompt(selectKey, "Close"),
+            ButtonPrompt(startKey, "Close"),
             ButtonPrompt(glyphs.search, "Search"),
             ButtonPrompt(glyphs.favorite, "Pin"),
             ButtonPrompt(glyphs.back, if (coord.appDrawerSearchQuery.isNotBlank()) "Clear" else "Close"),
@@ -475,14 +474,14 @@ fun contextButtonPromptsFor(
             when {
                 isAndroidOrCustomFolderOpen -> if (coord.pageSearchBarFocused) {
                     listOf(
-                        ButtonPrompt(selectKey, "Apps"),
+                        ButtonPrompt(startKey, "Menu"),
                         ButtonPrompt(glyphs.back, if (coord.androidAppSearchQuery.isNotBlank()) "Clear" else "Back"),
                         ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                     )
                 } else {
                     listOf(
                         ButtonPrompt(l1r1Key, "Tab"),
-                        ButtonPrompt(selectKey, "Apps"),
+                        ButtonPrompt(startKey, "Menu"),
                         ButtonPrompt(glyphs.search, "Search"),
                         ButtonPrompt(glyphs.favorite, "Favorite"),
                         ButtonPrompt(glyphs.back, "Back"),
@@ -490,19 +489,19 @@ fun contextButtonPromptsFor(
                     )
                 }
                 coord.openedConsoleId == null -> listOf(
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.confirm, "Open", highlighted = true)
                 )
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Back"),
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 else -> listOf(
                     ButtonPrompt(l1r1Key, if (inCollectionsFolder) "Collection" else "Page"),
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View / Hold Fav"),
                     ButtonPrompt(glyphs.back, "Back"),
@@ -521,7 +520,7 @@ fun contextButtonPromptsFor(
                     val isAuthStepper = focusedLogin == 1
                     listOf(
                         ButtonPrompt(l1r1Key, "Auth Mode"),
-                        ButtonPrompt(selectKey, "Pages"),
+                        ButtonPrompt(startKey, "Menu"),
                         ButtonPrompt(
                             glyphs.confirm,
                             when {
@@ -534,13 +533,13 @@ fun contextButtonPromptsFor(
                     )
                 }
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Back"),
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
                     ButtonPrompt(l1r1Key, "Brand"),
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true)
@@ -554,7 +553,7 @@ fun contextButtonPromptsFor(
                             "Page"
                         }
                     ),
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Back"),
@@ -567,7 +566,7 @@ fun contextButtonPromptsFor(
             val ra = uiState.raState
             when {
                 !ra.isLoggedIn -> listOf(
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(
                         glyphs.confirm,
                         if (coord.raLoginFocusIndex >= 2) "Login" else "Type",
@@ -577,18 +576,18 @@ fun contextButtonPromptsFor(
                 ra.selectedGameId != null -> listOf(
                     ButtonPrompt(l1r1Key, "Filter"),
                     ButtonPrompt("L3", "Sort"),
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt(glyphs.confirm, "Plan", highlighted = true)
                 )
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.back, "Clear"),
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 else -> buildList {
                     add(ButtonPrompt(l1r1Key, "Tab"))
-                    add(ButtonPrompt(selectKey, "Pages"))
+                    add(ButtonPrompt(startKey, "Menu"))
                     add(ButtonPrompt(glyphs.search, "Search"))
                     if (ra.activeSubTab == RaSubTab.PLANNER) {
                         add(ButtonPrompt(glyphs.favorite, "Remove"))
@@ -633,7 +632,7 @@ fun contextButtonPromptsFor(
             }
             listOf(
                 ButtonPrompt(l1r1Key, "Tab"),
-                ButtonPrompt(selectKey, "Pages"),
+                ButtonPrompt(startKey, "Menu"),
                 ButtonPrompt(glyphs.favorite, xLabel),
                 ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true)
             )
@@ -662,7 +661,7 @@ fun contextButtonPromptsFor(
                 if (isOptionsMenu && coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
                     add(ButtonPrompt(l1r1Key, if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) "Child Tab" else "Filter"))
                 }
-                add(ButtonPrompt(selectKey, "Pages"))
+                add(ButtonPrompt(startKey, "Menu"))
                 add(ButtonPrompt(glyphs.search, "Search"))
                 if (isOptionsMenu) {
                     meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it.substringBefore(" "))) }
@@ -739,16 +738,16 @@ internal fun partitionAndOrderBottomPrompts(
 }
 
 /**
- * Event-driven 4-second idle-reveal floating frosted bottom-corner prompt pills.
- * Stays completely hidden while the user is actively browsing (zero height reserved), then softly
- * fades in tiny smoked frosted-glass pills tucked in the bottom-left and bottom-right corners
- * after [idleRevealDelayMs] (default 4,000ms) without input.
+ * Event-driven 2.5-second idle-reveal floating frosted bottom-corner prompt pills.
+ * Stays completely hidden while the user is actively browsing (zero height reserved), then slowly
+ * fades in place over ~1.4s (zero vertical slide) after [idleRevealDelayMs] (default 2,500ms)
+ * without input, and softly fades out over ~0.4s as soon as activity resumes.
  */
 @Composable
 fun IdleRevealFloatingPromptBar(
     prompts: List<ButtonPrompt>,
     modifier: Modifier = Modifier,
-    idleRevealDelayMs: Long = 4_000L,
+    idleRevealDelayMs: Long = 2_500L,
     forceHidden: Boolean = false
 ) {
     val isUserActive by remember(idleRevealDelayMs) {
@@ -771,8 +770,8 @@ fun IdleRevealFloatingPromptBar(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 2 },
-        exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 2 },
+        enter = fadeIn(animationSpec = tween(durationMillis = 1_400, easing = FastOutSlowInEasing)),
+        exit = fadeOut(animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing)),
         modifier = modifier
             .fillMaxWidth()
             .padding(

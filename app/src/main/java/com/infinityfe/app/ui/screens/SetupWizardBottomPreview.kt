@@ -6,13 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
@@ -49,10 +48,12 @@ import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
+import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 
 /**
- * Secondary bottom display (3.92" 1240x1080) Large-Text Setup Checklist during Startup Setup Wizard.
- * Strictly touch-only & controller-focus-neutral: shows bold, easy-to-read completed setup milestones.
+ * Secondary bottom display (3.92" 1240x1080) Zero-Scroll Setup Checklist during Startup Setup Wizard.
+ * Fits Steps 2 through 8 simultaneously without scrolling: slim single-line rows for non-current steps
+ * and an expanded spotlight card for the active step.
  */
 @Composable
 fun SetupWizardBottomPreview(
@@ -67,22 +68,93 @@ fun SetupWizardBottomPreview(
     val settings = uiState.settings
     val perms = uiState.systemPermissions
     val detectedConsoles = remember(uiState.platforms) { uiState.platforms.count { it.gameCount > 0 } }
-    val hasCustomStorage = !settings.romRootPath.isNullOrBlank() ||
-        !settings.romRootTreeUri.isNullOrBlank() ||
-        !settings.mediaRootPath.isNullOrBlank() ||
-        !settings.mediaRootTreeUri.isNullOrBlank()
+    val hasCustomStorage = !settings.romRootTreeUri.isNullOrBlank() ||
+        (!settings.romRootPath.isNullOrBlank() && settings.romRootPath != InfinityViewModel.DEFAULT_ROM_ROOT_PATH) ||
+        !settings.mediaRootTreeUri.isNullOrBlank() ||
+        (!settings.mediaRootPath.isNullOrBlank() && settings.mediaRootPath != InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH)
 
-    val onlineSummary = when {
-        uiState.rommState.isConnected && uiState.raState.isLoggedIn -> "RomM & RetroAchievements Ready"
+    val screenModeSummary = if (settings.screenMode == ScreenMode.AUTO_DUAL) {
+        "Dual-Screen"
+    } else {
+        "Single-Screen"
+    }
+    val screenModeExpanded = if (settings.screenMode == ScreenMode.AUTO_DUAL) {
+        "Dual-Screen • Top game showcase + bottom companion"
+    } else {
+        "Single-Screen • Side-by-side layout on one display"
+    }
+
+    val permsShort = if (perms.allFilesAccess) {
+        "${perms.grantedCount}/${perms.totalCount} Allowed"
+    } else {
+        "Required"
+    }
+    val permsExpanded = buildString {
+        if (perms.allFilesAccess) {
+            append("Folder Access Allowed (${perms.grantedCount}/${perms.totalCount})")
+        } else {
+            append("Full Folder Access Required to Continue")
+        }
+        if (uiState.isDefaultHomeLauncher) {
+            append(" • Default Home Active")
+        }
+    }
+
+    val foldersShort = when {
+        settings.hasSecondaryRomRoot -> "2 Folders"
+        hasCustomStorage -> "Custom"
+        else -> "Default"
+    }
+    val foldersExpanded = buildString {
+        append(
+            when {
+                settings.hasSecondaryRomRoot -> "2 Game Folders Ready (Primary + Folder 2)"
+                hasCustomStorage -> "Custom Folders Selected"
+                else -> "Default Infinity FE Folders"
+            }
+        )
+        if (wiz.createConsoleSubfolders) {
+            append(" • ES-DE Folders On")
+        }
+    }
+
+    val playersShort = if (detectedConsoles > 0) {
+        "$detectedConsoles ${if (detectedConsoles == 1) "Console" else "Consoles"}"
+    } else {
+        "Auto-Assign"
+    }
+    val playersExpanded = if (detectedConsoles > 0) {
+        "$detectedConsoles ${if (detectedConsoles == 1) "Console" else "Consoles"} Matched & Ready"
+    } else {
+        "Auto-Assign Ready When Games Are Scanned"
+    }
+
+    val onlineShort = when {
+        uiState.rommState.isConnected && uiState.raState.isLoggedIn -> "RomM + RA"
+        uiState.rommState.isConnected -> "RomM Ready"
+        uiState.raState.isLoggedIn -> "RA Ready"
+        step > 6 -> "Skipped"
+        else -> "Optional"
+    }
+    val onlineExpanded = when {
+        uiState.rommState.isConnected && uiState.raState.isLoggedIn -> "RomM & RetroAchievements Connected"
         uiState.rommState.isConnected -> "RomM Server Connected"
         uiState.raState.isLoggedIn -> "RetroAchievements (${uiState.raState.username})"
         step > 6 -> "Optional — Skipped for Now"
-        else -> "Optional Home Server & Trophies"
+        else -> "Optional RomM Server & RetroAchievements"
     }
-    val onlineAccent = when {
-        uiState.raState.isLoggedIn && !uiState.rommState.isConnected -> InfinityColors.TrophyGold
-        else -> InfinityColors.CyberPurple
+    val onlineAccent = if (uiState.raState.isLoggedIn && !uiState.rommState.isConnected) {
+        InfinityColors.TrophyGold
+    } else {
+        InfinityColors.CyberPurple
     }
+
+    val soundShort = "${glyphStyleDisplayName(settings.buttonGlyphStyle)} • ${
+        if (settings.homeMusicEnabled) "${(settings.musicVolume * 100f).toInt()}%" else "Muted"
+    }"
+    val soundExpanded = "${
+        if (settings.homeMusicEnabled) "Music ${(settings.musicVolume * 100f).toInt()}%" else "Music Off"
+    } • ${glyphStyleDisplayName(settings.buttonGlyphStyle)} Glyphs"
 
     Box(
         modifier = modifier
@@ -90,16 +162,16 @@ fun SetupWizardBottomPreview(
             .fillMaxSize()
             .focusProperties { canFocus = false }
             .neonAmbientBackdrop(accent = meta.accent)
-            .padding(horizontal = if (compact) 14.dp else 18.dp, vertical = if (compact) 12.dp else 16.dp)
+            .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 8.dp else 11.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
         ) {
-            // Bold Large-Text Progress Header (No COMPANION HUD bar)
+            // Compact Header + 8-segment light bar
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -108,10 +180,10 @@ fun SetupWizardBottomPreview(
                 ) {
                     Text(
                         text = "Step $step of ${SetupWizardUiState.TOTAL_STEPS} — ${meta.title}",
-                        style = MaterialTheme.typography.titleLarge.copy(
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontFamily = InfinityDisplayFont,
-                            fontSize = if (compact) 19.sp else 21.sp,
-                            lineHeight = if (compact) 23.sp else 25.sp,
+                            fontSize = if (compact) 16.sp else 18.sp,
+                            lineHeight = if (compact) 19.sp else 21.sp,
                             fontWeight = FontWeight.Bold
                         ),
                         color = InfinityColors.TextPrimary,
@@ -125,23 +197,20 @@ fun SetupWizardBottomPreview(
                         text = "SETUP CHECKLIST",
                         accent = meta.accent,
                         filled = true,
-                        compact = false
+                        compact = true
                     )
                 }
 
-                // Sleek thin segmented light bar matching top wizard display
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     for (idx in 1..SetupWizardUiState.TOTAL_STEPS) {
                         val idxMeta = wizardStepMetaFor(idx)
                         val isCurrent = idx == step
                         val stepBrush = when {
-                            isCurrent -> Brush.horizontalGradient(
-                                listOf(meta.accent, meta.secondaryAccent)
-                            )
+                            isCurrent -> Brush.horizontalGradient(listOf(meta.accent, meta.secondaryAccent))
                             idx < step -> Brush.horizontalGradient(
                                 listOf(idxMeta.accent.copy(alpha = 0.80f), idxMeta.secondaryAccent.copy(alpha = 0.68f))
                             )
@@ -152,7 +221,7 @@ fun SetupWizardBottomPreview(
                         Box(
                             modifier = Modifier
                                 .weight(if (isCurrent) 1.45f else 1f)
-                                .height(if (isCurrent) 3.5.dp else 2.5.dp)
+                                .height(if (isCurrent) 3.dp else 2.dp)
                                 .clip(CircleShape)
                                 .background(stepBrush)
                         )
@@ -160,107 +229,92 @@ fun SetupWizardBottomPreview(
                 }
             }
 
-            // Large-Text Checklist of Setup Steps
+            // Zero-scroll checklist: Steps 2 through 8, slim list with only current step expanded
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
+                    .testTag("setup_wizard_companion_zero_scroll_list"),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp)
             ) {
-                val dockSummary = if (settings.screenMode == ScreenMode.AUTO_DUAL) {
-                    when {
-                        !settings.bottomDockEnabled -> "Dual-Screen • Dock Off"
-                        settings.autoHideBottomDock -> "Dual-Screen • Auto-Hide Dock"
-                        else -> "Dual-Screen • Dock Always On"
-                    }
-                } else {
-                    "Single-Screen Split Layout"
-                }
-                LargeWizardChecklistCard(
+                CompanionWizardChecklistRow(
+                    stepNumber = 2,
                     icon = Icons.Rounded.DisplaySettings,
-                    title = "Screens & Dock",
-                    statusText = dockSummary,
+                    title = "Screen Mode",
+                    shortStatus = screenModeSummary,
+                    expandedStatus = screenModeExpanded,
                     accent = InfinityColors.WizardSky,
                     isCompleted = step > 2,
-                    isCurrent = step == 2
+                    isCurrent = step == 2,
+                    modifier = Modifier.weight(if (step == 2) 1.75f else 1f)
                 )
-                LargeWizardChecklistCard(
+                CompanionWizardChecklistRow(
+                    stepNumber = 3,
                     icon = Icons.Rounded.Security,
                     title = "Permissions & Home",
-                    statusText = buildString {
-                        if (perms.allFilesAccess) {
-                            append("Folder Access Allowed (${perms.grantedCount}/${perms.totalCount})")
-                        } else {
-                            append("Folder Access Needed")
-                        }
-                        if (uiState.isDefaultHomeLauncher) {
-                            append(" • Default Home Active")
-                        }
-                    },
-                    accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Warning,
-                    isCompleted = perms.allFilesAccess && step >= 3,
+                    shortStatus = permsShort,
+                    expandedStatus = permsExpanded,
+                    accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Danger,
+                    isCompleted = perms.allFilesAccess && step > 3,
                     isCurrent = step == 3,
-                    emeraldTintWhenDone = perms.allFilesAccess
+                    emeraldTintWhenDone = perms.allFilesAccess,
+                    requiredAlert = !perms.allFilesAccess && step >= 3,
+                    modifier = Modifier.weight(if (step == 3) 1.75f else 1f)
                 )
-                LargeWizardChecklistCard(
+                CompanionWizardChecklistRow(
+                    stepNumber = 4,
                     icon = Icons.Rounded.FolderCopy,
                     title = "Game Folders",
-                    statusText = buildString {
-                        append(
-                            when {
-                                settings.hasSecondaryRomRoot -> "2 Game Folders Ready (Primary + Folder 2)"
-                                hasCustomStorage -> "Custom Folders Selected"
-                                else -> "Default Infinity FE Folders"
-                            }
-                        )
-                        if (wiz.createConsoleSubfolders) {
-                            append(" • ES-DE Folders On")
-                        }
-                    },
+                    shortStatus = foldersShort,
+                    expandedStatus = foldersExpanded,
                     accent = InfinityColors.WizardTeal,
                     isCompleted = step > 4,
-                    isCurrent = step == 4
+                    isCurrent = step == 4,
+                    modifier = Modifier.weight(if (step == 4) 1.75f else 1f)
                 )
-                LargeWizardChecklistCard(
+                CompanionWizardChecklistRow(
+                    stepNumber = 5,
                     icon = Icons.Rounded.SportsEsports,
                     title = "Game Players",
-                    statusText = if (detectedConsoles > 0) {
-                        "$detectedConsoles ${if (detectedConsoles == 1) "Console" else "Consoles"} Ready"
-                    } else {
-                        "Auto-Assign Ready for Games"
-                    },
+                    shortStatus = playersShort,
+                    expandedStatus = playersExpanded,
                     accent = InfinityColors.WizardCoral,
                     isCompleted = step > 5,
-                    isCurrent = step == 5
+                    isCurrent = step == 5,
+                    modifier = Modifier.weight(if (step == 5) 1.75f else 1f)
                 )
-                LargeWizardChecklistCard(
+                CompanionWizardChecklistRow(
+                    stepNumber = 6,
                     icon = Icons.Rounded.CloudDone,
                     title = "Online Accounts",
-                    statusText = onlineSummary,
+                    shortStatus = onlineShort,
+                    expandedStatus = onlineExpanded,
                     accent = onlineAccent,
                     isCompleted = step > 6 || uiState.rommState.isConnected || uiState.raState.isLoggedIn,
-                    isCurrent = step == 6
+                    isCurrent = step == 6,
+                    modifier = Modifier.weight(if (step == 6) 1.75f else 1f)
                 )
-                LargeWizardChecklistCard(
+                CompanionWizardChecklistRow(
+                    stepNumber = 7,
                     icon = Icons.Rounded.Tune,
                     title = "Sound & Controls",
-                    statusText = "${if (settings.homeMusicEnabled) "Music ${(settings.musicVolume * 100f).toInt()}%" else "Music Off"} • ${glyphStyleDisplayName(settings.buttonGlyphStyle)} Glyphs",
+                    shortStatus = soundShort,
+                    expandedStatus = soundExpanded,
                     accent = InfinityColors.WizardRose,
                     isCompleted = step > 7,
-                    isCurrent = step == 7
+                    isCurrent = step == 7,
+                    modifier = Modifier.weight(if (step == 7) 1.75f else 1f)
                 )
-                LargeWizardChecklistCard(
+                CompanionWizardChecklistRow(
+                    stepNumber = 8,
                     icon = Icons.Rounded.RocketLaunch,
                     title = "Ready to Play",
-                    statusText = if (step == SetupWizardUiState.TOTAL_STEPS) {
-                        "Review & Launch • Auto-Scans Games"
-                    } else {
-                        "Finish Setup to Start Playing"
-                    },
+                    shortStatus = if (step == SetupWizardUiState.TOTAL_STEPS) "Launch" else "Final Step",
+                    expandedStatus = "Review your setup & launch straight into your game library",
                     accent = InfinityColors.NeonCyan,
                     isCompleted = false,
-                    isCurrent = step == SetupWizardUiState.TOTAL_STEPS
+                    isCurrent = step == SetupWizardUiState.TOTAL_STEPS,
+                    modifier = Modifier.weight(if (step == SetupWizardUiState.TOTAL_STEPS) 1.75f else 1f)
                 )
             }
         }
@@ -268,112 +322,172 @@ fun SetupWizardBottomPreview(
 }
 
 @Composable
-private fun LargeWizardChecklistCard(
+private fun CompanionWizardChecklistRow(
+    stepNumber: Int,
     icon: ImageVector,
     title: String,
-    statusText: String,
+    shortStatus: String,
+    expandedStatus: String,
     accent: Color,
     isCompleted: Boolean,
     isCurrent: Boolean,
-    emeraldTintWhenDone: Boolean = false
+    emeraldTintWhenDone: Boolean = false,
+    requiredAlert: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
-    val badgeColor = if (isCompleted) InfinityColors.Success else accent
+    val badgeColor = when {
+        requiredAlert -> InfinityColors.Danger
+        isCompleted -> InfinityColors.Success
+        else -> accent
+    }
     val tintColor = when {
+        requiredAlert -> InfinityColors.Danger
         emeraldTintWhenDone -> InfinityColors.Success
         isCurrent -> accent
-        isCompleted -> accent
+        isCompleted -> InfinityColors.Success
         else -> null
     }
     val tintStrength = when {
-        emeraldTintWhenDone -> 0.24f
-        isCurrent -> 0.24f
-        isCompleted -> 0.14f
+        requiredAlert -> 0.24f
+        isCurrent -> 0.26f
+        emeraldTintWhenDone -> 0.16f
+        isCompleted -> 0.10f
         else -> 0f
     }
 
     InfinityCard(
-        isHighlighted = isCurrent || emeraldTintWhenDone,
-        accent = if (emeraldTintWhenDone) InfinityColors.Success else accent,
-        cornerRadius = 14.dp,
+        isHighlighted = isCurrent || requiredAlert,
+        accent = badgeColor,
+        cornerRadius = if (isCurrent) 13.dp else 10.dp,
         containerColor = if (tintColor != null) {
-            InfinityColors.semanticGlassTop(tintColor, tintStrength * 0.75f)
+            InfinityColors.semanticGlassTop(tintColor, tintStrength)
         } else {
             InfinityColors.SmokedGlassTop
         },
         containerBottomColor = if (tintColor != null) {
-            InfinityColors.semanticGlassBottom(tintColor, strength = tintStrength * 0.45f)
+            InfinityColors.semanticGlassBottom(tintColor, strength = tintStrength * 0.6f)
         } else {
             InfinityColors.SmokedGlassBottom
         },
         restingBorderColor = when {
-            emeraldTintWhenDone -> InfinityColors.Success.copy(alpha = 0.62f)
-            isCurrent -> accent.copy(alpha = 0.72f)
-            isCompleted -> InfinityColors.Success.copy(alpha = 0.38f)
+            requiredAlert -> InfinityColors.Danger.copy(alpha = 0.72f)
+            isCurrent -> accent.copy(alpha = 0.76f)
+            emeraldTintWhenDone || isCompleted -> InfinityColors.Success.copy(alpha = 0.36f)
             else -> InfinityColors.TopLitGlassEdge
         },
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        modifier = Modifier.fillMaxWidth()
+        contentPadding = PaddingValues(
+            horizontal = if (isCurrent) 11.dp else 9.dp,
+            vertical = if (isCurrent) 6.dp else 3.dp
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("companion_wizard_step_${stepNumber}_row")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            InfinityIconBadge(
-                icon = if (isCompleted) Icons.Rounded.CheckCircle else icon,
-                accent = badgeColor,
-                isFocused = isCurrent || isCompleted,
-                size = 34.dp,
-                iconSize = 18.dp,
-                cornerRadius = 10.dp
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+        if (isCurrent) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = InfinityDisplayFont,
-                        fontSize = 15.5.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (isCurrent || isCompleted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                InfinityIconBadge(
+                    icon = if (isCompleted) Icons.Rounded.CheckCircle else icon,
+                    accent = badgeColor,
+                    isFocused = true,
+                    size = 30.dp,
+                    iconSize = 16.dp,
+                    cornerRadius = 9.dp
                 )
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = InfinityBodyFont,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp
-                    ),
-                    color = when {
-                        emeraldTintWhenDone -> Color(0xFFD1FAE5)
-                        isCurrent -> InfinityColors.TextPrimary.copy(alpha = 0.92f)
-                        isCompleted -> InfinityColors.TextSecondary
-                        else -> InfinityColors.TextMuted
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (isCurrent) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = InfinityDisplayFont,
+                            fontSize = 14.5.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = expandedStatus,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = InfinityBodyFont,
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.5.sp
+                        ),
+                        color = when {
+                            requiredAlert -> Color(0xFFFECACA)
+                            emeraldTintWhenDone -> Color(0xFFD1FAE5)
+                            else -> InfinityColors.TextPrimary.copy(alpha = 0.92f)
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 InfinityPillBadge(
-                    text = "NOW",
-                    accent = accent,
+                    text = if (requiredAlert) "REQUIRED" else "NOW",
+                    accent = if (requiredAlert) InfinityColors.Danger else accent,
                     filled = true,
                     compact = true
                 )
-            } else if (isCompleted) {
-                InfinityPillBadge(
-                    text = "DONE",
-                    accent = InfinityColors.Success,
-                    filled = false,
-                    compact = true
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                InfinityIconBadge(
+                    icon = if (isCompleted) Icons.Rounded.CheckCircle else icon,
+                    accent = badgeColor,
+                    isFocused = isCompleted,
+                    size = 22.dp,
+                    iconSize = 12.dp,
+                    cornerRadius = 7.dp
                 )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = InfinityDisplayFont,
+                        fontSize = 12.5.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = if (isCompleted) FontWeight.Bold else FontWeight.SemiBold
+                    ),
+                    color = if (isCompleted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = shortStatus,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityBodyFont,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp
+                    ),
+                    color = when {
+                        requiredAlert -> InfinityColors.Danger
+                        isCompleted -> Color(0xFFA7F3D0)
+                        else -> InfinityColors.TextMuted
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isCompleted) {
+                    InfinityPillBadge(
+                        text = "DONE",
+                        accent = InfinityColors.Success,
+                        filled = false,
+                        compact = true
+                    )
+                }
             }
         }
     }

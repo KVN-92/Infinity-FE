@@ -32,14 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Casino
-import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Gamepad
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,7 +50,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -76,265 +69,9 @@ import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 import com.infinityfe.app.ui.viewmodel.jumpToAlphabetBucket
-import com.infinityfe.app.ui.viewmodel.openChildModeHandoffSheet
-import com.infinityfe.app.ui.viewmodel.openSurpriseMeRoulette
-import com.infinityfe.app.ui.viewmodel.resumeLastPlayedGame
-import com.infinityfe.app.ui.viewmodel.setAmoledBlackoutActive
-
-private data class StartQuickActionRow(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val badge: String? = null,
-    val accent: Color
-)
-
-@Composable
-fun StartQuickMenuHostModal(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel
-) {
-    val visible = uiState.coordinator.activeOverlayModalKey == "start_quick_menu_modal"
-    AnimatedVisibility(
-        visible = visible,
-        enter = ConsoleMotion.backdropEnterTransition(),
-        exit = ConsoleMotion.backdropExitTransition()
-    ) {
-        BackHandler { viewModel.setActiveOverlayModal(null) }
-        val accent = LocalAccentColor.current
-        val secondary = LocalSecondaryAccentColor.current
-        val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
-        val lastPlayedGame = remember(uiState.allGames) {
-            uiState.allGames.filter { it.lastPlayedAt > 0L }.maxByOrNull { it.lastPlayedAt }
-        }
-        val items = remember(lastPlayedGame?.id, lastPlayedGame?.title, uiState.allGamesCount, uiState.settings.guestModeLocked) {
-            listOf(
-                StartQuickActionRow(
-                    id = "resume",
-                    title = if (lastPlayedGame != null) "Resume ${lastPlayedGame.title}" else "Resume Last Game",
-                    subtitle = if (lastPlayedGame != null) {
-                        "Jump right back into your most recent session"
-                    } else {
-                        "Launch a game first to enable 1-tap instant resume"
-                    },
-                    icon = Icons.Rounded.PlayArrow,
-                    badge = if (lastPlayedGame != null) "READY" else null,
-                    accent = InfinityColors.EnabledGreen
-                ),
-                StartQuickActionRow(
-                    id = "roulette",
-                    title = "Surprise Me Roulette",
-                    subtitle = "Spin a random pick from your current view or unplayed backlog",
-                    icon = Icons.Rounded.Casino,
-                    badge = "${uiState.allGamesCount}",
-                    accent = InfinityColors.TrophyGold
-                ),
-                StartQuickActionRow(
-                    id = "stats",
-                    title = "Library & Playtime Stats",
-                    subtitle = "Played percentage, top consoles, most-played games & backlog status",
-                    icon = Icons.Rounded.BarChart,
-                    accent = InfinityColors.HolographicCyan
-                ),
-                StartQuickActionRow(
-                    id = "shortcuts",
-                    title = "AYN Thor Controller Shortcut Map",
-                    subtitle = "Visual guide to Select Drawer, L1/R1, L3, R3, Hold X & Guest Lock chord",
-                    icon = Icons.Rounded.Gamepad,
-                    accent = InfinityColors.HolographicViolet
-                ),
-                StartQuickActionRow(
-                    id = "child_mode",
-                    title = "Hand Off to Child Mode",
-                    subtitle = "Lock to parent-approved games & apps with 4-digit Parent PIN",
-                    icon = Icons.Rounded.ChildCare,
-                    badge = "3 PROFILES",
-                    accent = InfinityColors.WizardCoral
-                ),
-                StartQuickActionRow(
-                    id = "settings",
-                    title = "Open Full Settings",
-                    subtitle = if (uiState.settings.guestModeLocked) {
-                        "Guest Lock is ON (Hold L1+R1+Select+Start to unlock edits)"
-                    } else {
-                        "Configure folders, emulators, themes, Save Vault & Health Doctor"
-                    },
-                    icon = Icons.Rounded.Settings,
-                    accent = InfinityColors.SettingsAccent
-                )
-            )
-        }
-        var focusedIndex by remember { mutableIntStateOf(0) }
-
-        fun triggerRow(index: Int) {
-            when (items.getOrNull(index)?.id) {
-                "resume" -> viewModel.resumeLastPlayedGame()
-                "roulette" -> {
-                    viewModel.setActiveOverlayModal(null)
-                    viewModel.openSurpriseMeRoulette()
-                }
-                "stats" -> viewModel.setActiveOverlayModal("library_stats_modal")
-                "shortcuts" -> viewModel.setActiveOverlayModal("thor_shortcut_map_modal")
-                "child_mode" -> viewModel.openChildModeHandoffSheet()
-                "settings" -> {
-                    viewModel.setActiveOverlayModal(null)
-                    viewModel.selectSection(FrontendSection.SETTINGS)
-                }
-            }
-        }
-
-        LaunchedEffect(uiState.coordinator.overlayModalActionNonce) {
-            if (uiState.coordinator.overlayModalActionNonce == 0) return@LaunchedEffect
-            when (uiState.coordinator.overlayModalLastAction) {
-                ModalGamepadCommand.UP, ModalGamepadCommand.LEFT -> {
-                    focusedIndex = (focusedIndex - 1).mod(items.size)
-                }
-                ModalGamepadCommand.DOWN, ModalGamepadCommand.RIGHT -> {
-                    focusedIndex = (focusedIndex + 1).mod(items.size)
-                }
-                ModalGamepadCommand.CONFIRM -> triggerRow(focusedIndex)
-                ModalGamepadCommand.BACK -> viewModel.setActiveOverlayModal(null)
-                else -> Unit
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(InfinityColors.ModalScrim)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { viewModel.setActiveOverlayModal(null) }
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            InfinityCard(
-                accent = accent,
-                secondaryAccent = secondary,
-                containerColor = InfinityColors.ModalSurfaceTop,
-                containerBottomColor = InfinityColors.ModalSurfaceBottom,
-                contentPadding = PaddingValues(16.dp),
-                modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {}
-                    .testTag("start_quick_menu_modal")
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "QUICK COMMAND DECK",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary
-                            )
-                            Text(
-                                text = "Fast actions, discovery tools, and Child Mode handoff",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextSecondary
-                            )
-                        }
-                        if (uiState.settings.guestModeLocked) {
-                            InfinityPillBadge(
-                                text = "GUEST LOCK",
-                                leadingIcon = Icons.Rounded.Lock,
-                                accent = InfinityColors.Warning,
-                                filled = true
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        InfinityCard(
-                            onClick = { viewModel.setActiveOverlayModal(null) },
-                            cornerRadius = 10.dp,
-                            contentPadding = PaddingValues(8.dp),
-                            modifier = Modifier.testTag("start_quick_menu_close")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close Quick Menu",
-                                tint = InfinityColors.TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    items.forEachIndexed { idx, row ->
-                        val selected = idx == focusedIndex
-                        ConsoleFocusItem(
-                            focusKey = "quick_menu_${row.id}",
-                            isSelected = selected,
-                            isControllerMode = isControllerMode,
-                            accent = row.accent,
-                            focusedScale = 1.02f,
-                            onFocused = { focusedIndex = idx },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    focusedIndex = idx
-                                    triggerRow(idx)
-                                }
-                                .testTag("quick_menu_row_${row.id}")
-                        ) { isFocused ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                InfinityIconBadge(
-                                    icon = row.icon,
-                                    accent = row.accent,
-                                    isFocused = isFocused,
-                                    size = 38.dp,
-                                    iconSize = 20.dp
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = row.title,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = InfinityColors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = row.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = InfinityColors.TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (row.badge != null) {
-                                    InfinityPillBadge(
-                                        text = row.badge,
-                                        accent = row.accent,
-                                        compact = true,
-                                        monospace = true
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun AlphabetQuickJumpHostModal(
@@ -516,14 +253,14 @@ fun ThorControllerShortcutMapHostModal(
 
         val bindings = remember {
             listOf(
-                "Select" to "Slide out Left Page Drawer (Local Library, RomM, Achievements, Downloads, Settings & All Apps)",
+                "Start" to "Slide out Left Page Menu (Local Library, RomM, Achievements, Downloads, Settings & All Apps)",
                 "L1 / R1" to "Fast Page Skip in large game lists • Cycle sub-tabs & settings sliders",
                 "L3 (Left Stick Click)" to "Cycle Sort Order (Title, Last Played, Playtime, Release Year)",
                 "R3 (Right Stick Click)" to "Open # A–Z Alphabet Quick-Jump Grid",
                 "A / B" to "Confirm / Launch Game • Step Back one level",
                 "X / Hold X" to "Cycle 3D Stage, Grid & List views • Hold X to toggle Favorite heart",
                 "Y" to "Instant Search & Brand Filters",
-                "Start" to "Quick Command Deck (Resume, Roulette, Stats, Child Mode, Settings)",
+                "Select" to "Parent PIN Exit (while Child Mode is locked)",
                 "L1 + R1 + Select + Start" to "4-Button Chord: Toggle Guest Mode Destructive Edit Lock"
             )
         }

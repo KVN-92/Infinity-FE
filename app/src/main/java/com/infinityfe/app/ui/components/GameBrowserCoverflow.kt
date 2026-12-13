@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,7 +69,6 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.platformGlassPalette
-import kotlin.math.abs
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -170,8 +168,6 @@ fun HolographicGameCoverflowStage(
                     val game = render.item
                     val isCentered = render.isCentered
                     val projection = render.projection
-                    val hoverStates = render.hoverStates
-                    val applyHover = abs(projection.signedOffset) < 0.95f
                     val requestCenterOrActivate = render.requestCenterOrActivate
                     val platform = platformsById[game.platformId]
                     val glass = remember(game.platformId, platform?.accentHex) {
@@ -188,6 +184,7 @@ fun HolographicGameCoverflowStage(
                     val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
                     val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
                     val cardShape = RoundedCornerShape(if (compactHeight) 11.dp else 13.dp)
+                    val stageBlurDp = if (isCentered) 0f else projection.blurRadiusDp
 
                     Box(
                         modifier = Modifier
@@ -198,21 +195,10 @@ fun HolographicGameCoverflowStage(
                                 scaleX = projection.scale
                                 scaleY = projection.scale
                                 alpha = projection.alpha
-                                if (applyHover) {
-                                    val absOff = abs(projection.signedOffset)
-                                    val focusFraction = (1f - absOff.coerceIn(0f, 1f))
-                                    val floatWeight = focusFraction * focusFraction * hoverStates.damp.value
-                                    rotationY = projection.rotationYDeg + (hoverStates.tiltYDeg.value * floatWeight)
-                                    rotationZ = hoverStates.tiltZDeg.value * floatWeight
-                                    rotationX = hoverStates.tiltXDeg.value * floatWeight
-                                    translationY = hoverStates.bobDp.value * density.density * floatWeight
-                                    compositingStrategy = CompositingStrategy.Offscreen
-                                } else {
-                                    rotationY = projection.rotationYDeg
-                                    rotationZ = 0f
-                                    rotationX = 0f
-                                    translationY = 0f
-                                }
+                                rotationY = projection.rotationYDeg
+                                rotationZ = 0f
+                                rotationX = 0f
+                                translationY = 0f
                             }
                             .drawExtruded3DBoxSpine(
                                 extrudedSpinePxProvider = { projection.extrudedSpinePx },
@@ -280,12 +266,15 @@ fun HolographicGameCoverflowStage(
                                         imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                                     }
                                 },
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .carouselStageBlur(stageBlurDp)
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .carouselStageBlur(stageBlurDp)
                                     .padding(10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -470,8 +459,6 @@ fun HolographicRommCoverflowStage(
                     val rom = render.item
                     val isCentered = render.isCentered
                     val projection = render.projection
-                    val hoverStates = render.hoverStates
-                    val applyHover = abs(projection.signedOffset) < 0.95f
                     val requestCenterOrActivate = render.requestCenterOrActivate
                     val localMatch = matchedLocalGameByRomId[rom.id]
                     val glass = remember(rom.platformSlug) {
@@ -487,6 +474,7 @@ fun HolographicRommCoverflowStage(
                     val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
                     val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
                     val cardShape = RoundedCornerShape(if (compactHeight) 11.dp else 13.dp)
+                    val stageBlurDp = if (isCentered) 0f else projection.blurRadiusDp
 
                     Box(
                         modifier = Modifier
@@ -497,21 +485,10 @@ fun HolographicRommCoverflowStage(
                                 scaleX = projection.scale
                                 scaleY = projection.scale
                                 alpha = projection.alpha
-                                if (applyHover) {
-                                    val absOff = abs(projection.signedOffset)
-                                    val focusFraction = (1f - absOff.coerceIn(0f, 1f))
-                                    val floatWeight = focusFraction * focusFraction * hoverStates.damp.value
-                                    rotationY = projection.rotationYDeg + (hoverStates.tiltYDeg.value * floatWeight)
-                                    rotationZ = hoverStates.tiltZDeg.value * floatWeight
-                                    rotationX = hoverStates.tiltXDeg.value * floatWeight
-                                    translationY = hoverStates.bobDp.value * density.density * floatWeight
-                                    compositingStrategy = CompositingStrategy.Offscreen
-                                } else {
-                                    rotationY = projection.rotationYDeg
-                                    rotationZ = 0f
-                                    rotationX = 0f
-                                    translationY = 0f
-                                }
+                                rotationY = projection.rotationYDeg
+                                rotationZ = 0f
+                                rotationX = 0f
+                                translationY = 0f
                             }
                             .drawExtruded3DBoxSpine(
                                 extrudedSpinePxProvider = { projection.extrudedSpinePx },
@@ -573,12 +550,15 @@ fun HolographicRommCoverflowStage(
                                         imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                                     }
                                 },
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .carouselStageBlur(stageBlurDp)
                             )
                         } else {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .carouselStageBlur(stageBlurDp)
                                     .padding(10.dp),
                                 contentAlignment = Alignment.Center
                             ) {
