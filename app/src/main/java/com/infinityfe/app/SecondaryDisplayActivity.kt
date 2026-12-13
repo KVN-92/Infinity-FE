@@ -90,6 +90,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import com.infinityfe.app.ui.viewmodel.exportKidsStatsExcelToUri
 import com.infinityfe.app.ui.viewmodel.exportSaveVaultZipToUri
 import com.infinityfe.app.ui.viewmodel.restoreSaveVaultZipFromUri
 import com.infinityfe.app.ui.viewmodel.setCustomMusicFolderFromTreeUri
@@ -250,6 +251,15 @@ class SecondaryDisplayActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             viewModel.restoreSaveVaultZipFromUri(uri)
+        }
+    }
+
+    private val exportKidsStatsExcelLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            viewModel.exportKidsStatsExcelToUri(uri)
         }
     }
 
@@ -445,6 +455,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
             },
             onRestoreSaveVaultZip = {
                 launchExternalActivityResult(restoreSaveVaultLauncher, arrayOf("application/zip", "application/octet-stream", "*/*"))
+            },
+            onExportKidsStatsExcel = {
+                val dateStamp = java.time.LocalDate.now().toString()
+                launchExternalActivityResult(exportKidsStatsExcelLauncher, "infinity-kids-stats-$dateStamp.xlsx")
             }
         )
 
@@ -465,8 +479,19 @@ class SecondaryDisplayActivity : ComponentActivity() {
             }
 
             // Close cleanly if secondary display disconnects or user disables dual-screen mode after hydration
-            LaunchedEffect(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays) {
-                if (shouldSecondaryActivityFinish(uiState.isHydrated, uiState.isDualScreenActive, uiState.topology.hasDualDisplays)) {
+            LaunchedEffect(
+                uiState.isHydrated,
+                uiState.isDualScreenActive,
+                uiState.topology.hasDualDisplays,
+                coord.screenModeTransitionTarget
+            ) {
+                if (shouldSecondaryActivityFinish(
+                        isHydrated = uiState.isHydrated,
+                        isDualScreenActive = uiState.isDualScreenActive,
+                        hasDualDisplays = uiState.topology.hasDualDisplays,
+                        screenModeTransitionTarget = coord.screenModeTransitionTarget
+                    )
+                ) {
                     if (!uiState.isDualScreenActive) {
                         appContainer.homeLauncherManager.syncSecondaryHomeComponentEnabled(false)
                     }
@@ -1038,12 +1063,13 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     private fun performControllerFeedback(action: GamepadAction) {
-        val hapticsEnabled = viewModel.uiState.value.settings.hapticFeedbackEnabled
+        val settings = viewModel.uiState.value.settings
         ControllerFeedback.dispatch(
             view = window?.decorView,
             action = action,
-            hapticsEnabled = hapticsEnabled,
-            audioTickEnabled = true
+            hapticsEnabled = settings.hapticFeedbackEnabled,
+            audioTickEnabled = settings.uiSoundVolume > 0.005f,
+            hapticStrength = settings.hapticVibrationStrength
         )
     }
 

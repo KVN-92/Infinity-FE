@@ -17,14 +17,138 @@ data class ScannedFileEntry(
 object RomFileParser {
 
     private val ignoredDirectoryNames = setOf(
-        "media", "images", "downloaded_media", "bios", "saves", "states", "cheats", "shaders", "textures"
+        "media", "images", "downloaded_media", "bios", "saves", "states", "cheats", "shaders", "textures",
+        "update", "updates", "upd", "upds",
+        "dlc", "dlcs",
+        "patch", "patches",
+        "addon", "addons", "add-on", "add-ons", "add_on", "add_ons", "add on", "add ons",
+        "mod", "mods"
     )
+
+    private val companionCoreDirKeywords = setOf(
+        "update", "updates", "upd", "upds",
+        "dlc", "dlcs",
+        "patch", "patches",
+        "addon", "addons",
+        "mod", "mods"
+    )
+
+    private val companionAllowedDirTokens = companionCoreDirKeywords + setOf(
+        "add", "on", "ons",
+        "pack", "packs", "content", "title", "titles", "game", "games",
+        "switch", "nsw", "nsp", "xci", "nsz", "3ds", "n3ds", "cia", "wiiu", "wii",
+        "ps3", "ps4", "ps5", "vita", "psvita", "xbox", "360",
+        "extra", "extras", "bonus", "file", "files", "folder", "folders",
+        "all", "and", "only", "base"
+    )
+
+    private val companionBracketedDirSuffixRegex = Regex(
+        """[\(\[]\s*(?:(?:title|game)\s+)?(?:updates?|upds?|dlcs?|patches?|add[-_\s]?ons?|mods?)(?:\s*(?:&|\+|,|/|and)\s*(?:updates?|upds?|dlcs?|patches?|add[-_\s]?ons?|mods?))*\s*[\)\]]\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val companionDelimitedDirSuffixRegex = Regex(
+        """(?:[-–—_]\s*|\s+[-–—]\s+)(?:(?:title|game)\s+)?(?:updates?|upds?|dlcs?|patches?|add[-_\s]?ons?|mods?)(?:\s*(?:&|\+|,|/|and)\s*(?:updates?|upds?|dlcs?|patches?|add[-_\s]?ons?|mods?))*(?:\s+(?:packs?|files?|folders?))?\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val companionPluralSpaceDirSuffixRegex = Regex(
+        """\s+(?:updates|upds|dlcs|dlc|patches|add[-_\s]?ons|addons|mods)(?:\s*(?:&|\+|,|/|and)\s*(?:updates?|upds?|dlcs?|patches?|add[-_\s]?ons?|mods?))*\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val mergedBaseRepackRegex = Regex(
+        """(?:base\s*(?:\+|&|\band\b|with)\s*(?:upd|update|dlc)|super[\s._-]?xci|complete\s+edition|all\s+dlc|incl\.?\s+(?:upd|update|dlc)|merged)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val switchTitleIdRegex = Regex("""(?<![0-9a-fA-F])(0100[0-9a-fA-F]{12})(?![0-9a-fA-F])""")
+    private val n3dsUpdateOrDlcIdRegex = Regex("""(?<![0-9a-fA-F])000400(?:0[eE]|8[cC])[0-9a-fA-F]{8}(?![0-9a-fA-F])""")
+    private val n3dsBaseIdRegex = Regex("""(?<![0-9a-fA-F])00040000[0-9a-fA-F]{8}(?![0-9a-fA-F])""")
+    private val wiiUUpdateOrDlcIdRegex = Regex("""(?<![0-9a-fA-F])0005000[cCeE][0-9a-fA-F]{8}(?![0-9a-fA-F])""")
+    private val wiiUBaseIdRegex = Regex("""(?<![0-9a-fA-F])00050000[0-9a-fA-F]{8}(?![0-9a-fA-F])""")
+
+    private val looseBracketedCompanionTagRegex = Regex(
+        """[\(\[]\s*(?:(?:title|game)\s+)?(?:upd|update|updates|dlc|dlcs|add[-_\s]?on|add[-_\s]?ons|patch|patches|mod|mods)(?:[\s._\-+#]*(?:v?\d[\w.\-]*|pack[\s._\-]*\d*|unlocker|only|part[\s._\-]*\d+|\d+))?\s*[\)\]]""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val looseDelimitedCompanionTokenRegex = Regex(
+        """(?:[\s._\-–—]*[-–—_][\s._\-–—]*)(?:(?:title|game)[\s._\-]+)?(?:upd|update|updates|dlc|dlcs|add[-_\s]?on|add[-_\s]?ons|patch|patches)(?:$|[\s._\-–—]+(?:v?\d[\w.\-]*|pack[\s._\-]*\d*|unlocker|only|files?|part[\s._\-]*\d+|\d+)|[\s._\-–—]*$)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val looseSpacedVersionedCompanionRegex = Regex(
+        """\s+(?:(?:upd|update|updates|patch|patches)\s+(?:v?\d[\w.\-]*|pack\s*\d*|unlocker)|(?:upd|dlc|dlcs|add[-_\s]?ons?)(?:\s+(?:v?\d[\w.\-]*|pack\s*\d*|unlocker|only|\d+|#\d+))?)\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val switchExtensions = setOf("nsp", "nsz", "xci", "xcz")
 
     private val cueFileRegex = Regex("""^\s*FILE\s+(?:"([^"]+)"|(\S+))""", RegexOption.IGNORE_CASE)
 
     fun isIgnoredDirectory(dirName: String): Boolean {
-        val lower = dirName.trim().lowercase()
-        return lower.startsWith(".") || lower in ignoredDirectoryNames
+        val trimmed = dirName.trim()
+        if (trimmed.isEmpty()) return false
+        val lower = trimmed.lowercase()
+        if (lower.startsWith(".") || lower in ignoredDirectoryNames) return true
+
+        val normalizedTokens = lower
+            .replace(Regex("""[&+/_,.\-]+"""), " ")
+            .split(Regex("""\s+"""))
+            .filter { it.isNotEmpty() }
+
+        if (normalizedTokens.isNotEmpty()) {
+            val hasCoreKeyword = normalizedTokens.any { it in companionCoreDirKeywords } ||
+                (normalizedTokens.contains("add") && (normalizedTokens.contains("on") || normalizedTokens.contains("ons")))
+            if (hasCoreKeyword && normalizedTokens.all { it in companionAllowedDirTokens }) {
+                return true
+            }
+        }
+
+        if (companionBracketedDirSuffixRegex.containsMatchIn(trimmed)) return true
+        if (companionDelimitedDirSuffixRegex.containsMatchIn(trimmed)) return true
+        if (companionPluralSpaceDirSuffixRegex.containsMatchIn(trimmed)) return true
+        return false
+    }
+
+    fun isCompanionAddonOrUpdateFile(fileName: String): Boolean {
+        val trimmed = fileName.trim()
+        if (trimmed.isEmpty()) return false
+        val ext = trimmed.substringAfterLast('.', "").lowercase()
+        val baseName = trimmed.substringBeforeLast('.', trimmed).trim()
+        if (baseName.isEmpty()) return false
+
+        // Keep merged repacks explicitly marked as combined Base + Update/DLC builds
+        if (mergedBaseRepackRegex.containsMatchIn(baseName)) {
+            return false
+        }
+
+        // 1. Nintendo Switch 16-hex Title ID classification (000 = Base, 800 = Update, other = DLC)
+        if (ext in switchExtensions || switchTitleIdRegex.containsMatchIn(baseName)) {
+            val switchIds = switchTitleIdRegex.findAll(baseName).map { it.groupValues[1].uppercase() }.toList()
+            if (switchIds.isNotEmpty()) {
+                val hasBaseId = switchIds.any { it.endsWith("000") }
+                if (!hasBaseId) {
+                    return true
+                }
+            }
+        }
+
+        // 2. Nintendo 3DS & Wii U Update / DLC Title IDs
+        if (n3dsUpdateOrDlcIdRegex.containsMatchIn(baseName) && !n3dsBaseIdRegex.containsMatchIn(baseName)) {
+            return true
+        }
+        if (wiiUUpdateOrDlcIdRegex.containsMatchIn(baseName) && !wiiUBaseIdRegex.containsMatchIn(baseName)) {
+            return true
+        }
+
+        // 3. Explicit bracketed, delimited, or versioned loose Update/DLC/Add-on/Patch/Mod tags
+        if (looseBracketedCompanionTagRegex.containsMatchIn(baseName)) return true
+        if (looseDelimitedCompanionTokenRegex.containsMatchIn(baseName)) return true
+        if (looseSpacedVersionedCompanionRegex.containsMatchIn(baseName)) return true
+
+        return false
     }
 
     fun filterPlayableEntries(
@@ -33,7 +157,9 @@ object RomFileParser {
     ): List<ScannedFileEntry> {
         val normalizedExts = supportedExtensions.map { it.lowercase().removePrefix(".") }.toSet()
         val visible = entries.filter { entry ->
-            !entry.name.startsWith(".") && entry.extension in normalizedExts
+            !entry.name.startsWith(".") &&
+                entry.extension in normalizedExts &&
+                !isCompanionAddonOrUpdateFile(entry.name)
         }
         if (visible.isEmpty()) return emptyList()
 

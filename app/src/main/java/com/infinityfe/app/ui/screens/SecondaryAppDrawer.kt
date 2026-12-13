@@ -414,7 +414,7 @@ fun SecondaryBottomDock(
                     }
                 }
             )
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(0.dp)
     ) {
         AnimatedVisibility(visible = isEditMode) {
             Surface(
@@ -438,62 +438,70 @@ fun SecondaryBottomDock(
 
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.BottomCenter
         ) {
-            val fixedDockWidth = maxWidth.coerceAtMost(UiTokens.BottomDockMaxWidth)
-            val maxSlotIcon = ((fixedDockWidth - UiTokens.BottomDockHorizontalPadding * 2 - 17.dp) / (activeSlotCount + 1) - 4.dp)
-                .coerceAtLeast(32.dp)
+            val fullDockWidth = maxWidth
+            val maxSlotIcon = ((fullDockWidth - UiTokens.BottomDockHorizontalPadding * 2 - 17.dp) / (activeSlotCount + 1) - 6.dp)
+                .coerceAtLeast(30.dp)
             val iconSize = minOf(baseIconSize, maxSlotIcon)
             val iconSizePx = with(density) { iconSize.toPx() }
-            val appIconInnerSize = minOf(baseAppIconInnerSize, (iconSize - 14.dp).coerceAtLeast(20.dp))
+            val appIconInnerSize = minOf(baseAppIconInnerSize, (iconSize - 12.dp).coerceAtLeast(18.dp))
 
-            val dockShape = RoundedCornerShape(22.dp)
-            val appsBtnShape = RoundedCornerShape(14.dp)
+            val dockShape = androidx.compose.ui.graphics.RectangleShape
+            val appsBtnShape = RoundedCornerShape(11.dp)
             Surface(
                 shape = dockShape,
                 color = Color.Transparent,
-                border = BorderStroke(
-                    width = if (isEditMode) 1.5.dp else 1.1.dp,
-                    brush = Brush.linearGradient(
-                        if (isEditMode) {
-                            listOf(accent, InfinityColors.HolographicViolet)
-                        } else {
-                            listOf(
-                                accent.copy(alpha = 0.50f),
-                                InfinityColors.HolographicViolet.copy(alpha = 0.34f)
-                            )
-                        }
-                    )
-                ),
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .testTag("secondary_bottom_dock_bar")
-                    .width(fixedDockWidth)
+                    .fillMaxWidth()
                     .height(UiTokens.BottomDockHeight)
-                    .clip(dockShape)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.GlassSurfaceTop,
-                                InfinityColors.GlassSurfaceBottom
+                                InfinityColors.GlassSurfaceTop.copy(alpha = 0.96f),
+                                InfinityColors.ObsidianBase.copy(alpha = 0.98f)
                             )
                         )
                     )
                     .pointerInput(isEditMode) {
                         if (isEditMode) {
-                            detectTapGestures { /* absorb taps inside capsule background */ }
+                            detectTapGestures { /* absorb taps inside dock background */ }
                         }
                     }
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = UiTokens.BottomDockHorizontalPadding,
-                            vertical = UiTokens.BottomDockVerticalPadding
-                        ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Crisp edge-to-edge luminous top rim divider
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isEditMode) 1.6.dp else 1.1.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (isEditMode) {
+                                        listOf(accent, InfinityColors.HolographicViolet, accent)
+                                    } else {
+                                        listOf(
+                                            accent.copy(alpha = 0.28f),
+                                            accent.copy(alpha = 0.68f),
+                                            InfinityColors.HolographicViolet.copy(alpha = 0.50f),
+                                            accent.copy(alpha = 0.28f)
+                                        )
+                                    }
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = UiTokens.BottomDockHorizontalPadding,
+                                vertical = UiTokens.BottomDockVerticalPadding
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     // Left smoked obsidian Apps drawer squircle button
                     Surface(
                         shape = appsBtnShape,
@@ -908,6 +916,7 @@ fun SecondaryBottomDock(
                             }
                         }
                     }
+                }
                 }
             }
         }

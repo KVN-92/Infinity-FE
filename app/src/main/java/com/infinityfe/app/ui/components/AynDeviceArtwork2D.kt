@@ -29,6 +29,8 @@ fun AynHandheldModeIllustration(
     isDualThor: Boolean,
     isActiveOrFocused: Boolean,
     accentColor: Color = Color(0xFF22D3EE),
+    showDockPreview: Boolean = true,
+    autoHideDockPreview: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -73,7 +75,9 @@ fun AynHandheldModeIllustration(
                 p = palette,
                 screensLit = isActiveOrFocused,
                 showScreenLayoutPreview = isActiveOrFocused,
-                fillProgress = 1f
+                fillProgress = 1f,
+                showDockPreview = showDockPreview,
+                autoHideDockPreview = autoHideDockPreview
             )
         } else {
             drawAynOdin3StraightOn(
@@ -106,7 +110,9 @@ internal fun DrawScope.drawAynThorStraightOn(
     screensLit: Boolean = true,
     showScreenLayoutPreview: Boolean = false,
     fillProgress: Float = 1f,
-    showAndroidLogo: Boolean = false
+    showAndroidLogo: Boolean = false,
+    showDockPreview: Boolean = true,
+    autoHideDockPreview: Boolean = false
 ) {
     val fp = fillProgress.coerceIn(0f, 1f)
     val monoStroke = Color(0xFF8E97A8).copy(alpha = 0.74f)
@@ -377,30 +383,76 @@ internal fun DrawScope.drawAynThorStraightOn(
         )
     } else if (screensLit && showScreenLayoutPreview && fp > 0.05f) {
         val uiAlpha = 0.85f * fp
+        val panelBottomScale = if (showDockPreview && !autoHideDockPreview) 0.25f else 0.34f
         drawRoundRect(
             color = cyanRing.copy(alpha = 0.26f * uiAlpha),
-            topLeft = Offset(botScrX + botScrW * 0.10f, botScrY + botScrH * 0.12f),
-            size = Size(botScrW * 0.80f, botScrH * 0.24f),
+            topLeft = Offset(botScrX + botScrW * 0.08f, botScrY + botScrH * 0.10f),
+            size = Size(botScrW * 0.84f, botScrH * 0.24f),
             cornerRadius = CornerRadius(u * 0.012f, u * 0.012f)
         )
         drawRoundRect(
             color = Color(0xFFA855F7).copy(alpha = 0.26f * uiAlpha),
-            topLeft = Offset(botScrX + botScrW * 0.10f, botScrY + botScrH * 0.42f),
-            size = Size(botScrW * 0.37f, botScrH * 0.26f),
+            topLeft = Offset(botScrX + botScrW * 0.08f, botScrY + botScrH * 0.40f),
+            size = Size(botScrW * 0.40f, botScrH * panelBottomScale),
             cornerRadius = CornerRadius(u * 0.012f, u * 0.012f)
         )
         drawRoundRect(
             color = Color(0xFF38BDF8).copy(alpha = 0.26f * uiAlpha),
-            topLeft = Offset(botScrX + botScrW * 0.53f, botScrY + botScrH * 0.42f),
-            size = Size(botScrW * 0.37f, botScrH * 0.26f),
+            topLeft = Offset(botScrX + botScrW * 0.52f, botScrY + botScrH * 0.40f),
+            size = Size(botScrW * 0.40f, botScrH * panelBottomScale),
             cornerRadius = CornerRadius(u * 0.012f, u * 0.012f)
         )
-        drawRoundRect(
-            color = cyanRing.copy(alpha = 0.44f * uiAlpha),
-            topLeft = Offset(botScrX + botScrW * 0.20f, botScrY + botScrH * 0.76f),
-            size = Size(botScrW * 0.60f, botScrH * 0.13f),
-            cornerRadius = CornerRadius(u * 0.02f, u * 0.02f)
-        )
+        if (showDockPreview) {
+            if (!autoHideDockPreview) {
+                // Flush edge-to-edge always-visible bottom apps dock with 4 app icons
+                val dockH = botScrH * 0.17f
+                val dockY = botScrY + botScrH - dockH - botScrH * 0.04f
+                drawRoundRect(
+                    color = cyanRing.copy(alpha = 0.36f * uiAlpha),
+                    topLeft = Offset(botScrX + botScrW * 0.05f, dockY),
+                    size = Size(botScrW * 0.90f, dockH),
+                    cornerRadius = CornerRadius(u * 0.012f, u * 0.012f)
+                )
+                drawRoundRect(
+                    color = cyanRing.copy(alpha = 0.78f * uiAlpha),
+                    topLeft = Offset(botScrX + botScrW * 0.05f, dockY),
+                    size = Size(botScrW * 0.90f, dockH),
+                    cornerRadius = CornerRadius(u * 0.012f, u * 0.012f),
+                    style = Stroke(width = p.strokePx * 0.65f)
+                )
+                val dotColors = listOf(cyanRing, Color(0xFFA855F7), Color(0xFF34D399), Color(0xFFF59E0B))
+                dotColors.forEachIndexed { idx, col ->
+                    val dx = botScrX + botScrW * (0.20f + idx * 0.20f)
+                    drawCircle(
+                        color = col.copy(alpha = 0.92f * uiAlpha),
+                        radius = dockH * 0.28f,
+                        center = Offset(dx, dockY + dockH * 0.50f)
+                    )
+                }
+            } else {
+                // Slim auto-hide dock handle pill peeking from bottom edge
+                val handleW = botScrW * 0.44f
+                val handleH = botScrH * 0.085f
+                val handleX = botScrX + (botScrW - handleW) / 2f
+                val handleY = botScrY + botScrH - handleH - botScrH * 0.06f
+                drawRoundRect(
+                    color = cyanRing.copy(alpha = 0.70f * uiAlpha),
+                    topLeft = Offset(handleX, handleY),
+                    size = Size(handleW, handleH),
+                    cornerRadius = CornerRadius(handleH / 2f, handleH / 2f)
+                )
+            }
+        } else {
+            // Dock Off: tiny corner Apps shortcut pill only
+            val pillW = botScrW * 0.22f
+            val pillH = botScrH * 0.11f
+            drawRoundRect(
+                color = Color(0xFF94A3B8).copy(alpha = 0.45f * uiAlpha),
+                topLeft = Offset(botScrX + botScrW * 0.72f, botScrY + botScrH * 0.82f),
+                size = Size(pillW, pillH),
+                cornerRadius = CornerRadius(pillH / 2f, pillH / 2f)
+            )
+        }
     }
 
     // Left Controls: Upper Cyan-LED Hall Stick + Lower Cross D-Pad

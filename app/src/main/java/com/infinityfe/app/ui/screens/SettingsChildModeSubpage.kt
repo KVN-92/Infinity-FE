@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
 import androidx.compose.material.icons.rounded.AddAlarm
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Lock
@@ -465,9 +466,9 @@ internal fun ChildAndGuestModeSubpage(
                         )
                     }
 
-                    // ── 2. Body: 2-Pane Landscape (Left Controls + Right Kids Stats) or 1-Col Narrow ──
+                    // ── 2. Body: 2-Column Balanced Controls (Left: Profile & Library, Right: Kids Stats Entry + Screen Time + Music) ──
                     val leftPaneContent: @Composable () -> Unit = {
-                        ChildHubControlsPaneContent(
+                        ChildHubLeftControlsPaneContent(
                             selectedTab = selectedTab,
                             activeProfile = activeProfile,
                             profileAccent = profileAccent,
@@ -481,33 +482,16 @@ internal fun ChildAndGuestModeSubpage(
                     }
 
                     val rightPaneContent: @Composable () -> Unit = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FamilyKidsOverviewCard(
-                                profiles = profiles,
-                                ledger = uiState.childActivityLedger
-                            )
-                            ChildProfileStatsDashboard(
-                                profileIndex = selectedTab,
-                                profile = activeProfile,
-                                summary = profileStatsSummary,
-                                accent = profileAccent,
-                                glyphs = glyphs,
-                                focusScope = focusScope,
-                                baseOrder = 200,
-                                onTouchInput = actions.onTouchInput,
-                                onRequestResetStats = {
-                                    onRequestConfirm(
-                                        SettingsConfirmRequest(
-                                            title = "Reset ${activeProfile.name}'s Kids Stats",
-                                            message = "Clear all recorded Kids Stats, 7-day playtime bars, and recent session history for ${activeProfile.name}? Your Parent backlog and game stats will not be touched.",
-                                            confirmLabel = "Reset Kids Stats",
-                                            isDestructive = true,
-                                            onConfirm = { actions.onResetChildProfileStats(selectedTab) }
-                                        )
-                                    )
-                                }
-                            )
-                        }
+                        ChildHubRightControlsPaneContent(
+                            selectedTab = selectedTab,
+                            activeProfile = activeProfile,
+                            profileAccent = profileAccent,
+                            profileStatsSummary = profileStatsSummary,
+                            uiState = uiState,
+                            actions = actions,
+                            focusScope = focusScope,
+                            glyphs = glyphs
+                        )
                     }
 
                     if (isTwoPane) {
@@ -526,7 +510,7 @@ internal fun ChildAndGuestModeSubpage(
                             ConsoleScrollIndicatorsBox(
                                 scrollState = leftScroll,
                                 modifier = Modifier
-                                    .weight(1.12f)
+                                    .weight(1f)
                                     .fillMaxHeight()
                             ) {
                                 Column(
@@ -542,7 +526,7 @@ internal fun ChildAndGuestModeSubpage(
                             ConsoleScrollIndicatorsBox(
                                 scrollState = rightScroll,
                                 modifier = Modifier
-                                    .weight(0.88f)
+                                    .weight(1f)
                                     .fillMaxHeight()
                             ) {
                                 Column(
@@ -550,7 +534,7 @@ internal fun ChildAndGuestModeSubpage(
                                         .fillMaxSize()
                                         .verticalScroll(rightScroll)
                                         .padding(start = 2.dp, bottom = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
                                 ) {
                                     rightPaneContent()
                                 }
@@ -661,7 +645,7 @@ private fun ChildHubQuickJumpPill(
 }
 
 @Composable
-private fun ChildHubControlsPaneContent(
+private fun ChildHubLeftControlsPaneContent(
     selectedTab: Int,
     activeProfile: ChildProfileConfig,
     profileAccent: Color,
@@ -951,7 +935,277 @@ private fun ChildHubControlsPaneContent(
         modifier = Modifier.testTag("settings_child_allowlist_btn_$selectedTab")
     )
 
-    // ── C. Global Kid OS Lullaby Music ───────────────────────────────────────────
+}
+
+@Composable
+private fun ChildHubRightControlsPaneContent(
+    selectedTab: Int,
+    activeProfile: ChildProfileConfig,
+    profileAccent: Color,
+    profileStatsSummary: com.infinityfe.app.session.ChildProfileStatsSummary,
+    uiState: InfinityUiState,
+    actions: SettingsActions,
+    focusScope: DetailFocusScope,
+    glyphs: com.infinityfe.app.ui.input.ButtonGlyphLabels
+) {
+    // ── C. Dedicated Kids Stats & Excel Export Page Entry ────────────────────────
+    ConsoleSettingsSectionHeader(
+        title = "Kids Stats & Activity Report",
+        subtitle = "Open the full-screen Family & per-child dashboard or export to an Excel (.xlsx) sheet",
+        accent = Color(0xFF38BDF8)
+    )
+
+    val todayText = ChildActivityStatsStore.formatChildDuration(profileStatsSummary.todayPlayedSeconds)
+    val weekText = ChildActivityStatsStore.formatChildDuration(profileStatsSummary.weekTotalSeconds)
+    val fViewStats = focusScope.item(
+        key = "child_open_kids_stats_page_$selectedTab",
+        order = 200,
+        meta = FocusedSettingsItemMeta(
+            key = "child_open_kids_stats_page_$selectedTab",
+            title = "View Kids Stats & Export Excel",
+            description = "Opens the dedicated Kids Stats page with All Kids summary, Child 1–3 tabs, 7-day charts, top games, and native .xlsx Excel export.",
+            currentValue = "Today $todayText • 7d $weekText",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Open Stats",
+            opensSubpage = true
+        )
+    ) { actions.onOpenKidsStatsPage(selectedTab + 1) }
+
+    ConsoleActionRow(
+        title = "View Kids Stats",
+        subtitle = "${activeProfile.name}: Today $todayText • 7d $weekText • Export to Excel (.xlsx)",
+        valueBadge = "${profileStatsSummary.allTimeSessions} Plays",
+        icon = Icons.Rounded.BarChart,
+        isFocused = fViewStats,
+        accent = Color(0xFF38BDF8),
+        actionBadgeLabel = "${glyphs.confirm} Open",
+        onClick = {
+            actions.onTouchInput()
+            actions.onOpenKidsStatsPage(selectedTab + 1)
+        },
+        modifier = Modifier.testTag("settings_child_view_stats_btn_$selectedTab")
+    )
+
+    // ── D. Daily Screen-Time Limit & Kid-Safe Hardware Controls ──────────────────
+    ConsoleSettingsSectionHeader(
+        title = "${activeProfile.name}'s Screen Time & Safety",
+        subtitle = "Daily play allowance, bonus time, safe volume cap, brightness lock & night dim",
+        accent = profileAccent
+    )
+
+    val limitPresets = listOf(0, 15, 30, 45, 60, 90, 120)
+    val curLimitIdx = limitPresets.indexOf(activeProfile.playtimeLimitMinutes).let {
+        if (it >= 0) it else limitPresets.indices.minByOrNull { i ->
+            abs(limitPresets[i] - activeProfile.playtimeLimitMinutes)
+        } ?: 0
+    }
+    val limitLabel = if (activeProfile.playtimeLimitMinutes <= 0) {
+        "Unlimited"
+    } else {
+        "${activeProfile.playtimeLimitMinutes} min / day"
+    }
+    val stepLimit: (Int) -> Unit = { delta ->
+        val nextMins = limitPresets[(curLimitIdx + delta).mod(limitPresets.size)]
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(
+                playtimeLimitMinutes = nextMins,
+                remainingSeconds = nextMins * 60L
+            )
+        )
+    }
+    val fLimit = focusScope.item(
+        key = "child_profile_limit_$selectedTab",
+        order = 210,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_limit_$selectedTab",
+            title = "Daily Screen-Time Limit",
+            description = "5-minute heads-up + 60-second save grace before the friendly Bedtime Star break screen.",
+            currentValue = limitLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Adjust"
+        ),
+        onStep = stepLimit
+    ) { stepLimit(1) }
+    ConsoleStepperRow(
+        title = "Daily Screen-Time Limit",
+        subtitle = "5m warning + 60s save grace before Bedtime Star",
+        currentValue = limitLabel,
+        isFocused = fLimit,
+        accent = profileAccent,
+        onStep = { delta ->
+            actions.onTouchInput()
+            stepLimit(delta)
+        },
+        modifier = Modifier.testTag("settings_child_limit_stepper_$selectedTab")
+    )
+
+    val remainingBadge = if (activeProfile.hasPlaytimeLimit) {
+        "${ChildActivityStatsStore.formatChildDuration(activeProfile.remainingSeconds)} left"
+    } else {
+        "Unlimited"
+    }
+    val fResetNow = focusScope.item(
+        key = "child_profile_reset_now_$selectedTab",
+        order = 215,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_reset_now_$selectedTab",
+            title = "Reset Remaining Time Now",
+            description = "Refills ${activeProfile.name}'s timer back to their full daily allowance immediately.",
+            currentValue = remainingBadge,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "Reset"
+        )
+    ) { actions.onResetChildProfileTimeNow(selectedTab) }
+    ConsoleActionRow(
+        title = "Reset Remaining Time Now",
+        subtitle = "Refill ${activeProfile.name}'s timer back to full allowance",
+        valueBadge = remainingBadge,
+        icon = Icons.Rounded.RestartAlt,
+        isFocused = fResetNow,
+        accent = profileAccent,
+        actionBadgeLabel = "${glyphs.confirm} Refill",
+        onClick = {
+            actions.onTouchInput()
+            actions.onResetChildProfileTimeNow(selectedTab)
+        },
+        modifier = Modifier.testTag("settings_child_reset_time_btn_$selectedTab")
+    )
+
+    val fBonus15 = focusScope.item(
+        key = "child_profile_bonus_15_$selectedTab",
+        order = 220,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_bonus_15_$selectedTab",
+            title = "Grant +15 Minutes Bonus Time",
+            description = "Adds 15 extra minutes on top of ${activeProfile.name}'s current remaining time.",
+            currentValue = remainingBadge,
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = "+15 Min"
+        )
+    ) { actions.onAddChildProfileBonusMinutes(selectedTab, 15) }
+    ConsoleActionRow(
+        title = "Grant +15 Minutes Bonus Time",
+        subtitle = "One-tap +15m top-up for ${activeProfile.name} right now",
+        valueBadge = "+15m",
+        icon = Icons.Rounded.AddAlarm,
+        isFocused = fBonus15,
+        accent = profileAccent,
+        actionBadgeLabel = "${glyphs.confirm} +15m",
+        onClick = {
+            actions.onTouchInput()
+            actions.onAddChildProfileBonusMinutes(selectedTab, 15)
+        },
+        modifier = Modifier.testTag("settings_child_bonus_15_btn_$selectedTab")
+    )
+
+    val volumePresets = listOf(100, 85, 75, 65, 50)
+    val effectiveCap = if (activeProfile.hasVolumeCap) activeProfile.maxVolumePercent else 100
+    val curVolIdx = volumePresets.indices.minByOrNull { i ->
+        abs(volumePresets[i] - effectiveCap)
+    } ?: 0
+    val capLabel = if (effectiveCap >= 100) "Uncapped (100%)" else "Max $effectiveCap%"
+    val stepCap: (Int) -> Unit = { delta ->
+        val nextCap = volumePresets[(curVolIdx + delta).mod(volumePresets.size)]
+        actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(maxVolumePercent = nextCap))
+    }
+    val fVolCap = focusScope.item(
+        key = "child_profile_safe_vol_$selectedTab",
+        order = 225,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_safe_vol_$selectedTab",
+            title = "Safe Volume Cap",
+            description = "Clamps maximum speaker and headphone loudness while ${activeProfile.name} is playing.",
+            currentValue = capLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Adjust"
+        ),
+        onStep = stepCap
+    ) { stepCap(1) }
+    ConsoleStepperRow(
+        title = "Safe Volume Cap",
+        subtitle = "Protect young ears by capping speaker & headphone volume",
+        currentValue = capLabel,
+        isFocused = fVolCap,
+        accent = profileAccent,
+        onStep = { delta ->
+            actions.onTouchInput()
+            stepCap(delta)
+        },
+        modifier = Modifier.testTag("settings_child_safe_vol_stepper_$selectedTab")
+    )
+
+    val lockBrightness = activeProfile.lockBrightnessSlider
+    val fLockBright = focusScope.item(
+        key = "child_profile_lock_brightness_$selectedTab",
+        order = 230,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_lock_brightness_$selectedTab",
+            title = "Lock Brightness Slider",
+            description = "Locks Bottom Kid Deck and Companion brightness sliders while ${activeProfile.name} plays.",
+            currentValue = if (lockBrightness) "Locked" else "Adjustable",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) {
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(lockBrightnessSlider = !lockBrightness)
+        )
+    }
+    ConsoleToggleRow(
+        title = "Lock Brightness Slider in Child Mode",
+        subtitle = "Prevent accidental touchscreen brightness changes",
+        checked = lockBrightness,
+        onCheckedChange = { next ->
+            actions.onTouchInput()
+            actions.onUpdateChildProfileConfig(
+                selectedTab,
+                activeProfile.copy(lockBrightnessSlider = next)
+            )
+        },
+        isFocused = fLockBright,
+        accent = profileAccent,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_child_lock_brightness_toggle_$selectedTab")
+    )
+
+    val childNightDim = activeProfile.nightDimEnabled
+    val fNightDim = focusScope.item(
+        key = "child_profile_night_dim_$selectedTab",
+        order = 235,
+        meta = FocusedSettingsItemMeta(
+            key = "child_profile_night_dim_$selectedTab",
+            title = "Auto Extra-Dim Night Filter",
+            description = "Enables Infinity's gentle dark-room OLED dimming automatically for ${activeProfile.name}.",
+            currentValue = if (childNightDim) "On" else "Off",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Toggle"
+        )
+    ) {
+        actions.onUpdateChildProfileConfig(
+            selectedTab,
+            activeProfile.copy(nightDimEnabled = !childNightDim)
+        )
+    }
+    ConsoleToggleRow(
+        title = "Auto Extra-Dim Night Filter",
+        subtitle = "Apply soothing dark-room OLED dimming automatically",
+        checked = childNightDim,
+        onCheckedChange = { next ->
+            actions.onTouchInput()
+            actions.onUpdateChildProfileConfig(
+                selectedTab,
+                activeProfile.copy(nightDimEnabled = next)
+            )
+        },
+        isFocused = fNightDim,
+        accent = profileAccent,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_child_night_dim_toggle_$selectedTab")
+    )
+
+    // ── E. Global Kid OS Lullaby Music ───────────────────────────────────────────
     ConsoleSettingsSectionHeader(
         title = "Kid OS Calm Music (Global)",
         subtitle = "Stops main Infinity menu audio in Child Mode and plays the gentle 72 BPM lullaby box",
@@ -961,7 +1215,7 @@ private fun ChildHubControlsPaneContent(
     val kidMusicOn = uiState.settings.kidMusicEnabled
     val fKidMusicToggle = focusScope.item(
         key = "child_global_music_toggle",
-        order = 60,
+        order = 240,
         meta = FocusedSettingsItemMeta(
             key = "child_global_music_toggle",
             title = "Kid OS Lullaby Music",
@@ -1003,7 +1257,7 @@ private fun ChildHubControlsPaneContent(
     }
     val fKidVol = focusScope.item(
         key = "child_global_music_volume",
-        order = 65,
+        order = 245,
         meta = FocusedSettingsItemMeta(
             key = "child_global_music_volume",
             title = "Kid OS Music Volume",
@@ -1032,224 +1286,5 @@ private fun ChildHubControlsPaneContent(
             toggleKidVolMute()
         },
         modifier = Modifier.testTag("settings_kid_music_volume_slider")
-    )
-
-    // ── D. Daily Screen-Time Limit & Kid-Safe Hardware Controls ──────────────────
-    ConsoleSettingsSectionHeader(
-        title = "${activeProfile.name}'s Screen Time & Safety",
-        subtitle = "Daily play allowance, bonus time, safe volume cap, brightness lock & night dim",
-        accent = profileAccent
-    )
-
-    val limitPresets = listOf(0, 15, 30, 45, 60, 90, 120)
-    val curLimitIdx = limitPresets.indexOf(activeProfile.playtimeLimitMinutes).let {
-        if (it >= 0) it else limitPresets.indices.minByOrNull { i ->
-            abs(limitPresets[i] - activeProfile.playtimeLimitMinutes)
-        } ?: 0
-    }
-    val limitLabel = if (activeProfile.playtimeLimitMinutes <= 0) {
-        "Unlimited"
-    } else {
-        "${activeProfile.playtimeLimitMinutes} min / day"
-    }
-    val stepLimit: (Int) -> Unit = { delta ->
-        val nextMins = limitPresets[(curLimitIdx + delta).mod(limitPresets.size)]
-        actions.onUpdateChildProfileConfig(
-            selectedTab,
-            activeProfile.copy(
-                playtimeLimitMinutes = nextMins,
-                remainingSeconds = nextMins * 60L
-            )
-        )
-    }
-    val fLimit = focusScope.item(
-        key = "child_profile_limit_$selectedTab",
-        order = 70,
-        meta = FocusedSettingsItemMeta(
-            key = "child_profile_limit_$selectedTab",
-            title = "Daily Screen-Time Limit",
-            description = "5-minute heads-up + 60-second save grace before the friendly Bedtime Star break screen.",
-            currentValue = limitLabel,
-            kind = SettingsControlKind.STEPPER,
-            confirmLabel = "Adjust"
-        ),
-        onStep = stepLimit
-    ) { stepLimit(1) }
-    ConsoleStepperRow(
-        title = "Daily Screen-Time Limit",
-        subtitle = "5m warning + 60s save grace before Bedtime Star",
-        currentValue = limitLabel,
-        isFocused = fLimit,
-        accent = profileAccent,
-        onStep = { delta ->
-            actions.onTouchInput()
-            stepLimit(delta)
-        },
-        modifier = Modifier.testTag("settings_child_limit_stepper_$selectedTab")
-    )
-
-    val remainingBadge = if (activeProfile.hasPlaytimeLimit) {
-        "${ChildActivityStatsStore.formatChildDuration(activeProfile.remainingSeconds)} left"
-    } else {
-        "Unlimited"
-    }
-    val fResetNow = focusScope.item(
-        key = "child_profile_reset_now_$selectedTab",
-        order = 75,
-        meta = FocusedSettingsItemMeta(
-            key = "child_profile_reset_now_$selectedTab",
-            title = "Reset Remaining Time Now",
-            description = "Refills ${activeProfile.name}'s timer back to their full daily allowance immediately.",
-            currentValue = remainingBadge,
-            kind = SettingsControlKind.ACTION,
-            confirmLabel = "Reset"
-        )
-    ) { actions.onResetChildProfileTimeNow(selectedTab) }
-    ConsoleActionRow(
-        title = "Reset Remaining Time Now",
-        subtitle = "Refill ${activeProfile.name}'s timer back to full allowance",
-        valueBadge = remainingBadge,
-        icon = Icons.Rounded.RestartAlt,
-        isFocused = fResetNow,
-        accent = profileAccent,
-        actionBadgeLabel = "${glyphs.confirm} Refill",
-        onClick = {
-            actions.onTouchInput()
-            actions.onResetChildProfileTimeNow(selectedTab)
-        },
-        modifier = Modifier.testTag("settings_child_reset_time_btn_$selectedTab")
-    )
-
-    val fBonus15 = focusScope.item(
-        key = "child_profile_bonus_15_$selectedTab",
-        order = 80,
-        meta = FocusedSettingsItemMeta(
-            key = "child_profile_bonus_15_$selectedTab",
-            title = "Grant +15 Minutes Bonus Time",
-            description = "Adds 15 extra minutes on top of ${activeProfile.name}'s current remaining time.",
-            currentValue = remainingBadge,
-            kind = SettingsControlKind.ACTION,
-            confirmLabel = "+15 Min"
-        )
-    ) { actions.onAddChildProfileBonusMinutes(selectedTab, 15) }
-    ConsoleActionRow(
-        title = "Grant +15 Minutes Bonus Time",
-        subtitle = "One-tap +15m top-up for ${activeProfile.name} right now",
-        valueBadge = "+15m",
-        icon = Icons.Rounded.AddAlarm,
-        isFocused = fBonus15,
-        accent = profileAccent,
-        actionBadgeLabel = "${glyphs.confirm} +15m",
-        onClick = {
-            actions.onTouchInput()
-            actions.onAddChildProfileBonusMinutes(selectedTab, 15)
-        },
-        modifier = Modifier.testTag("settings_child_bonus_15_btn_$selectedTab")
-    )
-
-    val volumePresets = listOf(100, 85, 75, 65, 50)
-    val effectiveCap = if (activeProfile.hasVolumeCap) activeProfile.maxVolumePercent else 100
-    val curVolIdx = volumePresets.indices.minByOrNull { i ->
-        abs(volumePresets[i] - effectiveCap)
-    } ?: 0
-    val capLabel = if (effectiveCap >= 100) "Uncapped (100%)" else "Max $effectiveCap%"
-    val stepCap: (Int) -> Unit = { delta ->
-        val nextCap = volumePresets[(curVolIdx + delta).mod(volumePresets.size)]
-        actions.onUpdateChildProfileConfig(selectedTab, activeProfile.copy(maxVolumePercent = nextCap))
-    }
-    val fVolCap = focusScope.item(
-        key = "child_profile_safe_vol_$selectedTab",
-        order = 85,
-        meta = FocusedSettingsItemMeta(
-            key = "child_profile_safe_vol_$selectedTab",
-            title = "Safe Volume Cap",
-            description = "Clamps maximum speaker and headphone loudness while ${activeProfile.name} is playing.",
-            currentValue = capLabel,
-            kind = SettingsControlKind.STEPPER,
-            confirmLabel = "Adjust"
-        ),
-        onStep = stepCap
-    ) { stepCap(1) }
-    ConsoleStepperRow(
-        title = "Safe Volume Cap",
-        subtitle = "Protect young ears by capping speaker & headphone volume",
-        currentValue = capLabel,
-        isFocused = fVolCap,
-        accent = profileAccent,
-        onStep = { delta ->
-            actions.onTouchInput()
-            stepCap(delta)
-        },
-        modifier = Modifier.testTag("settings_child_safe_vol_stepper_$selectedTab")
-    )
-
-    val lockBrightness = activeProfile.lockBrightnessSlider
-    val fLockBright = focusScope.item(
-        key = "child_profile_lock_brightness_$selectedTab",
-        order = 90,
-        meta = FocusedSettingsItemMeta(
-            key = "child_profile_lock_brightness_$selectedTab",
-            title = "Lock Brightness Slider",
-            description = "Locks Bottom Kid Deck and Companion brightness sliders while ${activeProfile.name} plays.",
-            currentValue = if (lockBrightness) "Locked" else "Adjustable",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle"
-        )
-    ) {
-        actions.onUpdateChildProfileConfig(
-            selectedTab,
-            activeProfile.copy(lockBrightnessSlider = !lockBrightness)
-        )
-    }
-    ConsoleToggleRow(
-        title = "Lock Brightness Slider in Child Mode",
-        subtitle = "Prevent accidental touchscreen brightness changes",
-        checked = lockBrightness,
-        onCheckedChange = { next ->
-            actions.onTouchInput()
-            actions.onUpdateChildProfileConfig(
-                selectedTab,
-                activeProfile.copy(lockBrightnessSlider = next)
-            )
-        },
-        isFocused = fLockBright,
-        accent = profileAccent,
-        confirmGlyph = glyphs.confirm,
-        modifier = Modifier.testTag("settings_child_lock_brightness_toggle_$selectedTab")
-    )
-
-    val childNightDim = activeProfile.nightDimEnabled
-    val fNightDim = focusScope.item(
-        key = "child_profile_night_dim_$selectedTab",
-        order = 95,
-        meta = FocusedSettingsItemMeta(
-            key = "child_profile_night_dim_$selectedTab",
-            title = "Auto Extra-Dim Night Filter",
-            description = "Enables Infinity's gentle dark-room OLED dimming automatically for ${activeProfile.name}.",
-            currentValue = if (childNightDim) "On" else "Off",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle"
-        )
-    ) {
-        actions.onUpdateChildProfileConfig(
-            selectedTab,
-            activeProfile.copy(nightDimEnabled = !childNightDim)
-        )
-    }
-    ConsoleToggleRow(
-        title = "Auto Extra-Dim Night Filter",
-        subtitle = "Apply soothing dark-room OLED dimming automatically",
-        checked = childNightDim,
-        onCheckedChange = { next ->
-            actions.onTouchInput()
-            actions.onUpdateChildProfileConfig(
-                selectedTab,
-                activeProfile.copy(nightDimEnabled = next)
-            )
-        },
-        isFocused = fNightDim,
-        accent = profileAccent,
-        confirmGlyph = glyphs.confirm,
-        modifier = Modifier.testTag("settings_child_night_dim_toggle_$selectedTab")
     )
 }

@@ -653,10 +653,12 @@ private fun InfinityViewModel.handleAppDrawerGamepad(
     return when (action) {
         GamepadAction.LEFT, GamepadAction.RIGHT, GamepadAction.UP, GamepadAction.DOWN -> {
             if (apps.isEmpty()) {
+                recordBoundaryBump()
                 return true
             }
             val idx = apps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
             if (action == GamepadAction.UP && idx < drawerCols) {
+                recordBoundaryBump()
                 return true
             }
             val step = when (action) {
@@ -667,7 +669,11 @@ private fun InfinityViewModel.handleAppDrawerGamepad(
                 else -> 0
             }
             val nextIdx = (idx + step).coerceIn(0, apps.lastIndex)
-            coordinator.selectAppDrawerPackage(apps[nextIdx].packageName)
+            if (nextIdx == idx) {
+                recordBoundaryBump()
+            } else {
+                coordinator.selectAppDrawerPackage(apps[nextIdx].packageName)
+            }
             true
         }
         GamepadAction.CONFIRM -> {
@@ -752,23 +758,32 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
                 val idx = filteredApps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
                 if (filteredApps.isNotEmpty() && idx > 0) {
                     coordinator.selectAndroidAppPackage(filteredApps[idx - 1].packageName)
+                } else {
+                    recordBoundaryBump()
                 }
                 true
             }
             GamepadAction.LEFT -> {
-                if (filteredApps.isEmpty()) false
-                else {
+                if (filteredApps.isEmpty()) {
+                    recordBoundaryBump()
+                    true
+                } else {
                     val idx = filteredApps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
-                    coordinator.selectAndroidAppPackage(filteredApps[(idx - 1).coerceAtLeast(0)].packageName)
+                    val nextIdx = (idx - 1).coerceAtLeast(0)
+                    if (nextIdx == idx) recordBoundaryBump()
+                    else coordinator.selectAndroidAppPackage(filteredApps[nextIdx].packageName)
                     true
                 }
             }
             GamepadAction.DOWN, GamepadAction.RIGHT -> {
-                if (filteredApps.isEmpty()) false
-                else {
+                if (filteredApps.isEmpty()) {
+                    recordBoundaryBump()
+                    true
+                } else {
                     val idx = filteredApps.indexOfFirst { it.packageName == selectedApp?.packageName }.coerceAtLeast(0)
-                    val next = filteredApps[(idx + 1).coerceAtMost(filteredApps.lastIndex)]
-                    coordinator.selectAndroidAppPackage(next.packageName)
+                    val nextIdx = (idx + 1).coerceAtMost(filteredApps.lastIndex)
+                    if (nextIdx == idx) recordBoundaryBump()
+                    else coordinator.selectAndroidAppPackage(filteredApps[nextIdx].packageName)
                     true
                 }
             }
@@ -856,7 +871,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             GamepadAction.RIGHT -> { moveLocalLibraryCarouselHorizontal(1); true }
             GamepadAction.UP -> {
                 when (consoleLayout) {
-                    GameBrowseLayoutMode.COVERFLOW_3D -> false
+                    GameBrowseLayoutMode.COVERFLOW_3D -> {
+                        recordBoundaryBump()
+                        true
+                    }
                     GameBrowseLayoutMode.POSTER_GRID -> {
                         moveLocalLibraryConsoleGridVertical(
                             -1,
@@ -872,7 +890,10 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             }
             GamepadAction.DOWN -> {
                 when (consoleLayout) {
-                    GameBrowseLayoutMode.COVERFLOW_3D -> false
+                    GameBrowseLayoutMode.COVERFLOW_3D -> {
+                        recordBoundaryBump()
+                        true
+                    }
                     GameBrowseLayoutMode.POSTER_GRID -> {
                         moveLocalLibraryConsoleGridVertical(
                             1,
@@ -925,7 +946,7 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         GamepadAction.RIGHT -> { moveGameSelection(1, 0, horizontalCols); true }
         GamepadAction.UP -> {
             when (layoutMode) {
-                GameBrowseLayoutMode.COVERFLOW_3D -> Unit
+                GameBrowseLayoutMode.COVERFLOW_3D -> recordBoundaryBump()
                 GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(
                     0,
                     -1,
@@ -937,7 +958,7 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
         }
         GamepadAction.DOWN -> {
             when (layoutMode) {
-                GameBrowseLayoutMode.COVERFLOW_3D -> Unit
+                GameBrowseLayoutMode.COVERFLOW_3D -> recordBoundaryBump()
                 GameBrowseLayoutMode.POSTER_GRID -> moveGameSelection(
                     0,
                     1,
@@ -1086,7 +1107,10 @@ private fun InfinityViewModel.handleRommGamepad(
             GamepadAction.RIGHT -> { moveRommCarouselHorizontal(1); true }
             GamepadAction.UP -> {
                 when (consoleLayout) {
-                    GameBrowseLayoutMode.COVERFLOW_3D -> false
+                    GameBrowseLayoutMode.COVERFLOW_3D -> {
+                        recordBoundaryBump()
+                        true
+                    }
                     GameBrowseLayoutMode.POSTER_GRID -> {
                         moveRommConsoleGridVertical(
                             -1,
@@ -1102,7 +1126,10 @@ private fun InfinityViewModel.handleRommGamepad(
             }
             GamepadAction.DOWN -> {
                 when (consoleLayout) {
-                    GameBrowseLayoutMode.COVERFLOW_3D -> false
+                    GameBrowseLayoutMode.COVERFLOW_3D -> {
+                        recordBoundaryBump()
+                        true
+                    }
                     GameBrowseLayoutMode.POSTER_GRID -> {
                         moveRommConsoleGridVertical(
                             1,
@@ -1144,7 +1171,9 @@ private fun InfinityViewModel.handleRommGamepad(
     val layoutMode = state.coordinator.gameBrowseLayoutMode
     return when (action) {
         GamepadAction.UP -> {
-            if (roms.isNotEmpty() && layoutMode != GameBrowseLayoutMode.COVERFLOW_3D) {
+            if (roms.isEmpty() || layoutMode == GameBrowseLayoutMode.COVERFLOW_3D) {
+                recordBoundaryBump()
+            } else {
                 val nextIdx = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) {
                     com.infinityfe.app.ui.components.stepLockedGridIndex(
                         currentIndex = romIdx,
@@ -1162,13 +1191,17 @@ private fun InfinityViewModel.handleRommGamepad(
                 }
                 if (nextIdx != romIdx) {
                     selectRommRom(roms[nextIdx].id)
+                } else {
+                    recordBoundaryBump()
                 }
             }
             true
         }
         GamepadAction.LEFT -> {
-            if (roms.isEmpty()) false
-            else {
+            if (roms.isEmpty()) {
+                recordBoundaryBump()
+                true
+            } else {
                 val prevIdx = when (layoutMode) {
                     GameBrowseLayoutMode.POSTER_GRID ->
                         com.infinityfe.app.ui.components.stepLockedGridIndex(
@@ -1193,13 +1226,17 @@ private fun InfinityViewModel.handleRommGamepad(
                 }
                 if (prevIdx != romIdx) {
                     selectRommRom(roms[prevIdx].id)
+                } else {
+                    recordBoundaryBump()
                 }
                 true
             }
         }
         GamepadAction.RIGHT -> {
-            if (roms.isEmpty()) false
-            else {
+            if (roms.isEmpty()) {
+                recordBoundaryBump()
+                true
+            } else {
                 val nextIdx = when (layoutMode) {
                     GameBrowseLayoutMode.POSTER_GRID ->
                         com.infinityfe.app.ui.components.stepLockedGridIndex(
@@ -1224,6 +1261,8 @@ private fun InfinityViewModel.handleRommGamepad(
                 }
                 if (nextIdx != romIdx) {
                     selectRommRom(roms[nextIdx].id)
+                } else {
+                    recordBoundaryBump()
                 }
                 if (nextIdx >= roms.lastIndex - 2 && romm.canLoadMore) {
                     loadMoreRommRoms()
@@ -1232,8 +1271,11 @@ private fun InfinityViewModel.handleRommGamepad(
             }
         }
         GamepadAction.DOWN -> {
-            if (roms.isEmpty()) false
-            else if (layoutMode == GameBrowseLayoutMode.COVERFLOW_3D) {
+            if (roms.isEmpty()) {
+                recordBoundaryBump()
+                true
+            } else if (layoutMode == GameBrowseLayoutMode.COVERFLOW_3D) {
+                recordBoundaryBump()
                 true
             } else {
                 val nextIdx = if (layoutMode == GameBrowseLayoutMode.POSTER_GRID) {
@@ -1253,6 +1295,8 @@ private fun InfinityViewModel.handleRommGamepad(
                 }
                 if (nextIdx != romIdx) {
                     selectRommRom(roms[nextIdx].id)
+                } else {
+                    recordBoundaryBump()
                 }
                 if (nextIdx >= roms.lastIndex - 4 && romm.canLoadMore) {
                     loadMoreRommRoms()
@@ -1353,18 +1397,26 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
             ?: filtered.firstOrNull()
         return when (action) {
             GamepadAction.UP, GamepadAction.LEFT -> {
-                if (filtered.isEmpty()) false
-                else {
+                if (filtered.isEmpty()) {
+                    recordBoundaryBump()
+                    true
+                } else {
                     val idx = filtered.indexOfFirst { it.id == selectedAch?.id }.coerceAtLeast(0)
-                    coordinator.selectRaAchievement(filtered[(idx - 1).coerceAtLeast(0)].id)
+                    val nextIdx = (idx - 1).coerceAtLeast(0)
+                    if (nextIdx == idx) recordBoundaryBump()
+                    else coordinator.selectRaAchievement(filtered[nextIdx].id)
                     true
                 }
             }
             GamepadAction.DOWN, GamepadAction.RIGHT -> {
-                if (filtered.isEmpty()) false
-                else {
+                if (filtered.isEmpty()) {
+                    recordBoundaryBump()
+                    true
+                } else {
                     val idx = filtered.indexOfFirst { it.id == selectedAch?.id }.coerceAtLeast(0)
-                    coordinator.selectRaAchievement(filtered[(idx + 1).coerceAtMost(filtered.lastIndex)].id)
+                    val nextIdx = (idx + 1).coerceAtMost(filtered.lastIndex)
+                    if (nextIdx == idx) recordBoundaryBump()
+                    else coordinator.selectRaAchievement(filtered[nextIdx].id)
                     true
                 }
             }
@@ -1476,14 +1528,29 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
                         coordinator.highlightRaGame(games[(idx - cols).coerceAtLeast(0)].gameId); true
                     }
                     GamepadAction.DOWN -> if (games.isNotEmpty()) {
-                        coordinator.highlightRaGame(games[(idx + cols).coerceAtMost(games.lastIndex)].gameId); true
-                    } else false
+                        val nextIdx = (idx + cols).coerceAtMost(games.lastIndex)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.highlightRaGame(games[nextIdx].gameId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.LEFT -> if (games.isNotEmpty()) {
-                        coordinator.highlightRaGame(games[(idx - 1).coerceAtLeast(0)].gameId); true
-                    } else false
+                        val nextIdx = (idx - 1).coerceAtLeast(0)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.highlightRaGame(games[nextIdx].gameId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.RIGHT -> if (games.isNotEmpty()) {
-                        coordinator.highlightRaGame(games[(idx + 1).coerceAtMost(games.lastIndex)].gameId); true
-                    } else false
+                        val nextIdx = (idx + 1).coerceAtMost(games.lastIndex)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.highlightRaGame(games[nextIdx].gameId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.CONFIRM -> highlighted?.let {
                         coordinator.selectRaAchievement(null)
                         selectRaGame(it.gameId)
@@ -1504,11 +1571,21 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
                 val idx = plans.indexOfFirst { it.achievementId == selectedPlan?.achievementId }.coerceAtLeast(0)
                 when (action) {
                     GamepadAction.UP, GamepadAction.LEFT -> if (plans.isNotEmpty()) {
-                        coordinator.selectPlannedAchievement(plans[(idx - 1).coerceAtLeast(0)].achievementId); true
-                    } else false
+                        val nextIdx = (idx - 1).coerceAtLeast(0)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.selectPlannedAchievement(plans[nextIdx].achievementId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.DOWN, GamepadAction.RIGHT -> if (plans.isNotEmpty()) {
-                        coordinator.selectPlannedAchievement(plans[(idx + 1).coerceAtMost(plans.lastIndex)].achievementId); true
-                    } else false
+                        val nextIdx = (idx + 1).coerceAtMost(plans.lastIndex)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.selectPlannedAchievement(plans[nextIdx].achievementId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.CONFIRM -> selectedPlan?.let {
                         coordinator.selectRaAchievement(it.achievementId)
                         selectRaGame(it.gameId)
@@ -1534,14 +1611,29 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
                         coordinator.highlightRaGame(games[(idx - cols).coerceAtLeast(0)].gameId); true
                     }
                     GamepadAction.DOWN -> if (games.isNotEmpty()) {
-                        coordinator.highlightRaGame(games[(idx + cols).coerceAtMost(games.lastIndex)].gameId); true
-                    } else false
+                        val nextIdx = (idx + cols).coerceAtMost(games.lastIndex)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.highlightRaGame(games[nextIdx].gameId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.LEFT -> if (games.isNotEmpty()) {
-                        coordinator.highlightRaGame(games[(idx - 1).coerceAtLeast(0)].gameId); true
-                    } else false
+                        val nextIdx = (idx - 1).coerceAtLeast(0)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.highlightRaGame(games[nextIdx].gameId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.RIGHT -> if (games.isNotEmpty()) {
-                        coordinator.highlightRaGame(games[(idx + 1).coerceAtMost(games.lastIndex)].gameId); true
-                    } else false
+                        val nextIdx = (idx + 1).coerceAtMost(games.lastIndex)
+                        if (nextIdx == idx) recordBoundaryBump()
+                        else coordinator.highlightRaGame(games[nextIdx].gameId)
+                        true
+                    } else {
+                        recordBoundaryBump(); true
+                    }
                     GamepadAction.CONFIRM -> highlighted?.let {
                         coordinator.selectRaAchievement(null)
                         selectRaGame(it.gameId)
@@ -1633,12 +1725,20 @@ private fun InfinityViewModel.handleDownloadsGamepad(
 
     if (actionFocus != null) {
         return when (action) {
+            GamepadAction.UP -> {
+                recordBoundaryBump()
+                true
+            }
             GamepadAction.LEFT -> {
-                coordinator.setDownloadsActionFocusIndex((actionFocus - 1).coerceAtLeast(0))
+                val next = (actionFocus - 1).coerceAtLeast(0)
+                if (next == actionFocus) recordBoundaryBump()
+                else coordinator.setDownloadsActionFocusIndex(next)
                 true
             }
             GamepadAction.RIGHT -> {
-                coordinator.setDownloadsActionFocusIndex((actionFocus + 1).coerceAtMost(quickActions.lastIndex))
+                val next = (actionFocus + 1).coerceAtMost(quickActions.lastIndex)
+                if (next == actionFocus) recordBoundaryBump()
+                else coordinator.setDownloadsActionFocusIndex(next)
                 true
             }
             GamepadAction.DOWN -> {
@@ -1647,6 +1747,8 @@ private fun InfinityViewModel.handleDownloadsGamepad(
                     if (selectedDl == null && selectedScrape == null) {
                         selectRowByIndex(0)
                     }
+                } else {
+                    recordBoundaryBump()
                 }
                 true
             }
@@ -1704,7 +1806,9 @@ private fun InfinityViewModel.handleDownloadsGamepad(
             if (totalRows == 0) {
                 coordinator.setDownloadsActionFocusIndex(0)
             } else {
-                selectRowByIndex((curRowIdx + 1).coerceAtMost(totalRows - 1))
+                val nextRow = (curRowIdx + 1).coerceAtMost(totalRows - 1)
+                if (nextRow == curRowIdx) recordBoundaryBump()
+                else selectRowByIndex(nextRow)
             }
             true
         }

@@ -31,9 +31,13 @@ class DeviceTelemetryMonitorTest {
     }
 
     @Test
-    fun parseCpuFreqKhzToGhzSelectsPeakCoreAndQuantizesToFiveHundredths() {
-        assertEquals(1.85f, parseCpuFreqKhzToGhz(listOf(1_200_000L, 1_843_200L))!!, 0.001f)
-        assertEquals(3.20f, parseCpuFreqKhzToGhz(listOf(1_804_800L, 3_187_200L))!!, 0.001f)
+    fun parseCpuFreqKhzToGhzAveragesOnlineCoresAndQuantizesToFiveHundredths() {
+        // Average of (1.200 + 1.8432) / 2 = 1.5216 GHz -> quantized to 1.50 GHz
+        assertEquals(1.50f, parseCpuFreqKhzToGhz(listOf(1_200_000L, 1_843_200L))!!, 0.001f)
+        // Average of (0.600 + 0.600 + 0.600 + 0.600) = 0.60 GHz (matches AYN Thor idle dashboard)
+        assertEquals(0.60f, parseCpuFreqKhzToGhz(listOf(600_000L, 600_000L, 600_000L, 600_000L))!!, 0.001f)
+        // Average of (1.8048 + 3.1872) / 2 = 2.496 GHz -> quantized to 2.50 GHz
+        assertEquals(2.50f, parseCpuFreqKhzToGhz(listOf(1_804_800L, 3_187_200L))!!, 0.001f)
         assertNull(parseCpuFreqKhzToGhz(emptyList()))
         assertNull(parseCpuFreqKhzToGhz(listOf(0L, -5L)))
     }
@@ -72,9 +76,11 @@ class DeviceTelemetryMonitorTest {
         assertEquals(TelemetryThermalLevel.WARM, classifyFanThermalLevel(58))
         assertEquals(TelemetryThermalLevel.HOT, classifyFanThermalLevel(84))
 
-        assertEquals(TelemetryThermalLevel.COOL, classifyCpuThermalLevel(1.20f))
-        assertEquals(TelemetryThermalLevel.WARM, classifyCpuThermalLevel(1.85f))
-        assertEquals(TelemetryThermalLevel.HOT, classifyCpuThermalLevel(3.20f))
+        // CPU thermal level only marks HOT when device temp >= 70°C (never on high clock alone)
+        assertEquals(TelemetryThermalLevel.COOL, classifyCpuThermalLevel(1.20f, tempCelsius = 45f))
+        assertEquals(TelemetryThermalLevel.WARM, classifyCpuThermalLevel(2.85f, tempCelsius = 58f))
+        assertEquals(TelemetryThermalLevel.WARM, classifyCpuThermalLevel(3.20f, tempCelsius = null))
+        assertEquals(TelemetryThermalLevel.HOT, classifyCpuThermalLevel(1.85f, tempCelsius = 72f))
 
         assertEquals(TelemetryThermalLevel.COOL, classifyGpuThermalLevel(300))
         assertEquals(TelemetryThermalLevel.WARM, classifyGpuThermalLevel(400))
@@ -129,12 +135,18 @@ class DeviceTelemetryMonitorTest {
             ),
             slots.map { it.statColor }
         )
-        assertTrue(slots[0].isHot)
-        assertFalse(slots[1].isHot)
-        assertFalse(slots[2].isHot)
-        assertTrue(slots[3].isHot)
+        assertTrue(slots[0].isHot)  // temp 74°C -> HOT
+        assertFalse(slots[1].isHot) // fan 45% -> not HOT
+        assertTrue(slots[2].isHot)  // cpu flashes HOT because device temp is 74°C (>= 70°C)
+        assertTrue(slots[3].isHot)  // gpu 700 MHz -> HOT
         assertFalse(slots[4].isHot)
         assertFalse(slots[5].isHot)
+
+        // When device is cool (52°C), even high CPU clock (2.70 GHz) must NOT flash HOT
+        val coolHighClock = com.infinityfe.app.ui.components.buildCompanionTelemetrySlots(
+            CompanionHardwareTelemetry(tempCelsius = 52f, cpuClockGhz = 2.70f)
+        )
+        assertFalse(coolHighClock.first { it.id == "cpu" }.isHot)
 
         // Null / disabled sensors are cleanly omitted without placeholders
         val partial = com.infinityfe.app.ui.components.buildCompanionTelemetrySlots(

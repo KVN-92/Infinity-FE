@@ -87,7 +87,7 @@ internal fun CompanionRommOverview(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .focusProperties { canFocus = false },
             contentAlignment = Alignment.Center
         ) {
@@ -108,7 +108,7 @@ internal fun CompanionRommOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -355,7 +355,7 @@ internal fun CompanionRaOverview(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
                 .focusProperties { canFocus = false },
             contentAlignment = Alignment.Center
         ) {
@@ -380,7 +380,7 @@ internal fun CompanionRaOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -694,7 +694,7 @@ internal fun CompanionDownloadsOverview(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
             .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

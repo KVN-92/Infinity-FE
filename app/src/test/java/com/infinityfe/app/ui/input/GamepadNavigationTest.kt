@@ -166,12 +166,21 @@ class GamepadNavigationTest {
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLLER_MAPPING)
 
-        // Short menu (<= 5): wraps cleanly
+        // Short menu (<= 5): clamps cleanly at boundaries and records a dead-end boundary bump
         coordinator.setSettingsDetailItemCount(3)
+        ControllerFeedback.consumeBoundaryBump()
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
-        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(ControllerFeedback.consumeBoundaryBump())
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+        ControllerFeedback.consumeBoundaryBump()
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+        assertTrue(ControllerFeedback.consumeBoundaryBump())
+        coordinator.focusSettingsDetailItem(0)
 
         // Long list (> 5): clamps at top & bottom boundaries
         coordinator.setSettingsDetailItemCount(8)

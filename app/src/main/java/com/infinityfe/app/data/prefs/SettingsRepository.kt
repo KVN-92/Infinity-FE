@@ -28,6 +28,7 @@ const val MIN_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MIN_DOCK_SLOTS
 const val MAX_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MAX_DOCK_SLOTS
 const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
 const val DEFAULT_UI_SOUND_VOLUME = 0.55f
+const val DEFAULT_HAPTIC_VIBRATION_STRENGTH = 0.70f
 const val DEFAULT_MUSIC_VOLUME = 0.45f
 const val DEFAULT_HOME_MUSIC_ENABLED = true
 const val DEFAULT_KID_MUSIC_ENABLED = true
@@ -290,6 +291,7 @@ data class AppSettings(
     val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
+    val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val homeMusicEnabled: Boolean = DEFAULT_HOME_MUSIC_ENABLED,
@@ -324,7 +326,7 @@ data class AppSettings(
     val raUsername: String = "",
     val raWebApiKey: String = "",
     val bottomDockEnabled: Boolean = true,
-    val autoHideBottomDock: Boolean = false,
+    val autoHideBottomDock: Boolean = true,
     val bottomDockSlotCount: Int = DEFAULT_BOTTOM_DOCK_SLOT_COUNT,
     val bottomDockPackages: List<String> = List(MAX_BOTTOM_DOCK_SLOT_COUNT) { "" },
     val activeChildProfileIndex: Int = -1,
@@ -399,6 +401,7 @@ class SettingsRepository(
         val BUTTON_GLYPH_GENERATION = stringPreferencesKey("button_glyph_generation")
         val SWAP_CONFIRM_BACK_BUTTONS = booleanPreferencesKey("swap_confirm_back_buttons")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val HAPTIC_VIBRATION_STRENGTH = floatPreferencesKey("haptic_vibration_strength")
         val UI_SOUND_VOLUME = floatPreferencesKey("ui_sound_volume")
         val MUSIC_VOLUME = floatPreferencesKey("music_volume")
         val HOME_MUSIC_ENABLED = booleanPreferencesKey("home_music_enabled")
@@ -527,6 +530,7 @@ class SettingsRepository(
             },
             swapConfirmBackButtons = prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] ?: false,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
+            hapticVibrationStrength = (prefs[Keys.HAPTIC_VIBRATION_STRENGTH] ?: DEFAULT_HAPTIC_VIBRATION_STRENGTH).coerceIn(0f, 1f),
             uiSoundVolume = (prefs[Keys.UI_SOUND_VOLUME] ?: DEFAULT_UI_SOUND_VOLUME).coerceIn(0f, 1f),
             musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: DEFAULT_MUSIC_VOLUME).coerceIn(0f, 1f),
             homeMusicEnabled = prefs[Keys.HOME_MUSIC_ENABLED] ?: DEFAULT_HOME_MUSIC_ENABLED,
@@ -563,7 +567,7 @@ class SettingsRepository(
             raUsername = prefs[Keys.RA_USERNAME] ?: "",
             raWebApiKey = readSecret(creds, prefs, Keys.RA_WEB_API_KEY),
             bottomDockEnabled = prefs[Keys.BOTTOM_DOCK_ENABLED] ?: true,
-            autoHideBottomDock = prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] ?: false,
+            autoHideBottomDock = prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] ?: true,
             bottomDockSlotCount = normalizeBottomDockSlotCount(
                 prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] ?: DEFAULT_BOTTOM_DOCK_SLOT_COUNT
             ),
@@ -687,6 +691,14 @@ class SettingsRepository(
 
     suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.HAPTIC_FEEDBACK_ENABLED] = enabled }
+    }
+
+    suspend fun setHapticVibrationStrength(strength: Float) {
+        val clamped = strength.coerceIn(0f, 1f)
+        context.dataStore.edit {
+            it[Keys.HAPTIC_VIBRATION_STRENGTH] = clamped
+            it[Keys.HAPTIC_FEEDBACK_ENABLED] = clamped > 0.005f
+        }
     }
 
     suspend fun setUiSoundVolume(volume: Float) {
@@ -1159,6 +1171,7 @@ class SettingsRepository(
             prefs[Keys.BUTTON_GLYPH_GENERATION] = restoredGeneration.name
             prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] = snapshot.swapConfirmBackButtons
             prefs[Keys.HAPTIC_FEEDBACK_ENABLED] = snapshot.hapticFeedbackEnabled
+            prefs[Keys.HAPTIC_VIBRATION_STRENGTH] = snapshot.hapticVibrationStrength.coerceIn(0f, 1f)
             prefs[Keys.UI_SOUND_VOLUME] = snapshot.uiSoundVolume.coerceIn(0f, 1f)
             prefs[Keys.MUSIC_VOLUME] = snapshot.musicVolume.coerceIn(0f, 1f)
             prefs[Keys.HOME_MUSIC_ENABLED] = snapshot.homeMusicEnabled
@@ -1239,7 +1252,7 @@ class SettingsRepository(
             prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = true
             prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
-            prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
+            prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = true
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
         }
     }
@@ -1267,7 +1280,7 @@ class SettingsRepository(
             prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = true
             prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
-            prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = false
+            prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = true
             prefs[Keys.ONBOARDING_COMPLETE] = false
         }
     }

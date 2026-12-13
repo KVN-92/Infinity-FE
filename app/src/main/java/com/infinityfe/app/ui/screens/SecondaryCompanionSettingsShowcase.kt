@@ -191,12 +191,11 @@ fun SettingsTopShowcasePane(
             }
         }
 
-        // Layer 2: Editorial Spotlight Guide Card (18sp headline, 15sp body, category-matched stripe & icon badge, tip pill)
+        // Layer 2: Full-Height Edge-to-Edge Editorial Settings Guide (22sp headline, 17.5sp body, 15sp callout, 14.5sp practical tip)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 6.dp, vertical = 4.dp)
         ) {
             val emulatorTarget = coord.emulatorPickerTarget
             val targetStateKey = Triple(
@@ -211,7 +210,7 @@ fun SettingsTopShowcasePane(
                 activeSubpage != null -> settingsSubcategoryIcon(activeSubpage)
                 else -> settingsCategoryIcon(focusedCategory)
             }
-            val guideShape = RoundedCornerShape(18.dp)
+            val guideShape = RoundedCornerShape(14.dp)
 
             Surface(
                 shape = guideShape,
@@ -220,19 +219,19 @@ fun SettingsTopShowcasePane(
                     width = 1.4.dp,
                     brush = Brush.linearGradient(
                         listOf(
-                            guideAccent.copy(alpha = 0.84f),
-                            guideSecondary.copy(alpha = 0.50f)
+                            guideAccent.copy(alpha = 0.86f),
+                            guideSecondary.copy(alpha = 0.52f)
                         )
                     )
                 ),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .clip(guideShape)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.GlassSurfaceFocusedTop.copy(alpha = 0.86f),
-                                InfinityColors.GlassSurfaceFocusedBottom.copy(alpha = 0.92f)
+                                InfinityColors.GlassSurfaceFocusedTop.copy(alpha = 0.88f),
+                                InfinityColors.GlassSurfaceFocusedBottom.copy(alpha = 0.94f)
                             )
                         )
                     )
@@ -241,6 +240,7 @@ fun SettingsTopShowcasePane(
                 AnimatedContent(
                     targetState = targetStateKey,
                     transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                    modifier = Modifier.fillMaxSize(),
                     label = "companionSettingsInspector"
                 ) { (_, _, _) ->
                     val guide = if (emulatorTarget != null) {
@@ -267,15 +267,11 @@ fun SettingsTopShowcasePane(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                    ) {
+                    Row(modifier = Modifier.fillMaxSize()) {
                         // Category color-matched glowing vertical accent stripe
                         Box(
                             modifier = Modifier
-                                .width(5.dp)
+                                .width(6.dp)
                                 .fillMaxHeight()
                                 .background(
                                     Brush.verticalGradient(
@@ -291,11 +287,12 @@ fun SettingsTopShowcasePane(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Editorial Header: Color-matched Icon Badge + Breadcrumb + Large 18sp Headline + Control Kind Pill
+                            // Editorial Header: Color-matched Icon Badge + Breadcrumb + Large 22sp Headline + Control Kind Pill
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -305,8 +302,8 @@ fun SettingsTopShowcasePane(
                                     icon = guideIcon,
                                     accent = guideAccent,
                                     isFocused = true,
-                                    size = 38.dp,
-                                    iconSize = 21.dp
+                                    size = 44.dp,
+                                    iconSize = 24.dp
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -315,8 +312,8 @@ fun SettingsTopShowcasePane(
                                     Text(
                                         text = breadcrumb,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.sp,
-                                            letterSpacing = 0.8.sp
+                                            fontSize = 11.5.sp,
+                                            letterSpacing = 0.9.sp
                                         ),
                                         fontWeight = FontWeight.Bold,
                                         color = guideAccent,
@@ -326,8 +323,8 @@ fun SettingsTopShowcasePane(
                                     Text(
                                         text = guide.headline.ifBlank { focusedCategory.label },
                                         style = MaterialTheme.typography.titleLarge.copy(
-                                            fontSize = 18.sp,
-                                            lineHeight = 22.sp
+                                            fontSize = 22.sp,
+                                            lineHeight = 26.sp
                                         ),
                                         fontWeight = FontWeight.ExtraBold,
                                         color = InfinityColors.TextPrimary,
@@ -355,60 +352,60 @@ fun SettingsTopShowcasePane(
                                 }
                             }
 
-                            // Large 15sp plain-English "What It Does" body with generous 22sp line height
+                            // Large 17.5sp plain-English "What It Does" body with generous 25sp line height
                             Text(
                                 text = guide.explanation,
                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp
+                                    fontSize = 17.5.sp,
+                                    lineHeight = 25.sp
                                 ),
-                                color = InfinityColors.TextPrimary.copy(alpha = 0.96f)
+                                color = InfinityColors.TextPrimary.copy(alpha = 0.97f)
                             )
 
                             // "Why It Helps" editorial callout block
                             val whyHelps = guide.whyItHelps
                             if (!whyHelps.isNullOrBlank()) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = guideAccent.copy(alpha = 0.11f),
-                                    border = BorderStroke(1.dp, guideAccent.copy(alpha = 0.30f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = guideAccent.copy(alpha = 0.13f),
+                                    border = BorderStroke(1.2.dp, guideAccent.copy(alpha = 0.36f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.Top,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.AutoAwesome,
                                             contentDescription = null,
                                             tint = guideAccent,
                                             modifier = Modifier
-                                                .padding(top = 2.dp)
-                                                .size(15.dp)
+                                                .padding(top = 3.dp)
+                                                .size(18.dp)
                                         )
                                         Text(
                                             text = "Why it helps: $whyHelps",
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = 13.5.sp,
-                                                lineHeight = 19.sp
+                                                fontSize = 15.sp,
+                                                lineHeight = 21.sp
                                             ),
-                                            color = InfinityColors.TextPrimary.copy(alpha = 0.90f)
+                                            color = InfinityColors.TextPrimary.copy(alpha = 0.94f)
                                         )
                                     }
                                 }
                             }
 
-                            // Live Current Value pill + Styled Quick Tip badge
+                            // Live Current Value pill
                             if (coord.settingsDetailFocused && meta != null && meta.currentValue.isNotBlank()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = "Current Value:",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                        text = "Current Setting:",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
                                         fontWeight = FontWeight.SemiBold,
                                         color = InfinityColors.TextSecondary
                                     )
@@ -420,25 +417,27 @@ fun SettingsTopShowcasePane(
                                 }
                             }
 
+                            // Practical Handheld Tip card
                             val tipLine = guide.tip
                             if (!tipLine.isNullOrBlank()) {
                                 Surface(
-                                    shape = RoundedCornerShape(11.dp),
-                                    color = InfinityColors.ObsidianBase.copy(alpha = 0.72f),
-                                    border = BorderStroke(1.dp, guideAccent.copy(alpha = 0.48f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = InfinityColors.ObsidianBase.copy(alpha = 0.78f),
+                                    border = BorderStroke(1.2.dp, guideAccent.copy(alpha = 0.54f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = guideAccent.copy(alpha = 0.22f)
+                                            shape = RoundedCornerShape(7.dp),
+                                            color = guideAccent.copy(alpha = 0.24f),
+                                            modifier = Modifier.padding(top = 1.dp)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
@@ -446,12 +445,12 @@ fun SettingsTopShowcasePane(
                                                     imageVector = Icons.Rounded.Lightbulb,
                                                     contentDescription = null,
                                                     tint = guideAccent,
-                                                    modifier = Modifier.size(13.dp)
+                                                    modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
-                                                    text = "TIP",
+                                                    text = "PRO TIP",
                                                     style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 9.5.sp,
+                                                        fontSize = 10.5.sp,
                                                         letterSpacing = 0.6.sp
                                                     ),
                                                     fontWeight = FontWeight.ExtraBold,
@@ -461,11 +460,11 @@ fun SettingsTopShowcasePane(
                                         }
                                         Text(
                                             text = tipLine,
-                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                fontSize = 12.5.sp,
-                                                lineHeight = 17.sp
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = 14.5.sp,
+                                                lineHeight = 20.sp
                                             ),
-                                            color = InfinityColors.TextPrimary.copy(alpha = 0.94f),
+                                            color = InfinityColors.TextPrimary.copy(alpha = 0.95f),
                                             modifier = Modifier.weight(1f)
                                         )
                                     }

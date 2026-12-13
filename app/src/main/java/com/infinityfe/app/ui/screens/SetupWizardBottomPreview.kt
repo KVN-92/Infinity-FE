@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.display.SetupWizardUiState
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
@@ -60,7 +62,7 @@ fun SetupWizardBottomPreview(
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.isCompactHeight
     val wiz = uiState.coordinator.setupWizard
-    val step = wiz.currentStep.coerceIn(1, 7)
+    val step = wiz.currentStep.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
     val meta = wizardStepMetaFor(step)
     val settings = uiState.settings
     val perms = uiState.systemPermissions
@@ -105,7 +107,7 @@ fun SetupWizardBottomPreview(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Step $step of 7 — ${meta.title}",
+                        text = "Step $step of ${SetupWizardUiState.TOTAL_STEPS} — ${meta.title}",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = InfinityDisplayFont,
                             fontSize = if (compact) 19.sp else 21.sp,
@@ -127,12 +129,12 @@ fun SetupWizardBottomPreview(
                     )
                 }
 
-                // Multi-color 7-segment progress bar matching each step's theme color
+                // Multi-color 8-segment progress bar matching each step's theme color
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    for (idx in 1..7) {
+                    for (idx in 1..SetupWizardUiState.TOTAL_STEPS) {
                         val idxMeta = wizardStepMetaFor(idx)
                         val stepBrush = when {
                             idx == step -> Brush.horizontalGradient(
@@ -164,21 +166,35 @@ fun SetupWizardBottomPreview(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
             ) {
+                val dockSummary = if (settings.screenMode == ScreenMode.AUTO_DUAL) {
+                    when {
+                        !settings.bottomDockEnabled -> "Dual-Screen • Dock Off"
+                        settings.autoHideBottomDock -> "Dual-Screen • Auto-Hide Dock"
+                        else -> "Dual-Screen • Dock Always On"
+                    }
+                } else {
+                    "Single-Screen Split Layout"
+                }
                 LargeWizardChecklistCard(
                     icon = Icons.Rounded.DisplaySettings,
-                    title = "Screens & Home",
-                    statusText = "${if (settings.screenMode == ScreenMode.AUTO_DUAL) "Dual-Screen" else "Single-Screen"}${if (uiState.isDefaultHomeLauncher) " • Home Active" else ""}",
+                    title = "Screens & Dock",
+                    statusText = dockSummary,
                     accent = InfinityColors.WizardSky,
                     isCompleted = step > 2,
                     isCurrent = step == 2
                 )
                 LargeWizardChecklistCard(
                     icon = Icons.Rounded.Security,
-                    title = "Permissions",
-                    statusText = if (perms.allFilesAccess) {
-                        "Folder Access Allowed (${perms.grantedCount}/${perms.totalCount})"
-                    } else {
-                        "Folder Access Needed"
+                    title = "Permissions & Home",
+                    statusText = buildString {
+                        if (perms.allFilesAccess) {
+                            append("Folder Access Allowed (${perms.grantedCount}/${perms.totalCount})")
+                        } else {
+                            append("Folder Access Needed")
+                        }
+                        if (uiState.isDefaultHomeLauncher) {
+                            append(" • Default Home Active")
+                        }
                     },
                     accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Warning,
                     isCompleted = perms.allFilesAccess && step >= 3,
@@ -188,10 +204,17 @@ fun SetupWizardBottomPreview(
                 LargeWizardChecklistCard(
                     icon = Icons.Rounded.FolderCopy,
                     title = "Game Folders",
-                    statusText = when {
-                        settings.hasSecondaryRomRoot -> "2 Game Folders Ready (Primary + Folder 2)"
-                        hasCustomStorage -> "Custom Folders Selected"
-                        else -> "Default Infinity FE Folders"
+                    statusText = buildString {
+                        append(
+                            when {
+                                settings.hasSecondaryRomRoot -> "2 Game Folders Ready (Primary + Folder 2)"
+                                hasCustomStorage -> "Custom Folders Selected"
+                                else -> "Default Infinity FE Folders"
+                            }
+                        )
+                        if (wiz.createConsoleSubfolders) {
+                            append(" • ES-DE Folders On")
+                        }
                     },
                     accent = InfinityColors.WizardTeal,
                     isCompleted = step > 4,
@@ -203,7 +226,7 @@ fun SetupWizardBottomPreview(
                     statusText = if (detectedConsoles > 0) {
                         "$detectedConsoles ${if (detectedConsoles == 1) "Console" else "Consoles"} Ready"
                     } else {
-                        "Auto-Pick Ready for Games"
+                        "Auto-Assign Ready for Games"
                     },
                     accent = InfinityColors.WizardCoral,
                     isCompleted = step > 5,
@@ -218,16 +241,24 @@ fun SetupWizardBottomPreview(
                     isCurrent = step == 6
                 )
                 LargeWizardChecklistCard(
+                    icon = Icons.Rounded.Tune,
+                    title = "Sound & Controls",
+                    statusText = "${if (settings.homeMusicEnabled) "Music ${(settings.musicVolume * 100f).toInt()}%" else "Music Off"} • ${glyphStyleDisplayName(settings.buttonGlyphStyle)} Glyphs",
+                    accent = InfinityColors.WizardRose,
+                    isCompleted = step > 7,
+                    isCurrent = step == 7
+                )
+                LargeWizardChecklistCard(
                     icon = Icons.Rounded.RocketLaunch,
                     title = "Ready to Play",
-                    statusText = if (step == 7) {
-                        "${if (settings.homeMusicEnabled) "Home Music On" else "Home Music Off"} • Review & Launch"
+                    statusText = if (step == SetupWizardUiState.TOTAL_STEPS) {
+                        "Review & Launch • Auto-Scans Games"
                     } else {
                         "Finish Setup to Start Playing"
                     },
                     accent = InfinityColors.NeonCyan,
                     isCompleted = false,
-                    isCurrent = step == 7
+                    isCurrent = step == SetupWizardUiState.TOTAL_STEPS
                 )
             }
         }

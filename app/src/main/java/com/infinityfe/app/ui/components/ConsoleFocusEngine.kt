@@ -459,9 +459,9 @@ fun InfinitySectionHeader(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Canvas(modifier = Modifier.size(width = 3.dp, height = 14.dp)) {
+        Canvas(modifier = Modifier.size(width = 4.dp, height = 18.dp)) {
             drawRoundRect(
                 brush = Brush.verticalGradient(listOf(accent, secondaryAccent)),
                 cornerRadius = CornerRadius(size.width / 2f, size.width / 2f)
@@ -470,9 +470,10 @@ fun InfinitySectionHeader(
 
         Text(
             text = title.uppercase(),
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.0.sp
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.25.sp
             ),
             color = InfinityColors.TextPrimary,
             maxLines = 1,
@@ -482,7 +483,7 @@ fun InfinitySectionHeader(
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = "• $subtitle",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 color = InfinityColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -493,13 +494,14 @@ fun InfinitySectionHeader(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 4.dp)
-                .height(1.dp)
+                .height(2.dp)
+                .clip(RoundedCornerShape(999.dp))
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.55f),
-                            secondaryAccent.copy(alpha = 0.25f),
-                            Color.Transparent
+                            accent.copy(alpha = 0.90f),
+                            secondaryAccent.copy(alpha = 0.58f),
+                            accent.copy(alpha = 0.16f)
                         )
                     )
                 )

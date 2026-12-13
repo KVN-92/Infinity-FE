@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.catalog.DefaultPlatforms
+import com.infinityfe.app.display.EsdeFolderTarget
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.SetupWizardUiState
 import com.infinityfe.app.display.WizardTransitionPhase
 import com.infinityfe.app.ui.input.GamepadAction
 import kotlinx.coroutines.Dispatchers
@@ -53,32 +55,119 @@ internal fun InfinityViewModel.resetWizardStoragePathImpl(isRom: Boolean) {
     }
 }
 
-private suspend fun InfinityViewModel.createConsoleSubfoldersInActiveRomRoot() {
-    withContext(Dispatchers.IO) {
-        val s = uiState.value.settings
-        val folderNames = DefaultPlatforms.all.mapNotNull { it.folderAliases().firstOrNull() }.distinct()
-        val posix = s.romRootPath?.takeIf { it.isNotBlank() }
-            ?: s.romRootTreeUri?.let { container.romScanner.resolveTreeUriToPosixPath(Uri.parse(it)) }
-        if (posix != null) {
-            runCatching {
-                val root = File(posix)
-                if (!root.exists()) root.mkdirs()
-                folderNames.forEach { folder ->
-                    val dir = File(root, folder)
-                    if (!dir.exists()) dir.mkdirs()
+/**
+ * Returns the canonical ES-DE standard folder names for every supported console in [DefaultPlatforms.all].
+ */
+internal fun canonicalEsdeConsoleFolderNames(): List<String> =
+    DefaultPlatforms.all
+        .mapNotNull { it.folderAliases().firstOrNull()?.trim()?.takeIf { name -> name.isNotBlank() } }
+        .distinct()
+
+/**
+ * Resolves which `(posixPath, treeUri)` ROM root slots should receive ES-DE console folders
+ * according to the user's selected [EsdeFolderTarget].
+ */
+internal fun resolveEsdeFolderTargets(
+    primaryPath: String?,
+    primaryTreeUri: String?,
+    secondaryPath: String?,
+    secondaryTreeUri: String?,
+    target: EsdeFolderTarget,
+    fallbackPrimaryPath: String = InfinityViewModel.DEFAULT_ROM_ROOT_PATH
+): List<Pair<String?, String?>> {
+    val resolvedPrimary = Pair(
+        primaryPath?.takeIf { it.isNotBlank() } ?: if (primaryTreeUri.isNullOrBlank()) fallbackPrimaryPath else null,
+        primaryTreeUri?.takeIf { it.isNotBlank() }
+    )
+    val hasSecondary = !secondaryPath.isNullOrBlank() || !secondaryTreeUri.isNullOrBlank()
+    val resolvedSecondary = if (hasSecondary) {
+        Pair(
+            secondaryPath?.takeIf { it.isNotBlank() },
+            secondaryTreeUri?.takeIf { it.isNotBlank() }
+        )
+    } else {
+        null
+    }
+    return when (target) {
+        EsdeFolderTarget.PRIMARY -> listOf(resolvedPrimary)
+        EsdeFolderTarget.SECONDARY -> listOfNotNull(resolvedSecondary ?: resolvedPrimary)
+        EsdeFolderTarget.BOTH -> listOfNotNull(resolvedPrimary, resolvedSecondary)
+    }
+}
+
+private suspend fun InfinityViewModel.createEsdeSubfoldersInRoot(
+    rawPosixPath: String?,
+    rawTreeUri: String?,
+    folderNames: List<String>
+): Int = withContext(Dispatchers.IO) {
+    var createdCount = 0
+    val resolvedPosix = rawPosixPath?.takeIf { it.isNotBlank() }
+        ?: rawTreeUri?.let { uriStr ->
+            runCatching { container.romScanner.resolveTreeUriToPosixPath(Uri.parse(uriStr)) }.getOrNull()
+        }
+
+    var posixSucceeded = false
+    if (!resolvedPosix.isNullOrBlank()) {
+        posixSucceeded = runCatching {
+            val root = File(resolvedPosix)
+            if (!root.exists()) {
+                root.mkdirs()
+            }
+            if (!root.exists() || !root.isDirectory || !root.canWrite()) {
+                return@runCatching false
+            }
+            folderNames.forEach { folder ->
+                val dir = File(root, folder)
+                if (!dir.exists()) {
+                    if (dir.mkdirs()) createdCount++
                 }
             }
-        } else {
-            val treeUri = s.romRootTreeUri?.let { Uri.parse(it) } ?: return@withContext
-            runCatching {
-                val docRoot = DocumentFile.fromTreeUri(container.appContext, treeUri) ?: return@runCatching
-                folderNames.forEach { folder ->
-                    if (docRoot.findFile(folder) == null) {
-                        docRoot.createDirectory(folder)
+            true
+        }.getOrDefault(false)
+    }
+
+    if (!posixSucceeded && !rawTreeUri.isNullOrBlank()) {
+        runCatching {
+            val docRoot = DocumentFile.fromTreeUri(container.appContext, Uri.parse(rawTreeUri))
+                ?: return@runCatching
+            val existingNames = docRoot.listFiles()
+                .mapNotNull { it.name?.lowercase() }
+                .toHashSet()
+            folderNames.forEach { folder ->
+                if (folder.lowercase() !in existingNames) {
+                    if (docRoot.createDirectory(folder) != null) {
+                        createdCount++
+                        existingNames += folder.lowercase()
                     }
                 }
             }
         }
+    }
+    createdCount
+}
+
+private suspend fun InfinityViewModel.createConsoleSubfoldersInConfiguredRomRoots(
+    target: EsdeFolderTarget
+) {
+    val latest = settingsRepo.settingsFlow.first()
+    val folderNames = canonicalEsdeConsoleFolderNames()
+    val targets = resolveEsdeFolderTargets(
+        primaryPath = latest.romRootPath,
+        primaryTreeUri = latest.romRootTreeUri,
+        secondaryPath = latest.secondaryRomRootPath,
+        secondaryTreeUri = latest.secondaryRomRootTreeUri,
+        target = target
+    )
+    var totalCreated = 0
+    targets.forEach { (posixPath, treeUri) ->
+        totalCreated += createEsdeSubfoldersInRoot(
+            rawPosixPath = posixPath,
+            rawTreeUri = treeUri,
+            folderNames = folderNames
+        )
+    }
+    if (totalCreated > 0) {
+        coordinator.postStatus("Created $totalCreated ES-DE console folders")
     }
 }
 
@@ -98,9 +187,6 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
     }
     if (step == 4) {
         viewModelScope.launch {
-            if (!skipOptional && wiz.createConsoleSubfolders) {
-                createConsoleSubfoldersInActiveRomRoot()
-            }
             val latestSettings = settingsRepo.settingsFlow.first()
             container.romScanner.scanLibrary(
                 romRootPath = latestSettings.romRootPath,
@@ -116,7 +202,7 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
         coordinator.setWizardStep(5)
         return
     }
-    if (step in 1..6) {
+    if (step in 1 until SetupWizardUiState.TOTAL_STEPS) {
         coordinator.setWizardStep(step + 1)
     }
 }
@@ -131,6 +217,7 @@ internal fun InfinityViewModel.stepBackWizardImpl() {
         wiz.editingPlatformId != null -> coordinator.openWizardPlatformEditor(null)
         wiz.editingOnlineService != null -> coordinator.openWizardOnlineEditor(null)
         wiz.currentStep > 1 -> coordinator.setWizardStep(wiz.currentStep - 1)
+        else -> recordBoundaryBump()
     }
 }
 
@@ -181,17 +268,15 @@ internal fun InfinityViewModel.finishSetupWizardImpl() {
         coordinator.setWizardTransitionPhase(WizardTransitionPhase.OUTRO)
         if (state.systemPermissions.allFilesAccess) {
             ensureInfinityDirectoryTreeInternal()
-            if (wiz.saveConfigBackupOnLaunch) {
-                writeWizardConfigBackupToDefaultFolder()
+            if (wiz.createConsoleSubfolders) {
+                createConsoleSubfoldersInConfiguredRomRoots(wiz.esdeFolderTarget)
             }
         }
         // Flip onboardingComplete smoothly into the glow bloom so Home reveals behind the slow ~2.0s fade
         delay(450L)
         settingsRepo.setOnboardingComplete(true)
-        if (wiz.scanAndScrapeOnLaunch) {
-            triggerLibraryScan(forceFullRescan = false)
-            container.metadataScraperManager.enqueueBatchScrape(onlyMissingCover = true)
-        }
+        // Automatically scan games on launch; keep artwork scraping manual
+        triggerLibraryScan(forceFullRescan = false)
         delay(1_550L)
         coordinator.resetWizardState()
     }
@@ -234,6 +319,7 @@ internal fun InfinityViewModel.handleWizardGamepadAction(
                 wiz.editingPlatformId != null -> coordinator.openWizardPlatformEditor(null)
                 wiz.editingOnlineService != null -> coordinator.openWizardOnlineEditor(null)
                 step > 1 -> coordinator.setWizardStep(step - 1)
+                else -> recordBoundaryBump()
             }
             true
         }
@@ -251,6 +337,22 @@ internal fun InfinityViewModel.handleWizardGamepadAction(
         }
         GamepadAction.RIGHT -> {
             coordinator.moveWizardGridFocus(deltaRow = 0, deltaCol = 1)
+            true
+        }
+        GamepadAction.PREV_PLATFORM -> {
+            if (step == 7) {
+                coordinator.stepWizardFocusedItem(-1)
+            } else {
+                recordBoundaryBump()
+            }
+            true
+        }
+        GamepadAction.NEXT_PLATFORM -> {
+            if (step == 7) {
+                coordinator.stepWizardFocusedItem(1)
+            } else {
+                recordBoundaryBump()
+            }
             true
         }
         GamepadAction.CONFIRM -> {

@@ -945,15 +945,18 @@ fun ConsoleActionRow(
                     icon = icon,
                     accent = effectiveTint,
                     isFocused = isFocused,
-                    size = 28.dp,
-                    iconSize = 15.dp,
-                    shape = RoundedCornerShape(8.dp)
+                    size = 34.dp,
+                    iconSize = 18.dp,
+                    shape = RoundedCornerShape(9.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 20.sp
+                    ),
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = when {
                         !enabled -> InfinityColors.TextMuted
@@ -966,9 +969,12 @@ fun ConsoleActionRow(
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
-                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp
+                        ),
+                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1088,10 +1094,13 @@ fun ConsoleToggleRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val isEnabledActive = checked && enabled
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 20.sp
+                    ),
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = when {
                         !enabled -> InfinityColors.TextMuted
@@ -1104,9 +1113,12 @@ fun ConsoleToggleRow(
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
-                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp
+                        ),
+                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1182,15 +1194,18 @@ fun ConsoleStepperRow(
                     icon = leadingIcon,
                     accent = accent,
                     isFocused = isFocused,
-                    size = 32.dp,
-                    iconSize = 16.dp,
+                    size = 36.dp,
+                    iconSize = 19.dp,
                     shape = RoundedCornerShape(9.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 20.sp
+                    ),
                     fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
                     color = InfinityColors.TextPrimary,
                     maxLines = 1,
@@ -1199,9 +1214,12 @@ fun ConsoleStepperRow(
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextSecondary,
-                        maxLines = 1,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp
+                        ),
+                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

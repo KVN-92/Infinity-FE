@@ -270,25 +270,27 @@ object PlayfulUiSoundSynthesizer {
     }
 
     fun buildBoundaryBumpWav(): ByteArray {
-        // Subtle, heavily low-passed dull wooden boundary bump (168 Hz -> 114 Hz over 52ms)
-        val frames = (SAMPLE_RATE * 0.052f).toInt()
+        // Deep, warm, muted console dead-end thump (98 Hz -> 46 Hz over 78ms)
+        val frames = (SAMPLE_RATE * 0.078f).toInt()
         val pcm = ShortArray(frames)
-        var lp = 0f
+        var lp1 = 0f
+        var lp2 = 0f
         var phase = 0.0
         for (i in 0 until frames) {
             val t = i.toFloat() / SAMPLE_RATE
-            val freq = 114.0f + 54.0f * exp(-t * 58.0f)
+            val freq = 46.0f + 52.0f * exp(-t * 48.0f)
             phase += (2.0 * PI * freq) / SAMPLE_RATE
-            val att = raisedCosineAttack(i, 42)
-            val env = exp(-t * 46.0f)
-            var sample = (
-                sin(phase).toFloat() * env +
-                    0.14f * sin(phase * 1.98).toFloat() * exp(-t * 95.0f)
-                ) * att * 0.34f
-            sample *= tailFade(i, frames, 160) * REFERENCE_SFX_SCALE
-            // Low-pass filter (alpha = 0.24f) strips bright overtones for a soft dull stop thud
-            lp += (sample - lp) * 0.24f
-            pcm[i] = toPcm16(lp)
+            val att = raisedCosineAttack(i, 36)
+            val env = exp(-t * 34.0f)
+            val body = sin(phase).toFloat() * env
+            val warmth = 0.24f * sin(phase * 1.5).toFloat() * exp(-t * 68.0f)
+            val knock = 0.14f * sin(phase * 2.02).toFloat() * exp(-t * 115.0f)
+            var sample = (body + warmth + knock) * att * 0.72f
+            sample *= tailFade(i, frames, 240) * REFERENCE_SFX_SCALE
+            // 2-stage low-pass filter removes harshness for a tactile muted console thud
+            lp1 += (sample - lp1) * 0.22f
+            lp2 += (lp1 - lp2) * 0.28f
+            pcm[i] = toPcm16(lp2)
         }
         return encodeMono16BitWav(pcm, SAMPLE_RATE)
     }
@@ -600,7 +602,7 @@ class PlayfulUiSoundPlayer(
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildTabSwitchWav(brightForward = true))
             }.let { pool.load(it.absolutePath, 1) }
 
-            boundaryBumpSoundId = File(cacheDir, "boundary_bump_dull.wav").also {
+            boundaryBumpSoundId = File(cacheDir, "boundary_bump_thud_v2.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildBoundaryBumpWav())
             }.let { pool.load(it.absolutePath, 1) }
 

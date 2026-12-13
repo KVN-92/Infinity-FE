@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -91,8 +93,10 @@ import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleFocusRowShell
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
+import com.infinityfe.app.data.prefs.DEFAULT_HAPTIC_VIBRATION_STRENGTH
 import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
+import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.ConsoleSliderRow
 import com.infinityfe.app.ui.components.ConsoleStepperRow
@@ -2071,6 +2075,69 @@ private fun ControllerMappingMenu(
         },
         isFocused = fHaptics,
         confirmGlyph = glyphs.confirm
+    )
+
+    val hapticView = LocalView.current
+    val vibStrength = uiState.settings.hapticVibrationStrength.coerceIn(0f, 1f)
+    var lastNonZeroVib by remember {
+        mutableFloatStateOf(if (vibStrength > 0.01f) vibStrength else DEFAULT_HAPTIC_VIBRATION_STRENGTH)
+    }
+    LaunchedEffect(vibStrength) {
+        if (vibStrength > 0.01f) lastNonZeroVib = vibStrength
+    }
+    val vibLabel = if (!uiState.settings.hapticFeedbackEnabled || vibStrength <= 0.005f) {
+        "Off"
+    } else {
+        "${(vibStrength * 100f).roundToInt()}%"
+    }
+    val toggleVibMute = {
+        val next = if (vibStrength > 0.005f) 0f else lastNonZeroVib.coerceIn(0.10f, 1f)
+        actions.onSetHapticVibrationStrength(next)
+        if (next > 0.005f) {
+            if (!uiState.settings.hapticFeedbackEnabled) actions.onSetHapticFeedbackEnabled(true)
+            ControllerFeedback.dispatchHapticTestBuzz(hapticView, next)
+        }
+    }
+    val stepVibStrength: (Int) -> Unit = { delta ->
+        val stepped = (((vibStrength + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
+        actions.onSetHapticVibrationStrength(stepped)
+        if (stepped > 0.005f) {
+            if (!uiState.settings.hapticFeedbackEnabled) actions.onSetHapticFeedbackEnabled(true)
+            ControllerFeedback.dispatchHapticTestBuzz(hapticView, stepped)
+        }
+    }
+    val fVibStrength = focusScope.item(
+        "ctrl_haptic_strength", 35,
+        meta = FocusedSettingsItemMeta(
+            key = "ctrl_haptic_strength",
+            title = "Haptic Vibration Level",
+            description = "Controls vibration intensity for menu navigation, selections, and dead-end boundary bumps.",
+            currentValue = vibLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = if (vibStrength <= 0.005f) "Restore" else "Mute"
+        ),
+        onStep = stepVibStrength
+    ) { toggleVibMute() }
+    ConsoleSliderRow(
+        title = "Haptic Vibration Level",
+        value = if (uiState.settings.hapticFeedbackEnabled) vibStrength else 0f,
+        subtitle = "Adjust controller & handheld rumble intensity from 0% to 100%",
+        leadingIcon = Icons.Rounded.Vibration,
+        isFocused = fVibStrength,
+        confirmGlyph = glyphs.confirm,
+        onValueChange = { next ->
+            actions.onTouchInput()
+            actions.onSetHapticVibrationStrength(next)
+            if (next > 0.005f) {
+                if (!uiState.settings.hapticFeedbackEnabled) actions.onSetHapticFeedbackEnabled(true)
+                ControllerFeedback.dispatchHapticTestBuzz(hapticView, next)
+            }
+        },
+        onToggleMute = {
+            actions.onTouchInput()
+            toggleVibMute()
+        },
+        modifier = Modifier.testTag("settings_haptic_strength_slider")
     )
 
     ConsoleSettingsSectionHeader(

@@ -692,8 +692,12 @@ class DualScreenCoordinatorTest {
 
         coordinator.moveLaunchFallbackFocus(1, 3)
         assertEquals(1, coordinator.state.value.launchFallbackFocusIndex)
+        com.infinityfe.app.ui.input.ControllerFeedback.consumeBoundaryBump()
         coordinator.moveLaunchFallbackFocus(-2, 3)
-        assertEquals(2, coordinator.state.value.launchFallbackFocusIndex)
+        assertEquals(0, coordinator.state.value.launchFallbackFocusIndex)
+        coordinator.moveLaunchFallbackFocus(-1, 3)
+        assertEquals(0, coordinator.state.value.launchFallbackFocusIndex)
+        assertTrue(com.infinityfe.app.ui.input.ControllerFeedback.consumeBoundaryBump())
 
         val fallbackPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Select", fallbackPrompts.first { it.highlighted }.label)
@@ -2162,12 +2166,14 @@ class DualScreenCoordinatorTest {
         assertEquals(2, coordinator.state.value.gameSwitchPromptFocusIndex)
         assertNotNull(coordinator.state.value.gameSwitchPrompt)
 
+        com.infinityfe.app.ui.input.ControllerFeedback.consumeBoundaryBump()
         coordinator.moveGameSwitchPromptFocus(1, 3)
-        assertEquals(0, coordinator.state.value.gameSwitchPromptFocusIndex)
-        coordinator.moveGameSwitchPromptFocus(-1, 3)
         assertEquals(2, coordinator.state.value.gameSwitchPromptFocusIndex)
+        assertTrue(com.infinityfe.app.ui.input.ControllerFeedback.consumeBoundaryBump())
         coordinator.moveGameSwitchPromptFocus(-1, 3)
         assertEquals(1, coordinator.state.value.gameSwitchPromptFocusIndex)
+        coordinator.moveGameSwitchPromptFocus(-1, 3)
+        assertEquals(0, coordinator.state.value.gameSwitchPromptFocusIndex)
 
         coordinator.handleHomeIntentReset()
         assertNull(coordinator.state.value.gameSwitchPrompt)

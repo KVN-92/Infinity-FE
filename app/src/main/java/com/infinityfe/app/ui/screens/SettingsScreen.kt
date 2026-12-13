@@ -130,6 +130,7 @@ data class SettingsActions(
     val onSetButtonGlyphGeneration: (ButtonGlyphGeneration) -> Unit = {},
     val onSetSwapConfirmBackButtons: (Boolean) -> Unit = {},
     val onSetHapticFeedbackEnabled: (Boolean) -> Unit = {},
+    val onSetHapticVibrationStrength: (Float) -> Unit = {},
     val onSetUiSoundVolume: (Float) -> Unit = {},
     val onSetMusicVolume: (Float) -> Unit = {},
     val onSetHomeMusicEnabled: (Boolean) -> Unit = {},
@@ -179,6 +180,11 @@ data class SettingsActions(
     val onOpenChildBatchAllowlistForProfile: (Int) -> Unit = {},
     val onSelectChildSettingsTab: (Int) -> Unit = {},
     val onStepChildSettingsTabClamped: (Int) -> Boolean = { false },
+    val onOpenKidsStatsPage: (Int) -> Unit = {},
+    val onCloseKidsStatsPage: () -> Unit = {},
+    val onSelectKidsStatsTab: (Int) -> Unit = {},
+    val onStepKidsStatsTabClamped: (Int) -> Boolean = { false },
+    val onExportKidsStatsExcel: () -> Unit = {},
     val onSetChildAutoMidnightResetEnabled: (Boolean) -> Unit = {},
     val onResetChildProfileTimeNow: (Int) -> Unit = {},
     val onAddChildProfileBonusMinutes: (Int, Int) -> Unit = { _, _ -> },
@@ -453,6 +459,10 @@ private sealed interface SettingsDrillTarget {
     data class Options(val subcategory: SettingsSubcategory) : SettingsDrillTarget {
         override val depth: Int = 2
     }
+
+    data object KidsStats : SettingsDrillTarget {
+        override val depth: Int = 3
+    }
 }
 
 @Composable
@@ -483,6 +493,7 @@ fun SettingsHostScreen(
         coord.isSettingsSearchOpen
 
     val drillTarget: SettingsDrillTarget = when {
+        coord.isKidsStatsPageOpen -> SettingsDrillTarget.KidsStats
         selectedSubcategory != null -> SettingsDrillTarget.Options(selectedSubcategory)
         selectedCategory != null -> SettingsDrillTarget.Subcategories(selectedCategory)
         else -> SettingsDrillTarget.Categories
@@ -554,6 +565,39 @@ fun SettingsHostScreen(
                             onEditFolder = { editingFolder = it },
                             onPickFolderApps = { pickingAppsForFolderId = it },
                             onShowRowOptions = { rowOptions = it },
+                            onRequestConfirm = { pendingConfirm = it },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    }
+                }
+
+                SettingsDrillTarget.KidsStats -> {
+                    val parentCat = SettingsCategory.parentOf(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        SettingsDetailTopHeader(
+                            parentCategory = parentCat,
+                            subcategory = SettingsSubcategory.CHILD_AND_GUEST_MODE,
+                            titleOverride = "Kids Stats & Activity",
+                            backLabelOverride = "Child Mode",
+                            isControllerMode = isControllerMode,
+                            isEditingText = coord.activeTextEditId != null,
+                            searchGlyph = glyphs.search,
+                            onOpenSearch = {
+                                actions.onTouchInput()
+                                actions.onOpenSettingsSearch()
+                            },
+                            onBackToSubcategories = {
+                                actions.onTouchInput()
+                                actions.onCloseKidsStatsPage()
+                            }
+                        )
+                        KidsStatsScreen(
+                            uiState = uiState,
+                            actions = actions,
+                            isActivePane = (drillTarget == SettingsDrillTarget.KidsStats),
+                            modalOverlayActive = modalOverlayActive,
                             onRequestConfirm = { pendingConfirm = it },
                             modifier = Modifier
                                 .weight(1f)
@@ -668,14 +712,25 @@ private fun SettingsSubcategoryContent(
 ) {
     when (subcategory) {
         SettingsSubcategory.CHILD_AND_GUEST_MODE -> {
-            ChildAndGuestModeSubpage(
-                uiState = uiState,
-                actions = actions,
-                isActivePane = isActivePane,
-                modalOverlayActive = modalOverlayActive,
-                modifier = modifier,
-                onRequestConfirm = onRequestConfirm
-            )
+            if (uiState.coordinator.isKidsStatsPageOpen) {
+                KidsStatsScreen(
+                    uiState = uiState,
+                    actions = actions,
+                    isActivePane = isActivePane,
+                    modalOverlayActive = modalOverlayActive,
+                    onRequestConfirm = onRequestConfirm,
+                    modifier = modifier
+                )
+            } else {
+                ChildAndGuestModeSubpage(
+                    uiState = uiState,
+                    actions = actions,
+                    isActivePane = isActivePane,
+                    modalOverlayActive = modalOverlayActive,
+                    modifier = modifier,
+                    onRequestConfirm = onRequestConfirm
+                )
+            }
         }
 
         SettingsSubcategory.MANAGE_ALL_EMULATORS -> {
@@ -882,7 +937,9 @@ private fun SettingsDetailTopHeader(
     isEditingText: Boolean,
     searchGlyph: String,
     onOpenSearch: () -> Unit,
-    onBackToSubcategories: () -> Unit
+    onBackToSubcategories: () -> Unit,
+    titleOverride: String? = null,
+    backLabelOverride: String? = null
 ) {
     val accent = InfinityColors.SettingsAccent
     val secondary = InfinityColors.SettingsSecondary
@@ -900,7 +957,7 @@ private fun SettingsDetailTopHeader(
             ) {
                 if (!isControllerMode) {
                     ConsoleOsActionButton(
-                        label = if (parentCategory.subcategories.size <= 1) "Settings" else parentCategory.label,
+                        label = backLabelOverride ?: if (parentCategory.subcategories.size <= 1) "Settings" else parentCategory.label,
                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
                         accent = accent,
                         primary = false,
@@ -929,7 +986,7 @@ private fun SettingsDetailTopHeader(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = subcategory.label,
+                    text = titleOverride ?: subcategory.label,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,

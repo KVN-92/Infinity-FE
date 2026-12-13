@@ -116,7 +116,7 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
                 valueText = String.format(Locale.US, "%.2fG", ghz),
                 icon = Icons.Rounded.Memory,
                 statColor = CompanionTelemetryPalette.CpuViolet,
-                level = classifyCpuThermalLevel(ghz),
+                level = classifyCpuThermalLevel(ghz, telemetry.tempCelsius),
                 fillFraction = (ghz / 3.4f).coerceIn(0.12f, 1f)
             )
         )

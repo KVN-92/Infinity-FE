@@ -369,16 +369,24 @@ class DeviceTelemetryMonitor(private val context: Context) {
                 }
             } else null
 
-            // 3. CPU Clock (GHz): zero-allocation peak live scaling_cur_freq across online cores
+            // 3. CPU Clock (GHz): zero-allocation mean live scaling_cur_freq across online cores
             val cpuGhz = if (mask.showCpu && cpuFreqNodes.isNotEmpty()) {
-                var peakKhz = -1L
+                var sumKhz = 0L
+                var count = 0
                 for (i in cpuFreqNodes.indices) {
-                    val khz = readLongFileZeroAlloc(cpuFreqNodes[i], scratchBuffer) ?: continue
-                    if (khz in 100_000L..10_000_000L && khz > peakKhz) {
-                        peakKhz = khz
+                    val node = cpuFreqNodes[i]
+                    val onlineFile = node.onlineFile
+                    if (onlineFile != null) {
+                        val isOnline = readLongFileZeroAlloc(onlineFile, scratchBuffer)
+                        if (isOnline == 0L) continue
+                    }
+                    val khz = readLongFileZeroAlloc(node.freqFile, scratchBuffer) ?: continue
+                    if (khz in 100_000L..10_000_000L) {
+                        sumKhz += khz
+                        count++
                     }
                 }
-                quantizePeakCpuKhzToGhz(peakKhz)
+                if (count > 0) quantizeCpuKhzToGhz(sumKhz / count) else null
             } else null
 
             // 4. GPU Clock (MHz): Adreno/KGSL or devfreq node if readable
@@ -434,6 +442,11 @@ class DeviceTelemetryMonitor(private val context: Context) {
     private data class FanSysfsNode(
         val valueFile: File,
         val maxValue: Int
+    )
+
+    private data class CpuCoreSysfsNode(
+        val freqFile: File,
+        val onlineFile: File?
     )
 
     private fun readLongFileZeroAlloc(file: File, scratch: ByteArray): Long? = try {
@@ -511,12 +524,13 @@ class DeviceTelemetryMonitor(private val context: Context) {
         null
     }.getOrNull()
 
-    private fun discoverCpuFreqNodes(scratch: ByteArray): List<File> = runCatching {
-        val nodes = mutableListOf<File>()
+    private fun discoverCpuFreqNodes(scratch: ByteArray): List<CpuCoreSysfsNode> = runCatching {
+        val nodes = mutableListOf<CpuCoreSysfsNode>()
         for (core in 0..15) {
             val f = File("/sys/devices/system/cpu/cpu$core/cpufreq/scaling_cur_freq")
             if (f.canRead() && readLongFileZeroAlloc(f, scratch) != null) {
-                nodes += f
+                val online = File("/sys/devices/system/cpu/cpu$core/online").takeIf { it.canRead() }
+                nodes += CpuCoreSysfsNode(freqFile = f, onlineFile = online)
             }
         }
         nodes
@@ -594,21 +608,24 @@ internal fun parseFanPercent(rawValue: Int, maxValue: Int = 255): Int? {
     return ((rawValue.toDouble() / maxValue.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
 }
 
-internal fun quantizePeakCpuKhzToGhz(peakKhz: Long): Float? {
-    if (peakKhz !in 100_000L..10_000_000L) return null
-    val ghz = peakKhz / 1_000_000.0
+internal fun quantizeCpuKhzToGhz(khz: Long): Float? {
+    if (khz !in 100_000L..10_000_000L) return null
+    val ghz = khz / 1_000_000.0
     return ((ghz * 20.0).roundToInt() / 20.0).toFloat()
 }
 
 internal fun parseCpuFreqKhzToGhz(khzValues: List<Long>): Float? {
-    var peakKhz = -1L
+    var sumKhz = 0L
+    var count = 0
     for (i in khzValues.indices) {
         val khz = khzValues[i]
-        if (khz in 100_000L..10_000_000L && khz > peakKhz) {
-            peakKhz = khz
+        if (khz in 100_000L..10_000_000L) {
+            sumKhz += khz
+            count++
         }
     }
-    return quantizePeakCpuKhzToGhz(peakKhz)
+    if (count == 0) return null
+    return quantizeCpuKhzToGhz(sumKhz / count)
 }
 
 internal fun parseGpuFreqRawToMhz(rawFreq: Long): Int? {
@@ -652,9 +669,12 @@ internal fun classifyFanThermalLevel(fanPct: Int): TelemetryThermalLevel = when 
     else -> TelemetryThermalLevel.COOL
 }
 
-internal fun classifyCpuThermalLevel(clockGhz: Float): TelemetryThermalLevel = when {
-    clockGhz >= 2.50f -> TelemetryThermalLevel.HOT
-    clockGhz >= 1.60f -> TelemetryThermalLevel.WARM
+internal fun classifyCpuThermalLevel(
+    clockGhz: Float,
+    tempCelsius: Float? = null
+): TelemetryThermalLevel = when {
+    tempCelsius != null && tempCelsius >= 70f -> TelemetryThermalLevel.HOT
+    clockGhz >= 2.20f -> TelemetryThermalLevel.WARM
     else -> TelemetryThermalLevel.COOL
 }
 

@@ -335,13 +335,24 @@ internal fun InfinityViewModel.setScreenModeImpl(mode: ScreenMode) {
     if (previousMode == mode) {
         container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
         viewModelScope.launch { settingsRepo.setScreenMode(mode) }
+        if (mode == ScreenMode.AUTO_DUAL && !coordinator.state.value.secondaryActivityAlive) {
+            coordinator.markUserDismissedSecondary(false)
+            coordinator.setSecondaryHiddenForBackground(false)
+            coordinator.requestReopenSecondary()
+        }
         return
     }
     viewModelScope.launch {
         coordinator.setScreenModeTransitionTarget(mode)
-        delay(240L)
-        container.homeLauncherManager.syncSecondaryHomeComponentEnabled(mode == ScreenMode.AUTO_DUAL)
-        if (mode == ScreenMode.FORCE_SINGLE) {
+        if (mode == ScreenMode.AUTO_DUAL) {
+            container.homeLauncherManager.syncSecondaryHomeComponentEnabled(true)
+            coordinator.markUserDismissedSecondary(false)
+            coordinator.setSecondaryHiddenForBackground(false)
+            settingsRepo.setScreenMode(mode)
+            delay(180L)
+            coordinator.requestReopenSecondary()
+            delay(320L)
+        } else {
             coordinator.endTextEdit()
             coordinator.closeAppDrawer()
             coordinator.setBottomDockEditMode(false)
@@ -349,9 +360,11 @@ internal fun InfinityViewModel.setScreenModeImpl(mode: ScreenMode) {
                 coordinator.selectSettingsSubcategory(null)
             }
             coordinator.setInputMode(InputMode.CONTROLLER)
+            settingsRepo.setScreenMode(mode)
+            delay(280L)
+            container.homeLauncherManager.syncSecondaryHomeComponentEnabled(false)
+            delay(180L)
         }
-        settingsRepo.setScreenMode(mode)
-        delay(360L)
         if (coordinator.state.value.screenModeTransitionTarget == mode) {
             coordinator.setScreenModeTransitionTarget(null)
         }

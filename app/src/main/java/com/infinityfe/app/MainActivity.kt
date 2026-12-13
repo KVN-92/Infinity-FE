@@ -99,6 +99,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import com.infinityfe.app.ui.viewmodel.exportKidsStatsExcelToUri
 import com.infinityfe.app.ui.viewmodel.exportSaveVaultZipToUri
 import com.infinityfe.app.ui.viewmodel.restoreSaveVaultZipFromUri
 import com.infinityfe.app.ui.viewmodel.setCustomMusicFolderFromTreeUri
@@ -309,6 +310,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val exportKidsStatsExcelLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri ->
+        isLaunchingInternalExternalIntent = false
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            viewModel.exportKidsStatsExcelToUri(uri)
+        }
+    }
+
     private var hasRequestedNotificationPermission = false
     private var openNotificationSettingsOnDenied = false
 
@@ -443,6 +454,10 @@ class MainActivity : ComponentActivity() {
             },
             onRestoreSaveVaultZip = {
                 launchExternalActivityResult(restoreSaveVaultLauncher, arrayOf("application/zip", "application/octet-stream", "*/*"))
+            },
+            onExportKidsStatsExcel = {
+                val dateStamp = java.time.LocalDate.now().toString()
+                launchExternalActivityResult(exportKidsStatsExcelLauncher, "infinity-kids-stats-$dateStamp.xlsx")
             }
         )
 
@@ -491,18 +506,19 @@ class MainActivity : ComponentActivity() {
 
             var consecutiveLaunchAttempts by remember { mutableIntStateOf(0) }
             var lastRestoredSignal by remember { mutableStateOf<String?>(null) }
+            var lastSecondaryLaunchElapsedMs by remember { mutableStateOf(0L) }
             LaunchedEffect(
                 resumeNonce,
                 homeIntentNonce,
                 coord.reopenSecondaryNonce,
-                coord.secondaryActivityAlive,
+                uiState.isDualScreenActive,
                 coord.secondaryActivityResumed
             ) {
                 if (coord.secondaryActivityResumed ||
-                    coord.secondaryActivityAlive ||
                     resumeNonce > 0 ||
                     homeIntentNonce > 0 ||
-                    coord.reopenSecondaryNonce > 0
+                    coord.reopenSecondaryNonce > 0 ||
+                    uiState.isDualScreenActive
                 ) {
                     consecutiveLaunchAttempts = 0
                 }
@@ -526,13 +542,15 @@ class MainActivity : ComponentActivity() {
                 coord.secondaryHiddenForBackground,
                 coord.secondaryActivityAlive,
                 coord.secondaryActivityResumed,
-                coord.reopenSecondaryNonce
+                coord.reopenSecondaryNonce,
+                coord.screenModeTransitionTarget
             ) {
+                if (coord.screenModeTransitionTarget == ScreenMode.FORCE_SINGLE) return@LaunchedEffect
                 val target = targetSecondary ?: return@LaunchedEffect
                 val nowElapsedMs = SystemClock.elapsedRealtime()
                 val preferHomeAlias = uiState.systemPermissions.defaultHomeLauncher ||
                     appContainer.homeLauncherManager.isDefaultHomeLauncher()
-                val restoreSignal = "$resumeNonce:$homeIntentNonce:${coord.reopenSecondaryNonce}:${target.id}:${target.isOn}"
+                val restoreSignal = "$resumeNonce:$homeIntentNonce:${coord.reopenSecondaryNonce}:${uiState.isDualScreenActive}:${target.id}:${target.isOn}"
                 val isNewForegroundSignal = restoreSignal != lastRestoredSignal
                 val canRestoreToFront = isNewForegroundSignal && shouldRestoreSecondaryOnPrimaryForeground(
                     isHostResumed = isMainResumed,
@@ -549,10 +567,15 @@ class MainActivity : ComponentActivity() {
                     targetDisplay = target,
                     coord = coord,
                     nowElapsedMs = nowElapsedMs
-                ) && consecutiveLaunchAttempts < 6
+                ) && consecutiveLaunchAttempts < 4
 
                 if (canRestoreToFront) {
                     lastRestoredSignal = restoreSignal
+                    if (com.infinityfe.app.display.shouldThrottleSecondaryAutoLaunch(nowElapsedMs, lastSecondaryLaunchElapsedMs, 600L)) {
+                        delay(600L)
+                    }
+                    if (!viewModel.uiState.value.isDualScreenActive) return@LaunchedEffect
+                    lastSecondaryLaunchElapsedMs = SystemClock.elapsedRealtime()
                     SecondaryDisplayActivity.launchOnDisplay(
                         context = this@MainActivity,
                         displayId = target.id,
@@ -560,18 +583,24 @@ class MainActivity : ComponentActivity() {
                         preferSecondaryHomeAlias = preferHomeAlias,
                         diagnostics = appContainer.diagnosticsLogStore
                     )
-                    val verifyDelaysMs = listOf(200L, 450L, 1000L, 2200L, 3800L)
+                    // Calm verification retries (never a tight relaunch storm)
+                    val verifyDelaysMs = listOf(1200L, 2600L)
                     for (waitMs in verifyDelaysMs) {
                         delay(waitMs)
-                        val latestCoord = appContainer.dualScreenCoordinator.state.value
+                        val latestState = viewModel.uiState.value
+                        val latestCoord = latestState.coordinator
                         val latestElapsed = SystemClock.elapsedRealtime()
-                        if (latestCoord.secondaryActivityResumed) {
+                        if (!latestState.isDualScreenActive ||
+                            latestCoord.secondaryActivityResumed ||
+                            latestCoord.screenModeTransitionTarget == ScreenMode.FORCE_SINGLE
+                        ) {
                             break
                         }
                         if (isMainResumed &&
                             latestCoord.activeSession == null &&
                             !isWithinExternalLaunchGrace(latestCoord, latestElapsed)
                         ) {
+                            lastSecondaryLaunchElapsedMs = latestElapsed
                             SecondaryDisplayActivity.launchOnDisplay(
                                 context = this@MainActivity,
                                 displayId = target.id,
@@ -584,26 +613,32 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else if (shouldAutoLaunchMissing) {
-                    val retryWaitMs = when (consecutiveLaunchAttempts) {
-                        0 -> 0L
-                        1 -> 250L
-                        2 -> 600L
-                        3 -> 1200L
-                        4 -> 2200L
-                        else -> 3500L
-                    }
-                    if (retryWaitMs > 0L) {
-                        delay(retryWaitMs)
-                    }
-                    val latestCoord = appContainer.dualScreenCoordinator.state.value
+                    val cooldownWaitMs = if (com.infinityfe.app.display.shouldThrottleSecondaryAutoLaunch(nowElapsedMs, lastSecondaryLaunchElapsedMs, 1_200L)) {
+                        (1_200L - (nowElapsedMs - lastSecondaryLaunchElapsedMs)).coerceAtLeast(350L)
+                    } else 0L
+                    val retryWaitMs = maxOf(
+                        cooldownWaitMs,
+                        when (consecutiveLaunchAttempts) {
+                            0 -> 250L
+                            1 -> 1_200L
+                            2 -> 2_400L
+                            else -> 4_000L
+                        }
+                    )
+                    delay(retryWaitMs)
+                    val latestState = viewModel.uiState.value
+                    val latestCoord = latestState.coordinator
                     val latestElapsed = SystemClock.elapsedRealtime()
                     if (isMainResumed &&
+                        latestState.isDualScreenActive &&
+                        latestCoord.screenModeTransitionTarget != ScreenMode.FORCE_SINGLE &&
                         latestCoord.activeSession == null &&
                         !isWithinExternalLaunchGrace(latestCoord, latestElapsed) &&
                         !latestCoord.secondaryActivityAlive
                     ) {
                         lastRestoredSignal = restoreSignal
                         consecutiveLaunchAttempts++
+                        lastSecondaryLaunchElapsedMs = latestElapsed
                         SecondaryDisplayActivity.launchOnDisplay(
                             context = this@MainActivity,
                             displayId = target.id,
@@ -1327,12 +1362,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun performControllerFeedback(action: GamepadAction) {
-        val hapticsEnabled = viewModel.uiState.value.settings.hapticFeedbackEnabled
+        val settings = viewModel.uiState.value.settings
         ControllerFeedback.dispatch(
             view = window?.decorView,
             action = action,
-            hapticsEnabled = hapticsEnabled,
-            audioTickEnabled = true
+            hapticsEnabled = settings.hapticFeedbackEnabled,
+            audioTickEnabled = settings.uiSoundVolume > 0.005f,
+            hapticStrength = settings.hapticVibrationStrength
         )
     }
 

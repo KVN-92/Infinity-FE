@@ -377,6 +377,8 @@ data class DualScreenUiState(
     val kidSelectedAppIndex: Int = 0,
     val kidMysterySpinNonce: Int = 0,
     val selectedChildSettingsTabIndex: Int = 0,
+    val isKidsStatsPageOpen: Boolean = false,
+    val selectedKidsStatsTab: Int = 0,
     val childAllowlistInitialProfileIndex: Int = 0,
     val childPortalTransition: ChildPortalTransitionState? = null,
     val companionOverviewShowStats: Boolean = false,
@@ -421,13 +423,22 @@ data class DualScreenUiState(
     val statusMessage: String? = null
 )
 
+enum class EsdeFolderTarget(val label: String) {
+    PRIMARY("Primary Only"),
+    SECONDARY("2nd Folder (SD)"),
+    BOTH("Both Folders")
+}
+
 data class SetupWizardUiState(
     val currentStep: Int = 1,
     val focusedIndex: Int = 0,
     val itemCount: Int = 1,
     val gridPositions: Map<Int, Pair<Int, Int>>? = null,
     val activateNonce: Int = 0,
-    val createConsoleSubfolders: Boolean = true,
+    val stepNonce: Int = 0,
+    val stepDelta: Int = 0,
+    val createConsoleSubfolders: Boolean = false,
+    val esdeFolderTarget: EsdeFolderTarget = EsdeFolderTarget.PRIMARY,
     val scanAndScrapeOnLaunch: Boolean = true,
     val saveConfigBackupOnLaunch: Boolean = true,
     val editingPlatformId: String? = null,
@@ -436,4 +447,8 @@ data class SetupWizardUiState(
     val editedSteps: Set<Int> = emptySet(),
     val step3BaselinePermMask: Int? = null,
     val transitionPhase: WizardTransitionPhase = WizardTransitionPhase.NONE
-)
+) {
+    companion object {
+        const val TOTAL_STEPS = 8
+    }
+}

@@ -1694,7 +1694,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             tiers = state.consoleTiers,
             activeBrandFilterId = state.coordinator.consoleBrandFilterId
         )
-        if (tiles.isEmpty()) return
+        if (tiles.isEmpty()) {
+            recordBoundaryBump()
+            return
+        }
         val curIdx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
         val layoutMode = state.coordinator.consoleBrowseLayoutMode
         val nextIdx = when (layoutMode) {
@@ -1715,7 +1718,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             GameBrowseLayoutMode.COMPACT_LIST ->
                 (curIdx + deltaX).coerceIn(0, tiles.lastIndex)
         }
-        if (nextIdx == curIdx) return
+        if (nextIdx == curIdx) {
+            recordBoundaryBump()
+            return
+        }
         val next = tiles[nextIdx]
         coordinator.highlightConsole(next.id, classifyBrandTier(next).id)
     }
@@ -1730,7 +1736,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             tiers = state.consoleTiers,
             activeBrandFilterId = state.coordinator.consoleBrandFilterId
         )
-        if (tiles.isEmpty()) return
+        if (tiles.isEmpty()) {
+            recordBoundaryBump()
+            return
+        }
         val safeCols = columns.coerceAtLeast(1)
         val curIdx = tiles.indexOfFirst { it.id == state.highlightedConsole?.id }.coerceAtLeast(0)
         val nextIdx = if (safeCols > 1) {
@@ -1748,6 +1757,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 delta = deltaRow
             )
         }
+        if (nextIdx == curIdx) {
+            recordBoundaryBump()
+            return
+        }
         val next = tiles[nextIdx]
         coordinator.highlightConsole(next.id, classifyBrandTier(next).id)
     }
@@ -1758,7 +1771,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             tiers = state.rommConsoleTiers,
             activeBrandFilterId = state.coordinator.rommBrandFilterId
         )
-        if (tiles.isEmpty()) return
+        if (tiles.isEmpty()) {
+            recordBoundaryBump()
+            return
+        }
         val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
         val curIdx = tiles.indexOfFirst { it.id == currentTileId }.coerceAtLeast(0)
         val layoutMode = state.coordinator.consoleBrowseLayoutMode
@@ -1780,7 +1796,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             GameBrowseLayoutMode.COMPACT_LIST ->
                 (curIdx + deltaX).coerceIn(0, tiles.lastIndex)
         }
-        if (nextIdx == curIdx) return
+        if (nextIdx == curIdx) {
+            recordBoundaryBump()
+            return
+        }
         val next = tiles[nextIdx]
         parseRommPlatformTileId(next.id)?.let { platformId ->
             rommRepo.highlightPlatform(platformId, classifyBrandTier(next).id)
@@ -1797,7 +1816,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             tiers = state.rommConsoleTiers,
             activeBrandFilterId = state.coordinator.rommBrandFilterId
         )
-        if (tiles.isEmpty()) return
+        if (tiles.isEmpty()) {
+            recordBoundaryBump()
+            return
+        }
         val safeCols = columns.coerceAtLeast(1)
         val currentTileId = state.rommState.highlightedPlatform?.id?.let(::rommPlatformTileId)
         val curIdx = tiles.indexOfFirst { it.id == currentTileId }.coerceAtLeast(0)
@@ -1815,6 +1837,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 itemCount = tiles.size,
                 delta = deltaRow
             )
+        }
+        if (nextIdx == curIdx) {
+            recordBoundaryBump()
+            return
         }
         val next = tiles[nextIdx]
         parseRommPlatformTileId(next.id)?.let { platformId ->
@@ -1922,7 +1948,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun moveGameSelection(deltaX: Int, deltaY: Int, columns: Int) {
         val state = uiState.value
         val games = state.displayedGames
-        if (games.isEmpty()) return
+        if (games.isEmpty()) {
+            recordBoundaryBump()
+            return
+        }
         val currentId = state.selectedGame?.id
         val currentIdx = games.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         val wrapCircularly = deltaY == 0 &&
@@ -1947,6 +1976,8 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         }
         if (nextIdx != currentIdx) {
             coordinator.selectGame(games[nextIdx].id)
+        } else {
+            recordBoundaryBump()
         }
     }
 
@@ -2507,6 +2538,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun setHapticFeedbackEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setHapticFeedbackEnabled(enabled) }
     }
+    fun setHapticVibrationStrength(strength: Float) {
+        viewModelScope.launch { settingsRepo.setHapticVibrationStrength(strength.coerceIn(0f, 1f)) }
+    }
     fun setUiSoundVolume(volume: Float) = setUiSoundVolumeImpl(volume)
     fun setMusicVolume(volume: Float) {
         viewModelScope.launch { settingsRepo.setMusicVolume(volume.coerceIn(0f, 1f)) }
@@ -2576,11 +2610,13 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun dismissStatus() = coordinator.clearStatus()
 
-    // --- 7-Step Startup Setup Wizard (implementations in InfinityViewModelSetupWizard.kt) ---
+    // --- 8-Step Startup Setup Wizard (implementations in InfinityViewModelSetupWizard.kt) ---
     fun setWizardLayout(itemCount: Int, gridPositions: Map<Int, Pair<Int, Int>>?) =
         coordinator.setWizardLayout(itemCount, gridPositions)
     fun setWizardFocusedIndex(index: Int) = coordinator.setWizardFocusedIndex(index)
     fun setWizardCreateConsoleSubfolders(enabled: Boolean) = coordinator.setWizardCreateConsoleSubfolders(enabled)
+    fun setWizardEsdeFolderTarget(target: com.infinityfe.app.display.EsdeFolderTarget) =
+        coordinator.setWizardEsdeFolderTarget(target)
     fun setWizardScanAndScrapeOnLaunch(enabled: Boolean) = coordinator.setWizardScanAndScrapeOnLaunch(enabled)
     fun setWizardSaveConfigBackupOnLaunch(enabled: Boolean) = coordinator.setWizardSaveConfigBackupOnLaunch(enabled)
     fun openWizardPlatformEditor(platformId: String?) = coordinator.openWizardPlatformEditor(platformId)

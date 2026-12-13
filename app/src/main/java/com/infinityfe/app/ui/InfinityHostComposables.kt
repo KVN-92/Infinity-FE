@@ -142,6 +142,10 @@ import com.infinityfe.app.ui.viewmodel.setSessionBreakTimerMinutes
 import com.infinityfe.app.ui.viewmodel.spinKidMysteryGame
 import com.infinityfe.app.ui.viewmodel.stepChildSettingsTabClamped
 import com.infinityfe.app.ui.viewmodel.stepKidShelfTabClamped
+import com.infinityfe.app.ui.viewmodel.closeKidsStatsPage
+import com.infinityfe.app.ui.viewmodel.openKidsStatsPage
+import com.infinityfe.app.ui.viewmodel.selectKidsStatsTab
+import com.infinityfe.app.ui.viewmodel.stepKidsStatsTabClamped
 import com.infinityfe.app.ui.viewmodel.toggleKidBrowseMode
 import com.infinityfe.app.ui.viewmodel.toggleRommBatchSelection
 import com.infinityfe.app.ui.viewmodel.updateChildProfileConfig
@@ -166,7 +170,8 @@ data class ActivityCallbacks(
     val onExportDiagnosticsLog: () -> Unit,
     val onPickCustomMusicFolder: () -> Unit = {},
     val onExportSaveVaultZip: () -> Unit = {},
-    val onRestoreSaveVaultZip: () -> Unit = {}
+    val onRestoreSaveVaultZip: () -> Unit = {},
+    val onExportKidsStatsExcel: () -> Unit = {}
 )
 
 @Composable
@@ -1325,6 +1330,7 @@ fun rememberSettingsActions(
             onSetButtonGlyphGeneration = viewModel::setButtonGlyphGeneration,
             onSetSwapConfirmBackButtons = viewModel::setSwapConfirmBackButtons,
             onSetHapticFeedbackEnabled = viewModel::setHapticFeedbackEnabled,
+            onSetHapticVibrationStrength = viewModel::setHapticVibrationStrength,
             onSetUiSoundVolume = viewModel::setUiSoundVolume,
             onSetMusicVolume = viewModel::setMusicVolume,
             onSetHomeMusicEnabled = viewModel::setHomeMusicEnabled,
@@ -1376,6 +1382,11 @@ fun rememberSettingsActions(
             onOpenChildBatchAllowlistForProfile = { idx -> viewModel.openChildBatchAllowlistModal(idx) },
             onSelectChildSettingsTab = viewModel::selectChildSettingsTab,
             onStepChildSettingsTabClamped = viewModel::stepChildSettingsTabClamped,
+            onOpenKidsStatsPage = viewModel::openKidsStatsPage,
+            onCloseKidsStatsPage = viewModel::closeKidsStatsPage,
+            onSelectKidsStatsTab = viewModel::selectKidsStatsTab,
+            onStepKidsStatsTabClamped = viewModel::stepKidsStatsTabClamped,
+            onExportKidsStatsExcel = callbacks.onExportKidsStatsExcel,
             onSetChildAutoMidnightResetEnabled = viewModel::setChildAutoMidnightResetEnabled,
             onResetChildProfileTimeNow = viewModel::resetChildProfileRemainingTimeNow,
             onAddChildProfileBonusMinutes = viewModel::addChildProfileBonusMinutesNow,

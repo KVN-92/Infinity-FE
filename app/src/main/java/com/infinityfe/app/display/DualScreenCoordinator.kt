@@ -408,15 +408,22 @@ class DualScreenCoordinator(
     }
 
     fun moveDetailModalFocus(delta: Int, itemCount: Int) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = if (itemCount <= 5) {
-                (current.detailModalFocusIndex + delta).mod(itemCount)
-            } else {
-                (current.detailModalFocusIndex + delta).coerceIn(0, itemCount - 1)
-            }
-            current.copy(detailModalFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.detailModalFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(detailModalFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun openLaunchFallback(fallback: LaunchFallbackState) {
@@ -447,11 +454,22 @@ class DualScreenCoordinator(
     }
 
     fun moveLaunchFallbackFocus(delta: Int, itemCount: Int) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = (current.launchFallbackFocusIndex + delta).mod(itemCount)
-            current.copy(launchFallbackFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.launchFallbackFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(launchFallbackFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun setSuspendedSession(session: SuspendedEmulatorSession?) {
@@ -481,11 +499,22 @@ class DualScreenCoordinator(
     }
 
     fun moveGameSwitchPromptFocus(delta: Int, itemCount: Int = 3) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = (current.gameSwitchPromptFocusIndex + delta).mod(itemCount)
-            current.copy(gameSwitchPromptFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.gameSwitchPromptFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(gameSwitchPromptFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun setAndroidAppTab(tab: AndroidAppFilterTab) {
@@ -555,11 +584,22 @@ class DualScreenCoordinator(
     }
 
     fun moveRommLoginFocus(delta: Int, itemCount: Int = _state.value.rommLoginItemCount) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = (current.rommLoginFocusIndex + delta).coerceIn(0, itemCount - 1)
-            current.copy(rommLoginFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.rommLoginFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(rommLoginFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun activateRommLogin() {
@@ -612,11 +652,22 @@ class DualScreenCoordinator(
     }
 
     fun moveRaLoginFocus(delta: Int, itemCount: Int) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = (current.raLoginFocusIndex + delta).coerceIn(0, itemCount - 1)
-            current.copy(raLoginFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.raLoginFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(raLoginFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun activateRaLogin() {
@@ -639,15 +690,22 @@ class DualScreenCoordinator(
     }
 
     fun movePageOptionsFocus(delta: Int, itemCount: Int) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = if (itemCount <= 6) {
-                (current.pageOptionsFocusIndex + delta).mod(itemCount)
-            } else {
-                (current.pageOptionsFocusIndex + delta).coerceIn(0, itemCount - 1)
-            }
-            current.copy(pageOptionsFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.pageOptionsFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(pageOptionsFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun setActiveOverlayModal(key: String?) {
@@ -823,6 +881,7 @@ class DualScreenCoordinator(
                 current.copy(
                     selectedSettingsCategory = parent,
                     selectedSettingsSubcategory = subcategory,
+                    isKidsStatsPageOpen = false,
                     focusedSettingsCategory = parent,
                     rememberedDetailIndexByCategory = updatedCatMem,
                     settingsDetailFocused = true,
@@ -887,7 +946,11 @@ class DualScreenCoordinator(
 
     fun moveFocusedSettingsCategoryGrid(deltaRow: Int, deltaCol: Int) {
         val categories = SettingsCategory.entries
-        if (categories.isEmpty()) return
+        if (categories.isEmpty()) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
+        }
+        var hitBoundary = false
         _state.update { current ->
             val cols = current.settingsCategoryGridColumns.coerceAtLeast(1)
             val idx = categories.indexOf(current.focusedSettingsCategory).coerceAtLeast(0)
@@ -925,6 +988,7 @@ class DualScreenCoordinator(
                 current.selectedSettingsCategory == null &&
                 !current.settingsDetailFocused
             ) {
+                hitBoundary = true
                 current
             } else {
                 current.copy(
@@ -940,6 +1004,7 @@ class DualScreenCoordinator(
                 )
             }
         }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun moveFocusedSettingsCategoryPage(deltaPage: Int, visibleRows: Int = 2) {
@@ -1020,11 +1085,22 @@ class DualScreenCoordinator(
     }
 
     fun moveSettingsSearchFocus(delta: Int, totalCount: Int) {
-        if (totalCount <= 0) return
-        _state.update { current ->
-            val next = (current.settingsSearchFocusIndex + delta).mod(totalCount)
-            current.copy(settingsSearchFocusIndex = next)
+        if (totalCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.settingsSearchFocusIndex.coerceIn(0, totalCount - 1)
+            val next = (cur + delta).coerceIn(0, totalCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(settingsSearchFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun jumpToSettingsSearchSubcategory(subcategory: SettingsSubcategory) {
@@ -1192,13 +1268,18 @@ class DualScreenCoordinator(
     }
 
     fun moveSettingsDetailFocus(delta: Int) {
+        var hitBoundary = false
         _state.update { current ->
             val count = current.settingsDetailItemCount
-            if (count <= 0) return@update current
-            val next = if (count <= 5) {
-                (current.focusedSettingsItemIndex + delta).mod(count)
-            } else {
-                (current.focusedSettingsItemIndex + delta).coerceIn(0, count - 1)
+            if (count <= 0) {
+                hitBoundary = true
+                return@update current
+            }
+            val cur = current.focusedSettingsItemIndex.coerceIn(0, count - 1)
+            val next = (cur + delta).coerceIn(0, count - 1)
+            if (next == cur) {
+                hitBoundary = true
+                return@update current
             }
             val sub = current.selectedSettingsSubcategory
             val cat = current.selectedSettingsCategory ?: current.focusedSettingsCategory
@@ -1218,6 +1299,7 @@ class DualScreenCoordinator(
                 rememberedDetailIndexBySubcategory = updatedSubMem
             )
         }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun focusSettingsDetailItem(index: Int) {
@@ -1266,9 +1348,13 @@ class DualScreenCoordinator(
     }
 
     fun moveSettingsGridFocus(deltaRow: Int, deltaCol: Int, columns: Int = 3) {
+        var hitBoundary = false
         _state.update { current ->
             val count = current.settingsDetailItemCount
-            if (count <= 0) return@update current
+            if (count <= 0) {
+                hitBoundary = true
+                return@update current
+            }
             val positions = current.settingsGridPositions
             val currentIdx = current.focusedSettingsItemIndex.coerceIn(0, count - 1)
             val nextIdx: Int
@@ -1338,7 +1424,10 @@ class DualScreenCoordinator(
                 }
             }
 
-            if (nextIdx == current.focusedSettingsItemIndex) return@update current
+            if (nextIdx == current.focusedSettingsItemIndex) {
+                hitBoundary = true
+                return@update current
+            }
 
             val sub = current.selectedSettingsSubcategory
             val cat = current.selectedSettingsCategory ?: current.focusedSettingsCategory
@@ -1359,6 +1448,7 @@ class DualScreenCoordinator(
                 rememberedDetailIndexBySubcategory = updatedSubMem
             )
         }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun activateFocusedSettingsItem() {
@@ -1416,6 +1506,10 @@ class DualScreenCoordinator(
             return true
         }
         return when {
+            current.isKidsStatsPageOpen -> {
+                closeKidsStatsPage()
+                true
+            }
             current.selectedSettingsSubcategory != null -> {
                 _state.update {
                     val savedSub = it.selectedSettingsSubcategory!!
@@ -1514,11 +1608,22 @@ class DualScreenCoordinator(
     }
 
     fun moveCompletedDownloadDeleteFocus(delta: Int, itemCount: Int = 3) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = (current.pendingCompletedDownloadDeleteFocusIndex + delta).mod(itemCount)
-            current.copy(pendingCompletedDownloadDeleteFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.pendingCompletedDownloadDeleteFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(pendingCompletedDownloadDeleteFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun setScreenModeTransitionTarget(mode: com.infinityfe.app.data.prefs.ScreenMode?) {
@@ -1846,11 +1951,22 @@ class DualScreenCoordinator(
     }
 
     fun moveAppDrawerActionMenuFocus(delta: Int, itemCount: Int) {
-        if (itemCount <= 0) return
-        _state.update { current ->
-            val next = (current.appDrawerActionMenuFocusIndex + delta).mod(itemCount)
-            current.copy(appDrawerActionMenuFocusIndex = next)
+        if (itemCount <= 0) {
+            com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+            return
         }
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.appDrawerActionMenuFocusIndex.coerceIn(0, itemCount - 1)
+            val next = (cur + delta).coerceIn(0, itemCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(appDrawerActionMenuFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     /**
@@ -1965,7 +2081,7 @@ class DualScreenCoordinator(
     }
 
     fun setWizardStep(step: Int) {
-        val clamped = step.coerceIn(1, 7)
+        val clamped = step.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
         _state.update { current ->
             current.copy(
                 activeTextEditId = null,
@@ -2013,6 +2129,7 @@ class DualScreenCoordinator(
     }
 
     fun moveWizardGridFocus(deltaRow: Int, deltaCol: Int) {
+        var hitBoundary = false
         _state.update { current ->
             val wiz = current.setupWizard
             val count = wiz.itemCount.coerceAtLeast(1)
@@ -2061,9 +2178,14 @@ class DualScreenCoordinator(
                 }
                 (currentIdx + step).coerceIn(0, count - 1)
             }
-            if (nextIdx == currentIdx) current
-            else current.copy(setupWizard = wiz.copy(focusedIndex = nextIdx))
+            if (nextIdx == currentIdx) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(setupWizard = wiz.copy(focusedIndex = nextIdx))
+            }
         }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun activateWizardFocusedItem() {
@@ -2071,6 +2193,17 @@ class DualScreenCoordinator(
             current.copy(
                 setupWizard = current.setupWizard.copy(
                     activateNonce = current.setupWizard.activateNonce + 1
+                )
+            )
+        }
+    }
+
+    fun stepWizardFocusedItem(delta: Int) {
+        _state.update { current ->
+            current.copy(
+                setupWizard = current.setupWizard.copy(
+                    stepNonce = current.setupWizard.stepNonce + 1,
+                    stepDelta = delta
                 )
             )
         }
@@ -2088,8 +2221,20 @@ class DualScreenCoordinator(
         }
     }
 
+    fun setWizardEsdeFolderTarget(target: EsdeFolderTarget) {
+        _state.update {
+            val wiz = it.setupWizard
+            it.copy(
+                setupWizard = wiz.copy(
+                    esdeFolderTarget = target,
+                    editedSteps = wiz.editedSteps + 4
+                )
+            )
+        }
+    }
+
     fun markWizardStepEdited(step: Int) {
-        val clamped = step.coerceIn(1, 7)
+        val clamped = step.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
         _state.update { current ->
             if (clamped in current.setupWizard.editedSteps) {
                 current
@@ -2281,6 +2426,67 @@ class DualScreenCoordinator(
         return outcome
     }
 
+    fun openKidsStatsPage(initialTab: Int = 0) {
+        val clamped = initialTab.coerceIn(0, com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES)
+        _state.update { current ->
+            current.copy(
+                isKidsStatsPageOpen = true,
+                selectedKidsStatsTab = clamped,
+                focusedSettingsItemIndex = 0,
+                focusedSettingsItemMeta = null,
+                settingsGridPositions = null,
+                activeTextEditId = null
+            )
+        }
+    }
+
+    fun closeKidsStatsPage() {
+        _state.update { current ->
+            if (!current.isKidsStatsPageOpen) current
+            else current.copy(
+                isKidsStatsPageOpen = false,
+                focusedSettingsItemIndex = 0,
+                focusedSettingsItemMeta = null,
+                settingsGridPositions = null,
+                activeTextEditId = null
+            )
+        }
+    }
+
+    fun selectKidsStatsTab(tabIndex: Int) {
+        val clamped = tabIndex.coerceIn(0, com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES)
+        _state.update { current ->
+            if (current.selectedKidsStatsTab == clamped) current
+            else current.copy(
+                selectedKidsStatsTab = clamped,
+                focusedSettingsItemIndex = 0,
+                settingsGridPositions = null
+            )
+        }
+    }
+
+    fun stepKidsStatsTabClamped(delta: Int): com.infinityfe.app.ui.input.ClampedStepOutcome {
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        _state.update { current ->
+            val step = com.infinityfe.app.ui.input.stepClampedIndex(
+                currentIndex = current.selectedKidsStatsTab,
+                itemCount = com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES + 1,
+                delta = delta
+            )
+            outcome = step.outcome
+            if (step.didMove) {
+                current.copy(
+                    selectedKidsStatsTab = step.nextIndex,
+                    focusedSettingsItemIndex = 0,
+                    settingsGridPositions = null
+                )
+            } else {
+                current
+            }
+        }
+        return outcome
+    }
+
     fun setChildAllowlistInitialProfileIndex(profileIndex: Int) {
         val clamped = profileIndex.coerceIn(0, com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES - 1)
         _state.update { current ->
@@ -2353,10 +2559,18 @@ class DualScreenCoordinator(
 
     fun movePreLaunchPromptFocus(delta: Int, itemCount: Int) {
         val safeCount = itemCount.coerceAtLeast(1)
+        var hitBoundary = false
         _state.update { current ->
-            val next = (current.preLaunchPromptFocusIndex + delta).coerceIn(0, safeCount - 1)
-            current.copy(preLaunchPromptFocusIndex = next)
+            val cur = current.preLaunchPromptFocusIndex.coerceIn(0, safeCount - 1)
+            val next = (cur + delta).coerceIn(0, safeCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(preLaunchPromptFocusIndex = next)
+            }
         }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
     fun setLaunchCommandInspection(inspection: com.infinityfe.app.emulator.LaunchCommandInspection?) {

@@ -36,7 +36,7 @@ enum class AmbientMusicScene {
     companion object {
         val HOME_MENU: AmbientMusicScene = HOME_BROWSING
 
-        fun forWizardStep(step: Int): AmbientMusicScene = when (step.coerceIn(1, 7)) {
+        fun forWizardStep(step: Int): AmbientMusicScene = when (step.coerceIn(1, 8)) {
             1 -> WIZARD_STEP_1
             2 -> WIZARD_STEP_2
             3 -> WIZARD_STEP_3

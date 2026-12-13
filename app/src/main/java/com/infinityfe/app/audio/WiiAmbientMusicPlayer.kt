@@ -204,7 +204,7 @@ class WiiAmbientMusicPlayer {
             this.musicVolume = clampedVol
             this.homeMusicEnabled = homeMusicEnabled
             this.softenHomeForOverlayOrSettings = softenHomeForOverlayOrSettings
-            this.wizardStep = currentWizardStep.coerceIn(1, 7)
+            this.wizardStep = currentWizardStep.coerceIn(1, 8)
             this.appForeground = appInForeground && !externalGameRunning
 
             dsp.setMasterVolume(clampedVol)
@@ -227,10 +227,14 @@ class WiiAmbientMusicPlayer {
                 dsp.setScene(AmbientMusicScene.SILENT)
             } else if (nowInWizard) {
                 usingPreRenderedStream = false
-                if (clampedVol > 0.005f) {
-                    hasEverPlayedWizardInSession = true
+                if (!homeMusicEnabled) {
+                    dsp.setScene(AmbientMusicScene.SILENT)
+                } else {
+                    if (clampedVol > 0.005f) {
+                        hasEverPlayedWizardInSession = true
+                    }
+                    dsp.setScene(AmbientMusicScene.forWizardStep(this.wizardStep))
                 }
-                dsp.setScene(AmbientMusicScene.forWizardStep(this.wizardStep))
             } else if (kidToyboxMode) {
                 hasEverPlayedWizardInSession = false
                 usingPreRenderedStream = false

@@ -11,15 +11,15 @@ import com.infinityfe.app.display.ThorDisplayMetrics
  * Shared layout constants and UI tokens across Infinity-FE.
  */
 object UiTokens {
-    /** Settings item layout constants */
-    val SettingsItemVerticalPadding: Dp = 4.dp
-    val SettingsItemHorizontalPadding: Dp = 10.dp
-    val SettingsItemMinHeight: Dp = 40.dp
-    val SettingsItemSpacing: Dp = 5.dp
-    val SettingsListHorizontalPadding: Dp = 14.dp
-    val SettingsListVerticalPadding: Dp = 6.dp
-    val SettingsSectionHeaderTopPadding: Dp = 3.dp
-    val SettingsSectionHeaderBottomPadding: Dp = 1.dp
+    /** Settings item layout constants (enlarged for effortless console legibility) */
+    val SettingsItemVerticalPadding: Dp = 9.dp
+    val SettingsItemHorizontalPadding: Dp = 14.dp
+    val SettingsItemMinHeight: Dp = 54.dp
+    val SettingsItemSpacing: Dp = 8.dp
+    val SettingsListHorizontalPadding: Dp = 16.dp
+    val SettingsListVerticalPadding: Dp = 8.dp
+    val SettingsSectionHeaderTopPadding: Dp = 12.dp
+    val SettingsSectionHeaderBottomPadding: Dp = 4.dp
 
     /** Unified 3x2 Settings Category & Subcategory 2D Grid layout tokens */
     const val SettingsGridColumns: Int = 3
@@ -50,13 +50,13 @@ object UiTokens {
     }
 
     fun settingsCategoryLabelFontSize(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 11.5.sp else 13.sp
+        if (metrics.isCompactDisplay) 13.5.sp else 15.5.sp
 
     fun settingsCategoryLabelMinFontSize(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 9.sp else 10.5.sp
+        if (metrics.isCompactDisplay) 10.5.sp else 12.sp
 
     fun settingsCategoryLabelLineHeight(metrics: ThorDisplayMetrics): TextUnit =
-        if (metrics.isCompactDisplay) 13.5.sp else 15.5.sp
+        if (metrics.isCompactDisplay) 16.sp else 18.5.sp
 
     /** Startup Setup Wizard responsive spacing, padding & wrapping card tokens */
     fun wizardTopBarVerticalPadding(compact: Boolean): Dp =
@@ -131,18 +131,18 @@ object UiTokens {
     const val CarouselTiltAmplitudeDeg: Float = 3.2f
     const val CarouselTiltDurationMs: Int = 3600
 
-    /** Secondary bottom dock layout & slot bounds (fixed bar width across 2–6 slots) */
+    /** Secondary bottom dock layout & slot bounds (flush edge-to-end compact bar across 2–6 slots) */
     const val MIN_DOCK_SLOTS: Int = 2
     const val MAX_DOCK_SLOTS: Int = 6
     const val DEFAULT_DOCK_SLOTS: Int = 5
-    val BottomDockMaxWidth: Dp = 444.dp
-    val BottomDockHeight: Dp = 68.dp
-    val BottomDockHorizontalPadding: Dp = 12.dp
-    val BottomDockVerticalPadding: Dp = 8.dp
-    val BottomDockIconSize: Dp = 50.dp
-    val BottomDockIconSizeCompact: Dp = 48.dp
-    val BottomDockInnerIconSize: Dp = 34.dp
-    val BottomDockInnerIconSizeCompact: Dp = 32.dp
+    val BottomDockMaxWidth: Dp = 9999.dp
+    val BottomDockHeight: Dp = 54.dp
+    val BottomDockHorizontalPadding: Dp = 10.dp
+    val BottomDockVerticalPadding: Dp = 4.dp
+    val BottomDockIconSize: Dp = 42.dp
+    val BottomDockIconSizeCompact: Dp = 40.dp
+    val BottomDockInnerIconSize: Dp = 28.dp
+    val BottomDockInnerIconSizeCompact: Dp = 26.dp
 
     /** Touch target accessibility bounds */
     val TouchTargetMinSize: Dp = 48.dp

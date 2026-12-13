@@ -80,10 +80,23 @@ fun shouldRelocateMainToPrimaryDisplay(
 fun shouldSecondaryActivityFinish(
     isHydrated: Boolean,
     isDualScreenActive: Boolean,
-    hasDualDisplays: Boolean
+    hasDualDisplays: Boolean,
+    screenModeTransitionTarget: com.infinityfe.app.data.prefs.ScreenMode? = null
 ): Boolean {
     if (!isHydrated) return false
+    if (screenModeTransitionTarget == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL && hasDualDisplays) {
+        return false
+    }
     return !isDualScreenActive || !hasDualDisplays
+}
+
+fun shouldThrottleSecondaryAutoLaunch(
+    nowElapsedMs: Long,
+    lastLaunchElapsedMs: Long,
+    minCooldownMs: Long = 1_200L
+): Boolean {
+    if (lastLaunchElapsedMs <= 0L || nowElapsedMs <= 0L) return false
+    return (nowElapsedMs - lastLaunchElapsedMs) < minCooldownMs
 }
 
 fun shouldSecondaryOwnTextEdit(

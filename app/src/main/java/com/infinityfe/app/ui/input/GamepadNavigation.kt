@@ -1,5 +1,10 @@
 package com.infinityfe.app.ui.input
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -9,6 +14,7 @@ import android.view.View
 import androidx.compose.ui.graphics.Color
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.DEFAULT_HAPTIC_VIBRATION_STRENGTH
 import com.infinityfe.app.display.DualScreenCoordinator
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
@@ -1021,7 +1027,12 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        if (coord.isKidsStatsPageOpen) {
+                            if (coordinator.stepKidsStatsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
@@ -1034,7 +1045,12 @@ fun handleSettingsGamepadAction(
                         }
                     }
                     GamepadAction.NEXT_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        if (coord.isKidsStatsPageOpen) {
+                            if (coordinator.stepKidsStatsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
@@ -1079,7 +1095,12 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.PREV_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        if (coord.isKidsStatsPageOpen) {
+                            if (coordinator.stepKidsStatsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
@@ -1092,7 +1113,12 @@ fun handleSettingsGamepadAction(
                         }
                     }
                     GamepadAction.NEXT_PLATFORM -> {
-                        if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        if (coord.isKidsStatsPageOpen) {
+                            if (coordinator.stepKidsStatsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
+                                ControllerFeedback.markBoundaryBump()
+                            }
+                            true
+                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
@@ -1774,7 +1800,9 @@ class ControllerFavoriteHoldTracker(
 
 object ControllerFeedback {
     private const val STEP_FEEDBACK_MIN_INTERVAL_MS = 46L
+    private const val BOUNDARY_BUMP_MIN_INTERVAL_MS = 115L
     private var lastStepFeedbackMs = 0L
+    private var lastBoundaryBumpMs = 0L
 
     @Volatile
     private var pendingBoundaryBump: Boolean = false
@@ -1789,13 +1817,77 @@ object ControllerFeedback {
         return wasPending
     }
 
+    private fun resolveVibrator(context: Context): Vibrator? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vm?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }.getOrNull()
+
+    private fun performScaledHaptic(
+        view: View?,
+        durationMs: Long,
+        strength: Float,
+        fallbackConstant: Int
+    ) {
+        if (view == null) return
+        val clamped = strength.coerceIn(0f, 1f)
+        if (clamped <= 0.01f) return
+        val vibrated = runCatching {
+            val vibrator = resolveVibrator(view.context)
+            if (vibrator != null && vibrator.hasVibrator() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val amplitude = if (vibrator.hasAmplitudeControl()) {
+                    (clamped * 255f).toInt().coerceIn(18, 255)
+                } else {
+                    VibrationEffect.DEFAULT_AMPLITUDE
+                }
+                vibrator.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (!vibrated) {
+            runCatching { view.performHapticFeedback(fallbackConstant) }
+        }
+    }
+
+    fun dispatchHapticTestBuzz(
+        view: View?,
+        strength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH
+    ) {
+        val clamped = strength.coerceIn(0f, 1f)
+        if (clamped <= 0.01f) return
+        val duration = (14L + (clamped * 18f).toLong()).coerceIn(14L, 34L)
+        performScaledHaptic(
+            view = view,
+            durationMs = duration,
+            strength = clamped,
+            fallbackConstant = HapticFeedbackConstants.CONTEXT_CLICK
+        )
+    }
+
     fun dispatchBoundaryBump(
         view: View?,
         hapticsEnabled: Boolean = true,
-        audioTickEnabled: Boolean = true
+        audioTickEnabled: Boolean = true,
+        hapticStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH
     ) {
-        if (hapticsEnabled && view != null) {
-            runCatching { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+        val nowMs = System.nanoTime() / 1_000_000L
+        if ((nowMs - lastBoundaryBumpMs) in 0L until BOUNDARY_BUMP_MIN_INTERVAL_MS) {
+            return
+        }
+        lastBoundaryBumpMs = nowMs
+        if (hapticsEnabled && hapticStrength > 0.01f) {
+            performScaledHaptic(
+                view = view,
+                durationMs = 24L,
+                strength = (hapticStrength * 0.85f).coerceIn(0.15f, 1f),
+                fallbackConstant = HapticFeedbackConstants.CLOCK_TICK
+            )
         }
         if (audioTickEnabled) {
             com.infinityfe.app.audio.InfinityAudioBridge.playUiSound(
@@ -1808,13 +1900,15 @@ object ControllerFeedback {
         view: View?,
         action: GamepadAction,
         hapticsEnabled: Boolean,
-        audioTickEnabled: Boolean = true
+        audioTickEnabled: Boolean = true,
+        hapticStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH
     ) {
         if (consumeBoundaryBump()) {
             dispatchBoundaryBump(
                 view = view,
                 hapticsEnabled = hapticsEnabled,
-                audioTickEnabled = audioTickEnabled
+                audioTickEnabled = audioTickEnabled,
+                hapticStrength = hapticStrength
             )
             return
         }
@@ -1826,17 +1920,21 @@ object ControllerFeedback {
             }
             lastStepFeedbackMs = nowMs
         }
-        if (hapticsEnabled && view != null) {
-            val constant = when (action) {
-                GamepadAction.CONFIRM,
-                GamepadAction.BACK,
-                GamepadAction.FAVORITE,
-                GamepadAction.SEARCH,
-                GamepadAction.CYCLE_SORT,
-                GamepadAction.SWAP_SCREENS -> HapticFeedbackConstants.CONTEXT_CLICK
-                else -> HapticFeedbackConstants.CLOCK_TICK
-            }
-            runCatching { view.performHapticFeedback(constant) }
+        if (hapticsEnabled && hapticStrength > 0.01f && view != null) {
+            val isConfirmLike = action == GamepadAction.CONFIRM ||
+                action == GamepadAction.BACK ||
+                action == GamepadAction.FAVORITE ||
+                action == GamepadAction.SEARCH ||
+                action == GamepadAction.CYCLE_SORT ||
+                action == GamepadAction.SWAP_SCREENS
+            val constant = if (isConfirmLike) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK
+            val duration = if (isConfirmLike) 18L else 11L
+            performScaledHaptic(
+                view = view,
+                durationMs = duration,
+                strength = if (isConfirmLike) hapticStrength else hapticStrength * 0.72f,
+                fallbackConstant = constant
+            )
         }
         if (audioTickEnabled) {
             com.infinityfe.app.audio.InfinityAudioBridge.playGamepadAction(action)

@@ -346,18 +346,20 @@ fun LocalLibraryHeaderBar(
             )
             .testTag("local_library_header_bar")
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
                     horizontal = horizontalPadding,
                     vertical = UiTokens.LibrarySubHeaderVerticalPadding
-                )
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Left: Back button (touch) + Console name + count badge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing),
-                modifier = Modifier.align(Alignment.CenterStart)
+                horizontalArrangement = Arrangement.spacedBy(UiTokens.TopHeaderSlotSpacing)
             ) {
                 if (!isAtRoot && !isControllerMode) {
                     ConsoleOsActionButton(
@@ -396,7 +398,7 @@ fun LocalLibraryHeaderBar(
                         )
                     }
 
-                    if (!subtitle.isNullOrBlank()) {
+                    if (!subtitle.isNullOrBlank() && !isSearchOpen) {
                         InfinityPillBadge(
                             text = subtitle,
                             accent = accentColor,
@@ -406,46 +408,59 @@ fun LocalLibraryHeaderBar(
                 }
             }
 
-            if (filterContent != null && !isSearchOpen) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = if (showInlineTitle) 96.dp else 72.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+            // Middle: Inline Search bar when [Y] pressed (fits cleanly between console title & shortcuts), else optional filter pills
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSearchOpen) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 460.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ControllerSearchBar(
+                            fieldId = searchFieldId,
+                            query = searchQuery,
+                            onQueryChange = onSearchQueryChange,
+                            placeholder = searchPlaceholder,
+                            activeTextEditId = activeTextEditId,
+                            onBeginEdit = onBeginTextEdit,
+                            onEndEdit = onEndTextEdit,
+                            isFocused = isControllerMode,
+                            buttonGlyphStyle = buttonGlyphStyle,
+                            onTouchInput = onTouchInput,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (searchQuery.isNotBlank()) {
+                            ConsoleOsActionButton(
+                                label = "Clear",
+                                onClick = {
+                                    onTouchInput()
+                                    onSearchQueryChange("")
+                                },
+                                accent = accentColor,
+                                primary = false,
+                                compact = true,
+                                leadingIcon = Icons.Rounded.Close,
+                                modifier = Modifier.testTag("library_search_close_button")
+                            )
+                        }
+                    }
+                } else if (filterContent != null) {
                     filterContent()
                 }
             }
 
-            // Far-Right: Status Filter -> A-Z [R3] -> Surprise Me -> View-Switch [X] -> Sort [L3] -> Search [Y]
+            // Far-Right: A-Z [R3] -> Surprise Me -> View-Switch [X] -> Sort [L3] -> Search [Y] (Status button removed)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.CenterEnd)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (onCycleCompletionFilter != null) {
-                    val filterActive = !activeCompletionFilterLabel.isNullOrBlank()
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (filterActive) accentColor.copy(alpha = 0.22f) else InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, if (filterActive) accentColor else InfinityColors.HairlineBorder),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable {
-                                onTouchInput()
-                                onCycleCompletionFilter()
-                            }
-                            .testTag("header_completion_filter_trigger")
-                    ) {
-                        Text(
-                            text = activeCompletionFilterLabel ?: "Status",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (filterActive) accentColor else InfinityColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                        )
-                    }
-                }
                 if (onOpenAzQuickJump != null) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -522,53 +537,6 @@ fun LocalLibraryHeaderBar(
                         if (isSearchOpen) onCloseSearch() else onOpenSearch()
                     }
                 )
-            }
-        }
-
-        // Expandable centered mockup Search pill when clicked or [Y] pressed
-        AnimatedVisibility(
-            visible = isSearchOpen,
-            enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(tween(110)),
-            exit = shrinkVertically(animationSpec = tween(90)) + fadeOut(tween(90))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = horizontalPadding, vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ControllerSearchBar(
-                        fieldId = searchFieldId,
-                        query = searchQuery,
-                        onQueryChange = onSearchQueryChange,
-                        placeholder = searchPlaceholder,
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        onTouchInput = onTouchInput,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ConsoleOsActionButton(
-                        label = if (searchQuery.isNotBlank()) "Clear" else "Close",
-                        onClick = {
-                            onTouchInput()
-                            if (searchQuery.isNotBlank()) onSearchQueryChange("")
-                            onCloseSearch()
-                        },
-                        accent = accentColor,
-                        primary = false,
-                        compact = true,
-                        leadingIcon = Icons.Rounded.Close,
-                        modifier = Modifier.testTag("library_search_close_button")
-                    )
-                }
             }
         }
     }

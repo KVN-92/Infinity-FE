@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.viewModelScope
 import com.infinityfe.app.MainActivity
+import com.infinityfe.app.data.backup.KidsStatsExcelExporter
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.findMultiDiscSiblings
 import com.infinityfe.app.data.prefs.ChildProfileConfig
@@ -1513,6 +1514,54 @@ fun InfinityViewModel.selectChildSettingsTab(index: Int) {
 fun InfinityViewModel.stepChildSettingsTabClamped(delta: Int): Boolean {
     return coordinator.stepSelectedChildSettingsTabClamped(delta) ==
         com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED
+}
+
+fun InfinityViewModel.openKidsStatsPage(initialTab: Int = 0) {
+    coordinator.openKidsStatsPage(initialTab)
+}
+
+fun InfinityViewModel.closeKidsStatsPage() {
+    coordinator.closeKidsStatsPage()
+}
+
+fun InfinityViewModel.selectKidsStatsTab(tabIndex: Int) {
+    coordinator.selectKidsStatsTab(tabIndex)
+}
+
+fun InfinityViewModel.stepKidsStatsTabClamped(delta: Int): Boolean {
+    return coordinator.stepKidsStatsTabClamped(delta) ==
+        com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED
+}
+
+fun InfinityViewModel.exportKidsStatsExcelToUri(uri: Uri) {
+    val snapshot = uiState.value
+    coordinator.postStatus("Exporting Kids Stats to Excel (.xlsx)...")
+    viewModelScope.launch {
+        val result = withContext(Dispatchers.IO) {
+            val out = container.appContext.contentResolver.openOutputStream(uri)
+                ?: return@withContext Result.failure(IllegalStateException("Unable to open output spreadsheet"))
+            out.use { stream ->
+                KidsStatsExcelExporter.exportToXlsx(
+                    outputStream = stream,
+                    profiles = snapshot.settings.childProfiles,
+                    ledger = snapshot.childActivityLedger,
+                    allowlistSummaries = snapshot.childAllowlistSummaries
+                )
+            }
+        }
+        result.fold(
+            onSuccess = { summary ->
+                coordinator.postStatus(
+                    "Exported Kids Stats Excel (${summary.sheetCount} tabs, ${summary.totalRowCount} rows)"
+                )
+            },
+            onFailure = { err ->
+                coordinator.postStatus(
+                    "Excel export failed: ${err.localizedMessage ?: "unknown error"}"
+                )
+            }
+        )
+    }
 }
 
 fun InfinityViewModel.openChildBatchAllowlistModal(

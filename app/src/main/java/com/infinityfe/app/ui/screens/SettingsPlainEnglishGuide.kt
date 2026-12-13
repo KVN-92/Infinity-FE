@@ -35,14 +35,13 @@ fun plainEnglishGuideFor(
             ?: friendlyWhyItHelpsForSubcategory(subcategory)
             ?: friendlyWhyItHelpsForCategory(category)
 
-        val tip = focusedMeta.hint ?: when {
-            isEditingText -> "Type with the keyboard, then press Done or ${glyphs.back} to close."
-            focusedMeta.opensSubpage -> "Press ${glyphs.confirm} to open this settings menu."
-            focusedMeta.kind == SettingsControlKind.TEXT_FIELD -> "Press ${glyphs.confirm} to open the keyboard and edit."
-            focusedMeta.kind == SettingsControlKind.STEPPER -> "Use Left / Right on the D-pad or ${glyphs.confirm} to switch choices."
-            focusedMeta.kind == SettingsControlKind.TOGGLE -> "Press ${glyphs.confirm} to switch this option on or off."
-            focusedMeta.kind == SettingsControlKind.ACTION -> "Press ${glyphs.confirm} to run this right away."
-            else -> null
+        val customHint = focusedMeta.hint?.takeUnless { isGenericButtonEchoTip(it) }
+        val tip = when {
+            isEditingText -> "Your handheld keyboard is active — confirm when finished to save immediately."
+            customHint != null -> customHint
+            else -> friendlyTipForSettingKey(focusedMeta.key)
+                ?: friendlyTipForSubcategory(subcategory)
+                ?: friendlyTipForCategory(category)
         }
 
         return PlainEnglishGuide(
@@ -54,16 +53,11 @@ fun plainEnglishGuideFor(
     }
 
     if (subcategory != null) {
-        val filterTip = if (subcategory.supportsScopeJump) {
-            " Use ${glyphs.leftBumper}/${glyphs.rightBumper} to switch filter tabs."
-        } else {
-            ""
-        }
         return PlainEnglishGuide(
             headline = subcategory.label,
             explanation = friendlyExplanationForSubcategory(subcategory) ?: subcategory.description,
             whyItHelps = friendlyWhyItHelpsForSubcategory(subcategory),
-            tip = "Press ${glyphs.confirm} to adjust settings, or ${glyphs.back} to go back.$filterTip"
+            tip = friendlyTipForSubcategory(subcategory) ?: friendlyTipForCategory(category)
         )
     }
 
@@ -71,8 +65,118 @@ fun plainEnglishGuideFor(
         headline = category.label,
         explanation = friendlyExplanationForCategory(category),
         whyItHelps = friendlyWhyItHelpsForCategory(category),
-        tip = "Press ${glyphs.confirm} to open ${category.label}, or ${glyphs.search} to search."
+        tip = friendlyTipForCategory(category)
     )
+}
+
+private fun isGenericButtonEchoTip(hint: String): Boolean {
+    val lower = hint.trim().lowercase()
+    return lower.startsWith("press ") ||
+        lower.startsWith("use left / right") ||
+        lower.startsWith("tap to ")
+}
+
+fun friendlyTipForCategory(category: SettingsCategory): String = when (category) {
+    SettingsCategory.LIBRARY ->
+        "Store demanding PS2, GameCube, and Switch ROMs on internal flash and put retro 8-bit/16-bit libraries on a microSD card."
+    SettingsCategory.DISPLAY ->
+        "Enable OLED Blackout during long sessions or disable unused telemetry tiles to noticeably stretch AYN Thor battery life."
+    SettingsCategory.ACCOUNTS ->
+        "Link both ScreenScraper and SteamGridDB so wide hero banners and crisp vertical covers fill in automatically together."
+    SettingsCategory.EMULATORS ->
+        "Use Auto-Assign first, then override only the few 3D consoles where you prefer a standalone emulator over RetroArch."
+    SettingsCategory.CONTROLS ->
+        "If menus ever drift on their own, bump Stick Deadzone up by 5–10% to restore rock-solid idle stability."
+    SettingsCategory.ABOUT ->
+        "Export a config backup after finishing your emulator setup so migrating to a new SD card or reinstall takes seconds."
+}
+
+fun friendlyTipForSubcategory(subcategory: SettingsSubcategory?): String? = when (subcategory) {
+    SettingsSubcategory.STORAGE_AND_FOLDERS ->
+        "Updates, DLC, Patches, Add-ons, and Mods folders are automatically skipped on scans so modern libraries stay clutter-free."
+    SettingsSubcategory.PLATFORM_FOLDERS ->
+        "Keep standard consoles in ES-DE subfolder names (snes, gba, ps2, switch) and only set custom overrides for outliers."
+    SettingsSubcategory.LIBRARY_SCANNING ->
+        "Run Incremental Scan after copying new ROMs—it skips unchanged files and automatically prunes deleted or update/DLC entries."
+    SettingsSubcategory.BACKUP_AND_RESTORE ->
+        "Config backups never save passwords or API keys, making them completely safe to store in cloud drive folders."
+    SettingsSubcategory.DISPLAY_MODE ->
+        "Hold the top-button swap shortcut anytime during browsing to flip Top and Bottom screens without opening Settings."
+    SettingsSubcategory.IN_GAME_COMPANION ->
+        "Disable individual sensors you don't need—unselected telemetry tiles stop sysfs polling completely to save CPU cycles."
+    SettingsSubcategory.SECONDARY_BOTTOM_DOCK ->
+        "Long-press any icon on the bottom dock to enter wiggle edit mode, drag to reorder, or swipe up to open the full App Drawer."
+    SettingsSubcategory.ROMM_ACCOUNT ->
+        "Point RomM Downloads to your 2nd SD Folder if you download large disc-based collections like PS2, PSP, or GameCube."
+    SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT ->
+        "Enable Hardcore Mode inside your emulator's RetroAchievements settings to unlock golden mastered badges and leaderboard points."
+    SettingsSubcategory.ARTWORK_SCRAPERS ->
+        "ScreenScraper excels at retro box art and synopses, while SteamGridDB shines for modern Switch, PC, and wide hero banners."
+    SettingsSubcategory.ARTWORK_AND_SCRAPING ->
+        "Background scraping keeps running while you browse games—watch live progress and speed charts on the Downloads tab."
+    SettingsSubcategory.EMULATOR_AUTO_SETUP ->
+        "Keep Auto-Yield Dual-Screen on so native two-screen emulators like Azahar, Citra, and MelonDS get direct access to Display 1."
+    SettingsSubcategory.MANAGE_ALL_EMULATORS ->
+        "Standalone emulators like DuckStation, PPSSPP, Dolphin, and NetherSX2 typically allow higher internal resolution scaling."
+    SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS ->
+        "Pin your most-played native Android games so they sit at the front of the Android shelf alongside your retro consoles."
+    SettingsSubcategory.SYSTEM_PERMISSIONS ->
+        "Granting Full Folder Access plus setting Infinity as Default Home unlocks fastest scanning and instant dual-screen restore."
+    SettingsSubcategory.CONTROLLER_MAPPING ->
+        "Match your button glyph generation to your handheld's printed face buttons—Swap A/B changes feel without altering icon shapes."
+    SettingsSubcategory.ANALOG_SENSITIVITY ->
+        "A deadzone between 22% and 32% prevents accidental diagonal flicks while keeping carousel scrolling snappy."
+    SettingsSubcategory.APPEARANCE_AND_THEME ->
+        "Dynamic Box-Art Glow adapts the OLED backdrop to every game while keeping black pixels power-efficient."
+    SettingsSubcategory.CHILD_AND_GUEST_MODE ->
+        "Use Auto-Fill by Rating to quickly build a safe shelf, then manually allow or block any title—manual picks always take priority."
+    SettingsSubcategory.SETUP_WIZARD_RESET ->
+        "Re-running the 8-step Setup Wizard preserves your ROM files on disk while letting you re-pick folders, audio, and glyphs."
+    SettingsSubcategory.ABOUT_OVERVIEW ->
+        "Exported diagnostic logs automatically scrub passwords, tokens, and RomM URLs so they are safe to share when troubleshooting."
+    null -> null
+}
+
+fun friendlyTipForSettingKey(key: String): String? = when {
+    key == "lib_rom_root" ->
+        "Fast internal UFS storage makes Switch, PS2, and Wii U loading noticeably smoother than slower microSD cards."
+    key == "lib_secondary_rom_root" ->
+        "If the same game exists in both Folder 1 and Folder 2, Primary Folder 1 always wins automatically with no duplicates."
+    key == "lib_romm_download_target" ->
+        "Choose your SD folder for large RomM downloads so internal storage stays free for shaders, saves, and modern titles."
+    key == "lib_scan_incremental" ->
+        "Already-scanned Switch Update and DLC files are automatically cleaned out the next time Incremental Scan runs."
+    key == "lib_scan_full" ->
+        "Use Full Rescan after replacing ROM versions or dropping custom cover art directly into your console folders."
+    key == "disp_companion_blackout" ->
+        "Double-tap anywhere on the black bottom screen while in-game to wake your play timer, notes, and guides immediately."
+    key == "disp_companion_telemetry_master" ->
+        "CPU speed reflects the live online-core average matching the Thor dashboard, and only alerts red if temps run hot."
+    key == "disp_swap_screens" ->
+        "Handy when you want to browse your library on the lower touch screen while resting the top display."
+    key == "dock_auto_hide" ->
+        "With Auto-Hide on, your Companion guides get maximum room—swipe up from the bottom edge anytime to summon the dock."
+    key == "ctrl_haptics" || key == "ctrl_haptic_strength" ->
+        "Medium vibration (60–75%) pairs cleanly with the muted dead-end thud without rattling handheld triggers."
+    key == "ctrl_ui_sound_volume" ->
+        "UI clicks and boundary thuds stay subtly layered above background music even when music is turned down low."
+    key == "ctrl_music_volume" || key == "ctrl_home_music" ->
+        "Music automatically softens inside Settings and pauses cleanly the instant you launch any emulator or Android game."
+    key == "ctrl_deadzone" ->
+        "Hall-effect sticks feel crisp around 20–25%; older analog sticks usually feel best between 30% and 40%."
+    key == "child_handoff" ->
+        "Long-press Exit inside Kid Mode and enter your 4-digit Parent PIN to return seamlessly to your full library."
+    key == "child_view_stats" ->
+        "Inside Kids Stats you can compare all 3 profiles, inspect top played games, and export a formatted .xlsx Excel workbook."
+    key.startsWith("child_profile_limit") ->
+        "Kids receive gentle 5-minute and 1-minute countdown banners before Bedtime Star pauses play cleanly."
+    key.startsWith("child_profile_safe_vol") ->
+        "Pairs with Android's media volume stream to keep headphone listening comfortable for younger players."
+    key == "guest_mode_lock" ->
+        "Great for handing your handheld to friends—they can play anything freely without accidentally changing your setup."
+    key == "emu_auto_yield" || key == "disp_auto_yield" ->
+        "Recommended ON for AYN Thor so Nintendo DS, 3DS, and Wii U games span both physical displays natively."
+    else -> null
 }
 
 fun friendlyExplanationForCategory(category: SettingsCategory): String = when (category) {
@@ -253,7 +357,7 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key.startsWith("disp_theme_swatch") || key == "disp_accent_picker" || key.startsWith("disp_theme_preset_") ->
         "Switch between 5-Color Page Mode (each page has its own color) or lock one unified accent everywhere."
     key == "disp_reset_wizard" ->
-        "Restores starting folder paths and reopens the 7-step Setup Wizard from Step 1 after confirming."
+        "Restores starting folder paths and reopens the 8-step Setup Wizard from Step 1 after confirming."
     key == "about_crash_export" || key == "about_health_export_diag" || key == "diag_export" ->
         "Exports warnings, launch traces, and activity logs to a file with all passwords and tokens automatically scrubbed."
     key == "about_crash_clear" || key == "diag_clear" ->
@@ -398,6 +502,6 @@ fun friendlyExplanationForEmulator(title: String, subtitle: String): PlainEnglis
         headline = title,
         explanation = explanation,
         whyItHelps = whyHelps,
-        tip = "Press Confirm to assign this player, or Back to return."
+        tip = "You can switch any console back to Auto-Detect later without losing save files or custom box art."
     )
 }

@@ -25,21 +25,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,24 +78,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
 import com.infinityfe.app.data.db.PlatformWithCount
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.display.EsdeFolderTarget
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.components.InfinityBrandMark
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.InlineServiceConnectBar
 import com.infinityfe.app.ui.components.NeonGradientActionPill
+import com.infinityfe.app.ui.components.StorageHealthLevel
 import com.infinityfe.app.ui.components.StorageVolumeInfo
 import com.infinityfe.app.ui.components.readAllStorageVolumes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
@@ -101,6 +110,7 @@ import com.infinityfe.app.ui.viewmodel.InfinityViewModel
 import com.infinityfe.app.ui.viewmodel.toConnectionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 internal fun WizardStorageStep(
@@ -176,20 +186,36 @@ internal fun WizardStorageStep(
 
     val isStepEdited = 4 in wiz.editedSteps
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
+    val showTargetPicker = wiz.createConsoleSubfolders && settings.hasSecondaryRomRoot
+    val continueRowIndex = if (showTargetPicker) 4 else 3
 
     WizardStepScaffold(
         compact = compact,
-        scrollable = false,
+        scrollable = compact,
         footer = {
-            val (idxNext, focusNext) = scope.register("wiz_storage_next", row = 3, col = 0) {
+            val (idxNext, focusNext) = scope.register("wiz_storage_next", row = continueRowIndex, col = 0) {
                 viewModel.advanceWizardStep()
             }
             val ctaAccent = wizardSmartContinueAccent(isEdited = isStepEdited, stepAccent = accent)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = if (wiz.createConsoleSubfolders) {
+                        "ES-DE standard console folders will be created safely when you tap Launch"
+                    } else {
+                        "Tip: Turn on console folders below to generate ES-DE standard folders on Launch"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
+                    color = if (wiz.createConsoleSubfolders) InfinityColors.WizardTeal else InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 ConsoleFocusItem(
                     focusKey = "wiz_storage_next_btn",
                     isSelected = focusNext,
@@ -214,11 +240,25 @@ internal fun WizardStorageStep(
             }
         }
     ) {
-        // Row 0: Games Folder 1 (Primary Internal) + Optional 2nd Games Folder (SD / Extra) side-by-side
+        // Live Storage Capacity Dashboard (Internal + SD Card bars via StatFs)
+        if (storageVolumes.isNotEmpty()) {
+            WizardStorageCapacityDashboard(
+                volumes = storageVolumes.take(2),
+                compact = compact,
+                rowSpacing = rowSpacing,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wizard_storage_capacity_dashboard")
+            )
+        }
+
+        // Row 0: Games Folder 1 (Primary) + Optional 2nd Games Folder (SD / Extra) side-by-side
         Row(
-            modifier = Modifier
-                .weight(1.24f)
-                .fillMaxWidth(),
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 86.dp)
+            } else {
+                Modifier.weight(1.16f).fillMaxWidth()
+            },
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -280,24 +320,30 @@ internal fun WizardStorageStep(
             onInternal = { callbacks.onPickMediaRootForVolume(internalUri) },
             onSdCard = { callbacks.onPickMediaRootForVolume(sdUri) },
             onResetDefault = { viewModel.resetWizardStoragePath(isRom = false) },
-            modifier = Modifier
-                .weight(1.10f)
-                .fillMaxWidth()
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 82.dp)
+            } else {
+                Modifier.weight(1.0f).fillMaxWidth()
+            }
         )
 
-        // Row 2: Auto-create console subfolders toggle
+        // Row 2: ES-DE Standard Console Subfolders toggle (OFF by default)
         val (idxSubfolders, focusSubfolders) = scope.register("wiz_subfolders", row = 2, col = 0) {
             viewModel.setWizardCreateConsoleSubfolders(!wiz.createConsoleSubfolders)
         }
         WizardCompactToggleCard(
             focusKey = "wiz_subfolders_toggle",
-            title = "Make a Folder for Each Console",
-            subtitle = "Sets up folders like snes, gba, psx, nds, n3ds, psp automatically",
+            title = "Make Folders for Each Console (ES-DE Standard)",
+            subtitle = if (wiz.createConsoleSubfolders) {
+                "Will safely create all ES-DE console folders (snes, gba, gc, ps2, switch, psp & more) at Launch"
+            } else {
+                "Off by default — turn on to auto-create standard ES-DE folders without overwriting existing files"
+            },
             icon = Icons.Rounded.CreateNewFolder,
             checked = wiz.createConsoleSubfolders,
             isFocused = focusSubfolders,
             isControllerMode = scope.isControllerMode,
-            accent = accent,
+            accent = InfinityColors.WizardTeal,
             compact = compact,
             onFocused = { scope.onSelectIndex(idxSubfolders) },
             onToggle = {
@@ -305,10 +351,208 @@ internal fun WizardStorageStep(
                 scope.onSelectIndex(idxSubfolders)
                 viewModel.setWizardCreateConsoleSubfolders(!wiz.createConsoleSubfolders)
             },
-            modifier = Modifier
-                .weight(0.74f)
-                .fillMaxWidth()
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).testTag("wizard_create_esde_folders_toggle")
+            } else {
+                Modifier.weight(0.72f).fillMaxWidth().testTag("wizard_create_esde_folders_toggle")
+            }
         )
+
+        // Row 3 (conditional): 3-way target selector when ES-DE folder creation is ON and 2nd Games Folder is set
+        if (showTargetPicker) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wizard_esde_target_selector"),
+                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                InfinityPillBadge(
+                    text = "CREATE ES-DE FOLDERS IN",
+                    accent = InfinityColors.WizardTeal,
+                    compact = true
+                )
+                EsdeFolderTarget.entries.forEachIndexed { colIdx, target ->
+                    val isSelected = wiz.esdeFolderTarget == target
+                    val (iTarget, fTarget) = scope.register("wiz_esde_target_${target.name}", row = 3, col = colIdx) {
+                        viewModel.setWizardEsdeFolderTarget(target)
+                    }
+                    ConsoleFocusItem(
+                        focusKey = "wiz_esde_target_btn_${target.name}",
+                        isSelected = fTarget,
+                        isControllerMode = scope.isControllerMode,
+                        accent = if (isSelected) InfinityColors.WizardTeal else InfinityColors.TextMuted,
+                        shape = RoundedCornerShape(10.dp),
+                        focusedScale = 1.03f,
+                        containerColor = if (isSelected) {
+                            InfinityColors.semanticGlassTop(InfinityColors.WizardTeal, 0.28f)
+                        } else {
+                            InfinityColors.GlassSurfaceTop
+                        },
+                        containerBottomColor = if (isSelected) {
+                            InfinityColors.semanticGlassBottom(InfinityColors.WizardTeal, strength = 0.16f)
+                        } else {
+                            InfinityColors.GlassSurfaceBottom
+                        },
+                        restingBorderColor = if (isSelected) InfinityColors.WizardTeal.copy(alpha = 0.78f) else InfinityColors.HairlineBorder,
+                        bringIntoViewOnFocus = compact,
+                        onFocused = { scope.onSelectIndex(iTarget) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("wizard_esde_target_${target.name.lowercase(Locale.US)}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusProperties { canFocus = false }
+                                .clickable {
+                                    viewModel.onTouchInput()
+                                    scope.onSelectIndex(iTarget)
+                                    viewModel.setWizardEsdeFolderTarget(target)
+                                }
+                                .padding(horizontal = 8.dp, vertical = if (compact) 6.dp else 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = InfinityColors.WizardTeal,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(
+                                text = target.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = if (compact) 10.sp else 11.sp
+                                ),
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WizardStorageCapacityDashboard(
+    volumes: List<StorageVolumeInfo>,
+    compact: Boolean,
+    rowSpacing: Dp,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        volumes.forEach { vol ->
+            val barAccent = when (vol.healthLevel) {
+                StorageHealthLevel.CRITICAL -> InfinityColors.Danger
+                StorageHealthLevel.WARNING -> InfinityColors.Warning
+                StorageHealthLevel.NORMAL -> if (vol.isRemovable) InfinityColors.NeonCyan else InfinityColors.WizardTeal
+            }
+            val freeGb = formatWizardGigabytes(vol.freeBytes)
+            val totalGb = formatWizardGigabytes(vol.totalBytes)
+            InfinityCard(
+                isHighlighted = vol.isRomRoot,
+                accent = barAccent,
+                cornerRadius = 12.dp,
+                containerColor = InfinityColors.semanticGlassTop(barAccent, 0.14f),
+                containerBottomColor = InfinityColors.semanticGlassBottom(barAccent, strength = 0.08f),
+                restingBorderColor = barAccent.copy(alpha = if (vol.isRomRoot) 0.56f else 0.30f),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = if (compact) 5.dp else 7.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (vol.isRemovable) Icons.Rounded.SdStorage else Icons.Rounded.Storage,
+                                contentDescription = null,
+                                tint = barAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = vol.label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = if (compact) 10.5.sp else 11.5.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (vol.isRomRoot) {
+                                InfinityPillBadge(
+                                    text = "GAMES",
+                                    accent = barAccent,
+                                    filled = false,
+                                    compact = true
+                                )
+                            }
+                        }
+                        Text(
+                            text = "$freeGb free / $totalGb",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontSize = if (compact) 9.5.sp else 10.5.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                    // Sleek segmented capacity bar
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(InfinityColors.ObsidianElevated)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(vol.usedFraction.coerceIn(0.02f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(barAccent.copy(alpha = 0.72f), barAccent)
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatWizardGigabytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 GB"
+    val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+    return if (gb >= 100.0) {
+        String.format(Locale.US, "%.0f GB", gb)
+    } else {
+        String.format(Locale.US, "%.1f GB", gb)
     }
 }
 
@@ -734,26 +978,27 @@ internal fun WizardEmulatorsStep(
                     horizontalArrangement = Arrangement.spacedBy(if (compactWidth) 6.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val (iScan, fScan) = scope.register("wiz_emu_rescan", row = bottomRowIndex, col = 0) {
-                        viewModel.triggerLibraryScan()
+                    val (iAutoAssign, fAutoAssign) = scope.register("wiz_emu_auto_assign", row = bottomRowIndex, col = 0) {
+                        viewModel.markWizardStepEdited(5)
                         viewModel.autoDetectAndAssignEmulators()
                     }
                     WizardCompactActionChip(
-                        focusKey = "wiz_emu_rescan_btn",
-                        label = "Re-scan Players",
-                        compactLabel = "Re-scan",
-                        icon = Icons.Rounded.Refresh,
+                        focusKey = "wiz_emu_auto_assign_btn",
+                        label = "Auto-Assign",
+                        compactLabel = "Auto-Assign",
+                        icon = Icons.Rounded.AutoAwesome,
                         accent = accent,
-                        isFocused = fScan,
+                        isFocused = fAutoAssign,
                         isControllerMode = scope.isControllerMode,
                         compact = compactWidth,
-                        onFocused = { scope.onSelectIndex(iScan) },
+                        onFocused = { scope.onSelectIndex(iAutoAssign) },
                         onClick = {
                             viewModel.onTouchInput()
-                            scope.onSelectIndex(iScan)
-                            viewModel.triggerLibraryScan()
+                            scope.onSelectIndex(iAutoAssign)
+                            viewModel.markWizardStepEdited(5)
                             viewModel.autoDetectAndAssignEmulators()
-                        }
+                        },
+                        modifier = Modifier.testTag("wizard_step5_auto_assign_button")
                     )
                 }
 
@@ -2331,11 +2576,8 @@ internal fun WizardSummaryStep(
             formatReadableStoragePath(settings.secondaryRomRootPath, settings.secondaryRomRootTreeUri)
         } else null
     }
-    val mediaDisplay = remember(settings.mediaRootPath, settings.mediaRootTreeUri) {
-        formatReadableStoragePath(settings.mediaRootPath ?: InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH, settings.mediaRootTreeUri)
-    }
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
-    val launchRowIndex = 3
+    val launchRowIndex = 2
 
     val displayDetail = buildString {
         if (settings.screenMode == ScreenMode.AUTO_DUAL) {
@@ -2343,22 +2585,43 @@ internal fun WizardSummaryStep(
             append(
                 when {
                     !settings.bottomDockEnabled -> " • Dock Off"
-                    settings.autoHideBottomDock -> " • Dock Auto-Hide"
+                    settings.autoHideBottomDock -> " • Auto-Hide Dock"
                     else -> " • Dock Always On"
                 }
             )
         } else {
             append("Single-Screen")
         }
-        append(if (uiState.isDefaultHomeLauncher) " • Home" else "")
     }
-    val permsDetail = "Folder Access: ${if (perms.allFilesAccess) "Allowed" else "Needed"} • ${perms.grantedCount}/${perms.totalCount} total"
-    val storageDetail = if (secondaryRomDisplay != null) {
-        "Games 1: $romDisplay • Games 2: $secondaryRomDisplay"
+    val permsDetail = buildString {
+        append(if (perms.allFilesAccess) "Folders OK" else "Folders Needed")
+        append(if (uiState.isDefaultHomeLauncher) " • Default Home" else " • Home Optional")
+    }
+    val storageDetail = buildString {
+        if (secondaryRomDisplay != null) {
+            append("2 Folders Ready")
+        } else {
+            append(romDisplay)
+        }
+        if (wiz.createConsoleSubfolders) {
+            append(" • ES-DE (${wiz.esdeFolderTarget.label})")
+        }
+    }
+    val playersDetail = if (detectedCount > 0) {
+        "$detectedCount ${if (detectedCount == 1) "console" else "consoles"} matched"
     } else {
-        "Games: $romDisplay • Art: $mediaDisplay"
+        "Auto-assign ready on scan"
     }
-    val onlineDetail = "$detectedCount console(s) ready • RomM: ${if (uiState.rommState.isConnected) "On" else "Off"} • RA: ${if (uiState.raState.isLoggedIn) "On" else "Off"}"
+    val onlineDetail = when {
+        uiState.rommState.isConnected && uiState.raState.isLoggedIn -> "RomM & RetroAchievements Active"
+        uiState.rommState.isConnected -> "RomM Server Connected"
+        uiState.raState.isLoggedIn -> "RetroAchievements (${uiState.raState.username})"
+        else -> "Optional — connect anytime"
+    }
+    val soundControlsDetail = buildString {
+        append(if (settings.homeMusicEnabled) "Music ${(settings.musicVolume * 100f).toInt()}%" else "Music Off")
+        append(" • ${glyphStyleDisplayName(settings.buttonGlyphStyle)} Glyphs")
+    }
 
     WizardStepScaffold(
         compact = compact,
@@ -2373,7 +2636,7 @@ internal fun WizardSummaryStep(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Tap any card above or press Back to review earlier steps",
+                    text = "Select any checklist pill above to jump back & edit before launching",
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.5.sp),
                     color = InfinityColors.TextMuted,
                     maxLines = 1,
@@ -2400,22 +2663,111 @@ internal fun WizardSummaryStep(
                             viewModel.onTouchInput()
                             scope.onSelectIndex(iLaunch)
                             viewModel.finishSetupWizard()
-                        }
+                        },
+                        modifier = Modifier.testTag("wizard_launch_fe_button")
                     )
                 }
             }
         }
     ) {
-        val onlineAccent = if (uiState.raState.isLoggedIn && !uiState.rommState.isConnected) {
-            InfinityColors.TrophyGold
-        } else {
-            InfinityColors.CyberPurple
+        // Cinematic Launch Hero Banner (zero toggles — sleek console readiness showcase)
+        InfinityCard(
+            isHighlighted = true,
+            accent = InfinityColors.NeonCyan,
+            cornerRadius = 18.dp,
+            containerColor = InfinityColors.semanticGlassTop(InfinityColors.NeonCyan, 0.24f),
+            containerBottomColor = InfinityColors.semanticGlassBottom(InfinityColors.CyberPurple, strength = 0.20f),
+            restingBorderColor = InfinityColors.NeonCyan.copy(alpha = 0.65f),
+            restingSecondaryBorderColor = InfinityColors.Success.copy(alpha = 0.44f),
+            contentPadding = PaddingValues(
+                horizontal = if (compact) 14.dp else 20.dp,
+                vertical = if (compact) 10.dp else 14.dp
+            ),
+            modifier = Modifier
+                .weight(1.20f)
+                .fillMaxWidth()
+                .testTag("wizard_ready_hero_banner")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 20.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(start = 4.dp)
+                ) {
+                    InfinityBrandMark(
+                        width = if (compact) 72.dp else 94.dp,
+                        height = if (compact) 40.dp else 52.dp,
+                        accent = InfinityColors.NeonCyan,
+                        showAmbientHalo = true,
+                        contentDescriptionText = "Infinity Launch Emblem"
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "All Systems Ready",
+                            style = if (compact) {
+                                MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 19.sp
+                                )
+                            } else {
+                                MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 23.sp
+                                )
+                            },
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1
+                        )
+                        InfinityPillBadge(
+                            text = "AUTO-SCAN ON LAUNCH",
+                            accent = InfinityColors.Success,
+                            filled = true,
+                            compact = true
+                        )
+                        if (wiz.createConsoleSubfolders) {
+                            InfinityPillBadge(
+                                text = "ES-DE FOLDERS",
+                                accent = InfinityColors.WizardTeal,
+                                filled = false,
+                                compact = true
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (wiz.createConsoleSubfolders) {
+                            "Launching creates your ES-DE console folders safely and scans your games right away. Artwork scraping stays manual so your library opens fast."
+                        } else {
+                            "Launching scans your game folders automatically and opens straight into your library. Artwork scraping stays manual whenever you are ready."
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = if (compact) 11.sp else 12.5.sp,
+                            lineHeight = if (compact) 15.sp else 17.5.sp
+                        ),
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
 
-        // Row 0: Display & Permissions
+        // Row 0 of Clickable Summary Checklist Pills: Steps 2, 3, 4
         Row(
             modifier = Modifier
-                .weight(1f)
+                .weight(0.90f)
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
             verticalAlignment = Alignment.CenterVertically
@@ -2423,7 +2775,8 @@ internal fun WizardSummaryStep(
             val (i0, f0) = scope.register("sum_display", row = 0, col = 0) { viewModel.setWizardStep(2) }
             SummaryCheckTile(
                 focusKey = "wiz_sum_disp",
-                title = "Display & Launcher",
+                icon = Icons.Rounded.DisplaySettings,
+                title = "Screens & Dock",
                 detail = displayDetail,
                 accent = InfinityColors.WizardSky,
                 isFocused = f0,
@@ -2438,12 +2791,14 @@ internal fun WizardSummaryStep(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .testTag("wizard_summary_step2_tile")
             )
 
             val (i1, f1) = scope.register("sum_perms", row = 0, col = 1) { viewModel.setWizardStep(3) }
             SummaryCheckTile(
                 focusKey = "wiz_sum_perms",
-                title = "Permissions",
+                icon = Icons.Rounded.Security,
+                title = "Permissions & Home",
                 detail = permsDetail,
                 accent = if (perms.allFilesAccess) InfinityColors.Success else InfinityColors.Warning,
                 isFocused = f1,
@@ -2458,21 +2813,14 @@ internal fun WizardSummaryStep(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .testTag("wizard_summary_step3_tile")
             )
-        }
 
-        // Row 1: Storage & Online Services
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val (i2, f2) = scope.register("sum_storage", row = 1, col = 0) { viewModel.setWizardStep(4) }
+            val (i2, f2) = scope.register("sum_storage", row = 0, col = 2) { viewModel.setWizardStep(4) }
             SummaryCheckTile(
                 focusKey = "wiz_sum_storage",
-                title = "Storage Folders",
+                icon = Icons.Rounded.FolderCopy,
+                title = "Game Folders",
                 detail = storageDetail,
                 accent = InfinityColors.WizardTeal,
                 isFocused = f2,
@@ -2487,14 +2835,30 @@ internal fun WizardSummaryStep(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .testTag("wizard_summary_step4_tile")
             )
+        }
 
-            val (i3, f3) = scope.register("sum_online", row = 1, col = 1) { viewModel.setWizardStep(5) }
+        // Row 1 of Clickable Summary Checklist Pills: Steps 5, 6, 7
+        val onlineAccent = if (uiState.raState.isLoggedIn && !uiState.rommState.isConnected) {
+            InfinityColors.TrophyGold
+        } else {
+            InfinityColors.CyberPurple
+        }
+        Row(
+            modifier = Modifier
+                .weight(0.90f)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val (i3, f3) = scope.register("sum_players", row = 1, col = 0) { viewModel.setWizardStep(5) }
             SummaryCheckTile(
-                focusKey = "wiz_sum_emu_online",
-                title = "Systems & Services",
-                detail = onlineDetail,
-                accent = onlineAccent,
+                focusKey = "wiz_sum_players",
+                icon = Icons.Rounded.SportsEsports,
+                title = "Game Players",
+                detail = playersDetail,
+                accent = InfinityColors.WizardCoral,
                 isFocused = f3,
                 isControllerMode = scope.isControllerMode,
                 compactWidth = compactWidth,
@@ -2507,91 +2871,51 @@ internal fun WizardSummaryStep(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .testTag("wizard_summary_step5_tile")
             )
-        }
 
-        // Row 2: Action Toggles
-        Row(
-            modifier = Modifier
-                .weight(0.9f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val (iScan, fScan) = scope.register("sum_scan_toggle", row = 2, col = 0) {
-                viewModel.setWizardScanAndScrapeOnLaunch(!wiz.scanAndScrapeOnLaunch)
-            }
-            WizardCompactToggleCard(
-                focusKey = "wiz_sum_scan",
-                title = "Find Games & Art",
-                subtitle = "Scans folders and fetches missing box art",
-                icon = Icons.Rounded.Refresh,
-                checked = wiz.scanAndScrapeOnLaunch,
-                isFocused = fScan,
+            val (i4, f4) = scope.register("sum_online", row = 1, col = 1) { viewModel.setWizardStep(6) }
+            SummaryCheckTile(
+                focusKey = "wiz_sum_online",
+                icon = Icons.Rounded.CloudDone,
+                title = "Online Accounts",
+                detail = onlineDetail,
+                accent = onlineAccent,
+                isFocused = f4,
                 isControllerMode = scope.isControllerMode,
-                accent = InfinityColors.NeonCyan,
+                compactWidth = compactWidth,
                 compact = compact,
-                onFocused = { scope.onSelectIndex(iScan) },
-                onToggle = {
+                onFocused = { scope.onSelectIndex(i4) },
+                onClick = {
                     viewModel.onTouchInput()
-                    scope.onSelectIndex(iScan)
-                    viewModel.setWizardScanAndScrapeOnLaunch(!wiz.scanAndScrapeOnLaunch)
+                    viewModel.setWizardStep(6)
                 },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
+                    .testTag("wizard_summary_step6_tile")
             )
 
-            val (iBackup, fBackup) = scope.register("sum_backup_toggle", row = 2, col = 1) {
-                viewModel.setWizardSaveConfigBackupOnLaunch(!wiz.saveConfigBackupOnLaunch)
-                viewModel.saveConfigBackupToDefaultFolderNow()
-            }
-            WizardCompactToggleCard(
-                focusKey = "wiz_sum_backup",
-                title = "Save Settings Backup",
-                subtitle = wiz.lastBackupSavedMessage ?: "Saves a portable settings backup safely",
-                icon = Icons.Rounded.Backup,
-                checked = wiz.saveConfigBackupOnLaunch,
-                isFocused = fBackup,
+            val (i5, f5) = scope.register("sum_sound_controls", row = 1, col = 2) { viewModel.setWizardStep(7) }
+            SummaryCheckTile(
+                focusKey = "wiz_sum_sound_controls",
+                icon = Icons.Rounded.Tune,
+                title = "Sound & Controls",
+                detail = soundControlsDetail,
+                accent = InfinityColors.WizardRose,
+                isFocused = f5,
                 isControllerMode = scope.isControllerMode,
-                accent = InfinityColors.Success,
+                compactWidth = compactWidth,
                 compact = compact,
-                onFocused = { scope.onSelectIndex(iBackup) },
-                onToggle = {
+                onFocused = { scope.onSelectIndex(i5) },
+                onClick = {
                     viewModel.onTouchInput()
-                    scope.onSelectIndex(iBackup)
-                    viewModel.setWizardSaveConfigBackupOnLaunch(!wiz.saveConfigBackupOnLaunch)
-                    viewModel.saveConfigBackupToDefaultFolderNow()
+                    viewModel.setWizardStep(7)
                 },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-            )
-
-            val homeMusicOn = uiState.settings.homeMusicEnabled
-            val (iMusic, fMusic) = scope.register("sum_home_music_toggle", row = 2, col = 2) {
-                viewModel.setHomeMusicEnabled(!homeMusicOn)
-            }
-            WizardCompactToggleCard(
-                focusKey = "wiz_sum_home_music",
-                title = "Home Menu Music",
-                subtitle = "Aquatic 87 BPM lounge song while browsing",
-                icon = Icons.Rounded.MusicNote,
-                checked = homeMusicOn,
-                isFocused = fMusic,
-                isControllerMode = scope.isControllerMode,
-                accent = InfinityColors.CyberPurple,
-                compact = compact,
-                onFocused = { scope.onSelectIndex(iMusic) },
-                onToggle = {
-                    viewModel.onTouchInput()
-                    scope.onSelectIndex(iMusic)
-                    viewModel.setHomeMusicEnabled(!homeMusicOn)
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("wizard_home_music_toggle")
+                    .testTag("wizard_summary_step7_tile")
             )
         }
     }
@@ -2600,6 +2924,7 @@ internal fun WizardSummaryStep(
 @Composable
 private fun SummaryCheckTile(
     focusKey: String,
+    icon: ImageVector,
     title: String,
     detail: String,
     accent: Color,
@@ -2616,7 +2941,7 @@ private fun SummaryCheckTile(
         isSelected = isFocused,
         isControllerMode = isControllerMode,
         accent = accent,
-        focusedScale = 1.02f,
+        focusedScale = 1.025f,
         containerColor = InfinityColors.semanticGlassTop(accent, 0.20f),
         containerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.12f),
         restingBorderColor = accent.copy(alpha = 0.52f),
@@ -2631,35 +2956,48 @@ private fun SummaryCheckTile(
                 .clickable(onClick = onClick)
                 .padding(
                     horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
-                    vertical = if (compact) 4.dp else 6.dp
+                    vertical = if (compact) 5.dp else 7.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             InfinityIconBadge(
-                icon = Icons.Rounded.CheckCircle,
+                icon = icon,
                 accent = accent,
                 isFocused = true,
-                size = if (compact) 24.dp else 28.dp,
-                iconSize = if (compact) 12.dp else 15.dp
+                size = if (compact) 26.dp else 30.dp,
+                iconSize = if (compact) 14.dp else 16.dp
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 2.dp, end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                    .padding(start = 1.dp, end = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = if (compact) 11.5.sp else 12.5.sp,
-                        lineHeight = if (compact) 13.5.sp else 14.5.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = if (compact) 11.sp else 12.sp,
+                            lineHeight = if (compact) 13.sp else 14.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    InfinityPillBadge(
+                        text = "EDIT",
+                        accent = if (isFocused) accent else InfinityColors.TextMuted,
+                        filled = isFocused,
+                        compact = true
+                    )
+                }
                 Text(
                     text = detail,
                     style = MaterialTheme.typography.labelSmall.copy(

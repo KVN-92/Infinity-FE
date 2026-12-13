@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -99,6 +100,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.SetupWizardUiState
 import com.infinityfe.app.ui.ActivityCallbacks
 import com.infinityfe.app.ui.components.AynHandheldModeIllustration
 import com.infinityfe.app.ui.components.ButtonGlyphCap
@@ -129,7 +131,8 @@ internal data class WizardFocusEntry(
     val key: String,
     val row: Int,
     val col: Int,
-    val action: () -> Unit
+    val action: () -> Unit,
+    val onStep: ((Int) -> Unit)? = null
 )
 
 internal class WizardFocusScope(
@@ -138,8 +141,14 @@ internal class WizardFocusScope(
     val isControllerMode: Boolean,
     val onSelectIndex: (Int) -> Unit
 ) {
-    fun register(key: String, row: Int, col: Int, action: () -> Unit): Pair<Int, Boolean> {
-        val entry = WizardFocusEntry(key = key, row = row, col = col, action = action)
+    fun register(
+        key: String,
+        row: Int,
+        col: Int,
+        onStep: ((Int) -> Unit)? = null,
+        action: () -> Unit
+    ): Pair<Int, Boolean> {
+        val entry = WizardFocusEntry(key = key, row = row, col = col, action = action, onStep = onStep)
         val existingIdx = entries.indexOfFirst { it.key == key }
         val index = if (existingIdx >= 0) {
             entries[existingIdx] = entry
@@ -153,7 +162,8 @@ internal class WizardFocusScope(
 }
 
 private class WizardActionsHolder(
-    var actions: List<() -> Unit> = emptyList()
+    var actions: List<() -> Unit> = emptyList(),
+    var stepActions: List<((Int) -> Unit)?> = emptyList()
 )
 
 internal data class WizardStepMeta(
@@ -168,7 +178,7 @@ internal data class WizardStepMeta(
 internal fun wizardStepMetaFor(
     step: Int,
     @Suppress("UNUSED_PARAMETER") accent: Color = InfinityColors.DefaultAccent
-): WizardStepMeta = when (step.coerceIn(1, 7)) {
+): WizardStepMeta = when (step.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)) {
     1 -> WizardStepMeta(
         step = 1,
         title = "Welcome",
@@ -179,16 +189,16 @@ internal fun wizardStepMetaFor(
     )
     2 -> WizardStepMeta(
         step = 2,
-        title = "Screens & Home",
-        subtitle = "How your screens and home bar work",
+        title = "Screens & Dock",
+        subtitle = "Choose your display layout and bottom apps dock",
         accent = InfinityColors.WizardSky,
         secondaryAccent = InfinityColors.CyberIndigo,
         icon = Icons.Rounded.DisplaySettings
     )
     3 -> WizardStepMeta(
         step = 3,
-        title = "Permissions",
-        subtitle = "Needed folder access & helpful extras",
+        title = "Permissions & Home",
+        subtitle = "Required folder access, default home app & helpful extras",
         accent = InfinityColors.Success,
         secondaryAccent = Color(0xFF34D399),
         icon = Icons.Rounded.Security
@@ -196,7 +206,7 @@ internal fun wizardStepMetaFor(
     4 -> WizardStepMeta(
         step = 4,
         title = "Game Folders",
-        subtitle = "Where your games and artwork live",
+        subtitle = "Storage capacity, ROM folders & ES-DE console folders",
         accent = InfinityColors.WizardTeal,
         secondaryAccent = InfinityColors.WizardRose,
         icon = Icons.Rounded.FolderCopy
@@ -217,10 +227,18 @@ internal fun wizardStepMetaFor(
         secondaryAccent = InfinityColors.TrophyGold,
         icon = Icons.Rounded.CloudDone
     )
-    else -> WizardStepMeta(
+    7 -> WizardStepMeta(
         step = 7,
+        title = "Sound & Controls",
+        subtitle = "Music, menu audio, vibration & controller button icons",
+        accent = InfinityColors.WizardRose,
+        secondaryAccent = InfinityColors.NeonCyan,
+        icon = Icons.Rounded.Tune
+    )
+    else -> WizardStepMeta(
+        step = SetupWizardUiState.TOTAL_STEPS,
         title = "Ready to Play",
-        subtitle = "Check your choices & open your library",
+        subtitle = "Review your setup and launch your library",
         accent = InfinityColors.NeonCyan,
         secondaryAccent = InfinityColors.Success,
         icon = Icons.Rounded.RocketLaunch
@@ -239,7 +257,7 @@ fun SetupWizardScreen(
     val compact = metrics.isCompactDisplay || metrics.isCompactHeight
     val wiz = uiState.coordinator.setupWizard
     val accent = LocalAccentColor.current
-    val step = wiz.currentStep.coerceIn(1, 7)
+    val step = wiz.currentStep.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
     val meta = wizardStepMetaFor(step, accent)
     val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
@@ -278,11 +296,19 @@ fun SetupWizardScreen(
 
     val latestActionsHolder = remember { WizardActionsHolder() }
     var lastHandledActivateNonce by remember { mutableIntStateOf(wiz.activateNonce) }
+    var lastHandledStepNonce by remember { mutableIntStateOf(wiz.stepNonce) }
 
     LaunchedEffect(wiz.activateNonce) {
         if (wiz.activateNonce > lastHandledActivateNonce) {
             lastHandledActivateNonce = wiz.activateNonce
             latestActionsHolder.actions.getOrNull(wiz.focusedIndex)?.invoke()
+        }
+    }
+
+    LaunchedEffect(wiz.stepNonce) {
+        if (wiz.stepNonce > lastHandledStepNonce) {
+            lastHandledStepNonce = wiz.stepNonce
+            latestActionsHolder.stepActions.getOrNull(wiz.focusedIndex)?.invoke(wiz.stepDelta)
         }
     }
 
@@ -300,13 +326,16 @@ fun SetupWizardScreen(
                 add(ButtonPrompt(glyphs.confirm, "Select", highlighted = true))
             } else {
                 add(ButtonPrompt("D-Pad", "Navigate"))
+                if (step == 7) {
+                    add(ButtonPrompt(glyphs.bumpers, "Adjust"))
+                }
                 if (step > 1) {
                     add(ButtonPrompt(glyphs.back, "Back"))
                 }
                 add(
                     ButtonPrompt(
                         glyphs.confirm,
-                        if (step == 1) "Start" else if (step == 7) "Launch" else "Select",
+                        if (step == 1) "Start" else if (step == SetupWizardUiState.TOTAL_STEPS) "Launch" else "Select",
                         highlighted = true
                     )
                 )
@@ -378,10 +407,6 @@ fun SetupWizardScreen(
                             onSelectMode = { mode -> viewModel.setScreenMode(mode) },
                             onToggleBottomDockEnabled = { enabled -> viewModel.setBottomDockEnabled(enabled) },
                             onToggleAutoHideDock = { enabled -> viewModel.setAutoHideBottomDock(enabled) },
-                            onRequestHomeRole = {
-                                viewModel.markWizardStepEdited(2)
-                                callbacks.onRequestDefaultHomeRole()
-                            },
                             onContinue = { viewModel.advanceWizardStep() }
                         )
                         3 -> WizardPermissionsStep(
@@ -391,6 +416,10 @@ fun SetupWizardScreen(
                             compact = compact,
                             glyphConfirm = glyphs.confirm,
                             onTouchInput = viewModel::onTouchInput,
+                            onRequestHomeRole = {
+                                viewModel.markWizardStepEdited(3)
+                                callbacks.onRequestDefaultHomeRole()
+                            },
                             callbacks = callbacks,
                             onContinue = { viewModel.advanceWizardStep() }
                         )
@@ -416,6 +445,14 @@ fun SetupWizardScreen(
                             compactWidth = compactWidth,
                             compact = compact
                         )
+                        7 -> WizardSoundAndControlsStep(
+                            scope = scope,
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            compactWidth = compactWidth,
+                            compact = compact,
+                            glyphConfirm = glyphs.confirm
+                        )
                         else -> WizardSummaryStep(
                             scope = scope,
                             uiState = uiState,
@@ -434,6 +471,7 @@ fun SetupWizardScreen(
                         }
                         SideEffect {
                             latestActionsHolder.actions = snapshotEntries.map { it.action }
+                            latestActionsHolder.stepActions = snapshotEntries.map { it.onStep }
                             viewModel.setWizardLayout(snapshotEntries.size, gridMap)
                         }
                     }
@@ -526,7 +564,7 @@ private fun SetupWizardTopBar(
                         }
                         if (step > 1) {
                             InfinityPillBadge(
-                                text = "STEP $step / 7",
+                                text = "STEP $step / ${SetupWizardUiState.TOTAL_STEPS}",
                                 accent = meta.accent,
                                 compact = true,
                                 monospace = true
@@ -548,17 +586,17 @@ private fun SetupWizardTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                // Segmented 7-step holographic progress indicator
+                // Segmented 8-step holographic progress indicator
                 if (step > 1) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        for (idx in 1..7) {
+                        for (idx in 1..SetupWizardUiState.TOTAL_STEPS) {
                             val idxMeta = wizardStepMetaFor(idx)
                             val reached = idx <= step
                             val current = idx == step
-                            val w = if (current) (if (compact) 18.dp else 24.dp) else (if (compact) 7.dp else 9.dp)
+                            val w = if (current) (if (compact) 16.dp else 22.dp) else (if (compact) 6.dp else 8.dp)
                             val segmentBrush = when {
                                 current -> Brush.horizontalGradient(listOf(meta.accent, secondaryAccent))
                                 reached -> Brush.horizontalGradient(
@@ -946,17 +984,15 @@ private fun WizardDisplayAndHomeStep(
     onSelectMode: (ScreenMode) -> Unit,
     onToggleBottomDockEnabled: (Boolean) -> Unit,
     onToggleAutoHideDock: (Boolean) -> Unit,
-    onRequestHomeRole: () -> Unit,
     onContinue: () -> Unit
 ) {
     val accent = LocalAccentColor.current
     val isDualSelected = uiState.settings.screenMode == ScreenMode.AUTO_DUAL
-    val isHomeActive = uiState.isDefaultHomeLauncher
     val bottomDockEnabled = uiState.settings.bottomDockEnabled
     val autoHideDock = uiState.settings.autoHideBottomDock
     val isStepEdited = 2 in uiState.coordinator.setupWizard.editedSteps
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
-    val continueRowIndex = 2
+    val continueRowIndex = if (isDualSelected) 2 else 1
 
     WizardStepScaffold(
         compact = compact,
@@ -967,9 +1003,23 @@ private fun WizardDisplayAndHomeStep(
             val ctaAccent = wizardSmartContinueAccent(isEdited = isStepEdited, stepAccent = accent)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = if (isDualSelected) {
+                        "Live preview above updates as you customize the bottom apps dock"
+                    } else {
+                        "Single-Screen Mode keeps everything side-by-side — bottom dock disabled"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
                 ConsoleFocusItem(
                     focusKey = "wiz_disp_next",
                     isSelected = focusNext,
@@ -994,10 +1044,10 @@ private fun WizardDisplayAndHomeStep(
             }
         }
     ) {
-        // Row 0: Tall Hero Dual-Screen & Single-Screen cards filling upper stage
+        // Row 0: Tall Hero Dual-Screen & Single-Screen cards with live dock preview on Dual-Screen
         Row(
             modifier = Modifier
-                .weight(1.75f)
+                .weight(if (isDualSelected) 1.75f else 1f)
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
             verticalAlignment = Alignment.CenterVertically
@@ -1014,6 +1064,8 @@ private fun WizardDisplayAndHomeStep(
                 isFocused = focusDual,
                 isControllerMode = scope.isControllerMode,
                 accent = accent,
+                showDockPreview = bottomDockEnabled,
+                autoHideDockPreview = autoHideDock,
                 compactWidth = compactWidth,
                 compact = compact,
                 onFocused = { scope.onSelectIndex(idxDual) },
@@ -1040,6 +1092,8 @@ private fun WizardDisplayAndHomeStep(
                 isFocused = focusSingle,
                 isControllerMode = scope.isControllerMode,
                 accent = accent,
+                showDockPreview = false,
+                autoHideDockPreview = false,
                 compactWidth = compactWidth,
                 compact = compact,
                 onFocused = { scope.onSelectIndex(idxSingle) },
@@ -1055,24 +1109,26 @@ private fun WizardDisplayAndHomeStep(
             )
         }
 
-        // Row 1: Dual-Screen Dock On/Off (+ Auto-Hide when Dock is On) + Default Home App; Single-Screen hides all Dock toggles
-        Row(
-            modifier = Modifier
-                .weight(0.85f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            var nextCol = 0
-            if (isDualSelected) {
-                val colDockEnabled = nextCol++
-                val (idxDockEnabled, focusDockEnabled) = scope.register("disp_dock_enabled", row = 1, col = colDockEnabled) {
+        // Row 1: Side-by-side Show Apps Dock & Auto-Hide Dock in Dual-Screen; completely hidden in Single-Screen
+        if (isDualSelected) {
+            Row(
+                modifier = Modifier
+                    .weight(0.82f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val (idxDockEnabled, focusDockEnabled) = scope.register("disp_dock_enabled", row = 1, col = 0) {
                     onToggleBottomDockEnabled(!bottomDockEnabled)
                 }
                 WizardCompactToggleCard(
                     focusKey = "wiz_dock_enabled",
-                    title = "Bottom Dock",
-                    subtitle = if (bottomDockEnabled) "Quick app shortcuts on Display 1" else "Off (small corner Apps button only)",
+                    title = "Show Apps Dock",
+                    subtitle = if (bottomDockEnabled) {
+                        "Quick app shortcuts bar along bottom of Display 1"
+                    } else {
+                        "Off — compact corner Apps launcher button only"
+                    },
                     icon = Icons.Rounded.Layers,
                     checked = bottomDockEnabled,
                     isFocused = focusDockEnabled,
@@ -1091,56 +1147,43 @@ private fun WizardDisplayAndHomeStep(
                         .testTag("wizard_dock_enabled_toggle")
                 )
 
-                if (bottomDockEnabled) {
-                    val colAutoHide = nextCol++
-                    val (idxDock, focusDock) = scope.register("disp_autohide_dock", row = 1, col = colAutoHide) {
+                val toggleAutoHideAction: () -> Unit = {
+                    if (!bottomDockEnabled) {
+                        onToggleBottomDockEnabled(true)
+                        onToggleAutoHideDock(true)
+                    } else {
                         onToggleAutoHideDock(!autoHideDock)
                     }
-                    WizardCompactToggleCard(
-                        focusKey = "wiz_autohide_dock",
-                        title = "Auto-Hide Dock",
-                        subtitle = if (autoHideDock) "Slides up as overlay when needed" else "Always on in reserved bottom bar",
-                        icon = Icons.Rounded.Layers,
-                        checked = autoHideDock,
-                        isFocused = focusDock,
-                        isControllerMode = scope.isControllerMode,
-                        accent = accent,
-                        compact = compact,
-                        onFocused = { scope.onSelectIndex(idxDock) },
-                        onToggle = {
-                            onTouchInput()
-                            scope.onSelectIndex(idxDock)
-                            onToggleAutoHideDock(!autoHideDock)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .testTag("wizard_dock_autohide_toggle")
-                    )
                 }
+                val (idxDock, focusDock) = scope.register("disp_autohide_dock", row = 1, col = 1) {
+                    toggleAutoHideAction()
+                }
+                WizardCompactToggleCard(
+                    focusKey = "wiz_autohide_dock",
+                    title = "Auto-Hide Dock",
+                    subtitle = when {
+                        !bottomDockEnabled -> "Enable Show Apps Dock to auto-hide after 4s idle"
+                        autoHideDock -> "Slides cleanly away after 4s idle for max space"
+                        else -> "Pinned edge-to-edge along bottom of Display 1"
+                    },
+                    icon = Icons.Rounded.TouchApp,
+                    checked = bottomDockEnabled && autoHideDock,
+                    isFocused = focusDock,
+                    isControllerMode = scope.isControllerMode,
+                    accent = accent,
+                    compact = compact,
+                    onFocused = { scope.onSelectIndex(idxDock) },
+                    onToggle = {
+                        onTouchInput()
+                        scope.onSelectIndex(idxDock)
+                        toggleAutoHideAction()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("wizard_dock_autohide_toggle")
+                )
             }
-
-            val colHome = nextCol
-            val (idxHome, focusHome) = scope.register("disp_home_role", row = 1, col = colHome) {
-                onRequestHomeRole()
-            }
-            DefaultHomeLauncherOptionCard(
-                focusKey = "wiz_home_role",
-                isHomeActive = isHomeActive,
-                isFocused = focusHome,
-                isControllerMode = scope.isControllerMode,
-                compactWidth = compactWidth,
-                compact = compact,
-                onFocused = { scope.onSelectIndex(idxHome) },
-                onClick = {
-                    onTouchInput()
-                    scope.onSelectIndex(idxHome)
-                    onRequestHomeRole()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
         }
     }
 }
@@ -1155,6 +1198,8 @@ private fun DisplayModeOptionCard(
     isFocused: Boolean,
     isControllerMode: Boolean,
     accent: Color,
+    showDockPreview: Boolean,
+    autoHideDockPreview: Boolean,
     compactWidth: Boolean,
     compact: Boolean,
     onFocused: () -> Unit,
@@ -1198,9 +1243,23 @@ private fun DisplayModeOptionCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (isDual) {
+                    InfinityPillBadge(
+                        text = when {
+                            !showDockPreview -> "DOCK OFF"
+                            autoHideDockPreview -> "AUTO-HIDE DOCK"
+                            else -> "DOCK ALWAYS ON"
+                        },
+                        accent = if (active) accent else InfinityColors.TextMuted,
+                        filled = false,
+                        compact = true
+                    )
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
                 InfinityPillBadge(
                     text = if (active) "ACTIVE" else "SELECT",
                     accent = if (active) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.TextMuted,
@@ -1220,6 +1279,8 @@ private fun DisplayModeOptionCard(
                     isDualThor = isDual,
                     isActiveOrFocused = isLit,
                     accentColor = accent,
+                    showDockPreview = showDockPreview,
+                    autoHideDockPreview = autoHideDockPreview,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1267,22 +1328,38 @@ private fun DefaultHomeLauncherOptionCard(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
-    val cardAccent = if (isHomeActive) InfinityColors.EnabledGreen else accent
+    val emeraldGlow = Color(0xFF34D399)
+    val cardAccent = if (isHomeActive) InfinityColors.Success else InfinityColors.NeonCyan
     ConsoleFocusItem(
         focusKey = focusKey,
         isSelected = isFocused,
         isControllerMode = isControllerMode,
         accent = cardAccent,
         focusedScale = 1.02f,
-        containerColor = InfinityColors.GlassSurfaceTop,
-        containerBottomColor = InfinityColors.GlassSurfaceBottom,
-        focusedContainerColor = InfinityColors.semanticGlassTop(cardAccent, 0.24f),
-        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(cardAccent, strength = 0.16f),
-        restingBorderColor = if (isHomeActive) InfinityColors.EnabledGreen.copy(alpha = 0.45f) else null,
-        restingHaloAlpha = 0f,
-        bringIntoViewOnFocus = false,
+        containerColor = if (isHomeActive) {
+            InfinityColors.semanticGlassTop(InfinityColors.Success, 0.30f)
+        } else {
+            InfinityColors.semanticGlassTop(InfinityColors.NeonCyan, 0.16f)
+        },
+        containerBottomColor = if (isHomeActive) {
+            InfinityColors.semanticGlassBottom(InfinityColors.Success, strength = 0.20f)
+        } else {
+            InfinityColors.semanticGlassBottom(InfinityColors.NeonCyan, strength = 0.09f)
+        },
+        focusedContainerColor = InfinityColors.semanticGlassTop(cardAccent, 0.34f),
+        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(cardAccent, strength = 0.22f),
+        restingBorderColor = if (isHomeActive) {
+            InfinityColors.Success.copy(alpha = 0.78f)
+        } else {
+            InfinityColors.NeonCyan.copy(alpha = 0.50f)
+        },
+        restingSecondaryBorderColor = if (isHomeActive) emeraldGlow.copy(alpha = 0.56f) else accent.copy(alpha = 0.30f),
+        restingHaloAlpha = if (isHomeActive) 0.16f else 0.08f,
+        bringIntoViewOnFocus = compact,
         onFocused = onFocused,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("wizard_default_home_card")
     ) {
         Row(
             modifier = Modifier
@@ -1291,52 +1368,61 @@ private fun DefaultHomeLauncherOptionCard(
                 .clickable(onClick = onClick)
                 .padding(
                     horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
-                    vertical = if (compact) 6.dp else 8.dp
+                    vertical = if (compact) 4.dp else 5.dp
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             InfinityIconBadge(
-                icon = Icons.Rounded.Home,
-                accent = if (isHomeActive) InfinityColors.EnabledGreen else accent,
-                isFocused = isFocused,
-                size = if (compact) 28.dp else 34.dp,
-                iconSize = if (compact) 14.dp else 17.dp
+                icon = if (isHomeActive) Icons.Rounded.CheckCircle else Icons.Rounded.Home,
+                accent = cardAccent,
+                isFocused = isFocused || isHomeActive,
+                size = if (compact) 24.dp else 28.dp,
+                iconSize = if (compact) 13.dp else 15.dp
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 2.dp, end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .padding(end = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Default Home App",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = if (compact) 11.5.sp else 12.5.sp,
+                            lineHeight = if (compact) 13.5.sp else 14.5.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 6.dp)
+                    )
+                    InfinityPillBadge(
+                        text = if (isHomeActive) "ACTIVE" else "RECOMMENDED",
+                        accent = if (isHomeActive) InfinityColors.Success else InfinityColors.NeonCyan,
+                        filled = true,
+                        compact = true
+                    )
+                }
                 Text(
-                    text = "Default Home App",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = if (compact) 11.5.sp else 12.5.sp,
-                        lineHeight = if (compact) 13.5.sp else 15.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = if (isHomeActive) InfinityColors.EnabledLabelTint else InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Pressing Home returns to Infinity FE",
+                    text = "Set Infinity FE as your launcher so Home always returns cleanly and Dual-Screen & quick-resume features stay reliable.",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = if (compact) 9.5.sp else 10.sp,
                         lineHeight = if (compact) 12.sp else 13.sp
                     ),
-                    color = InfinityColors.TextSecondary,
+                    color = if (isHomeActive) InfinityColors.Success.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            InfinityPillBadge(
-                text = if (isHomeActive) "ON" else "SET",
-                accent = if (isHomeActive) InfinityColors.EnabledGreen else InfinityColors.Warning,
-                filled = false,
-                compact = true
-            )
         }
     }
 }
@@ -1349,11 +1435,13 @@ private fun WizardPermissionsStep(
     compact: Boolean,
     glyphConfirm: String,
     onTouchInput: () -> Unit,
+    onRequestHomeRole: () -> Unit,
     callbacks: ActivityCallbacks,
     onContinue: () -> Unit
 ) {
     val accent = LocalAccentColor.current
     val perms = uiState.systemPermissions
+    val isHomeActive = uiState.isDefaultHomeLauncher
     val wiz = uiState.coordinator.setupWizard
     val allFilesGranted = perms.allFilesAccess
     val baselineMask = wiz.step3BaselinePermMask
@@ -1361,10 +1449,11 @@ private fun WizardPermissionsStep(
     val isStepEdited = (3 in wiz.editedSteps) ||
         (baselineMask != null && (currentMask and baselineMask.inv()) != 0)
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
-    val continueRowIndex = 3
+    val continueRowIndex = 4
 
     WizardStepScaffold(
         compact = compact,
+        scrollable = compact,
         footer = {
             val (idxNext, focusNext) = scope.register("perm_continue", row = continueRowIndex, col = 0) {
                 onContinue()
@@ -1381,7 +1470,7 @@ private fun WizardPermissionsStep(
             ) {
                 Text(
                     text = if (allFilesGranted) {
-                        "Needed permissions ready (${perms.grantedCount}/${perms.totalCount} allowed)"
+                        "Needed permissions ready (${perms.grantedCount}/${perms.totalCount} allowed${if (isHomeActive) " • Home active" else ""})"
                     } else {
                         "Full Folder Access is needed before continuing"
                     },
@@ -1419,14 +1508,14 @@ private fun WizardPermissionsStep(
             }
         }
     ) {
-        // Group 1: Required (1) — full-width streamlined card
+        // Group 1: Required & Recommended (Full-width stacked cards)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             InfinityPillBadge(
-                text = "NEEDED (1)",
+                text = "CORE ACCESS & HOME",
                 accent = if (allFilesGranted) InfinityColors.Success else InfinityColors.Warning,
                 filled = true,
                 compact = true
@@ -1465,12 +1554,38 @@ private fun WizardPermissionsStep(
                 scope.onSelectIndex(idxReq)
                 callbacks.onRequestAllFilesAccess()
             },
-            modifier = Modifier
-                .weight(1.05f)
-                .fillMaxWidth()
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp)
+            } else {
+                Modifier.weight(0.95f).fillMaxWidth()
+            }
         )
 
-        // Group 2: Optional Extras (4) — Compact 2x2 grid guaranteed to fit on one screen
+        // Directly below Full Folder Access: Full-width Recommended Default Home App card (same width)
+        val (idxHome, focusHome) = scope.register("perm_home_role", row = 1, col = 0) {
+            onRequestHomeRole()
+        }
+        DefaultHomeLauncherOptionCard(
+            focusKey = "wiz_perm_home_role",
+            isHomeActive = isHomeActive,
+            isFocused = focusHome,
+            isControllerMode = scope.isControllerMode,
+            compactWidth = compactWidth,
+            compact = compact,
+            onFocused = { scope.onSelectIndex(idxHome) },
+            onClick = {
+                onTouchInput()
+                scope.onSelectIndex(idxHome)
+                onRequestHomeRole()
+            },
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp)
+            } else {
+                Modifier.weight(0.95f).fillMaxWidth()
+            }
+        )
+
+        // Group 2: Optional Extras (4) — Compact 2x2 grid
         InfinityPillBadge(
             text = "OPTIONAL EXTRAS (4)",
             accent = accent,
@@ -1478,13 +1593,15 @@ private fun WizardPermissionsStep(
         )
 
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
+            } else {
+                Modifier.weight(0.88f).fillMaxWidth()
+            },
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val (idxOverlay, focusOverlay) = scope.register("perm_overlay", row = 1, col = 0) {
+            val (idxOverlay, focusOverlay) = scope.register("perm_overlay", row = 2, col = 0) {
                 callbacks.onRequestOverlayPermission()
             }
             PermissionDetailCard(
@@ -1509,7 +1626,7 @@ private fun WizardPermissionsStep(
                     .fillMaxHeight()
             )
 
-            val (idxUsage, focusUsage) = scope.register("perm_usage", row = 1, col = 1) {
+            val (idxUsage, focusUsage) = scope.register("perm_usage", row = 2, col = 1) {
                 callbacks.onRequestUsageStatsPermission()
             }
             PermissionDetailCard(
@@ -1536,13 +1653,15 @@ private fun WizardPermissionsStep(
         }
 
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = if (compact) {
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
+            } else {
+                Modifier.weight(0.88f).fillMaxWidth()
+            },
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val (idxNotif, focusNotif) = scope.register("perm_notif", row = 2, col = 0) {
+            val (idxNotif, focusNotif) = scope.register("perm_notif", row = 3, col = 0) {
                 callbacks.onRequestNotificationPermission()
             }
             PermissionDetailCard(
@@ -1567,7 +1686,7 @@ private fun WizardPermissionsStep(
                     .fillMaxHeight()
             )
 
-            val (idxBatt, focusBatt) = scope.register("perm_battery", row = 2, col = 1) {
+            val (idxBatt, focusBatt) = scope.register("perm_battery", row = 3, col = 1) {
                 callbacks.onRequestUnrestrictedBattery()
             }
             PermissionDetailCard(
