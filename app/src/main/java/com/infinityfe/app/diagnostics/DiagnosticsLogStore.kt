@@ -121,10 +121,10 @@ class DiagnosticsLogStore(
             if (categoryFilter == null) list else list.filter { it.category == categoryFilter }
         }
         if (snapshot.isEmpty()) {
-            return "Infinity FE Diagnostics Log (empty)\n"
+            return "Infinity Launcher Diagnostics Log (empty)\n"
         }
         val sb = StringBuilder()
-        sb.appendLine("Infinity FE Diagnostics Log (${snapshot.size} entries)")
+        sb.appendLine("Infinity Launcher Diagnostics Log (${snapshot.size} entries)")
         sb.appendLine("============================================================")
         snapshot.forEach { entry ->
             val ts = ISO_FORMATTER.format(Instant.ofEpochMilli(entry.timestampMs))

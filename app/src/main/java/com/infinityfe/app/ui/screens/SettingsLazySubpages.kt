@@ -1,7 +1,7 @@
 package com.infinityfe.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -408,59 +408,15 @@ internal fun SettingsLazyDetailSubcategory(
         }
     }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
     ) {
-        val isTwoColumn = false
-
-        val visualRows: List<List<LazyDetailEntry>> = remember(deduplicatedEntries, isTwoColumn) {
-            if (!isTwoColumn) {
-                deduplicatedEntries.map { listOf(it) }
-            } else {
-                buildList {
-                    var i = 0
-                    while (i < deduplicatedEntries.size) {
-                        val e = deduplicatedEntries[i]
-                        val pairable = e is LazyDetailEntry.Action || e is LazyDetailEntry.Stepper
-                        val next = deduplicatedEntries.getOrNull(i + 1)
-                        if (pairable && (next is LazyDetailEntry.Action || next is LazyDetailEntry.Stepper)) {
-                            add(listOf(e, next))
-                            i += 2
-                        } else {
-                            add(listOf(e))
-                            i += 1
-                        }
-                    }
-                }
-            }
+        val visualRows: List<List<LazyDetailEntry>> = remember(deduplicatedEntries) {
+            deduplicatedEntries.map { listOf(it) }
         }
-
-        val gridPositions: Map<Int, Pair<Int, Int>>? = remember(visualRows, isTwoColumn) {
-            if (!isTwoColumn) {
-                null
-            } else {
-                val map = LinkedHashMap<Int, Pair<Int, Int>>()
-                var focusIdx = 0
-                var gridRow = 0
-                visualRows.forEach { rowItems ->
-                    val focusablesInRow = rowItems.filter {
-                        it !is LazyDetailEntry.Header &&
-                            it !is LazyDetailEntry.Info &&
-                            it !is LazyDetailEntry.AboutOverviewCard
-                    }
-                    if (focusablesInRow.isNotEmpty()) {
-                        focusablesInRow.forEachIndexed { col, _ ->
-                            map[focusIdx + col] = Pair(gridRow, col)
-                        }
-                        focusIdx += focusablesInRow.size
-                        gridRow += 1
-                    }
-                }
-                map.takeIf { it.isNotEmpty() }
-            }
-        }
+        val gridPositions: Map<Int, Pair<Int, Int>>? = null
 
         LaunchedEffect(isActivePane, subcategory, gridPositions) {
             if (isActivePane) {
@@ -481,7 +437,7 @@ internal fun SettingsLazyDetailSubcategory(
             }
         }
 
-        CompositionLocalProvider(LocalSettingsTwoColumnMode provides isTwoColumn) {
+        CompositionLocalProvider(LocalSettingsTwoColumnMode provides false) {
             ConsoleScrollIndicatorsBox(
                 listState = lazyListState,
                 modifier = Modifier.fillMaxSize()

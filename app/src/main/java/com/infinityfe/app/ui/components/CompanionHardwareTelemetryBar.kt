@@ -6,11 +6,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,7 +58,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Color-coded Cool-Tech sensor palette for the Display 1 Hardware Telemetry Bar.
+ * Color-coded Cool-Tech sensor palette for the Display 1 Hardware Telemetry Ribbon.
  * Each sensor uses a distinct anodized tech hue, elevating to Amber when WARM (Temp)
  * and Danger Red strictly when HOT.
  */
@@ -183,9 +182,9 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
 }
 
 /**
- * Color-coded Smoked-Glass Hardware Telemetry Bar pinned at the top of Display 1 (3.92" Companion).
- * Renders colored sensor icons, crisp tabular JetBrains Mono readouts, and glowing micro-bars,
- * pulsing Danger Red strictly on tiles exceeding their HOT thermal alert threshold.
+ * Flush borderless top Hardware Telemetry Ribbon spanning full width across Display 1 (3.92" Companion).
+ * Pairs colored sensor icons and glowing micro-bars with crisp white tabular `JetBrains Mono` numbers,
+ * separated by whisper-thin vertical hairlines and a `1dp` bottom hairline.
  */
 @Composable
 fun CompanionHardwareTelemetryBar(
@@ -198,11 +197,11 @@ fun CompanionHardwareTelemetryBar(
     if (slots.isEmpty()) return
 
     val anyHot = remember(slots) { slots.any { it.isHot } }
-    val hotBorderAlpha = if (anyHot) {
+    val hotPulseAlpha = if (anyHot) {
         val pulse = rememberInfiniteTransition(label = "telemetryHotPulse")
         val animated by pulse.animateFloat(
-            initialValue = 0.42f,
-            targetValue = 1.0f,
+            initialValue = 0.25f,
+            targetValue = 0.85f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 620, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
@@ -217,167 +216,124 @@ fun CompanionHardwareTelemetryBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(InfinityColors.ObsidianBase.copy(alpha = 0.96f))
             .focusProperties { canFocus = false }
             .testTag("companion_hardware_telemetry_bar")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            slots.forEach { slot ->
-                val sensorColor = slot.statColor
-                val pillShape = RoundedCornerShape(8.dp)
-                val borderStroke = if (slot.isHot) {
-                    BorderStroke(1.5.dp, InfinityColors.Danger.copy(alpha = hotBorderAlpha))
-                } else {
-                    BorderStroke(
-                        width = 0.9.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(
-                                InfinityColors.TopLitRimWhite,
-                                sensorColor.copy(alpha = 0.30f),
-                                InfinityColors.HairlineBorder
-                            )
-                        )
+            slots.forEachIndexed { index, slot ->
+                if (index > 0) {
+                    FramelessVerticalHairline(
+                        alpha = 0.08f,
+                        modifier = Modifier
+                            .padding(vertical = 4.dp)
+                            .fillMaxHeight()
                     )
                 }
-                Surface(
-                    shape = pillShape,
-                    color = Color.Transparent,
-                    border = borderStroke,
+                val sensorColor = slot.statColor
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(pillShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    InfinityColors.SmokedGlassTop,
-                                    InfinityColors.SmokedGlassBottom
-                                )
-                            )
+                        .clip(RoundedCornerShape(6.dp))
+                        .then(
+                            if (slot.isHot) {
+                                Modifier.background(InfinityColors.Danger.copy(alpha = 0.16f * hotPulseAlpha))
+                            } else {
+                                Modifier
+                            }
                         )
-                        .testTag("companion_telemetry_pill_${slot.id}")
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag("companion_telemetry_pill_${slot.id}"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Column(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = slot.icon,
+                            contentDescription = slot.label,
+                            tint = sensorColor,
+                            modifier = Modifier.size(10.dp)
+                        )
+                        Text(
+                            text = slot.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontSize = 8.sp,
+                                lineHeight = 9.5.sp,
+                                letterSpacing = 0.5.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = sensorColor.copy(alpha = 0.90f),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    Text(
+                        text = slot.valueText,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.sp,
+                            letterSpacing = (-0.2).sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.Bold,
+                        color = if (slot.isHot) InfinityColors.Danger else InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip
+                    )
+
+                    // Glowing color-coded micro-gauge bar
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(
-                                if (slot.isHot) {
-                                    Modifier.background(InfinityColors.Danger.copy(alpha = 0.14f))
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .padding(horizontal = 4.5.dp, vertical = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                            .padding(horizontal = 2.dp)
+                            .height(3.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(
-                            text = slot.valueText,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 11.5.sp,
-                                lineHeight = 13.sp,
-                                letterSpacing = (-0.2).sp,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (slot.isHot) InfinityColors.Danger else InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(slot.fillFraction)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(sensorColor.copy(alpha = 0.28f))
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.5.dp)
-                        ) {
-                            Icon(
-                                imageVector = slot.icon,
-                                contentDescription = slot.label,
-                                tint = sensorColor,
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Text(
-                                text = slot.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 8.sp,
-                                    lineHeight = 9.5.sp,
-                                    letterSpacing = 0.4.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = sensorColor.copy(alpha = 0.92f),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        // Glowing color-coded micro-bar
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(4.dp),
-                            contentAlignment = Alignment.CenterStart
+                                .height(2.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
                         ) {
-                            // Soft outer micro-bar glow
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(slot.fillFraction)
-                                    .height(4.dp)
+                                    .fillMaxHeight()
                                     .clip(CircleShape)
-                                    .background(sensorColor.copy(alpha = 0.28f))
-                            )
-                            // Smoked micro-track
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.5.dp)
-                                    .clip(CircleShape)
-                                    .background(InfinityColors.TrackGraphite)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(slot.fillFraction)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    sensorColor.copy(alpha = 0.72f),
-                                                    sensorColor
-                                                )
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                sensorColor.copy(alpha = 0.72f),
+                                                sensorColor
                                             )
                                         )
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.CenterEnd)
-                                            .size(2.5.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.92f))
                                     )
-                                }
-                            }
+                            )
                         }
                     }
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            accent.copy(alpha = 0.36f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
+        FramelessHairlineDivider(accent = accent, alpha = 0.08f)
     }
 }

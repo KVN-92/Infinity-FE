@@ -8,7 +8,6 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.consoleEncyclopediaFor
 import com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX
-import com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX
 import com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS
 import com.infinityfe.app.ui.components.MINIMALIST_PROMPT_IDLE_REVEAL_MS
 import com.infinityfe.app.ui.input.ClampedStepOutcome
@@ -29,8 +28,7 @@ class MinimalistRedesignTest {
         val coordinator = DualScreenCoordinator()
         assertFalse(coordinator.state.value.isPageDrawerOpen)
         assertEquals(5, LEFT_DRAWER_ALL_APPS_INDEX)
-        assertEquals(6, LEFT_DRAWER_SHORTCUT_MAP_INDEX)
-        assertEquals(7, LEFT_DRAWER_TOTAL_ITEMS)
+        assertEquals(6, LEFT_DRAWER_TOTAL_ITEMS)
         assertEquals(1_200L, MINIMALIST_PROMPT_IDLE_REVEAL_MS)
 
         // Opening drawer focuses currently active section (LOCAL_LIBRARY -> 0)
@@ -42,13 +40,13 @@ class MinimalistRedesignTest {
         assertEquals(ClampedStepOutcome.AT_BOUNDARY, coordinator.movePageDrawerFocus(-1))
         assertEquals(0, coordinator.state.value.pageDrawerFocusIndex)
 
-        // Stepping DOWN walks 5 main pages (0..4) + All Apps (5) + Controls Map (6), then stops
-        for (expected in 1..LEFT_DRAWER_SHORTCUT_MAP_INDEX) {
+        // Stepping DOWN walks 5 main pages (0..4) + All Apps (5), then stops cleanly at index 5
+        for (expected in 1..LEFT_DRAWER_ALL_APPS_INDEX) {
             assertEquals(ClampedStepOutcome.MOVED, coordinator.movePageDrawerFocus(1))
             assertEquals(expected, coordinator.state.value.pageDrawerFocusIndex)
         }
         assertEquals(ClampedStepOutcome.AT_BOUNDARY, coordinator.movePageDrawerFocus(1))
-        assertEquals(LEFT_DRAWER_SHORTCUT_MAP_INDEX, coordinator.state.value.pageDrawerFocusIndex)
+        assertEquals(LEFT_DRAWER_ALL_APPS_INDEX, coordinator.state.value.pageDrawerFocusIndex)
 
         // Toggling again closes drawer
         assertFalse(coordinator.togglePageDrawer())
@@ -128,17 +126,31 @@ class MinimalistRedesignTest {
         assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.focusedSettingsCategory)
         assertTrue(ControllerFeedback.consumeBoundaryBump())
 
-        // Start drawer Continue Playing pinned row (index -1) is reachable when a recent game exists
+        // Start drawer is strictly clamped to 0..5 (pure page navigation + All Apps, no -1 Continue Playing detour)
         coordinator.selectSection(FrontendSection.LOCAL_LIBRARY)
         assertTrue(coordinator.togglePageDrawer())
         assertEquals(0, coordinator.state.value.pageDrawerFocusIndex)
-        assertEquals(ClampedStepOutcome.MOVED, coordinator.movePageDrawerFocus(-1, minIndex = -1))
-        assertEquals(-1, coordinator.state.value.pageDrawerFocusIndex)
-        assertEquals(ClampedStepOutcome.AT_BOUNDARY, coordinator.movePageDrawerFocus(-1, minIndex = -1))
+        assertEquals(ClampedStepOutcome.AT_BOUNDARY, coordinator.movePageDrawerFocus(-1))
+        assertEquals(0, coordinator.state.value.pageDrawerFocusIndex)
 
         // Verify smoked-glass tokens & top-lit hairline rims are distinct non-zero OLED tokens
         assertNotEquals(InfinityColors.SmokedGlassTop, InfinityColors.SmokedGlassBottom)
         assertNotEquals(InfinityColors.TopLitGlassEdge, InfinityColors.TopLitGlassEdgeBottom)
         assertNotEquals(InfinityColors.DrawerSheetTop, InfinityColors.OledBlack)
+    }
+
+    @Test
+    fun framelessDualScreenTokensAndIdleAmoledSaverPreserveHardwareBlackoutBoundary() {
+        val coordinator = DualScreenCoordinator()
+        // Display 0 Idle AMOLED Saver remains functional while retired Display 1 software blackout fields are purged
+        assertFalse(coordinator.state.value.isAmoledBlackoutActive)
+        coordinator.setAmoledBlackoutActive(true)
+        assertTrue(coordinator.state.value.isAmoledBlackoutActive)
+        coordinator.setAmoledBlackoutActive(false)
+        assertFalse(coordinator.state.value.isAmoledBlackoutActive)
+
+        // Frameless matte slate companion surface (#090C11) is distinct from pure #000000 OLED black
+        assertNotEquals(InfinityColors.ObsidianBase, InfinityColors.OledBlack)
+        assertNotEquals(InfinityColors.DownloadsPrimary, InfinityColors.DownloadsSecondary)
     }
 }

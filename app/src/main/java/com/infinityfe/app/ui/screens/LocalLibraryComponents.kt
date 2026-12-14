@@ -1,56 +1,42 @@
 package com.infinityfe.app.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Android
-import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,20 +44,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.infinityfe.app.R
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.deduplicateGameList
@@ -81,14 +66,16 @@ import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.GameBrowseLayoutMode
-import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.groupConsolesIntoBrandTiers
-import com.infinityfe.app.emulator.EmulatorCatalog
-import com.infinityfe.app.ui.components.ConsoleFocusItem
+import com.infinityfe.app.ui.components.CartridgeFallbackCover
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ControllerSearchBar
-import com.infinityfe.app.ui.components.FloatingConsoleTitlePill
 import com.infinityfe.app.ui.components.FloatingCornerCircleIconButton
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessHairlineFocusRow
+import com.infinityfe.app.ui.components.FramelessIllustratedEmptyState
+import com.infinityfe.app.ui.components.FramelessTabItem
+import com.infinityfe.app.ui.components.FramelessUnderlineTabBar
 import com.infinityfe.app.ui.components.HudGlowingInfinityMark
 import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
 import com.infinityfe.app.ui.components.LockedPagedListStage
@@ -96,16 +83,18 @@ import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.browseLayoutModeIcon
 import com.infinityfe.app.ui.components.formatPlaytime
+import com.infinityfe.app.ui.components.resolveBoxArtAspectRatio
+import com.infinityfe.app.ui.components.resolvePlatformSignatureColor
 import com.infinityfe.app.ui.components.shortBrandFilterLabel
-import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
-import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 @Composable
 fun ConsoleHierarchyBar(
@@ -120,7 +109,7 @@ fun ConsoleHierarchyBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .padding(horizontal = 14.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -173,18 +162,16 @@ fun formatConsoleHeaderCount(console: ConsoleTileInfo): String = when (console.k
 }
 
 /**
- * Clean SteamOS top-left header bar:
- * - Zero FrostedShortcutPillBar strip clutter.
- * - Shows ONLY subtle corner icons for Search (`[Y]`) and View (`[X]`), plus optional console title pill
- *   when inside a console/folder (and touch Back arrow when not using controller).
+ * Minimalist borderless Local Library & RomM shelf header with a `1dp` bottom hairline,
+ * borderless `Outfit` shelf title + unboxed monospace count, clean borderless underline search,
+ * and glowing underline brand filter tabs.
  */
 @Composable
 fun LocalLibraryHeaderBar(
+    modifier: Modifier = Modifier,
     title: String = "",
     subtitle: String? = null,
     showInlineTitle: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") stylizedConsoleId: String? = null,
-    @Suppress("UNUSED_PARAMETER") stylizedConsoleKind: ConsoleTileKind = ConsoleTileKind.ROM_PLATFORM,
     isAtRoot: Boolean = false,
     isControllerMode: Boolean = false,
     onBack: () -> Unit = {},
@@ -202,133 +189,151 @@ fun LocalLibraryHeaderBar(
     searchFieldId: String = "library_search",
     searchPlaceholder: String = "Search games...",
     accentColor: Color = LocalAccentColor.current,
-    @Suppress("UNUSED_PARAMETER") overlayFloatingSearch: Boolean = false,
     browseLayoutMode: GameBrowseLayoutMode? = null,
     onCycleBrowseLayoutMode: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") sortOrder: GameSortOrder? = null,
-    @Suppress("UNUSED_PARAMETER") isSortActive: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") onCycleSortOrder: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenAzQuickJump: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenSurpriseMe: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") activeCompletionFilterLabel: String? = null,
-    @Suppress("UNUSED_PARAMETER") onCycleCompletionFilter: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenPageActions: (() -> Unit)? = null,
+    onOpenPageActions: (() -> Unit)? = null,
     brandFilterTiers: List<ConsoleTierGroup> = emptyList(),
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
-    modifier: Modifier = Modifier,
     filterContent: (@Composable () -> Unit)? = null
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.compactHud
-    val startPad = if (compact) 10.dp else 12.dp
+    val startPad = if (compact) 12.dp else 14.dp
     val topPad = if (compact) 6.dp else 8.dp
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val availableBrandTiers = remember(brandFilterTiers) { brandFilterTiers.filter { it.tiles.isNotEmpty() } }
-    val focusRingColor = accentColor
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(
-                start = startPad,
-                end = if (compact) 128.dp else 148.dp,
-                top = topPad,
-                bottom = 3.dp
-            )
-            .testTag("local_library_header_bar"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .testTag("local_library_header_bar")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = startPad,
+                    end = if (compact) 128.dp else 148.dp,
+                    top = topPad,
+                    bottom = 5.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            HudGlowingInfinityMark(
-                accent = accentColor,
-                onClick = onOpenPageActions
-            )
-
-            if (!isAtRoot && !isControllerMode) {
-                FloatingCornerCircleIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back to $backLabel",
-                    onClick = {
-                        onTouchInput()
-                        onBack()
-                    },
-                    accent = focusRingColor,
-                    testTag = "library_header_back_button"
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                HudGlowingInfinityMark(
+                    accent = accentColor,
+                    onClick = onOpenPageActions
                 )
-            }
 
-            if (showInlineTitle && title.isNotBlank()) {
-                FloatingConsoleTitlePill(
-                    title = title,
-                    subtitle = subtitle,
-                    accent = focusRingColor,
-                    onClick = if (!isAtRoot && !isControllerMode) {
-                        {
+                if (!isAtRoot && !isControllerMode) {
+                    FloatingCornerCircleIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back to $backLabel",
+                        onClick = {
                             onTouchInput()
                             onBack()
+                        },
+                        accent = accentColor,
+                        testTag = "library_header_back_button"
+                    )
+                }
+
+                if (showInlineTitle && title.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .then(
+                                if (!isAtRoot && !isControllerMode) {
+                                    Modifier.clickable {
+                                        onTouchInput()
+                                        onBack()
+                                    }
+                                } else Modifier
+                            )
+                            .testTag("library_header_title")
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = InfinityDisplayFont,
+                                fontSize = if (compact) 16.5.sp else 18.5.sp,
+                                letterSpacing = (-0.15).sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = InfinityMonoFont,
+                                    fontSize = if (compact) 11.sp else 12.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = accentColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
-                    } else null,
-                    testTag = "library_header_title"
-                )
-            }
+                    }
+                }
 
-            FloatingCornerCircleIconButton(
-                icon = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                contentDescription = if (isSearchOpen) "Close search" else "Search",
-                onClick = {
-                    onTouchInput()
-                    if (isSearchOpen) onCloseSearch() else onOpenSearch()
-                },
-                active = isSearchOpen || searchQuery.isNotBlank(),
-                accent = focusRingColor,
-                testTag = "library_search_trigger"
-            )
-
-            if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
                 FloatingCornerCircleIconButton(
-                    icon = browseLayoutModeIcon(browseLayoutMode),
-                    contentDescription = "Change view (${browseLayoutMode.label})",
+                    icon = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
+                    contentDescription = if (isSearchOpen) "Close search" else "Search",
                     onClick = {
                         onTouchInput()
-                        onCycleBrowseLayoutMode()
+                        if (isSearchOpen) onCloseSearch() else onOpenSearch()
                     },
-                    accent = focusRingColor,
-                    testTag = "header_view_mode_trigger"
+                    active = isSearchOpen || searchQuery.isNotBlank(),
+                    accent = accentColor,
+                    testTag = "library_search_trigger"
                 )
+
+                if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
+                    FloatingCornerCircleIconButton(
+                        icon = browseLayoutModeIcon(browseLayoutMode),
+                        contentDescription = "Change view (${browseLayoutMode.label})",
+                        onClick = {
+                            onTouchInput()
+                            onCycleBrowseLayoutMode()
+                        },
+                        accent = accentColor,
+                        testTag = "header_view_mode_trigger"
+                    )
+                }
+
+                if (!isSearchOpen && filterContent != null) {
+                    filterContent()
+                }
             }
 
-            if (!isSearchOpen && filterContent != null) {
-                filterContent()
-            }
-        }
-
-        AnimatedVisibility(
-            visible = isSearchOpen,
-            enter = fadeIn(tween(150)) + expandVertically(tween(170)),
-            exit = fadeOut(tween(120)) + shrinkVertically(tween(140))
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF10141C).copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 480.dp)
+            AnimatedVisibility(
+                visible = isSearchOpen,
+                enter = fadeIn(tween(150)) + expandVertically(tween(170)),
+                exit = fadeOut(tween(120)) + shrinkVertically(tween(140))
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .widthIn(max = 520.dp)
+                        .padding(top = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ControllerSearchBar(
                             fieldId = searchFieldId,
@@ -351,56 +356,49 @@ fun LocalLibraryHeaderBar(
                                     onTouchInput()
                                     onSearchQueryChange("")
                                 },
-                                accent = focusRingColor,
+                                accent = accentColor,
                                 testTag = "library_search_close_button"
                             )
                         }
                     }
 
                     if (availableBrandTiers.size > 1 && onSelectBrandFilter != null) {
-                        val brandOptions = remember(availableBrandTiers) {
-                            listOf<Pair<String?, String>>(null to "All") +
-                                availableBrandTiers.map { g -> g.tier.id to shortBrandFilterLabel(g.tier) }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            brandOptions.forEach { (filterId, label) ->
-                                val selected = activeBrandFilterId == filterId
-                                val chipShape = RoundedCornerShape(999.dp)
-                                Surface(
-                                    shape = chipShape,
-                                    color = if (selected) focusRingColor.copy(alpha = 0.20f) else InfinityColors.GlassInnerChamberTop,
-                                    border = BorderStroke(
-                                        width = if (selected) 1.25.dp else 0.75.dp,
-                                        color = if (selected) focusRingColor else InfinityColors.HairlineBorder
-                                    ),
-                                    modifier = Modifier
-                                        .clip(chipShape)
-                                        .clickable {
-                                            onTouchInput()
-                                            onSelectBrandFilter(filterId)
-                                        }
-                                        .testTag("search_brand_filter_${filterId?.lowercase() ?: "all"}")
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
+                        val brandTabs = remember(availableBrandTiers) {
+                            listOf(
+                                FramelessTabItem(
+                                    id = "__all__",
+                                    label = "All",
+                                    testTag = "search_brand_filter_all"
+                                )
+                            ) + availableBrandTiers.map { g ->
+                                FramelessTabItem(
+                                    id = g.tier.id,
+                                    label = shortBrandFilterLabel(g.tier),
+                                    countText = "${g.tiles.size}",
+                                    testTag = "search_brand_filter_${g.tier.id.lowercase()}"
+                                )
                             }
                         }
+                        val selectedTabId = activeBrandFilterId ?: "__all__"
+                        FramelessUnderlineTabBar(
+                            tabs = brandTabs,
+                            selectedId = selectedTabId,
+                            onSelect = { tabId ->
+                                onTouchInput()
+                                onSelectBrandFilter(if (tabId == "__all__") null else tabId)
+                            },
+                            accent = accentColor,
+                            secondaryAccent = secondaryAccent,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
+        }
+
+        if (showInlineTitle || isSearchOpen) {
+            FramelessHairlineDivider(accent = accentColor, alpha = 0.08f)
         }
     }
 }
@@ -427,24 +425,16 @@ fun ConsoleDetailHeaderBar(
     showInlineTitle: Boolean = true,
     browseLayoutMode: GameBrowseLayoutMode? = null,
     onCycleBrowseLayoutMode: (() -> Unit)? = null,
-    sortOrder: GameSortOrder? = null,
-    isSortActive: Boolean = false,
-    onCycleSortOrder: (() -> Unit)? = null,
-    onOpenAzQuickJump: (() -> Unit)? = null,
-    onOpenSurpriseMe: (() -> Unit)? = null,
-    activeCompletionFilterLabel: String? = null,
-    onCycleCompletionFilter: (() -> Unit)? = null,
     onOpenPageActions: (() -> Unit)? = null,
     filterContent: (@Composable () -> Unit)? = null
 ) {
     val countLabel = formatConsoleHeaderCount(console)
 
     LocalLibraryHeaderBar(
+        modifier = modifier,
         title = console.displayName,
         subtitle = countLabel,
         showInlineTitle = showInlineTitle,
-        stylizedConsoleId = console.silhouetteId,
-        stylizedConsoleKind = console.kind,
         isAtRoot = false,
         isControllerMode = isControllerMode,
         onBack = onBackToConsoles,
@@ -464,16 +454,8 @@ fun ConsoleDetailHeaderBar(
         accentColor = LocalAccentColor.current,
         browseLayoutMode = browseLayoutMode,
         onCycleBrowseLayoutMode = onCycleBrowseLayoutMode,
-        sortOrder = sortOrder,
-        isSortActive = isSortActive,
-        onCycleSortOrder = onCycleSortOrder,
-        onOpenAzQuickJump = onOpenAzQuickJump,
-        onOpenSurpriseMe = onOpenSurpriseMe,
-        activeCompletionFilterLabel = activeCompletionFilterLabel,
-        onCycleCompletionFilter = onCycleCompletionFilter,
         onOpenPageActions = onOpenPageActions,
-        filterContent = filterContent,
-        modifier = modifier
+        filterContent = filterContent
     )
 }
 
@@ -481,7 +463,6 @@ fun ConsoleDetailHeaderBar(
 fun ConsolesCarouselView(
     consoles: List<ConsoleTileInfo>,
     highlightedConsoleId: String?,
-    @Suppress("UNUSED_PARAMETER") allGamesCount: Int,
     isControllerMode: Boolean,
     onHighlightConsole: (String) -> Unit,
     onOpenConsole: (String) -> Unit,
@@ -499,6 +480,7 @@ fun ConsolesCarouselView(
     onNavigateBack: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
 
     Column(modifier = modifier.fillMaxSize()) {
         if (inConsolesFolder) {
@@ -515,43 +497,17 @@ fun ConsolesCarouselView(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .testTag("empty_games_message"),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF11151C),
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SportsEsports,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.72f),
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Text(
-                            text = EMPTY_GAMES_MESSAGE,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.testTag("empty_games_message")
-                        )
-                        Text(
-                            text = "Select your ROM folder in Settings or connect your RomM server to populate your library.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                        if (!isControllerMode) {
+                FramelessIllustratedEmptyState(
+                    drawableRes = R.drawable.img_studio_downloads_data_bay,
+                    title = EMPTY_GAMES_MESSAGE,
+                    subtitle = "Select your ROM folder in Settings or connect your RomM server to populate your library.",
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    actionContent = if (!isControllerMode) {
+                        {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 ConsoleOsActionButton(
                                     label = "Open Settings",
@@ -570,8 +526,8 @@ fun ConsolesCarouselView(
                                 )
                             }
                         }
-                    }
-                }
+                    } else null
+                )
             }
             return@Column
         }
@@ -593,186 +549,6 @@ fun ConsolesCarouselView(
                 .fillMaxWidth()
                 .testTag("consoles_carousel")
         )
-    }
-}
-
-@Composable
-fun ConsoleShowcaseTopContent(
-    uiState: InfinityUiState,
-    console: ConsoleTileInfo,
-    isControllerMode: Boolean,
-    onOpenConsole: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = LocalAccentColor.current
-    AnimatedContent(
-        targetState = console,
-        transitionSpec = { ConsoleMotion.crossfadeTransition() },
-        contentKey = { it.id },
-        modifier = modifier.fillMaxSize(),
-        label = "consoleShowcaseCrossfade"
-    ) { targetConsole ->
-        val platformEntity = if (targetConsole.kind == ConsoleTileKind.ROM_PLATFORM) {
-            uiState.platforms.firstOrNull { it.platform.id == targetConsole.id }?.platform
-        } else null
-        val defaultEmu = platformEntity?.defaultEmulatorId?.let { id ->
-            EmulatorCatalog.findById(id, uiState.customEmulators)
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            val context = LocalContext.current
-            val bgArt = remember(targetConsole.previewCovers, context) {
-                targetConsole.previewCovers.firstOrNull()?.let { artworkImageRequest(context, it, 600, 360) }
-            }
-            if (bgArt != null) {
-                AsyncImage(
-                    model = bgArt,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .alpha(0.18f)
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF11151C).copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color.White.copy(alpha = 0.08f),
-                                border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    val badgeIcon = when (targetConsole.kind) {
-                                        ConsoleTileKind.ALL_GAMES_FOLDER -> Icons.Rounded.AllInclusive
-                                        ConsoleTileKind.FAVORITES_FOLDER -> Icons.Rounded.Favorite
-                                        ConsoleTileKind.RECENT_FOLDER -> Icons.Rounded.Schedule
-                                        ConsoleTileKind.COLLECTIONS_FOLDER -> Icons.Rounded.FolderSpecial
-                                        ConsoleTileKind.ANDROID_GAMES -> Icons.Rounded.Android
-                                        ConsoleTileKind.CONSOLES_FOLDER -> Icons.Rounded.SportsEsports
-                                        ConsoleTileKind.CONSOLE_CATEGORY -> Icons.Rounded.Folder
-                                        ConsoleTileKind.CUSTOM_FOLDER -> Icons.Rounded.FolderSpecial
-                                        ConsoleTileKind.ROM_PLATFORM -> null
-                                    }
-                                    if (badgeIcon != null) {
-                                        Icon(badgeIcon, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-                                    }
-                                    Text(
-                                        text = targetConsole.shortName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = InfinityColors.TextPrimary
-                                    )
-                                }
-                            }
-                            if (targetConsole.kind == ConsoleTileKind.ROM_PLATFORM && targetConsole.releaseYear > 0) {
-                                Text(
-                                    text = "${targetConsole.manufacturer} • ${targetConsole.releaseYear}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = InfinityColors.TextSecondary
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = targetConsole.displayName,
-                            style = MaterialTheme.typography.displaySmall,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        val detailsLine = when (targetConsole.kind) {
-                            ConsoleTileKind.ALL_GAMES_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • All games on device"
-                            ConsoleTileKind.FAVORITES_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Favorited games"
-                            ConsoleTileKind.RECENT_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • Recently played"
-                            ConsoleTileKind.COLLECTIONS_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • Custom collections"
-                            ConsoleTileKind.ANDROID_GAMES ->
-                                "${targetConsole.gameCount} Android games"
-                            ConsoleTileKind.ROM_PLATFORM -> listOfNotNull(
-                                "${targetConsole.gameCount} games",
-                                if (targetConsole.totalPlaytimeSeconds > 0L) "Played ${formatPlaytime(targetConsole.totalPlaytimeSeconds)}" else null,
-                                defaultEmu?.let { it.name }
-                            ).joinToString(" • ")
-                            else -> targetConsole.subtitle.orEmpty()
-                        }
-                        Text(
-                            text = detailsLine,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextSecondary
-                        )
-
-                        if (!isControllerMode) {
-                            Spacer(Modifier.height(4.dp))
-                            ConsoleOsActionButton(
-                                label = "Open ${targetConsole.shortName}",
-                                onClick = { onOpenConsole(targetConsole.id) },
-                                accent = accent,
-                                primary = true,
-                                trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward
-                            )
-                        }
-                    }
-
-                    if (targetConsole.previewCovers.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxHeight(0.84f),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            targetConsole.previewCovers.take(3).forEach { path ->
-                                val model = remember(path, context) {
-                                    artworkImageRequest(context, path, 200, 280)
-                                }
-                                if (model != null) {
-                                    AsyncImage(
-                                        model = model,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .aspectRatio(0.70f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(InfinityColors.SurfaceElevated)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -806,12 +582,12 @@ fun GameListView(
         stageTestTag = "games_vertical_list",
         rowsPerPage = LOCKED_LIST_ROWS,
         contentPadding = PaddingValues(
-            start = 10.dp,
-            end = 6.dp,
-            top = 3.dp,
-            bottom = 7.dp
+            start = 12.dp,
+            end = 10.dp,
+            top = 2.dp,
+            bottom = 6.dp
         ),
-        rowSpacing = 5.dp,
+        rowSpacing = 0.dp,
         isControllerMode = isControllerMode,
         itemLabel = { it.title },
         onSelectIndex = { idx ->
@@ -829,7 +605,7 @@ fun GameListView(
         GameListRow(
             game = game,
             platformShortName = plat?.shortName ?: game.platformId.uppercase(),
-            platformAccentHex = plat?.accentHex ?: InfinityColors.DefaultAccentHex,
+            platformAccentHex = plat?.accentHex,
             isSelected = selected,
             isControllerMode = isControllerMode,
             compact = compact,
@@ -847,13 +623,13 @@ fun GameListView(
 fun GameListRow(
     game: GameEntity,
     platformShortName: String,
-    @Suppress("UNUSED_PARAMETER") platformAccentHex: String,
     isSelected: Boolean,
     isControllerMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onOpenDetails: () -> Unit,
     modifier: Modifier = Modifier,
+    platformAccentHex: String? = null,
     compact: Boolean = false,
     fillLockedSlot: Boolean = false,
     onSelectFocus: () -> Unit = {}
@@ -861,6 +637,7 @@ fun GameListRow(
     val context = LocalContext.current
     val density = LocalDensity.current
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
     val thumbWidth = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
     val thumbHeight = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
@@ -869,41 +646,34 @@ fun GameListRow(
     val coverModel = remember(artPath, targetWPx, targetHPx, context) {
         artworkImageRequest(context, artPath, targetWPx, targetHPx)
     }
+    val boxAspect = remember(game.platformId) {
+        resolveBoxArtAspectRatio(game.platformId).coerceIn(0.64f, 1.32f)
+    }
+    val cartridgeColor = remember(game.platformId, platformAccentHex, accent) {
+        resolvePlatformSignatureColor(game.platformId, platformAccentHex, accent)
+    }
 
-    ConsoleFocusItem(
+    FramelessHairlineFocusRow(
         focusKey = game.id,
         isSelected = isSelected,
         isControllerMode = isControllerMode,
         accent = accent,
-        shape = RoundedCornerShape(12.dp),
-        focusedScale = if (fillLockedSlot) 1.012f else UiTokens.GameListFocusedScale,
-        containerColor = Color(0xFF10131B),
-        focusedContainerColor = Color(0xFF171D27),
+        secondaryAccent = secondaryAccent,
         canAutoRequestFocus = false,
         bringIntoViewOnFocus = !fillLockedSlot,
+        drawBottomHairline = true,
+        minHeight = if (compact) 48.dp else UiTokens.GameListRowMinHeight,
         onFocused = onSelectFocus,
         modifier = modifier
-            .padding(horizontal = UiTokens.GameListFocusInset)
             .then(if (fillLockedSlot) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("game_list_row_${game.id}")
-    ) {
+    ) { isFocused ->
         Row(
             modifier = Modifier
-                .then(
-                    if (fillLockedSlot) Modifier.fillMaxSize()
-                    else Modifier.fillMaxWidth().heightIn(min = UiTokens.GameListRowMinHeight)
-                )
+                .then(if (fillLockedSlot) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick
-                )
-                .padding(
-                    horizontal = UiTokens.GameListRowHorizontalPadding,
-                    vertical = when {
-                        fillLockedSlot -> 4.dp
-                        compact -> UiTokens.GameListRowCompactVerticalPadding
-                        else -> UiTokens.GameListRowVerticalPadding
-                    }
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -911,17 +681,17 @@ fun GameListRow(
             Box(
                 modifier = if (fillLockedSlot) {
                     Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(0.76f)
-                        .widthIn(min = 32.dp, max = 50.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color(0xFF151922))
+                        .fillMaxHeight(0.88f)
+                        .aspectRatio(boxAspect)
+                        .widthIn(min = 28.dp, max = 56.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF121620))
                 } else {
                     Modifier
                         .width(thumbWidth)
                         .height(thumbHeight)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color(0xFF151922))
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xFF121620))
                 },
                 contentAlignment = Alignment.Center
             ) {
@@ -933,16 +703,11 @@ fun GameListRow(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Text(
-                        text = platformShortName,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.SemiBold,
-                        color = InfinityColors.TextMuted,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 3.dp)
+                    CartridgeFallbackCover(
+                        title = game.title,
+                        platformShortName = platformShortName,
+                        consoleColor = cartridgeColor,
+                        compact = true
                     )
                 }
             }
@@ -957,8 +722,10 @@ fun GameListRow(
                 ) {
                     Text(
                         text = game.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = InfinityDisplayFont
+                        ),
+                        fontWeight = if (isFocused || isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -974,84 +741,61 @@ fun GameListRow(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                val compStatus = remember(game.completionStatus) {
+                    GameCompletionStatus.fromRaw(game.completionStatus)
+                }
+                val metaParts = remember(
+                    platformShortName,
+                    compStatus,
+                    game.region,
+                    game.releaseDate,
+                    game.genre,
+                    game.developer,
+                    game.playtimeSeconds,
+                    game.launchCount,
+                    compact
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = Color.White.copy(alpha = 0.06f),
-                        border = BorderStroke(0.8.dp, InfinityColors.HairlineBorder)
-                    ) {
-                        Text(
-                            text = platformShortName,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
-                    val compStatus = remember(game.completionStatus) {
-                        GameCompletionStatus.fromRaw(game.completionStatus)
-                    }
-                    if (compStatus != GameCompletionStatus.UNPLAYED) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = Color.White.copy(alpha = 0.05f),
-                            border = BorderStroke(0.8.dp, InfinityColors.HairlineBorder)
-                        ) {
-                            Text(
-                                text = compStatus.shortBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Medium,
-                                color = InfinityColors.TextSecondary,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-
-                    val meta = listOfNotNull(
+                    listOfNotNull(
+                        platformShortName,
+                        compStatus.takeIf { it != GameCompletionStatus.UNPLAYED }?.shortBadge,
                         game.region?.takeIf { it.isNotBlank() },
                         game.releaseDate?.take(4)?.takeIf { it.isNotBlank() },
                         game.genre?.takeIf { it.isNotBlank() },
                         if (!compact) game.developer?.takeIf { it.isNotBlank() } else null,
                         formatPlaytime(game.playtimeSeconds),
                         if (game.launchCount > 0) "${game.launchCount} plays" else null
-                    ).joinToString(" • ")
-
-                    if (meta.isNotBlank()) {
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    ).joinToString(" · ")
                 }
+
+                Text(
+                    text = metaParts,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontSize = 10.5.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = if (isFocused || isSelected) InfinityColors.TextSecondary else InfinityColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             if (!isControllerMode) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFF0C0F15),
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.05f))
                         .clickable { onOpenDetails() }
                         .testTag("game_row_details_${game.id}")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = "Details",
-                            tint = InfinityColors.TextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = "Details",
+                        tint = InfinityColors.TextSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
             }
         }

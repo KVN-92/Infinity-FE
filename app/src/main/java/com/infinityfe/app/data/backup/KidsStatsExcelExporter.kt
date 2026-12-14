@@ -135,7 +135,7 @@ object KidsStatsExcelExporter {
         allowlistSummaries: List<ChildAllowlistCountsSummary>
     ): ExcelSheet {
         val rows = mutableListOf<List<ExcelCell>>()
-        rows += listOf(ExcelCell.Text("Infinity-FE Family Kids Stats Report", STYLE_TITLE))
+        rows += listOf(ExcelCell.Text("Infinity Launcher Family Kids Stats Report", STYLE_TITLE))
         rows += listOf(
             ExcelCell.Text("Generated", STYLE_SECTION),
             ExcelCell.Text(generatedStamp, STYLE_BODY)

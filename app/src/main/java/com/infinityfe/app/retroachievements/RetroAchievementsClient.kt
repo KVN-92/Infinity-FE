@@ -108,7 +108,7 @@ class RetroAchievementsClient(
         val req = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-            .header("User-Agent", "Infinity-FE/1.0 Android")
+            .header("User-Agent", "Infinity-Launcher/1.0 Android")
             .get()
             .build()
         client.newCall(req).execute().use { resp ->

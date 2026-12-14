@@ -161,8 +161,7 @@ fun computeMaxHeroSlotWidthDp(
 fun evaluateCylindricalSlotProjection(
     signedOffset: Float,
     stageWidthPx: Float,
-    heroSlotWidthPx: Float,
-    @Suppress("UNUSED_PARAMETER") maxSpinePx: Float = 0f
+    heroSlotWidthPx: Float
 ): CylindricalSlotProjection {
     val absOff = abs(signedOffset)
     val dir = sign(signedOffset)

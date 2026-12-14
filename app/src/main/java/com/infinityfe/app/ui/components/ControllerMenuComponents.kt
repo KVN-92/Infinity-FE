@@ -773,9 +773,9 @@ fun ConsoleFocusRowShell(
     bringIntoViewOnFocus: Boolean = true,
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
-    restingContainerColor: Color = InfinityColors.SmokedGlassTop,
-    restingContainerBottomColor: Color = InfinityColors.SmokedGlassBottom,
-    restingBorderColor: Color = InfinityColors.TopLitRimWhite,
+    restingContainerColor: Color = Color.Transparent,
+    restingContainerBottomColor: Color = Color.Transparent,
+    restingBorderColor: Color = InfinityColors.HairlineBorder,
     restingHaloAlpha: Float = 0f,
     fillWidth: Boolean = true,
     modifier: Modifier = Modifier,
@@ -792,97 +792,119 @@ fun ConsoleFocusRowShell(
         }
     }
 
-    val rowScaleState = animateFloatAsState(
-        targetValue = if (isFocused) 1.016f else 1f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "rowScale"
-    )
     val focusProgressState = animateFloatAsState(
         targetValue = if (isFocused) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
         label = "rowFocusProgress"
     )
+    val leftBarHeight by animateDpAsState(
+        targetValue = if (isFocused) 24.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        label = "rowLeftAccentBar"
+    )
 
-    val cornerRadiusDp = 14.dp
-    val shape = RoundedCornerShape(cornerRadiusDp)
-    Box(
-        modifier = modifier
-            .settingsFocusableTileFallback()
-            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-            .graphicsLayer {
-                val s = rowScaleState.value
-                scaleX = s
-                scaleY = s
-            }
-            .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                val halo = maxOf(0.24f * p, restingHaloAlpha.coerceIn(0f, 0.5f))
-                if (halo > 0.01f) {
-                    val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
-                    val haloPrimary = if (p > 0.05f) accent else restingBorderColor
-                    val haloSecondary = if (p > 0.05f) secondaryAccent else restingBorderColor
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(haloPrimary.copy(alpha = halo), haloSecondary.copy(alpha = halo * 0.85f))
-                        ),
-                        cornerRadius = cr,
-                        style = Stroke(width = 4.dp.toPx())
-                    )
-                }
-            }
-            .clip(shape)
-            .drawBehind {
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            lerp(
-                                restingContainerColor,
-                                lerp(restingContainerColor, InfinityColors.tintedGlassTop(accent, focused = true), 0.72f),
-                                p
-                            ),
-                            lerp(
-                                restingContainerBottomColor,
-                                lerp(restingContainerBottomColor, InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true), 0.72f),
-                                p
+    if (!fillWidth) {
+        // Inline button/pill variant (e.g. Connect button): sleek capsule with slim accent rim on focus
+        val pillShape = RoundedCornerShape(10.dp)
+        Box(
+            modifier = modifier
+                .settingsFocusableTileFallback()
+                .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
+                .clip(pillShape)
+                .drawBehind {
+                    val p = focusProgressState.value.coerceIn(0f, 1f)
+                    val baseTop = if (restingContainerColor != Color.Transparent) restingContainerColor else InfinityColors.GlassSurfaceTop
+                    val baseBot = if (restingContainerBottomColor != Color.Transparent) restingContainerBottomColor else InfinityColors.GlassSurfaceBottom
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                lerp(baseTop, lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.20f), p),
+                                lerp(baseBot, lerp(InfinityColors.GlassSurfaceFocusedBottom, secondaryAccent, 0.14f), p)
                             )
                         )
                     )
-                )
-            }
-            .drawWithContent {
-                drawContent()
-                val p = focusProgressState.value.coerceIn(0f, 1f)
-                val outline = shape.createOutline(size, layoutDirection, this)
-                val baseBorderW = if (restingHaloAlpha > 0f) 1.2.dp.toPx() else 0.85.dp.toPx()
-                val borderW = lerpFloat(baseBorderW, 1.85.dp.toPx(), p)
-                val restingBottomRim = InfinityColors.HairlineBorder
-                drawOutline(
-                    outline = outline,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            lerp(restingBorderColor, accent, p),
-                            lerp(restingBottomRim, secondaryAccent, p)
-                        )
-                    ),
-                    style = Stroke(width = borderW)
-                )
-            }
-            .focusProperties { canFocus = false }
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(enabled = enabled) {
-                        onClick()
-                        InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
-                    }
-                } else {
-                    Modifier
                 }
-            )
-    ) {
-        Box(modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier) {
+                .drawWithContent {
+                    drawContent()
+                    val p = focusProgressState.value.coerceIn(0f, 1f)
+                    val outline = pillShape.createOutline(size, layoutDirection, this)
+                    val baseW = if (restingHaloAlpha > 0f) 1.1.dp.toPx() else 0.85.dp.toPx()
+                    drawOutline(
+                        outline = outline,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                lerp(restingBorderColor, accent, p),
+                                lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                            )
+                        ),
+                        style = Stroke(width = lerpFloat(baseW, 1.75.dp.toPx(), p))
+                    )
+                }
+                .focusProperties { canFocus = false }
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(enabled = enabled) {
+                            onClick()
+                            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                        }
+                    } else Modifier
+                )
+        ) {
             content()
+        }
+    } else {
+        // Flush hairline row with soft borderless focus fill + slim 3dp left vertical accent bar
+        val rowShape = RoundedCornerShape(8.dp)
+        Column(
+            modifier = modifier
+                .settingsFocusableTileFallback()
+                .fillMaxWidth()
+                .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
+                .focusProperties { canFocus = false }
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(enabled = enabled) {
+                            onClick()
+                            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                        }
+                    } else Modifier
+                )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .drawBehind {
+                        val p = focusProgressState.value.coerceIn(0f, 1f)
+                        if (p > 0.01f || restingContainerColor != Color.Transparent) {
+                            val focusFill = lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.16f).copy(alpha = 0.72f)
+                            drawRect(color = lerp(restingContainerColor, focusFill, p))
+                        }
+                    }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 2.dp)
+                        .width(3.dp)
+                        .height(leftBarHeight)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (isFocused) {
+                                Brush.verticalGradient(listOf(accent, secondaryAccent))
+                            } else {
+                                Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                            }
+                        )
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    content()
+                }
+            }
+            HorizontalDivider(
+                color = Color.White.copy(alpha = if (isFocused) 0.12f else 0.07f),
+                thickness = 1.dp
+            )
         }
     }
 }
@@ -1812,19 +1834,18 @@ fun ControllerTextFieldRow(
         else -> imeAction
     }
 
-    val rowScaleState = animateFloatAsState(
-        targetValue = if (isFocused || isEditing) 1.015f else 1f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "textFieldScale"
-    )
     val focusProgressState = animateFloatAsState(
         targetValue = if (isFocused || isEditing) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
         label = "textFieldFocus"
     )
+    val leftBarHeight by animateDpAsState(
+        targetValue = if (isFocused || isEditing) 22.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        label = "textFieldLeftBar"
+    )
 
-    val outerShape = RoundedCornerShape(12.dp)
-    val wellShape = RoundedCornerShape(9.dp)
+    val rowShape = RoundedCornerShape(8.dp)
 
     Box(
         modifier = modifier
@@ -1833,58 +1854,17 @@ fun ControllerTextFieldRow(
             .onGloballyPositioned { coords ->
                 ActiveTextFieldBoundsRegistry.updateBounds(fieldId, coords.boundsInWindow())
             }
-            .graphicsLayer {
-                val s = rowScaleState.value
-                scaleX = s
-                scaleY = s
-            }
             .then(if (bringIntoViewOnFocus) Modifier.bringIntoViewRequester(requester) else Modifier)
+            .clip(rowShape)
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
-                    val cr = CornerRadius(12.dp.toPx(), 12.dp.toPx())
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = (if (isEditing) 0.34f else 0.24f) * p),
-                                secondaryAccent.copy(alpha = (if (isEditing) 0.26f else 0.18f) * p)
-                            )
-                        ),
-                        cornerRadius = cr,
-                        style = Stroke(width = 4.5.dp.toPx())
+                    drawRect(
+                        color = lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.14f)
+                            .copy(alpha = (if (isEditing) 0.74f else 0.56f) * p)
                     )
                 }
             }
-            .clip(outerShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = if (isEditing || isFocused) {
-                        listOf(
-                            InfinityColors.tintedGlassTop(accent, focused = true),
-                            InfinityColors.tintedGlassBottom(accent, secondaryAccent, focused = true)
-                        )
-                    } else {
-                        listOf(
-                            InfinityColors.GlassSurfaceTop,
-                            InfinityColors.GlassSurfaceBottom
-                        )
-                    }
-                )
-            )
-            .border(
-                width = when {
-                    isEditing -> 2.dp
-                    isFocused -> 1.85.dp
-                    else -> 1.dp
-                },
-                brush = Brush.linearGradient(
-                    colors = when {
-                        isEditing || isFocused -> listOf(accent, secondaryAccent)
-                        else -> listOf(InfinityColors.BorderStrong, InfinityColors.HairlineBorder)
-                    }
-                ),
-                shape = outerShape
-            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -1918,74 +1898,79 @@ fun ControllerTextFieldRow(
             )
             .testTag(if (isEditing) "text_edit_$fieldId" else "text_row_$fieldId")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+                modifier = Modifier
+                    .padding(start = 2.dp)
+                    .width(3.dp)
+                    .height(leftBarHeight)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        if (isFocused || isEditing) {
+                            Brush.verticalGradient(listOf(accent, secondaryAccent))
+                        } else {
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                        }
+                    )
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp, end = 10.dp, top = 7.dp)
             ) {
-                if (leadingIcon != null) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = if (isEditing || isFocused) accent else InfinityColors.TextSecondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = if (isEditing || isFocused) accent else InfinityColors.TextSecondary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (isEditing) {
-                    ConsoleActionBadge(
-                        text = "${glyphs.back} Done",
-                        accent = accent,
-                        solid = true
-                    )
-                } else if (isFocused) {
-                    ConsoleActionBadge(
-                        text = "${glyphs.confirm} Type",
-                        accent = accent,
-                        solid = true
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Keyboard,
-                        contentDescription = "Edit $label",
-                        tint = InfinityColors.TextMuted.copy(alpha = 0.72f),
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
-
-            Surface(
-                shape = wellShape,
-                color = Color(0xFF06080E).copy(alpha = 0.94f),
-                border = BorderStroke(
-                    width = if (isEditing) 1.5.dp else 1.15.dp,
-                    color = when {
-                        isEditing -> accent.copy(alpha = 0.92f)
-                        isFocused -> accent.copy(alpha = 0.56f)
-                        else -> InfinityColors.BorderStrong.copy(alpha = 0.85f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (leadingIcon != null) {
+                        Icon(
+                            imageVector = leadingIcon,
+                            contentDescription = null,
+                            tint = if (isEditing || isFocused) accent else InfinityColors.TextSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.35.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isEditing || isFocused) accent else InfinityColors.TextSecondary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (isEditing) {
+                        ConsoleActionBadge(
+                            text = "${glyphs.back} Done",
+                            accent = accent,
+                            solid = true
+                        )
+                    } else if (isFocused) {
+                        ConsoleActionBadge(
+                            text = "${glyphs.confirm} Type",
+                            accent = accent,
+                            solid = true
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Keyboard,
+                            contentDescription = "Edit $label",
+                            tint = InfinityColors.TextMuted.copy(alpha = 0.64f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+
+                // Clean borderless underline input row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = if (singleLine) 42.dp else (42 * minLines).dp)
-                        .padding(start = 11.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        .heightIn(min = if (singleLine) 38.dp else (36 * minLines).dp)
+                        .padding(top = 2.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -2016,7 +2001,7 @@ fun ControllerTextFieldRow(
                             Text(
                                 text = displayText,
                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 15.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = if (value.isEmpty()) FontWeight.Normal else FontWeight.Medium
                                 ),
                                 color = if (value.isEmpty()) InfinityColors.TextMuted else InfinityColors.TextPrimary,
@@ -2041,7 +2026,7 @@ fun ControllerTextFieldRow(
                                 minLines = minLines,
                                 maxLines = maxLines,
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 15.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = InfinityColors.TextPrimary
                                 ),
@@ -2161,17 +2146,33 @@ fun ControllerTextFieldRow(
                         }
                     }
                 }
-            }
 
-            if (!supportingText.isNullOrBlank()) {
-                Text(
-                    text = supportingText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinityColors.TextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 2.dp)
+                // Glowing underline stroke
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isEditing || isFocused) 2.dp else 1.dp)
+                        .background(
+                            when {
+                                isEditing -> Brush.horizontalGradient(listOf(accent, secondaryAccent))
+                                isFocused -> Brush.horizontalGradient(listOf(accent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.55f)))
+                                else -> Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f)))
+                            }
+                        )
                 )
+
+                if (!supportingText.isNullOrBlank()) {
+                    Text(
+                        text = supportingText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
             }
         }
     }
@@ -2411,100 +2412,71 @@ fun ControllerSearchBar(
         }
     }
 
-    val shape = RoundedCornerShape(999.dp)
     val secondaryAccent = LocalSecondaryAccentColor.current
-    Box(
+    val activeUnderline = isEditing || isFocused || query.isNotEmpty()
+    Column(
         modifier = modifier
-            .height(40.dp)
+            .heightIn(min = 38.dp)
             .onGloballyPositioned { coords ->
                 ActiveTextFieldBoundsRegistry.updateBounds(fieldId, coords.boundsInWindow())
             }
             .bringIntoViewRequester(requester)
-            .drawBehind {
-                if (isEditing || isFocused || query.isNotEmpty()) {
-                    val cr = CornerRadius(size.height / 2f, size.height / 2f)
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(accent.copy(alpha = 0.24f), secondaryAccent.copy(alpha = 0.20f))
-                        ),
-                        cornerRadius = cr,
-                        style = Stroke(width = 4.dp.toPx())
-                    )
-                }
-            }
-    ) {
-        Surface(
-            shape = shape,
-            color = when {
-                isEditing -> InfinityColors.ObsidianElevated.copy(alpha = 0.96f)
-                isFocused -> InfinityColors.GlassSurfaceFocusedTop
-                else -> InfinityColors.ObsidianCapsule
-            },
-            border = BorderStroke(
-                width = if (isEditing || isFocused) 1.85.dp else 1.25.dp,
-                brush = when {
-                    isEditing || isFocused -> Brush.horizontalGradient(listOf(accent, secondaryAccent))
-                    query.isNotEmpty() -> Brush.horizontalGradient(listOf(accent.copy(alpha = 0.78f), secondaryAccent.copy(alpha = 0.65f)))
-                    else -> Brush.horizontalGradient(listOf(accent.copy(alpha = 0.45f), secondaryAccent.copy(alpha = 0.35f)))
-                }
-            ),
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(shape)
-                .then(
-                    if (!isEditing) {
-                        Modifier
-                            .clickable {
+            .then(
+                if (!isEditing) {
+                    Modifier
+                        .clickable {
+                            onTouchInput()
+                            onBeginEdit(fieldId)
+                        }
+                        .controllerTextFieldActivation(
+                            focusRequester = focusRequester,
+                            keyboardController = keyboardController,
+                            view = view,
+                            onActivate = {
                                 onTouchInput()
                                 onBeginEdit(fieldId)
+                            },
+                            enabled = isFocused
+                        )
+                } else {
+                    Modifier
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onTouchInput()
+                            runCatching { focusRequester.requestFocus() }
+                            keyboardController?.show()
+                            showAndroidSoftKeyboard(view = view, forceExplicit = true)
+                        }
+                        .controllerTextFieldActivation(
+                            focusRequester = focusRequester,
+                            keyboardController = keyboardController,
+                            view = view,
+                            onActivate = onTouchInput,
+                            onDismiss = {
+                                keyboardController?.hide()
+                                hideAndroidSoftKeyboard(view)
+                                onEndEdit(fieldId)
                             }
-                            .controllerTextFieldActivation(
-                                focusRequester = focusRequester,
-                                keyboardController = keyboardController,
-                                view = view,
-                                onActivate = {
-                                    onTouchInput()
-                                    onBeginEdit(fieldId)
-                                },
-                                enabled = isFocused
-                            )
-                    } else {
-                        Modifier
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                onTouchInput()
-                                runCatching { focusRequester.requestFocus() }
-                                keyboardController?.show()
-                                showAndroidSoftKeyboard(view = view, forceExplicit = true)
-                            }
-                            .controllerTextFieldActivation(
-                                focusRequester = focusRequester,
-                                keyboardController = keyboardController,
-                                view = view,
-                                onActivate = onTouchInput,
-                                onDismiss = {
-                                    keyboardController?.hide()
-                                    hideAndroidSoftKeyboard(view)
-                                    onEndEdit(fieldId)
-                                }
-                            )
-                    }
-                )
-                .testTag("search_bar_$fieldId")
-        ) {
-            Row(
+                        )
+                }
+            )
+            .testTag("search_bar_$fieldId"),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp),
+                .fillMaxWidth()
+                .heightIn(min = 34.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = if (isEditing || isFocused || query.isNotEmpty()) accent else accent.copy(alpha = 0.65f),
+                tint = if (activeUnderline) accent else InfinityColors.TextMuted,
                 modifier = Modifier.size(16.dp)
             )
             Box(
@@ -2595,7 +2567,18 @@ fun ControllerSearchBar(
                 }
             }
         }
-    }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isEditing || isFocused) 2.dp else 1.dp)
+                .background(
+                    when {
+                        isEditing || isFocused -> Brush.horizontalGradient(listOf(accent, secondaryAccent))
+                        query.isNotEmpty() -> Brush.horizontalGradient(listOf(accent.copy(alpha = 0.72f), secondaryAccent.copy(alpha = 0.45f)))
+                        else -> Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.08f)))
+                    }
+                )
+        )
     }
 }
 

@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.HomeMusicSource
@@ -54,10 +53,12 @@ import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
-import com.infinityfe.app.ui.components.InfinityIconBadge
-import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessVerticalHairline
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
@@ -512,13 +513,8 @@ fun SettingsHostScreen(
                     actions = actions
                 )
 
-                // Hairline divider separating rail from detail pane
-                Box(
-                    modifier = Modifier
-                        .width(0.8.dp)
-                        .fillMaxHeight()
-                        .background(InfinityColors.TopLitRimWhite.copy(alpha = 0.16f))
-                )
+                // Ultra-thin 1dp vertical hairline separating flush left rail from detail pane
+                FramelessVerticalHairline(alpha = 0.10f)
 
                 // Full-height Right Detail Pane (always renders live controls for the active tab or sub-hub)
                 AnimatedContent(
@@ -657,67 +653,6 @@ fun SettingsCategoryNavigatorPane(
     modifier: Modifier = Modifier
 ) {
     SettingsHostScreen(uiState = uiState, actions = actions, modifier = modifier)
-}
-
-@Composable
-fun SettingsSubcategoryDetailPane(
-    uiState: InfinityUiState,
-    actions: SettingsActions,
-    modifier: Modifier = Modifier,
-    subcategoryOverride: SettingsSubcategory? = null,
-    isActivePane: Boolean = true
-) {
-    val targetSub = subcategoryOverride
-        ?: uiState.coordinator.selectedSettingsSubcategory
-        ?: uiState.coordinator.focusedSettingsCategory.primarySubcategory
-    var showCreateFolder by remember { mutableStateOf(false) }
-    var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
-    var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
-    var rowOptions by remember { mutableStateOf<RowOptionsState?>(null) }
-    var pendingConfirm by remember { mutableStateOf<SettingsConfirmRequest?>(null) }
-
-    val modalOverlayActive = showCreateFolder ||
-        editingFolder != null ||
-        pickingAppsForFolderId != null ||
-        rowOptions != null ||
-        pendingConfirm != null ||
-        uiState.coordinator.isSettingsSearchOpen
-
-    CompositionLocalProvider(LocalSettingsAdjustingControl provides uiState.coordinator.isAdjustingSettingsControl) {
-        Box(modifier = modifier.fillMaxSize()) {
-            SettingsSubcategoryContent(
-                subcategory = targetSub,
-                uiState = uiState,
-                actions = actions,
-                isActivePane = isActivePane,
-                modalOverlayActive = modalOverlayActive,
-                onShowCreateFolder = { showCreateFolder = true },
-                onEditFolder = { editingFolder = it },
-                onPickFolderApps = { pickingAppsForFolderId = it },
-                onShowRowOptions = { rowOptions = it },
-                onRequestConfirm = { pendingConfirm = it },
-                modifier = Modifier.fillMaxSize(),
-                showInlineChildTabs = true
-            )
-            SettingsModalsOverlay(
-                uiState = uiState,
-                actions = actions,
-                showCreateFolder = showCreateFolder,
-                editingFolder = editingFolder,
-                pickingAppsForFolderId = pickingAppsForFolderId,
-                rowOptions = rowOptions,
-                pendingConfirm = pendingConfirm,
-                includeGlobalSearch = false,
-                onDismissFolderEditor = {
-                    showCreateFolder = false
-                    editingFolder = null
-                },
-                onDismissFolderPicker = { pickingAppsForFolderId = null },
-                onDismissRowOptions = { rowOptions = null },
-                onDismissConfirm = { pendingConfirm = null }
-            )
-        }
-    }
 }
 
 @Composable
@@ -961,207 +896,238 @@ private fun SettingsDetailTopHeader(
     compactTitle: Boolean = false,
     centerContent: (@Composable () -> Unit)? = null
 ) {
-    val accent = InfinityColors.SettingsAccent
-    val secondary = InfinityColors.SettingsSecondary
+    val accent = settingsCategoryAccentColor(parentCategory)
+    val secondary = settingsCategorySecondaryColor(parentCategory)
     val headerIcon = if (isSubHub) settingsSubcategoryIcon(subcategory) else settingsCategoryIcon(parentCategory)
-    Surface(
-        color = InfinityColors.SmokedGlassTop.copy(alpha = 0.72f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            if (centerContent == null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = 14.dp,
-                            end = 144.dp,
-                            top = 8.dp,
-                            bottom = 7.dp
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!isControllerMode && isSubHub) {
-                        ConsoleOsActionButton(
-                            label = backLabelOverride ?: parentCategory.label,
-                            leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            accent = accent,
-                            primary = false,
-                            compact = true,
-                            onClick = onBack,
-                            modifier = Modifier.testTag("settings_inline_back_button")
-                        )
-                    }
-                    InfinityIconBadge(
-                        icon = headerIcon,
+    val trailingText = when {
+        isEditingText -> "EDITING"
+        statusBadge.isNotBlank() -> statusBadge
+        else -> null
+    }
+    val trailingColor = if (isEditingText) secondary else accent
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (centerContent == null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = 16.dp,
+                        end = 144.dp,
+                        top = 9.dp,
+                        bottom = 8.dp
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                if (!isControllerMode && isSubHub) {
+                    ConsoleOsActionButton(
+                        label = backLabelOverride ?: parentCategory.label,
+                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
                         accent = accent,
-                        size = 24.dp,
-                        iconSize = 14.dp,
-                        cornerRadius = 7.dp
+                        primary = false,
+                        compact = true,
+                        onClick = onBack,
+                        modifier = Modifier.testTag("settings_inline_back_button")
                     )
-                    if (isSubHub) {
-                        Text(
-                            text = parentCategory.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1
-                        )
-                        Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = secondary.copy(alpha = 0.72f),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Text(
-                        text = titleOverride ?: subcategory.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (isEditingText) {
-                        InfinityPillBadge(text = "Editing", accent = secondary, filled = true, compact = true)
-                    } else if (statusBadge.isNotBlank()) {
-                        InfinityPillBadge(text = statusBadge, accent = accent, compact = true)
-                    }
                 }
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val useSingleLine = maxWidth >= 620.dp
-                    if (useSingleLine) {
-                        val sideReserve = if (!isControllerMode && isSubHub) 152.dp else 128.dp
+                Icon(
+                    imageVector = headerIcon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                if (isSubHub) {
+                    Text(
+                        text = parentCategory.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = secondary.copy(alpha = 0.72f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = titleOverride ?: subcategory.label,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = InfinityDisplayFont,
+                        fontSize = 18.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (trailingText != null) {
+                    Text(
+                        text = trailingText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 11.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = trailingColor,
+                        maxLines = 1
+                    )
+                }
+            }
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useSingleLine = maxWidth >= 620.dp
+                if (useSingleLine) {
+                    val sideReserve = if (!isControllerMode && isSubHub) 152.dp else 128.dp
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 144.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .widthIn(max = sideReserve),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!isControllerMode && isSubHub) {
+                                ConsoleOsActionButton(
+                                    label = backLabelOverride ?: "Back",
+                                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    accent = accent,
+                                    primary = false,
+                                    compact = true,
+                                    onClick = onBack,
+                                    modifier = Modifier.testTag("settings_inline_back_button")
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = headerIcon,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            if (!compactTitle && isSubHub) {
+                                Text(
+                                    text = parentCategory.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = InfinityColors.TextSecondary,
+                                    maxLines = 1
+                                )
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = secondary.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                text = titleOverride ?: subcategory.label,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 17.5.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 144.dp, top = 6.dp, bottom = 6.dp)
+                                .align(Alignment.Center)
+                                .padding(horizontal = sideReserve + 4.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .widthIn(max = sideReserve),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                if (!isControllerMode && isSubHub) {
-                                    ConsoleOsActionButton(
-                                        label = backLabelOverride ?: "Back",
-                                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        accent = accent,
-                                        primary = false,
-                                        compact = true,
-                                        onClick = onBack,
-                                        modifier = Modifier.testTag("settings_inline_back_button")
-                                    )
-                                } else {
-                                    InfinityIconBadge(
-                                        icon = headerIcon,
-                                        accent = accent,
-                                        size = 24.dp,
-                                        iconSize = 14.dp,
-                                        cornerRadius = 7.dp
-                                    )
-                                }
-                                if (!compactTitle && isSubHub) {
-                                    Text(
-                                        text = parentCategory.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = InfinityColors.TextSecondary,
-                                        maxLines = 1
-                                    )
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = secondary.copy(alpha = 0.72f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Text(
-                                    text = titleOverride ?: subcategory.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            centerContent()
+                        }
+
+                        if (trailingText != null) {
+                            Text(
+                                text = trailingText,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = InfinityMonoFont,
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = trailingColor,
+                                maxLines = 1,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!isControllerMode && isSubHub) {
+                                ConsoleOsActionButton(
+                                    label = backLabelOverride ?: "Back",
+                                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    accent = accent,
+                                    primary = false,
+                                    compact = true,
+                                    onClick = onBack,
+                                    modifier = Modifier.testTag("settings_inline_back_button")
                                 )
                             }
-
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = sideReserve + 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                centerContent()
-                            }
-
-                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                                if (isEditingText) {
-                                    InfinityPillBadge(text = "Editing", accent = secondary, filled = true, compact = true)
-                                } else if (statusBadge.isNotBlank()) {
-                                    InfinityPillBadge(text = statusBadge, accent = accent, compact = true)
-                                }
+                            Icon(
+                                imageVector = headerIcon,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = titleOverride ?: subcategory.label,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 17.5.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (trailingText != null) {
+                                Text(
+                                    text = trailingText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = InfinityMonoFont,
+                                        fontSize = 11.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = trailingColor,
+                                    maxLines = 1
+                                )
                             }
                         }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (!isControllerMode && isSubHub) {
-                                    ConsoleOsActionButton(
-                                        label = backLabelOverride ?: "Back",
-                                        leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        accent = accent,
-                                        primary = false,
-                                        compact = true,
-                                        onClick = onBack,
-                                        modifier = Modifier.testTag("settings_inline_back_button")
-                                    )
-                                }
-                                InfinityIconBadge(
-                                    icon = headerIcon,
-                                    accent = accent,
-                                    size = 24.dp,
-                                    iconSize = 14.dp,
-                                    cornerRadius = 7.dp
-                                )
-                                Text(
-                                    text = titleOverride ?: subcategory.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (isEditingText) {
-                                    InfinityPillBadge(text = "Editing", accent = secondary, filled = true, compact = true)
-                                } else if (statusBadge.isNotBlank()) {
-                                    InfinityPillBadge(text = statusBadge, accent = accent, compact = true)
-                                }
-                            }
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                centerContent()
-                            }
+                            centerContent()
                         }
                     }
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = InfinityColors.BorderSubtle)
         }
+        FramelessHairlineDivider(accent = accent, alpha = 0.09f)
     }
 }

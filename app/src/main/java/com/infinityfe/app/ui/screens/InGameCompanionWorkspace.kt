@@ -13,13 +13,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,13 +31,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -94,6 +93,9 @@ import com.infinityfe.app.domain.ParentalChildSandboxEngine
 import com.infinityfe.app.retroachievements.RaGameDetail
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessTabItem
+import com.infinityfe.app.ui.components.FramelessUnderlineTabBar
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.artworkImageRequest
@@ -165,10 +167,7 @@ fun CompanionQuickControlsAndMediaStrip(
         }
     }
 
-    InfinityCard(
-        accent = accent,
-        cornerRadius = 12.dp,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = if (compact) 5.dp else 7.dp),
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("companion_quick_controls_strip")
@@ -176,14 +175,16 @@ fun CompanionQuickControlsAndMediaStrip(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 6.dp)
         ) {
             val brightnessLocked = activeChildProfile?.lockBrightnessSlider == true
             Icon(
                 imageVector = Icons.Rounded.Brightness6,
                 contentDescription = if (brightnessLocked) "Brightness Locked" else "Brightness",
-                tint = if (brightnessLocked) InfinityColors.TextMuted else InfinityColors.TextPrimary,
-                modifier = Modifier.size(16.dp)
+                tint = if (brightnessLocked) InfinityColors.TextMuted else InfinityColors.TextSecondary,
+                modifier = Modifier.size(15.dp)
             )
             if (brightnessLocked) {
                 Icon(
@@ -220,7 +221,7 @@ fun CompanionQuickControlsAndMediaStrip(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(24.dp)
+                    .height(22.dp)
                     .testTag("companion_brightness_slider")
             )
 
@@ -228,7 +229,7 @@ fun CompanionQuickControlsAndMediaStrip(
                 imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                 contentDescription = "Volume",
                 tint = InfinityColors.TextSecondary,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Slider(
                 value = currentVol.coerceIn(0f, maxAllowedVol.toFloat()),
@@ -247,7 +248,7 @@ fun CompanionQuickControlsAndMediaStrip(
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .height(24.dp)
+                    .height(22.dp)
             )
 
             if (showMediaButtons) {
@@ -270,6 +271,7 @@ fun CompanionQuickControlsAndMediaStrip(
                 }
             }
         }
+        FramelessHairlineDivider(alpha = 0.07f)
     }
 }
 
@@ -282,17 +284,16 @@ private fun SmallMediaTransportButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(InfinityColors.ObsidianElevated)
-            .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(8.dp))
+            .size(28.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(InfinityColors.ObsidianElevated.copy(alpha = 0.72f))
             .clickable(onClick = onClick)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = description,
             tint = InfinityColors.TextPrimary,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(15.dp)
         )
     }
 }
@@ -300,7 +301,6 @@ private fun SmallMediaTransportButton(
 @Composable
 fun InGameCompanionPowerWorkspace(
     session: ActiveGameSession,
-    telemetry: DeviceTelemetry,
     tabIndex: Int,
     onSelectTab: (Int) -> Unit,
     raDetail: RaGameDetail?,
@@ -347,6 +347,7 @@ fun InGameCompanionPowerWorkspace(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -412,80 +413,57 @@ fun InGameCompanionPowerWorkspace(
         }
     }
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier.fillMaxSize()
-    ) {
+    val workspaceTabs = remember(raDetail?.earnedCount, raDetail?.achievements?.size) {
+        val trophyCount = raDetail?.let { "${it.earnedCount}/${it.achievements.size}" }
+        listOf(
+            FramelessTabItem(
+                id = 0,
+                label = "Trophies",
+                countText = trophyCount,
+                icon = Icons.Rounded.EmojiEvents,
+                testTag = "companion_workspace_tab_0"
+            ),
+            FramelessTabItem(
+                id = 1,
+                label = "Map & Guide",
+                icon = Icons.Rounded.Map,
+                testTag = "companion_workspace_tab_1"
+            ),
+            FramelessTabItem(
+                id = 2,
+                label = "Notes",
+                icon = Icons.Rounded.EditNote,
+                testTag = "companion_workspace_tab_2"
+            )
+        )
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
         CompanionQuickControlsAndMediaStrip(
             activeChildProfile = null,
             showMediaButtons = true,
             compact = isCompact
         )
 
-        // 3-Tab Header + Estimated Remaining Battery Playtime Pill
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState())
-            ) {
-                val tabs = listOf(
-                    Triple(0, "Trophies", Icons.Rounded.EmojiEvents),
-                    Triple(1, "Map & Guide", Icons.Rounded.Map),
-                    Triple(2, "Notes", Icons.Rounded.EditNote)
-                )
-                tabs.forEach { (idx, label, icon) ->
-                    val selected = tabIndex == idx
-                    val tabAccent = if (idx == 0) InfinityColors.TrophyGold else accent
-                    InfinityCard(
-                        isSelected = selected,
-                        accent = tabAccent,
-                        cornerRadius = 999.dp,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                        onClick = { onSelectTab(idx) },
-                        modifier = Modifier.testTag("companion_workspace_tab_$idx")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = if (selected) tabAccent else InfinityColors.TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
+        // Glowing Underline Workspace Tabs
+        FramelessUnderlineTabBar(
+            tabs = workspaceTabs,
+            selectedId = tabIndex,
+            onSelect = onSelectTab,
+            accent = if (tabIndex == 0) InfinityColors.TrophyGold else accent,
+            compact = true,
+            drawBottomHairline = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+        )
 
-            Spacer(Modifier.width(6.dp))
-            InfinityPillBadge(
-                text = estimateRemainingBatteryPlaytimeLabel(telemetry),
-                leadingIcon = Icons.Rounded.BatteryStd,
-                accent = InfinityColors.SteamSteel,
-                compact = true,
-                monospace = true
-            )
-        }
-
-        // Active Tab Body
+        // Active Flush Tab Body
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             when (tabIndex) {
                 0 -> CompanionAchievementsTab(
@@ -518,17 +496,21 @@ fun InGameCompanionPowerWorkspace(
                     onEndTextEdit = onEndTextEdit,
                     onTouchInput = onTouchInput
                 )
-                else -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Session Notes & Codes",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary
+                            text = "SESSION NOTES & CODES",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.8.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextMuted
                         )
                         if (notesDraft != session.notes) {
                             ConsoleOsActionButton(
@@ -587,71 +569,41 @@ private fun CompanionMapAndWalkthroughTab(
     var showTextGuideMode by remember(gameId, walkthroughGuide?.uri != null, referenceImages.isNotEmpty()) {
         mutableStateOf(walkthroughGuide != null || referenceImages.isEmpty())
     }
+    val subTabs = remember(referenceImages.size) {
+        listOf(
+            FramelessTabItem(
+                id = true,
+                label = "Text Guide",
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                testTag = "companion_guide_mode_text"
+            ),
+            FramelessTabItem(
+                id = false,
+                label = "Maps",
+                countText = referenceImages.size.takeIf { it > 0 }?.toString(),
+                icon = Icons.Rounded.Map,
+                testTag = "companion_guide_mode_maps"
+            )
+        )
+    }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // Sub-mode switcher: Text Walkthrough (.TXT / .MD) vs Zoomable Map Images
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                InfinityCard(
-                    isSelected = showTextGuideMode,
-                    accent = accent,
-                    cornerRadius = 999.dp,
-                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                    onClick = { showTextGuideMode = true },
-                    modifier = Modifier.testTag("companion_guide_mode_text")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                            contentDescription = null,
-                            tint = if (showTextGuideMode) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "Text Guide",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (showTextGuideMode) InfinityColors.TextPrimary else InfinityColors.TextSecondary
-                        )
-                    }
-                }
-                InfinityCard(
-                    isSelected = !showTextGuideMode,
-                    accent = accent,
-                    cornerRadius = 999.dp,
-                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                    onClick = { showTextGuideMode = false },
-                    modifier = Modifier.testTag("companion_guide_mode_maps")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Map,
-                            contentDescription = null,
-                            tint = if (!showTextGuideMode) accent else InfinityColors.TextSecondary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = if (referenceImages.isNotEmpty()) "Maps (${referenceImages.size})" else "Map Images",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (!showTextGuideMode) InfinityColors.TextPrimary else InfinityColors.TextSecondary
-                        )
-                    }
-                }
-            }
+            FramelessUnderlineTabBar(
+                tabs = subTabs,
+                selectedId = showTextGuideMode,
+                onSelect = { showTextGuideMode = it },
+                accent = accent,
+                compact = true,
+                modifier = Modifier.weight(1f, fill = false)
+            )
 
             if (showTextGuideMode && walkthroughGuide != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -724,34 +676,29 @@ private fun CompanionWalkthroughTextReader(
     val coroutineScope = rememberCoroutineScope()
 
     if (walkthroughGuide == null || walkthroughGuide.uri.isBlank()) {
-        InfinityCard(
-            accent = accent,
-            contentPadding = PaddingValues(14.dp),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxSize()
+                .padding(16.dp)
                 .testTag("companion_walkthrough_empty")
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Text(
-                    text = "Open a .TXT or .MD walkthrough file for searchable in-game reading with automatic scroll bookmarking.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InfinityColors.TextSecondary
+            Text(
+                text = "Open a .TXT or .MD walkthrough file for searchable in-game reading with automatic scroll bookmarking.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InfinityColors.TextSecondary
+            )
+            if (onPickWalkthrough != null) {
+                Spacer(Modifier.height(10.dp))
+                ConsoleOsActionButton(
+                    label = "Open .TXT / .MD Guide",
+                    leadingIcon = Icons.Rounded.UploadFile,
+                    accent = accent,
+                    primary = true,
+                    compact = true,
+                    onClick = onPickWalkthrough
                 )
-                if (onPickWalkthrough != null) {
-                    Spacer(Modifier.height(10.dp))
-                    ConsoleOsActionButton(
-                        label = "Open .TXT / .MD Guide",
-                        leadingIcon = Icons.Rounded.UploadFile,
-                        accent = accent,
-                        primary = true,
-                        compact = true,
-                        onClick = onPickWalkthrough
-                    )
-                }
             }
         }
         return
@@ -815,14 +762,14 @@ private fun CompanionWalkthroughTextReader(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .fillMaxSize()
             .testTag("companion_walkthrough_reader")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(modifier = Modifier.weight(1f)) {
@@ -843,11 +790,14 @@ private fun CompanionWalkthroughTextReader(
             }
             if (matchingLineIndices.isNotEmpty()) {
                 val safeCursor = activeMatchCursor.coerceIn(0, matchingLineIndices.lastIndex)
-                InfinityPillBadge(
+                Text(
                     text = "${safeCursor + 1}/${matchingLineIndices.size}",
-                    accent = accent,
-                    compact = true,
-                    monospace = true
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = accent
                 )
                 SmallMediaTransportButton(
                     icon = Icons.Rounded.KeyboardArrowUp,
@@ -874,70 +824,63 @@ private fun CompanionWalkthroughTextReader(
             }
         }
 
-        InfinityCard(
-            accent = accent,
-            cornerRadius = 11.dp,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            if (loadFailed) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+        if (loadFailed) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                Text(
+                    text = "Unable to read guide file. Tap Change to re-attach your .TXT or .MD guide.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary
+                )
+            }
+        } else {
+            val activeMatchLine = matchingLineIndices.getOrNull(activeMatchCursor)
+            val matchedSet = remember(matchingLineIndices) { matchingLineIndices.toHashSet() }
+            LazyColumn(
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                itemsIndexed(
+                    items = lines,
+                    key = { idx, _ -> "guide_line_$idx" }
+                ) { idx, line ->
+                    val isActiveHit = idx == activeMatchLine
+                    val isHit = idx in matchedSet
+                    val isMarkdownHeader = line.startsWith("#")
                     Text(
-                        text = "Unable to read guide file. Tap Change to re-attach your .TXT or .MD guide.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InfinityColors.TextSecondary
+                        text = if (line.isBlank()) " " else line,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = if (isMarkdownHeader) 13.5.sp else 12.sp,
+                            lineHeight = 17.sp
+                        ),
+                        fontWeight = if (isMarkdownHeader || isActiveHit) FontWeight.Bold else FontWeight.Normal,
+                        color = when {
+                            isActiveHit -> InfinityColors.TextPrimary
+                            isMarkdownHeader -> accent
+                            isHit -> InfinityColors.SteamCoolBlue
+                            else -> InfinityColors.TextPrimary.copy(alpha = 0.90f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isActiveHit) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(accent.copy(alpha = 0.24f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                } else if (isHit) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(InfinityColors.SteamCoolBlue.copy(alpha = 0.12f))
+                                        .padding(horizontal = 4.dp)
+                                } else {
+                                    Modifier
+                                }
+                            )
                     )
-                }
-            } else {
-                val activeMatchLine = matchingLineIndices.getOrNull(activeMatchCursor)
-                val matchedSet = remember(matchingLineIndices) { matchingLineIndices.toHashSet() }
-                LazyColumn(
-                    state = listState,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    itemsIndexed(
-                        items = lines,
-                        key = { idx, _ -> "guide_line_$idx" }
-                    ) { idx, line ->
-                        val isActiveHit = idx == activeMatchLine
-                        val isHit = idx in matchedSet
-                        val isMarkdownHeader = line.startsWith("#")
-                        Text(
-                            text = if (line.isBlank()) " " else line,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = InfinityMonoFont,
-                                fontSize = if (isMarkdownHeader) 13.5.sp else 12.sp,
-                                lineHeight = 17.sp
-                            ),
-                            fontWeight = if (isMarkdownHeader || isActiveHit) FontWeight.Bold else FontWeight.Normal,
-                            color = when {
-                                isActiveHit -> InfinityColors.TextPrimary
-                                isMarkdownHeader -> accent
-                                isHit -> InfinityColors.SteamCoolBlue
-                                else -> InfinityColors.TextPrimary.copy(alpha = 0.90f)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (isActiveHit) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(accent.copy(alpha = 0.26f))
-                                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                                    } else if (isHit) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(InfinityColors.SteamCoolBlue.copy(alpha = 0.12f))
-                                            .padding(horizontal = 4.dp)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                        )
-                    }
                 }
             }
         }
@@ -950,18 +893,12 @@ private fun CompanionAchievementsTab(
     plannedIds: Set<Int>
 ) {
     if (raDetail == null || raDetail.achievements.isEmpty()) {
-        InfinityCard(
-            accent = InfinityColors.TrophyGold,
-            contentPadding = PaddingValues(12.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Text(
-                    text = "Connect RetroAchievements to track live trophies and missables for this game.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InfinityColors.TextSecondary
-                )
-            }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = "Connect RetroAchievements to track live trophies and missables for this game.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InfinityColors.TextSecondary
+            )
         }
         return
     }
@@ -975,60 +912,40 @@ private fun CompanionAchievementsTab(
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxSize()) {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "${raDetail.earnedCount} / ${raDetail.achievements.size} Unlocked",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = InfinityColors.TrophyGold
-            )
-            InfinityPillBadge(
-                text = "${raDetail.earnedPoints} / ${raDetail.totalPoints} pts",
-                accent = InfinityColors.TrophyGold,
-                compact = true,
-                monospace = true
-            )
-        }
-
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(sorted, key = { "comp_ra_ach_${it.id}" }) { ach ->
-                val isMissable = ach.type?.equals("missable", ignoreCase = true) == true
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        items(sorted, key = { "comp_ra_ach_${it.id}" }) { ach ->
+            val isMissable = ach.type?.equals("missable", ignoreCase = true) == true
+            val accentStripe = when {
+                ach.isEarned -> InfinityColors.DownloadsSecondary
+                isMissable -> InfinityColors.Warning
+                else -> InfinityColors.TrophyGold.copy(alpha = 0.55f)
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(InfinityColors.ObsidianContainer.copy(alpha = 0.78f))
-                        .border(
-                            width = 1.dp,
-                            color = when {
-                                ach.isEarned -> InfinityColors.EnabledGreen.copy(alpha = 0.45f)
-                                isMissable -> InfinityColors.Warning.copy(alpha = 0.5f)
-                                else -> InfinityColors.HairlineBorder
-                            },
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .padding(horizontal = 9.dp, vertical = 7.dp)
+                        .height(IntrinsicSize.Min)
+                        .padding(vertical = 7.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.5.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentStripe)
+                    )
                     Icon(
                         imageVector = if (ach.isEarned) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                         contentDescription = null,
-                        tint = if (ach.isEarned) InfinityColors.EnabledGreen else InfinityColors.TrophyGold,
+                        tint = if (ach.isEarned) InfinityColors.DownloadsSecondary else InfinityColors.TrophyGold,
                         modifier = Modifier.size(16.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = ach.title,
@@ -1040,10 +957,14 @@ private fun CompanionAchievementsTab(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (isMissable && !ach.isEarned) {
-                                InfinityPillBadge(
+                                Text(
                                     text = "MISSABLE",
-                                    accent = InfinityColors.Warning,
-                                    compact = true
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = InfinityMonoFont,
+                                        fontSize = 9.sp
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.Warning
                                 )
                             }
                         }
@@ -1055,13 +976,17 @@ private fun CompanionAchievementsTab(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    InfinityPillBadge(
+                    Text(
                         text = "${ach.points}p",
-                        accent = InfinityColors.TrophyGold,
-                        compact = true,
-                        monospace = true
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TrophyGold
                     )
                 }
+                FramelessHairlineDivider(alpha = 0.06f)
             }
         }
     }
@@ -1079,32 +1004,28 @@ private fun CompanionZoomableMapTab(
     var offset by remember(selectedIdx) { mutableStateOf(Offset.Zero) }
 
     if (referenceImages.isEmpty()) {
-        InfinityCard(
-            accent = accent,
-            contentPadding = PaddingValues(12.dp),
-            modifier = Modifier.fillMaxSize()
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Text(
-                    text = "Attach a world map, manual page, or move list image for pinch-to-zoom reference.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InfinityColors.TextSecondary
+            Text(
+                text = "Attach a world map, manual page, or move list image for pinch-to-zoom reference.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InfinityColors.TextSecondary
+            )
+            if (onAddImage != null) {
+                Spacer(Modifier.height(8.dp))
+                ConsoleOsActionButton(
+                    label = "Add Map Image",
+                    leadingIcon = Icons.Rounded.AddPhotoAlternate,
+                    accent = accent,
+                    primary = true,
+                    compact = true,
+                    onClick = onAddImage
                 )
-                if (onAddImage != null) {
-                    Spacer(Modifier.height(8.dp))
-                    ConsoleOsActionButton(
-                        label = "Add Map Image",
-                        leadingIcon = Icons.Rounded.AddPhotoAlternate,
-                        accent = accent,
-                        primary = true,
-                        compact = true,
-                        onClick = onAddImage
-                    )
-                }
             }
         }
         return
@@ -1115,9 +1036,9 @@ private fun CompanionZoomableMapTab(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(InfinityColors.OledBlack)
-            .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(10.dp))
             .clipToBounds()
             .pointerInput(activePath) {
                 detectTransformGestures { _, pan, zoom, _ ->

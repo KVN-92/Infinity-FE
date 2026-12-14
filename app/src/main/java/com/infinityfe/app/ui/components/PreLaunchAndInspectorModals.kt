@@ -107,7 +107,7 @@ fun PreLaunchPromptHostModal(
                             ),
                             PreLaunchOptionUi(
                                 title = "Cancel",
-                                subtitle = "Stay in Infinity FE",
+                                subtitle = "Stay in Infinity Launcher",
                                 icon = Icons.Rounded.Close,
                                 accent = InfinityColors.TextSecondary
                             )

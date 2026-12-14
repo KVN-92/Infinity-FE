@@ -161,7 +161,7 @@ internal fun WizardStorageStep(
         formatReadableStoragePath(
             settings.romRootPath ?: InfinityViewModel.DEFAULT_ROM_ROOT_PATH,
             settings.romRootTreeUri,
-            "Internal Storage / Infinity FE / Games"
+            "Internal Storage / Infinity Launcher / Games"
         )
     }
     val secondaryRomDisplay = remember(settings.secondaryRomRootPath, settings.secondaryRomRootTreeUri) {
@@ -179,7 +179,7 @@ internal fun WizardStorageStep(
         formatReadableStoragePath(
             settings.mediaRootPath ?: InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH,
             settings.mediaRootTreeUri,
-            "Internal Storage / Infinity FE / Art"
+            "Internal Storage / Infinity Launcher / Art"
         )
     }
 
@@ -1110,7 +1110,7 @@ internal fun WizardEmulatorsStep(
                             color = InfinityColors.TextPrimary
                         )
                         Text(
-                            text = "Add game files to your console folders anytime and Infinity FE will automatically match them with your installed game players.",
+                            text = "Add game files to your console folders anytime and Infinity Launcher will automatically match them with your installed game players.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = InfinityColors.TextSecondary,
                             textAlign = TextAlign.Center
@@ -2236,7 +2236,7 @@ internal fun WizardSummaryStep(
                     onFocused = { scope.onSelectIndex(iLaunch) }
                 ) {
                     NeonGradientActionPill(
-                        label = "Launch Infinity FE",
+                        label = "Open Infinity Launcher",
                         buttonGlyph = glyphConfirm,
                         leadingIcon = Icons.Rounded.RocketLaunch,
                         accent = accent,

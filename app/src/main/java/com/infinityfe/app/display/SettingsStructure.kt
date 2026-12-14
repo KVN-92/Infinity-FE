@@ -255,8 +255,6 @@ enum class SettingsCategory(
         )
     );
 
-    fun visibleSubcategories(@Suppress("UNUSED_PARAMETER") includeDock: Boolean): List<SettingsSubcategory> = subcategories
-
     companion object {
         fun parentOf(subcategory: SettingsSubcategory): SettingsCategory =
             entries.firstOrNull { it.primarySubcategory == subcategory || subcategory in it.subcategories } ?: LIBRARY

@@ -688,9 +688,9 @@ fun ConsoleCard(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.10f * p).copy(alpha = 0.34f),
-                                    0.52f to Color(0xFF080A0E).copy(alpha = 0.56f),
-                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.12f * p).copy(alpha = 0.88f)
+                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.16f * p).copy(alpha = 0.34f),
+                                    0.52f to lerp(Color(0xFF080A0E), brandPrimary, 0.08f * p).copy(alpha = 0.54f),
+                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.18f * p).copy(alpha = 0.88f)
                                 )
                             )
                         )
@@ -706,16 +706,6 @@ fun ConsoleCard(
             )
 
             if (isSmartOrAndroid) {
-                val folderIcon = remember(console.id, console.kind) {
-                    when (console.kind) {
-                        ConsoleTileKind.ANDROID_GAMES -> ConsoleStudioArtCatalog.monochromeIconForFolder("android_apps")
-                        ConsoleTileKind.FAVORITES_FOLDER -> ConsoleStudioArtCatalog.monochromeIconForFolder("favorites_folder")
-                        ConsoleTileKind.RECENT_FOLDER -> ConsoleStudioArtCatalog.monochromeIconForFolder("recent_folder")
-                        ConsoleTileKind.COLLECTIONS_FOLDER -> ConsoleStudioArtCatalog.monochromeIconForFolder("collections_folder")
-                        else -> ConsoleStudioArtCatalog.monochromeIconForFolder(console.id)
-                    }
-                }
-                val iconTint = lerp(Color.White.copy(alpha = 0.68f), brandPrimary, p)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -729,11 +719,13 @@ fun ConsoleCard(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = folderIcon,
-                            contentDescription = console.displayName,
-                            tint = iconTint,
-                            modifier = Modifier.size(if (compact) 30.dp else 42.dp)
+                        SmartFolderVectorEmblem(
+                            folderId = console.id,
+                            kind = console.kind,
+                            accent = brandPrimary,
+                            secondaryAccent = brandSecondary,
+                            focusProgress = p,
+                            compact = compact
                         )
                     }
 
@@ -854,79 +846,6 @@ fun AuthenticConsoleWordmark(
         ),
         textAlign = TextAlign.Center,
         maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-    )
-}
-
-@Composable
-fun AuthenticConsoleHeaderWordmark(
-    consoleId: String,
-    displayName: String,
-    kind: ConsoleTileKind = ConsoleTileKind.ROM_PLATFORM,
-    accentHint: Color = LocalAccentColor.current,
-    compact: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    val stubTile = remember(consoleId, displayName, kind) {
-        ConsoleTileInfo(
-            id = consoleId,
-            displayName = displayName,
-            shortName = displayName,
-            manufacturer = "",
-            releaseYear = 0,
-            accentHex = "#F8FAFC",
-            gameCount = 0,
-            totalPlaytimeSeconds = 0L,
-            usesDualScreen = false,
-            previewCovers = emptyList(),
-            kind = kind,
-            silhouetteId = consoleId
-        )
-    }
-    val spec = remember(stubTile) {
-        buildCleanConsoleWordmarkSpec(stubTile)
-    }
-    val singleLineText = remember(spec.text) {
-        val raw = spec.text
-        if (!raw.text.contains('\n')) {
-            raw
-        } else {
-            buildAnnotatedString {
-                append(raw.text.replace('\n', ' '))
-                raw.spanStyles.forEach { range ->
-                    addStyle(range.item, range.start, range.end)
-                }
-            }
-        }
-    }
-    val plainLen = singleLineText.text.length
-    val baseSp = when {
-        compact && plainLen > 24 -> 14.2f
-        compact -> 16.0f
-        plainLen > 26 -> 15.8f
-        plainLen > 16 -> 17.4f
-        else -> 19.0f
-    }
-    val finalSp = (baseSp * spec.sizeScale).coerceIn(if (compact) 13.0f else 14.5f, if (compact) 17.5f else 20.5f)
-
-    Text(
-        text = singleLineText,
-        style = MaterialTheme.typography.titleMedium.copy(
-            fontFamily = spec.fontFamily,
-            fontSize = finalSp.sp,
-            lineHeight = (finalSp * 1.16f).sp,
-            fontWeight = spec.fontWeight,
-            fontStyle = spec.fontStyle,
-            letterSpacing = spec.letterSpacingSp.sp,
-            shadow = Shadow(
-                color = Color.Black.copy(alpha = 0.80f),
-                offset = Offset(0f, 1.5f),
-                blurRadius = 6f
-            )
-        ),
-        textAlign = TextAlign.Start,
-        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )

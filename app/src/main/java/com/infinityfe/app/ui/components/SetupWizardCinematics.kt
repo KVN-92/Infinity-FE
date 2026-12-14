@@ -196,7 +196,7 @@ fun SetupWizardIntroOverlay(
                 height = if (isCompanion) 66.dp else 94.dp,
                 accent = primary,
                 showAmbientHalo = true,
-                contentDescriptionText = "Infinity FE Ribbon Emblem"
+                contentDescriptionText = "Infinity Launcher Ribbon Emblem"
             )
             Spacer(modifier = Modifier.height(if (isCompanion) 12.dp else 16.dp))
             Box(

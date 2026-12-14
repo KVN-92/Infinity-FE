@@ -1,7 +1,10 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,16 +17,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,229 +38,312 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.ui.graphics.vector.ImageVector
+import com.infinityfe.app.R
 import com.infinityfe.app.downloads.DownloadStatus
-import com.infinityfe.app.ui.components.InfinityCard
-import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.romm.isRommQuickViewId
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessHairlineStatStrip
 import com.infinityfe.app.ui.components.LiveDownloadSpeedGraphCard
 import com.infinityfe.app.ui.components.MultiStorageVolumesCard
 import com.infinityfe.app.ui.components.StorageVolumeInfo
+import com.infinityfe.app.ui.components.StudioVignetteIllustration
 import com.infinityfe.app.ui.components.artworkImageRequest
+import com.infinityfe.app.ui.components.companionHingeBridgedBackdrop
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.readAllStorageVolumes
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
+/**
+ * Display 1 (3.92" Companion) RomM Cloud Server view:
+ * - Unlinked: Moody dark-studio personal cloud server blade artwork + plain-English connection guide.
+ * - Platform Root: Frameless editorial server/console hero with glowing completion accent ring & hairline stats.
+ * - Cloud ROM Selected: Strictly read-only frameless cloud hero, server host pill, hairline specs, and
+ *   3-line tap-to-expand summary (downloading stays strictly controller-driven on Display 0).
+ */
 @Composable
 internal fun CompanionRommOverview(
     uiState: InfinityUiState,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val context = LocalContext.current
     val romm = uiState.rommState
 
     if (!romm.isConnected) {
-        Box(
+        CompanionServiceSetupGuide(
+            drawableRes = R.drawable.img_studio_romm_cloud_blade,
+            eyebrow = "ROMM PERSONAL CLOUD",
+            title = "Connect Your RomM Server",
+            steps = listOf(
+                "1. Enter your http:// or https:// RomM server URL on the top screen.",
+                "2. Switch between Credentials and API Token with LB / RB.",
+                "3. Press Test & Connect to browse cloud consoles and stream box art."
+            ),
+            accent = accent,
+            secondaryAccent = secondaryAccent,
             modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .focusProperties { canFocus = false },
-            contentAlignment = Alignment.Center
-        ) {
-            CompanionEmptyServiceCard(
-                icon = Icons.Rounded.CloudDownload,
-                title = "RomM Game Server",
-                description = "Sign in on the top screen to browse your personal game server and download titles straight to your device.",
-                accent = accent
-            )
-        }
+        )
         return
     }
 
+    val serverHost = remember(romm.serverUrl) {
+        romm.serverUrl
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+            .ifBlank { "RomM" }
+    }
     val displayedRom = uiState.displayedRommRoms.firstOrNull { it.id == romm.selectedRomId }
         ?: uiState.displayedRommRoms.firstOrNull()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .focusProperties { canFocus = false },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .companionHingeBridgedBackdrop(accent = accent, secondaryAccent = secondaryAccent)
+            .focusProperties { canFocus = false }
     ) {
         if ((romm.openedPlatformId != null || romm.searchQuery.isNotBlank()) && displayedRom != null) {
             val rom = displayedRom
             val coverReq = remember(rom.coverUrl, romm.authHeader) {
-                rommImageRequest(context, rom.coverUrl, romm.authHeader, 260, 340)
+                rommImageRequest(context, rom.coverUrl, romm.authHeader, 360, 460)
             }
             val activeDl = uiState.downloads.firstOrNull { it.entity.rommRomId == rom.id }
             val localInstalled = uiState.matchedLocalGameByRomId.containsKey(rom.id)
+            var summaryExpanded by remember(rom.id) { mutableStateOf(false) }
 
-            Row(
+            // Frameless editorial cloud game hero with glowing completion/status accent ring
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(142.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = InfinityColors.SurfaceElevated,
-                    border = BorderStroke(1.2.dp, accent.copy(alpha = 0.50f)),
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(0.75f)
-                ) {
-                    if (coverReq != null) {
-                        AsyncImage(
-                            model = coverReq,
-                            contentDescription = rom.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.Image, contentDescription = null, tint = InfinityColors.TextMuted)
-                        }
-                    }
+                if (coverReq != null) {
+                    val baseBg = InfinityColors.ObsidianBase
+                    AsyncImage(
+                        model = coverReq,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.28f,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to baseBg.copy(alpha = 0.22f),
+                                            0.62f to baseBg.copy(alpha = 0.78f),
+                                            1.0f to baseBg
+                                        )
+                                    )
+                                )
+                            }
+                    )
                 }
 
-                Column(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(0.75f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(InfinityColors.ObsidianElevated)
                     ) {
-                        CompanionBadge(text = rom.platformName, color = accent, filled = true)
-                        if (localInstalled) {
-                            CompanionBadge(text = "On Device", color = InfinityColors.Success, filled = true)
-                        } else if (activeDl != null && (activeDl.statusEnum == DownloadStatus.DOWNLOADING || activeDl.statusEnum == DownloadStatus.QUEUED)) {
-                            CompanionBadge(text = "${(activeDl.fraction * 100).toInt()}%", color = accent)
-                        } else if (rom.sizeBytes > 0L) {
-                            CompanionBadge(text = formatBytes(rom.sizeBytes), color = InfinityColors.TextSecondary)
-                        }
-                    }
-
-                    Text(
-                        text = rom.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    val metaSubline = buildList {
-                        rom.companies.firstOrNull()?.takeIf { it.isNotBlank() }?.let { add(it) }
-                        rom.releaseYear?.let { add("$it") }
-                        if (rom.genres.isNotEmpty()) add(rom.genres.take(2).joinToString(" • "))
-                    }.joinToString(" • ")
-                    if (metaSubline.isNotBlank()) {
-                        Text(
-                            text = metaSubline,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    // Server Status & File Size sub-pill row
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val serverHost = remember(romm.serverUrl) {
-                            romm.serverUrl
-                                .removePrefix("https://")
-                                .removePrefix("http://")
-                                .substringBefore("/")
-                                .ifBlank { "RomM" }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = InfinityColors.Success.copy(alpha = 0.14f),
-                            border = BorderStroke(0.8.dp, InfinityColors.Success.copy(alpha = 0.48f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
+                        if (coverReq != null) {
+                            AsyncImage(
+                                model = coverReq,
+                                contentDescription = rom.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 Icon(
-                                    imageVector = Icons.Rounded.CloudDone,
+                                    imageVector = Icons.Rounded.Image,
                                     contentDescription = null,
-                                    tint = InfinityColors.Success,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = "Online • $serverHost",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = InfinityColors.Success,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    tint = InfinityColors.TextMuted
                                 )
                             }
                         }
-                        if (rom.sizeBytes > 0L && localInstalled) {
-                            CompanionBadge(text = formatBytes(rom.sizeBytes), color = InfinityColors.TextSecondary)
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = null,
+                                tint = InfinityColors.Success,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = serverHost.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = InfinityMonoFont,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.Success,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = rom.name,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = InfinityDisplayFont,
+                                fontSize = 19.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subline = buildList {
+                            if (rom.genres.isNotEmpty()) add(rom.genres.take(2).joinToString(" · "))
+                            if (localInstalled) add("Installed on Device")
+                        }.joinToString("  •  ")
+                        if (subline.isNotBlank()) {
+                            Text(
+                                text = subline,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (localInstalled) InfinityColors.DownloadsSecondary else InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
+
+                    // Glowing status ring (100% mint when installed, live % when downloading, subtle cloud ring otherwise)
+                    val ringProgress = when {
+                        localInstalled -> 1f
+                        activeDl != null && (activeDl.statusEnum == DownloadStatus.DOWNLOADING || activeDl.statusEnum == DownloadStatus.QUEUED) ->
+                            activeDl.fraction.coerceIn(0.05f, 1f)
+                        else -> 0.16f
+                    }
+                    val ringColor = when {
+                        localInstalled -> InfinityColors.DownloadsSecondary
+                        activeDl != null -> InfinityColors.DownloadsPrimary
+                        else -> accent
+                    }
+                    RaMasteryRing(
+                        progress = ringProgress,
+                        ringColor = ringColor,
+                        size = 44.dp,
+                        strokeWidth = 3.5.dp
+                    )
                 }
             }
 
-            InfinityCard(
-                accent = accent,
-                cornerRadius = 14.dp,
-                containerColor = InfinityColors.SmokedGlassTop,
-                containerBottomColor = InfinityColors.SmokedGlassBottom,
-                restingBorderColor = InfinityColors.TopLitGlassEdge,
+            FramelessHairlineDivider(accent = accent, alpha = 0.09f)
+
+            // Unboxed Monospace Cloud Specs (Read-only)
+            FramelessHairlineStatStrip(
+                stats = listOf(
+                    Triple("PLATFORM", rom.platformName.ifBlank { "Cloud" }, accent),
+                    Triple("YEAR", rom.releaseYear?.toString() ?: "—", null),
+                    Triple("STUDIO", rom.companies.firstOrNull()?.takeIf { it.isNotBlank() } ?: "—", null),
+                    Triple(
+                        "CLOUD SIZE",
+                        if (rom.sizeBytes > 0L) formatBytes(rom.sizeBytes) else "—",
+                        if (localInstalled) InfinityColors.DownloadsSecondary else null
+                    )
+                ),
+                compact = true,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+            )
+            FramelessHairlineDivider(alpha = 0.07f)
+
+            // Clean 3-line fade-masked summary with tap-to-expand
+            val summaryText = rom.summary?.takeIf { it.isNotBlank() }
+                ?: "No cloud summary available on your RomM server."
+            val canExpand = summaryText.length > 150
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .clickable(enabled = canExpand) { summaryExpanded = !summaryExpanded }
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .focusProperties { canFocus = false }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
+                val baseBg = InfinityColors.ObsidianBase
+                Text(
+                    text = summaryText,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    ),
+                    color = InfinityColors.TextSecondary,
+                    maxLines = if (summaryExpanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (!summaryExpanded && canExpand) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to Color.Transparent,
+                                        0.55f to Color.Transparent,
+                                        1.0f to baseBg.copy(alpha = 0.88f)
+                                    )
+                                )
+                            )
+                        }
+                    } else Modifier
+                )
+                if (canExpand) {
                     Text(
-                        text = rom.summary?.takeIf { it.isNotBlank() } ?: "No game summary available on your server.",
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                        color = InfinityColors.TextPrimary.copy(alpha = 0.90f)
+                        text = if (summaryExpanded) "TAP TO COLLAPSE" else "TAP TO READ MORE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.8.sp
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent.copy(alpha = 0.85f)
                     )
                 }
             }
         } else {
+            // Connected RomM Platform / Server Root Overview
             val highlighted = romm.highlightedPlatform
             val totalServerRoms = remember(romm.platforms) { romm.platforms.sumOf { it.romCount } }
             val totalServerBytes = remember(romm.platforms) { romm.platforms.sumOf { it.sizeBytes } }
@@ -271,132 +358,150 @@ internal fun CompanionRommOverview(
                         }
                 }
             }
-
-            val shortMonogram = remember(highlighted?.slug, highlighted?.name, matchedLocalPlatform?.platform?.shortName) {
-                matchedLocalPlatform?.platform?.shortName
-                    ?: highlighted?.slug?.take(6)?.uppercase()
-                    ?: "ROMM"
+            val romCount = highlighted?.romCount ?: totalServerRoms
+            val byteSize = highlighted?.sizeBytes ?: totalServerBytes
+            val localCount = if (highlighted != null && !isRommQuickViewId(highlighted.id)) {
+                matchedLocalPlatform?.gameCount ?: 0
+            } else {
+                uiState.matchedLocalGameByRomId.size
             }
+            val syncedRatio = if (romCount > 0) {
+                (localCount.toFloat() / romCount.toFloat()).coerceIn(0f, 1f)
+            } else 0f
 
             Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
             ) {
-                InfinityCard(
+                StudioVignetteIllustration(
+                    drawableRes = R.drawable.img_studio_romm_cloud_blade,
                     accent = accent,
-                    isSelected = true,
-                    cornerRadius = 16.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    secondaryAccent = secondaryAccent,
+                    imageAlpha = 0.24f,
+                    tintStrength = 0.16f,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .fillMaxWidth(0.58f)
+                        .fillMaxHeight(0.82f)
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = InfinityColors.ObsidianElevated,
-                                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                                modifier = Modifier
-                                    .width(68.dp)
-                                    .height(48.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (highlighted == null) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.SportsEsports,
-                                            contentDescription = null,
-                                            tint = InfinityColors.TextPrimary,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    } else {
-                                        Text(
-                                            text = shortMonogram,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = InfinityColors.TextPrimary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = highlighted?.name ?: "Server Library",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDone,
+                                    contentDescription = null,
+                                    tint = InfinityColors.Success,
+                                    modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "${romm.user?.username ?: "Connected"} • ${romm.platforms.size} server consoles",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InfinityColors.TextSecondary,
+                                    text = "${romm.user?.username ?: "ONLINE"} · $serverHost".uppercase(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = InfinityMonoFont,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.8.sp
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InfinityColors.Success,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Text(
+                                text = highlighted?.name ?: "RomM Cloud Library",
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 23.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${romm.platforms.size} cloud consoles available • Press Confirm on top screen to browse",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val romCount = highlighted?.romCount ?: totalServerRoms
-                            val byteSize = highlighted?.sizeBytes ?: totalServerBytes
-                            CompanionBadge(
-                                text = "$romCount ${if (romCount == 1) "Game" else "Games"}",
-                                color = accent,
-                                filled = true
-                            )
-                            if (byteSize > 0L) {
-                                CompanionBadge(
-                                    text = formatBytes(byteSize),
-                                    color = InfinityColors.TextSecondary
-                                )
-                            }
-                            if (highlighted != null && !com.infinityfe.app.romm.isRommQuickViewId(highlighted.id)) {
-                                val localCount = matchedLocalPlatform?.gameCount ?: 0
-                                CompanionBadge(
-                                    text = "$localCount on device",
-                                    color = if (localCount > 0) InfinityColors.Success else InfinityColors.TextMuted
-                                )
-                            }
-                        }
+                        RaMasteryRing(
+                            progress = syncedRatio,
+                            ringColor = if (localCount > 0) InfinityColors.DownloadsSecondary else accent,
+                            size = 52.dp,
+                            strokeWidth = 4.dp
+                        )
                     }
                 }
             }
+
+            FramelessHairlineDivider(accent = accent, alpha = 0.10f)
+            FramelessHairlineStatStrip(
+                stats = listOf(
+                    Triple("CLOUD ROMS", String.format(Locale.US, "%,d", romCount), accent),
+                    Triple("ARCHIVE SIZE", if (byteSize > 0L) formatBytes(byteSize) else "—", null),
+                    Triple(
+                        "ON DEVICE",
+                        "$localCount Installed",
+                        if (localCount > 0) InfinityColors.DownloadsSecondary else null
+                    )
+                ),
+                compact = false,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+            )
         }
     }
 }
 
+/**
+ * Display 1 (3.92" Companion) RetroAchievements view:
+ * - Unlinked: Dark-studio obsidian & gold trophy monolith render + Web API Key setup guide.
+ * - Root Grid: Global rank, total points, mastered/beaten stats, and highlighted game with glowing ring.
+ * - Inside Game Trophy List (`detail != null`): Spotlights the currently focused individual achievement
+ *   with high-res glowing badge, points, unlock status, and full unlock criteria.
+ */
 @Composable
 internal fun CompanionRaOverview(
     uiState: InfinityUiState,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val ra = uiState.raState
 
     if (!ra.isLoggedIn) {
-        Box(
+        CompanionServiceSetupGuide(
+            drawableRes = R.drawable.img_studio_ra_trophy_monolith,
+            eyebrow = "RETROACHIEVEMENTS",
+            title = "Track Classic Trophies",
+            steps = listOf(
+                "1. Open retroachievements.org → Settings → Keys on your browser.",
+                "2. Copy your personal Web API Key.",
+                "3. Enter your Username and Web API Key on the top screen."
+            ),
+            accent = accent,
+            secondaryAccent = secondaryAccent,
             modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .focusProperties { canFocus = false },
-            contentAlignment = Alignment.Center
-        ) {
-            CompanionEmptyServiceCard(
-                icon = Icons.Rounded.EmojiEvents,
-                title = "RetroAchievements",
-                description = "Sign in on the top screen to track game trophies, mastery progress, and points.",
-                accent = accent
-            )
-        }
+        )
         return
     }
 
@@ -405,25 +510,201 @@ internal fun CompanionRaOverview(
     val detail = ra.selectedGameDetail
     val highlightedGame = ra.completionGames.firstOrNull { it.gameId == uiState.coordinator.highlightedRaGameId }
         ?: ra.completionGames.firstOrNull()
-    val highlightedAch = detail?.achievements?.firstOrNull { it.id == uiState.coordinator.selectedRaAchievementId }
+    val spotlightAch = detail?.achievements?.firstOrNull { it.id == uiState.coordinator.selectedRaAchievementId }
+        ?: detail?.achievements?.firstOrNull()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .focusProperties { canFocus = false },
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .companionHingeBridgedBackdrop(accent = accent, secondaryAccent = secondaryAccent)
+            .focusProperties { canFocus = false }
     ) {
-        // 1. Compact Profile Summary Card
-        InfinityCard(
-            accent = accent,
-            cornerRadius = 14.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        if (detail != null) {
+            // Drill-down mode: Slim game mastery bar + Full Focused Trophy Spotlight
+            val progressFraction = if (detail.numAchievements > 0) {
+                (detail.earnedCount.toFloat() / detail.numAchievements.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = detail.consoleName.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.8.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                    Text(
+                        text = detail.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = InfinityDisplayFont
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "${detail.earnedCount}/${detail.numAchievements} · ${detail.earnedPoints}/${detail.totalPoints} pts",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = InfinityColors.TrophyGold
+                )
+            }
+            ThinGlowingProgressBar(
+                fraction = progressFraction,
+                startColor = if (progressFraction >= 1f) Color(0xFFF59E0B) else InfinityColors.DownloadsPrimary,
+                endColor = if (progressFraction >= 1f) InfinityColors.TrophyGold else InfinityColors.DownloadsSecondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            FramelessHairlineDivider(accent = accent, alpha = 0.09f)
+
+            if (spotlightAch != null) {
+                val isHardcore = spotlightAch.isEarnedHardcore
+                val isEarned = spotlightAch.isEarned
+                val isMissable = spotlightAch.type?.equals("missable", ignoreCase = true) == true
+                val statusColor = when {
+                    isHardcore -> InfinityColors.TrophyGold
+                    isEarned -> InfinityColors.DownloadsSecondary
+                    isMissable -> InfinityColors.Warning
+                    else -> InfinityColors.TextSecondary
+                }
+                val statusLabel = when {
+                    isHardcore -> "Hardcore Unlocked"
+                    isEarned -> "Unlocked"
+                    else -> "Locked"
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    val badgeReq = remember(spotlightAch.badgeUrl) {
+                        artworkImageRequest(context, spotlightAch.badgeUrl, 160, 160)
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(62.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(InfinityColors.ObsidianElevated)
+                            .border(
+                                width = 1.4.dp,
+                                brush = Brush.linearGradient(
+                                    listOf(
+                                        statusColor.copy(alpha = 0.85f),
+                                        accent.copy(alpha = 0.35f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                    ) {
+                        if (badgeReq != null) {
+                            AsyncImage(
+                                model = badgeReq,
+                                contentDescription = spotlightAch.title,
+                                contentScale = ContentScale.Crop,
+                                alpha = if (isEarned) 1f else 0.72f,
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isEarned) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "FOCUSED TROPHY",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.8.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColor
+                        )
+                        Text(
+                            text = spotlightAch.title,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = InfinityDisplayFont,
+                                fontSize = 19.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                FramelessHairlineDivider(alpha = 0.07f)
+                FramelessHairlineStatStrip(
+                    stats = listOf(
+                        Triple("POINTS", "${spotlightAch.points} pts", InfinityColors.TrophyGold),
+                        Triple("STATUS", statusLabel, statusColor),
+                        Triple(
+                            "TYPE",
+                            spotlightAch.type?.replaceFirstChar { it.uppercase() } ?: "Standard",
+                            if (isMissable) InfinityColors.Warning else null
+                        )
+                    ),
+                    compact = true,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                )
+                FramelessHairlineDivider(alpha = 0.07f)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = spotlightAch.description,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        ),
+                        color = InfinityColors.TextPrimary.copy(alpha = 0.92f)
+                    )
+                }
+            }
+        } else {
+            // RA Root: Global Rank, Points & Mastery Monospace Columns + Highlighted Game Ring
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -436,174 +717,67 @@ internal fun CompanionRaOverview(
                         contentDescription = ra.username,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.EmojiEvents,
                         contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(32.dp)
+                        tint = InfinityColors.TrophyGold,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "RETROACHIEVEMENTS PROFILE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.8.sp
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
+                    )
                     Text(
                         text = profile?.username ?: ra.username,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = InfinityDisplayFont,
+                            fontSize = 20.sp
+                        ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val rankText = profile?.rank?.let { "Rank #$it" } ?: "Unranked"
-                    Text(
-                        text = "${profile?.totalPoints ?: 0} pts • $rankText • ${ra.masteredCount} Mastered • ${ra.beatenCount} Beaten",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
-        }
 
-        // 2. Highlighted Game Progress Card
-        if (detail != null) {
-            InfinityCard(
-                accent = accent,
-                isSelected = true,
-                cornerRadius = 14.dp,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
+            FramelessHairlineDivider(accent = accent, alpha = 0.09f)
+            FramelessHairlineStatStrip(
+                stats = listOf(
+                    Triple("GLOBAL RANK", profile?.rank?.let { "#${String.format(Locale.US, "%,d", it)}" } ?: "Unranked", accent),
+                    Triple("POINTS", String.format(Locale.US, "%,d", profile?.totalPoints ?: 0), InfinityColors.TrophyGold),
+                    Triple("MASTERED", "${ra.masteredCount}", InfinityColors.TrophyGold),
+                    Triple("BEATEN", "${ra.beatenCount}", null)
+                ),
+                compact = true,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+            FramelessHairlineDivider(alpha = 0.08f)
+
+            if (highlightedGame != null) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        val artUrl = detail.imageBoxArtUrl ?: detail.imageIconUrl
-                        val detailArtReq = remember(artUrl) {
-                            artworkImageRequest(context, artUrl, 160, 160)
-                        }
-                        if (detailArtReq != null) {
-                            AsyncImage(
-                                model = detailArtReq,
-                                contentDescription = detail.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(52.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = detail.consoleName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = detail.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${detail.earnedCount} / ${detail.numAchievements} unlocked • ${detail.earnedPoints} / ${detail.totalPoints} pts",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextSecondary
-                            )
-                        }
-                    }
-
-                    val progressFraction = if (detail.numAchievements > 0) {
-                        (detail.earnedCount.toFloat() / detail.numAchievements.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-                    ThinGlowingProgressBar(
-                        fraction = progressFraction,
-                        startColor = if (progressFraction >= 1f) Color(0xFFF59E0B) else InfinityColors.DownloadsPrimary,
-                        endColor = if (progressFraction >= 1f) InfinityColors.TrophyGold else InfinityColors.DownloadsSecondary,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (highlightedAch != null) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = InfinityColors.ObsidianBase.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.38f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                val highlightedBadgeReq = remember(highlightedAch.badgeUrl) {
-                                    artworkImageRequest(context, highlightedAch.badgeUrl, 96, 96)
-                                }
-                                AsyncImage(
-                                    model = highlightedBadgeReq,
-                                    contentDescription = highlightedAch.title,
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(7.dp))
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${highlightedAch.title} (${highlightedAch.points} pts)",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InfinityColors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = highlightedAch.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = InfinityColors.TextSecondary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else if (highlightedGame != null) {
-            InfinityCard(
-                accent = accent,
-                isSelected = true,
-                cornerRadius = 14.dp,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         val highlightedIconReq = remember(highlightedGame.imageIconUrl) {
                             artworkImageRequest(context, highlightedGame.imageIconUrl, 160, 160)
@@ -612,6 +786,7 @@ internal fun CompanionRaOverview(
                             AsyncImage(
                                 model = highlightedIconReq,
                                 contentDescription = highlightedGame.title,
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(RoundedCornerShape(10.dp))
@@ -622,21 +797,28 @@ internal fun CompanionRaOverview(
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = highlightedGame.consoleName,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = highlightedGame.consoleName.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = InfinityMonoFont,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 0.7.sp
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 color = accent
                             )
                             Text(
                                 text = highlightedGame.title,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 18.sp
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${highlightedGame.bestEarnedCount} / ${highlightedGame.maxPossible} unlocked",
+                                text = "${highlightedGame.bestEarnedCount} / ${highlightedGame.maxPossible} trophies unlocked",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InfinityColors.TextSecondary
                             )
@@ -644,7 +826,7 @@ internal fun CompanionRaOverview(
                         RaMasteryRing(
                             progress = highlightedGame.completionFraction,
                             ringColor = if (highlightedGame.completionFraction >= 1f) InfinityColors.TrophyGold else accent,
-                            size = 46.dp,
+                            size = 50.dp,
                             strokeWidth = 4.dp
                         )
                     }
@@ -661,12 +843,19 @@ internal fun CompanionRaOverview(
     }
 }
 
+/**
+ * Display 1 (3.92" Companion) Downloads & Artwork Scraper telemetry deck:
+ * - Full-width frameless Cyan-to-Mint speed / scrape waveform
+ * - Hairline-divided active transfer / artwork scrape progress zone
+ * - Slim full-width Internal + SD storage meters
+ */
 @Composable
 internal fun CompanionDownloadsOverview(
     uiState: InfinityUiState,
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val context = LocalContext.current
     val downloads = uiState.downloads
     val scrape = uiState.scrapeProgress
@@ -717,12 +906,13 @@ internal fun CompanionDownloadsOverview(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .companionHingeBridgedBackdrop(accent = accent, secondaryAccent = secondaryAccent)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(vertical = 8.dp)
             .focusProperties { canFocus = false },
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Live Transfer Speed / Scraping Rate Sparkline Chart (backed by shared ViewModel history)
+        // 1. Full-Width Cyan-to-Mint Speed / Scrape Waveform
         LiveDownloadSpeedGraphCard(
             samples = uiState.downloadSpeedHistory,
             currentBytesPerSec = effectiveCurrentSpeed,
@@ -738,7 +928,7 @@ internal fun CompanionDownloadsOverview(
             scrapeTotal = scrape.total
         )
 
-        // Active-transfer / scrape status strip with glowing progress bar & clear Estimated Time Remaining (ETA)
+        // 2. Flush Hairline Active Transfer / Artwork Scrape Progress Zone
         if (activeTransfer != null || scrape.isScraping) {
             val activeEtaSec = activeTransfer?.liveProgress?.etaSeconds
                 ?: run {
@@ -754,180 +944,157 @@ internal fun CompanionDownloadsOverview(
                 queuedRemainingBytes / effectiveCurrentSpeed
             } else activeEtaSec
 
-            InfinityCard(
-                accent = accent,
-                isHighlighted = true,
-                cornerRadius = 14.dp,
-                containerColor = InfinityColors.SmokedGlassTop,
-                containerBottomColor = InfinityColors.SmokedGlassBottom,
-                restingBorderColor = InfinityColors.TopLitGlassEdge,
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    if (activeTransfer != null) {
-                        val e = activeTransfer.entity
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Downloading,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = e.title,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            CompanionBadge(
-                                text = "${(activeTransfer.fraction * 100f).toInt()}%",
-                                color = accent,
-                                filled = true
-                            )
-                        }
-                        ThinGlowingProgressBar(
-                            fraction = activeTransfer.fraction,
-                            startColor = InfinityColors.DownloadsPrimary,
-                            endColor = InfinityColors.DownloadsSecondary,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Schedule,
-                                    contentDescription = "Estimated time remaining",
-                                    tint = accent,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = "Est. Time: ${formatCompanionEta(activeEtaSec)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary
-                                )
-                            }
-                            if (queueEtaSec != null && activeEtaSec != null && queueEtaSec > activeEtaSec + 2L) {
-                                Text(
-                                    text = "Queue ETA: ${formatCompanionEta(queueEtaSec)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinityColors.TextSecondary
-                                )
-                            } else if (activeTransfer.effectiveTotal > 0L) {
-                                Text(
-                                    text = "${formatBytes(activeTransfer.effectiveDownloaded)} / ${formatBytes(activeTransfer.effectiveTotal)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InfinityColors.TextSecondary
-                                )
-                            }
-                        }
-                    }
-                    if (scrape.isScraping) {
-                        val scrapeFrac = if (scrape.total > 0) scrape.completed.toFloat() / scrape.total.toFloat() else 0f
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Box Art ${scrape.completed}/${scrape.total} • ${scrape.currentTitle.ifBlank { "Working..." }}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InfinityColors.DownloadsSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "${(scrapeFrac * 100f).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.DownloadsSecondary
-                            )
-                        }
-                        ThinGlowingProgressBar(
-                            fraction = scrapeFrac,
-                            startColor = InfinityColors.DownloadsPrimary,
-                            endColor = InfinityColors.DownloadsSecondary,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-        } else {
-            InfinityCard(
-                accent = accent,
-                cornerRadius = 14.dp,
-                containerColor = InfinityColors.SmokedGlassTop,
-                containerBottomColor = InfinityColors.SmokedGlassBottom,
-                restingBorderColor = InfinityColors.TopLitGlassEdge,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    InfinityIconBadge(
-                        icon = Icons.Rounded.Download,
-                        accent = InfinityColors.TextPrimary,
-                        isFocused = false,
-                        size = 34.dp,
-                        iconSize = 18.dp
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                if (activeTransfer != null) {
+                    val e = activeTransfer.entity
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Downloading,
+                            contentDescription = null,
+                            tint = InfinityColors.DownloadsPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
                         Text(
-                            text = "Transfers & Scraper Ready",
+                            text = e.title,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = if (completedCount > 0) {
-                                "$completedCount completed • Queue ROMs from RomM or scan missing art"
-                            } else {
-                                "Queue ROMs from RomM or scan missing box art on the top screen"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = "${(activeTransfer.fraction * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.DownloadsSecondary
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.Image,
-                        contentDescription = null,
-                        tint = InfinityColors.TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                    ThinGlowingProgressBar(
+                        fraction = activeTransfer.fraction,
+                        startColor = InfinityColors.DownloadsPrimary,
+                        endColor = InfinityColors.DownloadsSecondary,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = "Estimated time remaining",
+                                tint = InfinityColors.DownloadsSecondary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "Est. Time: ${formatCompanionEta(activeEtaSec)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = InfinityMonoFont),
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextPrimary
+                            )
+                        }
+                        if (queueEtaSec != null && activeEtaSec != null && queueEtaSec > activeEtaSec + 2L) {
+                            Text(
+                                text = "Queue ETA ${formatCompanionEta(queueEtaSec)}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = InfinityMonoFont),
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+                    }
+                }
+                if (scrape.isScraping) {
+                    val scrapeFrac = if (scrape.total > 0) scrape.completed.toFloat() / scrape.total.toFloat() else 0f
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Artwork ${scrape.completed}/${scrape.total} · ${scrape.currentTitle.ifBlank { "Scanning…" }}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.DownloadsSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${(scrapeFrac * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.DownloadsSecondary
+                        )
+                    }
+                    ThinGlowingProgressBar(
+                        fraction = scrapeFrac,
+                        startColor = InfinityColors.DownloadsPrimary,
+                        endColor = InfinityColors.DownloadsSecondary,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
+            FramelessHairlineDivider(alpha = 0.07f)
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "QUEUE IDLE · READY FOR TRANSFERS & SCRAPING",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 0.7.sp
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = InfinityColors.TextMuted
+                )
+                if (completedCount > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = InfinityColors.DownloadsSecondary.copy(alpha = 0.12f),
+                        border = BorderStroke(0.8.dp, InfinityColors.DownloadsSecondary.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = "$completedCount Done",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontSize = 9.5.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.DownloadsSecondary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            FramelessHairlineDivider(alpha = 0.07f)
         }
 
-        // 2. Dual Storage Bars (Internal Storage + SD Card)
+        // 3. Frameless Full-Width Internal & SD Storage Bars
         MultiStorageVolumesCard(
             volumes = storageVolumes,
             accent = accent,
@@ -949,56 +1116,71 @@ private fun formatCompanionEta(seconds: Long?): String {
 }
 
 @Composable
-private fun CompanionEmptyServiceCard(
-    icon: ImageVector,
+private fun CompanionServiceSetupGuide(
+    drawableRes: Int,
+    eyebrow: String,
     title: String,
-    description: String,
-    accent: Color
+    steps: List<String>,
+    accent: Color,
+    secondaryAccent: Color,
+    modifier: Modifier = Modifier
 ) {
-    val cardShape = RoundedCornerShape(16.dp)
-    Surface(
-        shape = cardShape,
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        InfinityColors.SmokedGlassTop,
-                        InfinityColors.SmokedGlassBottom
-                    )
-                )
-            )
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .companionHingeBridgedBackdrop(accent = accent, secondaryAccent = secondaryAccent)
+            .focusProperties { canFocus = false }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        StudioVignetteIllustration(
+            drawableRes = drawableRes,
+            accent = accent,
+            secondaryAccent = secondaryAccent,
+            imageAlpha = 0.88f,
+            tintStrength = 0.18f,
+            modifier = Modifier
+                .fillMaxWidth(0.36f)
+                .fillMaxHeight(0.84f)
+        )
+
         Column(
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            InfinityIconBadge(
-                icon = icon,
-                accent = accent,
-                isFocused = false,
-                size = 52.dp,
-                iconSize = 26.dp,
-                cornerRadius = 14.dp
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = InfinityMonoFont,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.9.sp
+                ),
+                fontWeight = FontWeight.Bold,
+                color = accent
             )
-            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = InfinityDisplayFont,
+                    fontSize = 21.sp
+                ),
                 fontWeight = FontWeight.Bold,
                 color = InfinityColors.TextPrimary
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = InfinityColors.TextSecondary,
-                textAlign = TextAlign.Center
-            )
+            FramelessHairlineDivider(accent = accent, alpha = 0.12f)
+            steps.forEach { step ->
+                Text(
+                    text = step,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = InfinityColors.TextSecondary
+                )
+            }
         }
     }
 }

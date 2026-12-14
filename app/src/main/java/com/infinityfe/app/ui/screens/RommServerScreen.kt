@@ -2,17 +2,13 @@ package com.infinityfe.app.ui.screens
 
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,15 +18,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,37 +29,24 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,18 +60,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import coil.request.CachePolicy
-import coil.request.ImageRequest
+import com.infinityfe.app.R
 import com.infinityfe.app.data.db.GameEntity
-import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
-import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.InputMode
@@ -104,55 +80,48 @@ import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.romm.ROMM_ALL_PLATFORMS_ID
 import com.infinityfe.app.romm.ROMM_COLLECTIONS_ID
 import com.infinityfe.app.romm.ROMM_FAVORITES_ID
+import com.infinityfe.app.romm.RommCollection
 import com.infinityfe.app.romm.RommPlatformMapper
 import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.romm.isRommQuickViewId
-import com.infinityfe.app.ui.components.ConsoleActionRow
-import com.infinityfe.app.ui.components.ConsoleFocusItem
+import com.infinityfe.app.ui.components.CartridgeFallbackCover
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
-import com.infinityfe.app.ui.components.ConsoleOsPill
-import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
-import androidx.compose.foundation.Image
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.ui.res.painterResource
-import com.infinityfe.app.ui.components.InfinityCard
-import com.infinityfe.app.ui.components.InfinityIconBadge
-import com.infinityfe.app.ui.components.InfinityPillBadge
-import com.infinityfe.app.ui.components.resolveConsoleStudioArt
-import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
-import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessHairlineFocusRow
+import com.infinityfe.app.ui.components.FramelessHairlineStatStrip
+import com.infinityfe.app.ui.components.FramelessIllustratedEmptyState
+import com.infinityfe.app.ui.components.FramelessTabItem
+import com.infinityfe.app.ui.components.FramelessUnderlineTabBar
 import com.infinityfe.app.ui.components.HolographicRommCoverflowStage
 import com.infinityfe.app.ui.components.HolographicRommPosterGrid
 import com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
 import com.infinityfe.app.ui.components.LOCKED_GRID_ROWS
 import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
-import com.infinityfe.app.ui.components.LazyLayoutKeys
 import com.infinityfe.app.ui.components.LockedPagedListStage
+import com.infinityfe.app.ui.components.RommInstalledMintPip
 import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
 import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_ROWS
-import com.infinityfe.app.ui.components.ShoulderBumperStepCap
+import com.infinityfe.app.ui.components.StudioVignetteIllustration
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.formatBytes
+import com.infinityfe.app.ui.components.resolveBoxArtAspectRatio
+import com.infinityfe.app.ui.components.resolveConsoleStudioArt
+import com.infinityfe.app.ui.components.resolvePlatformSignatureColor
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
-import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.UiTokens
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
-import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
-
-
 
 @Composable
 fun RommNavigatorPane(
     uiState: InfinityUiState,
     singleClickOpensPlatform: Boolean,
-    filterHorizontalPadding: Dp = 10.dp,
-    showSortIcon: Boolean = false,
     showCollectionsStrip: Boolean = false,
     onConnect: (serverUrl: String, authMode: RommAuthMode, username: String, password: String, apiToken: String) -> Unit,
     onDisconnect: () -> Unit,
@@ -161,9 +130,6 @@ fun RommNavigatorPane(
     onOpenPlatform: (Int) -> Unit,
     onClosePlatform: () -> Unit,
     onSearchRoms: (String) -> Unit,
-    onCycleSortOrder: () -> Unit = {},
-    onToggleFilterLocal: () -> Unit = {},
-    onSelectRegionFilter: (String?) -> Unit = {},
     onClearFilters: () -> Unit = {},
     onLoadMoreRoms: () -> Unit,
     onSelectRom: (Int) -> Unit,
@@ -184,6 +150,7 @@ fun RommNavigatorPane(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val romm = uiState.rommState
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
@@ -228,7 +195,7 @@ fun RommNavigatorPane(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -249,7 +216,7 @@ fun RommNavigatorPane(
                                 searchDraft = it
                                 onSearchRoms(it)
                             },
-                            placeholder = if (romm.openedPlatform != null) "Search ${romm.openedPlatform?.name}..." else "Search all RomM games...",
+                            placeholder = romm.openedPlatform?.name?.let { "Search $it..." } ?: "Search all RomM games...",
                             activeTextEditId = coord.activeTextEditId,
                             onBeginEdit = onBeginTextEdit,
                             onEndEdit = onEndTextEdit,
@@ -259,23 +226,18 @@ fun RommNavigatorPane(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    FramelessHairlineDivider(alpha = 0.08f)
                 }
 
                 if (!romm.errorMessage.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = InfinityColors.Danger.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, InfinityColors.Danger.copy(alpha = 0.5f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = romm.errorMessage,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = InfinityColors.Danger,
-                            modifier = Modifier.padding(8.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                         )
+                        FramelessHairlineDivider(accent = InfinityColors.Danger, alpha = 0.14f)
                     }
                 }
 
@@ -289,7 +251,6 @@ fun RommNavigatorPane(
                     label = "rommDrillLevel"
                 ) { inRomsList ->
                     if (!inRomsList) {
-                        // Level 1: 3D Coverflow RomM consoles stage
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (romm.isLoadingPlatforms && romm.platforms.isEmpty()) {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -297,44 +258,16 @@ fun RommNavigatorPane(
                                 }
                             } else if (uiState.rommConsoleTiers.isEmpty()) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(16.dp),
+                                    modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    InfinityCard(
-                                        isHighlighted = true,
+                                    FramelessIllustratedEmptyState(
+                                        drawableRes = R.drawable.img_studio_romm_cloud_blade,
+                                        title = "No consoles found on this RomM server",
+                                        subtitle = "Add ROMs to your RomM server library or press Select → Refresh Consoles.",
                                         accent = accent,
-                                        shape = RoundedCornerShape(16.dp),
-                                        modifier = Modifier.widthIn(max = 460.dp)
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(20.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            InfinityIconBadge(
-                                                icon = Icons.Rounded.CloudDownload,
-                                                accent = InfinityColors.TextPrimary,
-                                                size = 48.dp,
-                                                iconSize = 24.dp,
-                                                cornerRadius = 10.dp
-                                            )
-                                            Text(
-                                                text = "No consoles found on this RomM server",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = InfinityColors.TextPrimary,
-                                                textAlign = TextAlign.Center
-                                            )
-                                            Text(
-                                                text = "Add ROMs to your RomM server library or press Select → Refresh Consoles.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = InfinityColors.TextSecondary,
-                                                textAlign = TextAlign.Center
-                                            )
-                                        }
-                                    }
+                                        secondaryAccent = secondaryAccent
+                                    )
                                 }
                             } else {
                                 val highlightedTileId = romm.highlightedPlatform?.id?.let(::rommPlatformTileId)
@@ -366,62 +299,57 @@ fun RommNavigatorPane(
                                 )
                             }
 
-                            // Subtle touch-only server sync/disconnect capsule at bottom-right
+                            // Subtle borderless frosted-glass touch server sync/disconnect capsule
                             if (!isControllerMode) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.86f),
-                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
                                         .zIndex(3f)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(InfinityColors.ObsidianContainer.copy(alpha = 0.82f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudDone,
+                                        contentDescription = "RomM Connected",
+                                        tint = InfinityColors.DownloadsSecondary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    if (!uiState.settings.isDestructiveActionsLocked) {
+                                        IconButton(
+                                            onClick = onImportFavoritesAndCollections,
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .focusProperties { canFocus = false }
+                                                .testTag("romm_import_favs_collections_button")
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.CloudSync,
+                                                contentDescription = "Import RomM Favorites & Collections",
+                                                tint = accent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = onRefreshPlatforms,
+                                        modifier = Modifier.size(26.dp).focusProperties { canFocus = false }
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.CloudDone,
-                                            contentDescription = "RomM Connected",
-                                            tint = InfinityColors.Success,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        if (!uiState.settings.isDestructiveActionsLocked) {
-                                            IconButton(
-                                                onClick = onImportFavoritesAndCollections,
-                                                modifier = Modifier
-                                                    .size(26.dp)
-                                                    .focusProperties { canFocus = false }
-                                                    .testTag("romm_import_favs_collections_button")
-                                            ) {
-                                                Icon(
-                                                    Icons.Rounded.CloudSync,
-                                                    contentDescription = "Import RomM Favorites & Collections",
-                                                    tint = accent,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        }
-                                        IconButton(
-                                            onClick = onRefreshPlatforms,
-                                            modifier = Modifier.size(26.dp).focusProperties { canFocus = false }
-                                        ) {
-                                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(15.dp))
-                                        }
-                                        IconButton(
-                                            onClick = onDisconnect,
-                                            modifier = Modifier.size(26.dp).focusProperties { canFocus = false }
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Disconnect", tint = InfinityColors.TextSecondary, modifier = Modifier.size(15.dp))
-                                        }
+                                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", tint = accent, modifier = Modifier.size(15.dp))
+                                    }
+                                    IconButton(
+                                        onClick = onDisconnect,
+                                        modifier = Modifier.size(26.dp).focusProperties { canFocus = false }
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Disconnect", tint = InfinityColors.TextSecondary, modifier = Modifier.size(15.dp))
                                     }
                                 }
                             }
                         }
                     } else {
-                        // Level 2: Mirrored Local Library filter pills + single-instance paged ROM stage
                         val displayedRoms = uiState.displayedRommRoms
                         val downloadsByRomId = remember(uiState.downloads) {
                             uiState.downloads.associateBy { it.entity.rommRomId }
@@ -441,30 +369,30 @@ fun RommNavigatorPane(
 
                         Column(modifier = Modifier.fillMaxSize()) {
                             if (batchIds.isNotEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = accent.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.62f)),
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .background(accent.copy(alpha = 0.08f))
                                         .testTag("romm_batch_download_bar")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
                                             text = buildString {
                                                 append("${batchIds.size} selected for batch queue")
-                                                if (batchBytes > 0L) append(" • ${formatBytes(batchBytes)}")
+                                                if (batchBytes > 0L) append(" · ${formatBytes(batchBytes)}")
                                             },
                                             style = MaterialTheme.typography.labelMedium,
+                                            fontFamily = InfinityMonoFont,
                                             fontWeight = FontWeight.Bold,
                                             color = InfinityColors.TextPrimary
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             ConsoleOsActionButton(
                                                 label = "Queue Batch",
                                                 leadingIcon = Icons.Rounded.Download,
@@ -483,6 +411,7 @@ fun RommNavigatorPane(
                                             )
                                         }
                                     }
+                                    FramelessHairlineDivider(accent = accent, alpha = 0.16f)
                                 }
                             }
                             if (showCollectionsStrip &&
@@ -521,35 +450,21 @@ fun RommNavigatorPane(
                                             else -> "No matching games on server"
                                         }
                                         Box(
-                                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                                            modifier = Modifier.fillMaxSize(),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            InfinityCard(
-                                                isHighlighted = true,
+                                            FramelessIllustratedEmptyState(
+                                                drawableRes = R.drawable.img_studio_romm_cloud_blade,
+                                                title = emptyMessage,
+                                                subtitle = if (hasClientFilter) {
+                                                    "Clear active region or installed-only filters to browse your full cloud shelf."
+                                                } else {
+                                                    "Upload ROMs to this platform on your RomM server or refresh your catalog."
+                                                },
                                                 accent = accent,
-                                                shape = RoundedCornerShape(16.dp),
-                                                modifier = Modifier.widthIn(max = 460.dp)
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier.padding(20.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally
-                                                ) {
-                                                    InfinityIconBadge(
-                                                        icon = Icons.Rounded.CloudDownload,
-                                                        accent = InfinityColors.TextPrimary,
-                                                        size = 48.dp,
-                                                        iconSize = 24.dp,
-                                                        cornerRadius = 10.dp
-                                                    )
-                                                    Text(
-                                                        text = emptyMessage,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = InfinityColors.TextPrimary,
-                                                        textAlign = TextAlign.Center
-                                                    )
-                                                    if (hasClientFilter && !isControllerMode) {
+                                                secondaryAccent = secondaryAccent,
+                                                actionContent = if (hasClientFilter && !isControllerMode) {
+                                                    {
                                                         ConsoleOsActionButton(
                                                             label = "Reset Filters",
                                                             accent = accent,
@@ -561,8 +476,8 @@ fun RommNavigatorPane(
                                                             }
                                                         )
                                                     }
-                                                }
-                                            }
+                                                } else null
+                                            )
                                         }
                                     }
                                     coord.gameBrowseLayoutMode == GameBrowseLayoutMode.COVERFLOW_3D -> {
@@ -609,12 +524,12 @@ fun RommNavigatorPane(
                                                 stageTestTag = "romm_roms_vertical_list",
                                                 rowsPerPage = LOCKED_LIST_ROWS,
                                                 contentPadding = PaddingValues(
-                                                    start = 10.dp,
-                                                    end = 6.dp,
-                                                    top = 3.dp,
-                                                    bottom = 7.dp
+                                                    start = 12.dp,
+                                                    end = 10.dp,
+                                                    top = 2.dp,
+                                                    bottom = 6.dp
                                                 ),
-                                                rowSpacing = 5.dp,
+                                                rowSpacing = 0.dp,
                                                 accent = accent,
                                                 onSelectIndex = { idx ->
                                                     displayedRoms.getOrNull(idx)?.let { onSelectRom(it.id) }
@@ -678,77 +593,55 @@ fun RommNavigatorPane(
 
 @Composable
 fun RommCollectionsHeaderStrip(
-    collections: List<com.infinityfe.app.romm.RommCollection>,
+    collections: List<RommCollection>,
     selectedCollectionId: Int?,
     onSelectCollection: (Int) -> Unit,
     modifier: Modifier = Modifier,
     accent: Color = LocalAccentColor.current
 ) {
     if (collections.isEmpty()) return
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val deduplicatedCollections = remember(collections) { collections.distinctBy { it.id } }
     val selectedIndex = remember(deduplicatedCollections, selectedCollectionId) {
         deduplicatedCollections.indexOfFirst { it.id == selectedCollectionId }.coerceAtLeast(0)
     }
-    val pillListState = rememberLazyListState()
-    LaunchedEffect(selectedIndex, deduplicatedCollections.size) {
-        if (deduplicatedCollections.isNotEmpty()) {
-            pillListState.smartCenterScrollToItem(selectedIndex)
+    val tabs = remember(deduplicatedCollections) {
+        deduplicatedCollections.map { col ->
+            FramelessTabItem(
+                id = col.id,
+                label = col.name,
+                countText = col.romCount.takeIf { it > 0 }?.toString(),
+                testTag = "romm_collection_pill_${col.id}"
+            )
         }
     }
-    Row(
+    val effectiveSelectedId = deduplicatedCollections.getOrNull(selectedIndex)?.id ?: return
+
+    FramelessUnderlineTabBar(
+        tabs = tabs,
+        selectedId = effectiveSelectedId,
+        onSelect = onSelectCollection,
+        accent = accent,
+        secondaryAccent = secondaryAccent,
+        showShoulderBumpers = true,
+        onStepPrevious = {
+            if (selectedIndex > 0) {
+                onSelectCollection(deduplicatedCollections[selectedIndex - 1].id)
+            }
+        },
+        onStepNext = {
+            if (selectedIndex < deduplicatedCollections.lastIndex) {
+                onSelectCollection(deduplicatedCollections[selectedIndex + 1].id)
+            }
+        },
+        lbTestTag = "romm_collections_lb",
+        rbTestTag = "romm_collections_rb",
+        compact = true,
+        drawBottomHairline = true,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ShoulderBumperStepCap(
-            isLeft = true,
-            canStep = selectedIndex > 0,
-            accent = accent,
-            onStep = {
-                if (selectedIndex > 0) {
-                    onSelectCollection(deduplicatedCollections[selectedIndex - 1].id)
-                }
-            },
-            testTag = "romm_collections_lb"
-        )
-        LazyRow(
-            state = pillListState,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .focusProperties { canFocus = false },
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items(
-                items = deduplicatedCollections,
-                key = { LazyLayoutKeys.rommCollectionPill(it.id) },
-                contentType = { "romm_collection_pill" }
-            ) { col ->
-                val selected = col.id == selectedCollectionId
-                val label = if (col.romCount > 0) "${col.name} (${col.romCount})" else col.name
-                ConsoleOsPill(
-                    label = label,
-                    selected = selected,
-                    onClick = { onSelectCollection(col.id) },
-                    accent = accent,
-                    modifier = Modifier.testTag("romm_collection_pill_${col.id}")
-                )
-            }
-        }
-        ShoulderBumperStepCap(
-            isLeft = false,
-            canStep = selectedIndex < deduplicatedCollections.lastIndex,
-            accent = accent,
-            onStep = {
-                if (selectedIndex < deduplicatedCollections.lastIndex) {
-                    onSelectCollection(deduplicatedCollections[selectedIndex + 1].id)
-                }
-            },
-            testTag = "romm_collections_rb"
-        )
-    }
+            .padding(horizontal = 16.dp, vertical = 2.dp)
+    )
 }
 
 @Composable
@@ -760,6 +653,7 @@ fun RommTopShowcasePane(
     modifier: Modifier = Modifier
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val romm = uiState.rommState
     val context = LocalContext.current
@@ -782,54 +676,41 @@ fun RommTopShowcasePane(
         label = "rommTopShowcase"
     ) { targetKey ->
         if (targetKey == "disconnected") {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                InfinityCard(
-                    isHighlighted = true,
+                StudioVignetteIllustration(
+                    drawableRes = R.drawable.img_studio_romm_cloud_blade,
                     accent = accent,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(0.92f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        InfinityIconBadge(
-                            icon = Icons.Rounded.CloudDownload,
-                            accent = InfinityColors.TextPrimary,
-                            size = 52.dp,
-                            iconSize = 26.dp,
-                            cornerRadius = 12.dp
-                        )
-                        Text("RomM Game Server", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = InfinityColors.TextPrimary)
-                        Text(
-                            text = "Sign in to your home RomM server to browse consoles, stream box art, and download games straight to your device library.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InfinityColors.TextSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+                    secondaryAccent = secondaryAccent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(128.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "RomM Game Server",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = InfinityDisplayFont),
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary
+                )
+                Text(
+                    text = "Sign in to browse cloud consoles, stream box art, and pull games to your device.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary,
+                    textAlign = TextAlign.Center
+                )
             }
         } else if (targetKey == "rom_empty") {
-            InfinityCard(
-                accent = accent,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "Pick a game on the left to inspect or download",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InfinityColors.TextMuted,
-                        textAlign = TextAlign.Center
-                    )
-                }
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Pick a cloud game to inspect or download",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InfinityColors.TextMuted,
+                    textAlign = TextAlign.Center
+                )
             }
         } else if (targetKey.startsWith("rom_")) {
             val selectedRom = currentSelectedRom ?: return@AnimatedContent
@@ -841,202 +722,198 @@ fun RommTopShowcasePane(
             }
             val isDownloading = activeDownload != null
 
-            // Exact mirror of SingleScreenLandscapeShowcasePane with unified obsidian accent & download/play actions
-            InfinityCard(
-                isHighlighted = true,
-                accent = accent,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val coverReq = remember(selectedRom.coverUrl, romm.authHeader) {
-                        rommImageRequest(context, selectedRom.coverUrl, romm.authHeader, 360, 480)
-                    }
-                    if (coverReq != null) {
-                        AsyncImage(
-                            model = coverReq,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().alpha(0.24f)
-                        )
-                    }
+            Box(modifier = Modifier.fillMaxSize()) {
+                val coverReq = remember(selectedRom.coverUrl, romm.authHeader) {
+                    rommImageRequest(context, selectedRom.coverUrl, romm.authHeader, 360, 480)
+                }
+                if (coverReq != null) {
+                    AsyncImage(
+                        model = coverReq,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .alpha(0.20f)
+                    )
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .height(140.dp)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(
-                                        InfinityColors.ObsidianContainer.copy(alpha = 0.72f),
-                                        InfinityColors.ObsidianContainer.copy(alpha = 0.96f)
-                                    )
+                                    listOf(Color.Transparent, InfinityColors.ObsidianBase)
                                 )
                             )
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            modifier = Modifier
+                                .height(96.dp)
+                                .aspectRatio(0.72f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(InfinityColors.ObsidianElevated)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = InfinityColors.ObsidianElevated,
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .height(104.dp)
-                                    .aspectRatio(0.70f)
-                            ) {
-                                if (coverReq != null) {
-                                    AsyncImage(
-                                        model = coverReq,
-                                        contentDescription = selectedRom.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = selectedRom.platformSlug.take(5).uppercase(),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontFamily = InfinityMonoFont,
-                                            fontWeight = FontWeight.Bold,
-                                            color = accent
-                                        )
-                                    }
-                                }
+                            if (coverReq != null) {
+                                AsyncImage(
+                                    model = coverReq,
+                                    contentDescription = selectedRom.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                CartridgeFallbackCover(
+                                    title = selectedRom.name,
+                                    platformShortName = selectedRom.platformSlug.take(5).uppercase(),
+                                    consoleColor = accent,
+                                    compact = true
+                                )
                             }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = selectedRom.platformName.ifBlank { selectedRom.platformSlug.uppercase() },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = accent,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            if (localMatch != null) {
+                                RommInstalledMintPip(
+                                    compact = true,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
                                 )
-                                Text(
-                                    text = selectedRom.name,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val metaLine = listOfNotNull(
-                                    selectedRom.regions.firstOrNull()?.takeIf { it.isNotBlank() },
-                                    selectedRom.releaseYear?.toString(),
-                                    if (selectedRom.sizeBytes > 0L) formatBytes(selectedRom.sizeBytes) else null,
-                                    selectedRom.genres.firstOrNull()?.takeIf { it.isNotBlank() }
-                                ).joinToString(" • ")
-                                if (metaLine.isNotBlank()) {
-                                    Text(
-                                        text = metaLine,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InfinityColors.TextSecondary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (localMatch != null || selectedRom.raGameId != null) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (localMatch != null) {
-                                            RommBadge("IN LOCAL LIBRARY", InfinityColors.Success, filled = true)
-                                        }
-                                        if (selectedRom.raGameId != null) {
-                                            RommBadge("RA", accent, filled = false)
-                                        }
-                                    }
-                                }
                             }
                         }
-
                         Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            if (!selectedRom.summary.isNullOrBlank()) {
-                                Text(
-                                    text = selectedRom.summary,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = InfinityColors.TextSecondary
-                                )
-                            }
                             Text(
-                                text = "File: ${selectedRom.fileName}${if (selectedRom.isMultiFile) " (Multi-File)" else ""}",
+                                text = selectedRom.platformName.ifBlank { selectedRom.platformSlug.uppercase() },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
-                                color = InfinityColors.TextMuted,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                        }
-
-                        if (activeDownload != null) {
-                            LinearProgressIndicator(
-                                progress = { activeDownload.fraction },
-                                color = accent,
-                                trackColor = InfinityColors.TrackGraphite,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            val speedStr = activeDownload.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
                             Text(
-                                text = "Downloading ${formatBytes(activeDownload.effectiveDownloaded)} / ${formatBytes(activeDownload.effectiveTotal)} $speedStr",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                fontFamily = InfinityMonoFont,
-                                color = accent,
-                                maxLines = 1,
+                                text = selectedRom.name,
+                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = InfinityDisplayFont),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (localMatch != null) {
+                                Text(
+                                    text = "ON DEVICE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = InfinityMonoFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = InfinityColors.DownloadsSecondary
+                                )
+                            }
                         }
+                    }
 
-                        if (!isControllerMode) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                    FramelessHairlineDivider(alpha = 0.08f)
+
+                    FramelessHairlineStatStrip(
+                        compact = true,
+                        stats = listOf(
+                            Triple("YEAR", selectedRom.releaseYear?.toString() ?: "—", null),
+                            Triple("SIZE", if (selectedRom.sizeBytes > 0L) formatBytes(selectedRom.sizeBytes) else "—", accent),
+                            Triple("REGION", selectedRom.regions.firstOrNull()?.takeIf { it.isNotBlank() } ?: "—", null)
+                        )
+                    )
+
+                    FramelessHairlineDivider(alpha = 0.08f)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (!selectedRom.summary.isNullOrBlank()) {
+                            Text(
+                                text = selectedRom.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+                        Text(
+                            text = selectedRom.fileName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
+                            color = InfinityColors.TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (activeDownload != null) {
+                        ThinGlowingProgressBar(
+                            fraction = activeDownload.fraction,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp),
+                            startColor = accent,
+                            endColor = InfinityColors.DownloadsSecondary
+                        )
+                        val speedStr = activeDownload.liveProgress?.bytesPerSecond?.let { "${formatBytes(it)}/s" }.orEmpty()
+                        Text(
+                            text = "${formatBytes(activeDownload.effectiveDownloaded)} / ${formatBytes(activeDownload.effectiveTotal)} $speedStr",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontFamily = InfinityMonoFont,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (!isControllerMode) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ConsoleOsActionButton(
+                                label = when {
+                                    isDownloading -> "Downloading..."
+                                    localMatch != null -> "Redownload"
+                                    else -> "Get"
+                                },
+                                leadingIcon = Icons.Rounded.Download,
+                                accent = accent,
+                                primary = localMatch == null,
+                                compact = true,
+                                enabled = !isDownloading,
+                                onClick = { onDownloadRom(selectedRom) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (localMatch != null) {
                                 ConsoleOsActionButton(
-                                    label = when {
-                                        isDownloading -> "Downloading..."
-                                        localMatch != null -> "Redownload"
-                                        else -> "Download Game"
-                                    },
-                                    leadingIcon = Icons.Rounded.Download,
+                                    label = "Play",
+                                    leadingIcon = Icons.Rounded.PlayArrow,
                                     accent = accent,
-                                    primary = localMatch == null,
-                                    enabled = !isDownloading,
-                                    onClick = { onDownloadRom(selectedRom) },
+                                    primary = true,
+                                    compact = true,
+                                    onClick = { onLaunchLocalGame(localMatch.id) },
                                     modifier = Modifier.weight(1f)
                                 )
-                                if (localMatch != null) {
-                                    ConsoleOsActionButton(
-                                        label = "Play Now",
-                                        leadingIcon = Icons.Rounded.PlayArrow,
-                                        accent = accent,
-                                        primary = true,
-                                        onClick = { onLaunchLocalGame(localMatch.id) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
         } else {
-            // Level 1 Platform Overview: Exact mirror of SingleScreenConsoleOverviewPane
             val platform = romm.highlightedPlatform
             val highlightedTile = remember(platform?.id, uiState.rommConsoleTiers) {
                 val targetId = platform?.id?.let(::rommPlatformTileId)
@@ -1044,19 +921,13 @@ fun RommTopShowcasePane(
                     .firstOrNull { it.id == targetId }
             }
             if (platform == null || highlightedTile == null) {
-                InfinityCard(
-                    accent = accent,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "Select a RomM console on the right to inspect or browse",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InfinityColors.TextMuted,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "Select a RomM console to inspect or browse",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InfinityColors.TextMuted,
+                        textAlign = TextAlign.Center
+                    )
                 }
             } else {
                 val isQuickView = isRommQuickViewId(platform.id)
@@ -1071,171 +942,112 @@ fun RommTopShowcasePane(
                     platform.fsSlug,
                     mappedLocal
                 )
-
                 val studioRes = remember(highlightedTile.silhouetteId) {
                     resolveConsoleStudioArt(highlightedTile.silhouetteId)
                 }
-                InfinityCard(
-                    isHighlighted = true,
-                    accent = accent,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (studioRes != null) {
-                            Image(
-                                painter = painterResource(studioRes),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .alpha(0.18f)
-                            )
-                        }
-                        Column(
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (studioRes != null) {
+                        Image(
+                            painter = painterResource(studioRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                InfinityIconBadge(
-                                    icon = Icons.Rounded.SportsEsports,
-                                    accent = InfinityColors.TextPrimary,
-                                    size = 38.dp,
-                                    iconSize = 20.dp,
-                                    cornerRadius = 9.dp
-                                )
-                                InfinityPillBadge(
-                                    text = highlightedTile.shortName.uppercase(),
-                                    accent = accent,
-                                    filled = true,
-                                    monospace = true
-                                )
-                                InfinityPillBadge(
-                                    text = "RomM Server",
-                                    accent = InfinityColors.TextSecondary,
-                                    filled = false
-                                )
+                                .fillMaxWidth()
+                                .height(140.dp)
+                                .alpha(0.20f)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "${highlightedTile.shortName.uppercase()} · ROMM CLOUD",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent
+                        )
+                        Text(
+                            text = platform.name,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = InfinityDisplayFont),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitleLine = when (platform.id) {
+                            ROMM_ALL_PLATFORMS_ID -> "Full online library across ${romm.platforms.size} consoles"
+                            ROMM_FAVORITES_ID -> "Starred games on your RomM server"
+                            ROMM_COLLECTIONS_ID -> "${romm.collections.size} saved game lists"
+                            else -> if (mappedLocal != null && mappedLocal.releaseYear > 0) {
+                                "${mappedLocal.manufacturer} · ${mappedLocal.releaseYear}"
+                            } else {
+                                "${highlightedTile.manufacturer} · Cloud Console"
                             }
+                        }
+                        Text(
+                            text = subtitleLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InfinityColors.TextSecondary
+                        )
 
-                            Text(
-                                text = platform.name,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                        FramelessHairlineDivider(alpha = 0.08f)
+
+                        val firstLabel = if (platform.id == ROMM_COLLECTIONS_ID) "LISTS" else "GAMES"
+                        val firstValue = when (platform.id) {
+                            ROMM_COLLECTIONS_ID -> "${romm.collections.size}"
+                            ROMM_FAVORITES_ID -> if (romm.openedPlatformId == ROMM_FAVORITES_ID) "${romm.totalRoms}" else "FAVS"
+                            else -> "${platform.romCount}"
+                        }
+                        val secondLabel = if (platform.id == ROMM_ALL_PLATFORMS_ID) "CONSOLES" else "SIZE"
+                        val secondValue = when {
+                            platform.id == ROMM_ALL_PLATFORMS_ID -> "${romm.platforms.size}"
+                            platform.sizeBytes > 0L -> formatBytes(platform.sizeBytes)
+                            else -> "—"
+                        }
+                        FramelessHairlineStatStrip(
+                            compact = true,
+                            stats = listOf(
+                                Triple(firstLabel, firstValue, accent),
+                                Triple(secondLabel, secondValue, null)
                             )
+                        )
 
-                            val subtitleLine = when (platform.id) {
-                                ROMM_ALL_PLATFORMS_ID -> "Full online library across ${romm.platforms.size} consoles"
-                                ROMM_FAVORITES_ID -> "Starred games on your RomM server"
-                                ROMM_COLLECTIONS_ID -> "${romm.collections.size} saved game lists"
-                                else -> if (mappedLocal != null && mappedLocal.releaseYear > 0) {
-                                    "${mappedLocal.manufacturer} • ${mappedLocal.releaseYear}"
-                                } else {
-                                    "${highlightedTile.manufacturer} • Online Console"
-                                }
-                            }
+                        if (destFolder != null) {
                             Text(
-                                text = subtitleLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 2,
+                                text = "Folder: $destFolder/",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                color = InfinityColors.TextMuted,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val firstLabel = if (platform.id == ROMM_COLLECTIONS_ID) "LISTS" else "GAMES"
-                                val firstValue = when (platform.id) {
-                                    ROMM_COLLECTIONS_ID -> "${romm.collections.size}"
-                                    ROMM_FAVORITES_ID -> if (romm.openedPlatformId == ROMM_FAVORITES_ID) "${romm.totalRoms}" else "FAVS"
-                                    else -> "${platform.romCount}"
-                                }
-                                InfinityCard(
-                                    accent = accent,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(firstLabel, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-                                        Text(
-                                            text = firstValue,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                            fontFamily = InfinityMonoFont,
-                                            fontWeight = FontWeight.Bold,
-                                            color = accent
-                                        )
-                                    }
-                                }
-                                val secondLabel = if (platform.id == ROMM_ALL_PLATFORMS_ID) "CONSOLES" else "SIZE"
-                                val secondValue = when {
-                                    platform.id == ROMM_ALL_PLATFORMS_ID -> "${romm.platforms.size}"
-                                    platform.sizeBytes > 0L -> formatBytes(platform.sizeBytes)
-                                    else -> "—"
-                                }
-                                InfinityCard(
-                                    accent = accent,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(secondLabel, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-                                        Text(
-                                            text = secondValue,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                            fontFamily = InfinityMonoFont,
-                                            fontWeight = FontWeight.Bold,
-                                            color = InfinityColors.TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (destFolder != null) {
-                                Text(
-                                    text = "Folder: $destFolder/",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontFamily = InfinityMonoFont,
-                                    color = InfinityColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.weight(1f))
-
-                            ConsoleOsActionButton(
-                                label = "OPEN ${highlightedTile.shortName.uppercase()}",
-                                onClick = { onOpenPlatform(platform.id) },
-                                accent = accent,
-                                primary = true,
-                                leadingIcon = Icons.Rounded.FolderOpen,
-                                buttonGlyph = glyphs.confirm,
-                                isFocused = isControllerMode,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("romm_open_platform_button")
                             )
                         }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        ConsoleOsActionButton(
+                            label = "OPEN ${highlightedTile.shortName.uppercase()}",
+                            onClick = { onOpenPlatform(platform.id) },
+                            accent = accent,
+                            primary = true,
+                            leadingIcon = Icons.Rounded.FolderOpen,
+                            buttonGlyph = glyphs.confirm,
+                            isFocused = isControllerMode,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("romm_open_platform_button")
+                        )
                     }
                 }
             }
         }
     }
 }
-
-
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1257,6 +1069,7 @@ private fun RommRomRow(
     onPlayLocal: () -> Unit
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val activeDownload = downloadEntry?.takeIf {
         it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
     }
@@ -1264,50 +1077,42 @@ private fun RommRomRow(
     val thumbWidth = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
     val thumbHeight = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
     val platShort = rom.platformSlug.ifBlank { rom.platformName }.take(6).uppercase()
+    val boxAspect = remember(rom.platformSlug) {
+        resolveBoxArtAspectRatio(rom.platformSlug).coerceIn(0.64f, 1.32f)
+    }
+    val cartridgeColor = remember(rom.platformSlug, accent) {
+        resolvePlatformSignatureColor(rom.platformSlug, null, accent)
+    }
 
-    // Exact structural & visual parity with GameListRow under unified obsidian accent
-    ConsoleFocusItem(
+    FramelessHairlineFocusRow(
         focusKey = rom.id,
         isSelected = isSelected,
         isControllerMode = isControllerMode,
         accent = accent,
-        shape = RoundedCornerShape(10.dp),
-        focusedScale = if (fillLockedSlot) 1.008f else UiTokens.GameListFocusedScale,
-        containerColor = InfinityColors.GlassSurfaceTop,
-        focusedContainerColor = InfinityColors.GlassSurfaceFocusedTop,
+        secondaryAccent = secondaryAccent,
         canAutoRequestFocus = false,
         bringIntoViewOnFocus = !fillLockedSlot,
+        drawBottomHairline = true,
+        minHeight = if (compact) 48.dp else UiTokens.GameListRowMinHeight,
         onFocused = onSelectFocus,
         modifier = Modifier
-            .padding(horizontal = UiTokens.GameListFocusInset)
             .then(if (fillLockedSlot) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("romm_rom_row_${rom.id}")
-    ) {
+    ) { isFocused ->
         Column(
             modifier = Modifier
-                .then(
-                    if (fillLockedSlot) Modifier.fillMaxSize()
-                    else Modifier.fillMaxWidth().heightIn(min = UiTokens.GameListRowMinHeight)
-                )
+                .then(if (fillLockedSlot) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
                         if (matchedLocalGame != null) onPlayLocal() else onDownload()
-                    }
-                )
-                .padding(
-                    horizontal = UiTokens.GameListRowHorizontalPadding,
-                    vertical = when {
-                        fillLockedSlot -> 4.dp
-                        compact -> UiTokens.GameListRowCompactVerticalPadding
-                        else -> UiTokens.GameListRowVerticalPadding
                     }
                 ),
             verticalArrangement = if (fillLockedSlot) Arrangement.Center else Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = if (fillLockedSlot) Modifier.weight(1f) else Modifier.fillMaxWidth()
             ) {
                 val density = LocalDensity.current
@@ -1319,17 +1124,17 @@ private fun RommRomRow(
                 Box(
                     modifier = if (fillLockedSlot) {
                         Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(0.76f)
-                            .widthIn(min = 32.dp, max = 50.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(InfinityColors.ObsidianBase)
+                            .fillMaxHeight(0.88f)
+                            .aspectRatio(boxAspect)
+                            .widthIn(min = 28.dp, max = 56.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF121620))
                     } else {
                         Modifier
                             .width(thumbWidth)
                             .height(thumbHeight)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(InfinityColors.ObsidianBase)
+                            .background(Color(0xFF121620))
                     },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1341,31 +1146,12 @@ private fun RommRomRow(
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(
-                                            accent.copy(alpha = 0.30f),
-                                            InfinityColors.ObsidianContainer
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = platShort,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
+                        CartridgeFallbackCover(
+                            title = rom.name,
+                            platformShortName = platShort,
+                            consoleColor = cartridgeColor,
+                            compact = true
+                        )
                     }
                 }
 
@@ -1379,144 +1165,124 @@ private fun RommRomRow(
                     ) {
                         Text(
                             text = rom.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = InfinityDisplayFont),
+                            fontWeight = if (isFocused || isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = InfinityColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         if (activeDownload != null) {
-                            InfinityPillBadge(
+                            Text(
                                 text = "${(activeDownload.fraction * 100).toInt()}%",
-                                accent = accent,
-                                monospace = true
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.Bold,
+                                color = accent
                             )
                         }
                         if (matchedLocalGame != null) {
-                            InfinityPillBadge(
-                                text = "INSTALLED",
-                                accent = InfinityColors.Success,
-                                filled = true,
-                                compact = true
-                            )
+                            RommInstalledMintPip(compact = true)
                         }
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    val meta = remember(
+                        platShort,
+                        rom.regions,
+                        rom.releaseYear,
+                        rom.genres,
+                        rom.sizeBytes
                     ) {
-                        InfinityPillBadge(
-                            text = platShort,
-                            accent = accent,
-                            monospace = true,
-                            shape = RoundedCornerShape(6.dp)
-                        )
-
-                        val meta = listOfNotNull(
+                        listOfNotNull(
+                            platShort,
                             rom.regions.firstOrNull()?.takeIf { it.isNotBlank() },
                             rom.releaseYear?.toString(),
                             rom.genres.firstOrNull()?.takeIf { it.isNotBlank() },
                             if (rom.sizeBytes > 0L) formatBytes(rom.sizeBytes) else null
-                        ).joinToString(" • ")
-
-                        if (meta.isNotBlank()) {
-                            Text(
-                                text = meta,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        ).joinToString(" · ")
                     }
+
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 10.5.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = if (isFocused || isSelected) InfinityColors.TextSecondary else InfinityColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 if (!isControllerMode) {
                     if (matchedLocalGame == null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (isInBatch) accent.copy(alpha = 0.22f) else InfinityColors.ObsidianBase,
-                            border = BorderStroke(1.dp, if (isInBatch) accent else InfinityColors.HairlineBorder),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(30.dp)
                                 .clip(CircleShape)
+                                .background(if (isInBatch) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
                                 .clickable { onToggleBatch() }
                                 .testTag("romm_row_batch_${rom.id}")
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (isInBatch) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                                    contentDescription = if (isInBatch) "Remove from Batch" else "Add to Batch Queue",
-                                    tint = if (isInBatch) accent else InfinityColors.TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isInBatch) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                contentDescription = if (isInBatch) "Remove from Batch" else "Add to Batch Queue",
+                                tint = if (isInBatch) accent else InfinityColors.TextSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
                     }
                     if (matchedLocalGame != null) {
-                        Surface(
-                            shape = CircleShape,
-                            color = InfinityColors.ObsidianBase,
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(30.dp)
                                 .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.14f))
                                 .clickable { onPlayLocal() }
                                 .testTag("romm_row_play_${rom.id}")
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "Play Local",
-                                    tint = accent,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isDownloading) accent.copy(alpha = 0.20f) else InfinityColors.ObsidianBase,
-                        border = BorderStroke(1.dp, if (isDownloading) accent else InfinityColors.HairlineBorder),
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = !isDownloading) { onDownload() }
-                            .testTag("romm_row_download_${rom.id}")
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = if (matchedLocalGame != null) "Redownload Game" else "Download Game",
-                                tint = if (isDownloading || matchedLocalGame == null) accent else InfinityColors.TextSecondary,
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "Play Local",
+                                tint = accent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(if (isDownloading) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                            .clickable(enabled = !isDownloading) { onDownload() }
+                            .testTag("romm_row_download_${rom.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = if (matchedLocalGame != null) "Redownload Game" else "Download Game",
+                            tint = if (isDownloading || matchedLocalGame == null) accent else InfinityColors.TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
             }
 
             if (activeDownload != null) {
-                LinearProgressIndicator(
-                    progress = { activeDownload.fraction },
-                    color = accent,
-                    trackColor = InfinityColors.TrackGraphite,
-                    modifier = Modifier.fillMaxWidth()
+                ThinGlowingProgressBar(
+                    fraction = activeDownload.fraction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                    startColor = accent,
+                    endColor = InfinityColors.DownloadsSecondary
                 )
             }
         }
     }
-}
-
-@Composable
-private fun RommBadge(text: String, color: Color, filled: Boolean = false) {
-    InfinityPillBadge(
-        text = text,
-        accent = color,
-        filled = filled
-    )
 }
 
 private fun findMatchingLocalGame(rom: RommRom, allGames: List<GameEntity>): GameEntity? {

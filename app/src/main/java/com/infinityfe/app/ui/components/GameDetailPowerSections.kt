@@ -70,7 +70,9 @@ import com.infinityfe.app.emulator.RaRomHashStatus
 import com.infinityfe.app.retroachievements.RaGameProgressSummary
 import com.infinityfe.app.storage.RomStorageAndArchiveManager
 import com.infinityfe.app.storage.RomStorageTier
+import com.infinityfe.app.ui.screens.ThinGlowingProgressBar
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -158,103 +160,110 @@ fun GameDetailPowerSections(
 
     // 2. Matched RetroAchievements Progress
     if (matchedRaSummary != null || raHashStatus != null) {
-        InfinityCard(
-            accent = InfinityColors.TrophyGold,
-            contentPadding = PaddingValues(12.dp),
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("detail_ra_mastery_card")
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FramelessHairlineDivider(accent = InfinityColors.TrophyGold, alpha = 0.10f)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EmojiEvents,
+                        contentDescription = null,
+                        tint = InfinityColors.TrophyGold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = matchedRaSummary?.title ?: "RetroAchievements",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (matchedRaSummary != null) {
+                    Text(
+                        text = "View Trophies →",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InfinityColors.TrophyGold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onOpenMatchedRaSet)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("detail_open_ra_set_button")
+                    )
+                }
+            }
+
+            if (matchedRaSummary != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.EmojiEvents,
-                            contentDescription = null,
-                            tint = InfinityColors.TrophyGold,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = matchedRaSummary?.title ?: "RetroAchievements",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (matchedRaSummary != null) {
-                        InfinityCard(
-                            onClick = onOpenMatchedRaSet,
-                            accent = InfinityColors.TrophyGold,
-                            cornerRadius = 999.dp,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.testTag("detail_open_ra_set_button")
-                        ) {
-                            Text(
-                                text = "View Trophies",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InfinityColors.TrophyGold
-                            )
-                        }
-                    }
-                }
-
-                if (matchedRaSummary != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "${matchedRaSummary.bestEarnedCount} / ${matchedRaSummary.maxPossible} unlocked",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InfinityColors.TextSecondary
-                        )
-                        InfinityPillBadge(
-                            text = "${matchedRaSummary.completionPercentInt}%",
-                            accent = InfinityColors.TrophyGold,
-                            compact = true,
-                            monospace = true
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { matchedRaSummary.completionFraction },
-                        color = Color.White,
-                        trackColor = InfinityColors.TrackGraphite,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                    Text(
+                        text = "${matchedRaSummary.bestEarnedCount} / ${matchedRaSummary.maxPossible} unlocked",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InfinityColors.TextSecondary
+                    )
+                    Text(
+                        text = "${matchedRaSummary.completionPercentInt}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TrophyGold
                     )
                 }
+                ThinGlowingProgressBar(
+                    fraction = matchedRaSummary.completionFraction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp),
+                    startColor = InfinityColors.TrophyGold,
+                    endColor = InfinityColors.RaSecondary
+                )
+            }
 
-                if (raHashStatus != null) {
-                    val (hashLabel, hashColor) = when (raHashStatus) {
-                        is RaRomHashStatus.VerifiedMatch ->
-                            "RA MD5 Verified (Set #${raHashStatus.raGameId})" to InfinityColors.EnabledGreen
-                        RaRomHashStatus.UnrecognizedDump ->
-                            "MD5 Not Linked on RetroAchievements" to InfinityColors.Warning
-                        is RaRomHashStatus.CheckUnavailable ->
-                            "RA Hash Check: ${raHashStatus.reason}" to InfinityColors.TextMuted
-                    }
-                    InfinityPillBadge(
+            if (raHashStatus != null) {
+                val (hashLabel, hashColor) = when (raHashStatus) {
+                    is RaRomHashStatus.VerifiedMatch ->
+                        "RA MD5 Verified (Set #${raHashStatus.raGameId})" to InfinityColors.EnabledGreen
+                    RaRomHashStatus.UnrecognizedDump ->
+                        "MD5 Not Linked on RetroAchievements" to InfinityColors.Warning
+                    is RaRomHashStatus.CheckUnavailable ->
+                        "RA Hash Check: ${raHashStatus.reason}" to InfinityColors.TextMuted
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Verified,
+                        contentDescription = null,
+                        tint = hashColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
                         text = hashLabel,
-                        leadingIcon = Icons.Rounded.Verified,
-                        accent = hashColor,
-                        compact = true
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        color = hashColor
                     )
                 }
             }
+            FramelessHairlineDivider(alpha = 0.07f)
         }
     }
 
@@ -545,128 +554,128 @@ fun GameDetailPowerSections(
     }
 
     AnimatedVisibility(visible = showMetadataEditor && !destructiveLocked) {
-        InfinityCard(
-            accent = accent,
-            contentPadding = PaddingValues(12.dp),
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 4.dp)
                 .testTag("detail_inline_metadata_editor")
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Custom Metadata (Protected from Rescans)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InfinityColors.TextPrimary
-                )
-                ControllerTextFieldRow(
-                    fieldId = "meta_title_${game.id}",
-                    label = "Display Title",
-                    value = titleDraft,
-                    onValueChange = { titleDraft = it },
-                    activeTextEditId = activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = activeTextEditId == "meta_title_${game.id}",
-                    buttonGlyphStyle = buttonGlyphStyle,
-                    onTouchInput = onTouchInput
-                )
-                ControllerTextFieldRow(
-                    fieldId = "meta_sort_${game.id}",
-                    label = "Sort Title",
-                    value = sortTitleDraft,
-                    onValueChange = { sortTitleDraft = it },
-                    activeTextEditId = activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = activeTextEditId == "meta_sort_${game.id}",
-                    buttonGlyphStyle = buttonGlyphStyle,
-                    onTouchInput = onTouchInput
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        ControllerTextFieldRow(
-                            fieldId = "meta_genre_${game.id}",
-                            label = "Genre",
-                            value = genreDraft,
-                            onValueChange = { genreDraft = it },
-                            activeTextEditId = activeTextEditId,
-                            onBeginEdit = onBeginTextEdit,
-                            onEndEdit = onEndTextEdit,
-                            isFocused = activeTextEditId == "meta_genre_${game.id}",
-                            buttonGlyphStyle = buttonGlyphStyle,
-                            placeholder = "RPG, Action...",
-                            onTouchInput = onTouchInput
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        ControllerTextFieldRow(
-                            fieldId = "meta_year_${game.id}",
-                            label = "Release Year",
-                            value = yearDraft,
-                            onValueChange = { yearDraft = it },
-                            activeTextEditId = activeTextEditId,
-                            onBeginEdit = onBeginTextEdit,
-                            onEndEdit = onEndTextEdit,
-                            isFocused = activeTextEditId == "meta_year_${game.id}",
-                            buttonGlyphStyle = buttonGlyphStyle,
-                            placeholder = "1998",
-                            onTouchInput = onTouchInput
-                        )
-                    }
+            FramelessHairlineDivider(accent = accent, alpha = 0.08f)
+            Text(
+                text = "Custom Metadata (Protected from Rescans)",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = InfinityColors.TextPrimary
+            )
+            ControllerTextFieldRow(
+                fieldId = "meta_title_${game.id}",
+                label = "Display Title",
+                value = titleDraft,
+                onValueChange = { titleDraft = it },
+                activeTextEditId = activeTextEditId,
+                onBeginEdit = onBeginTextEdit,
+                onEndEdit = onEndTextEdit,
+                isFocused = activeTextEditId == "meta_title_${game.id}",
+                buttonGlyphStyle = buttonGlyphStyle,
+                onTouchInput = onTouchInput
+            )
+            ControllerTextFieldRow(
+                fieldId = "meta_sort_${game.id}",
+                label = "Sort Title",
+                value = sortTitleDraft,
+                onValueChange = { sortTitleDraft = it },
+                activeTextEditId = activeTextEditId,
+                onBeginEdit = onBeginTextEdit,
+                onEndEdit = onEndTextEdit,
+                isFocused = activeTextEditId == "meta_sort_${game.id}",
+                buttonGlyphStyle = buttonGlyphStyle,
+                onTouchInput = onTouchInput
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    ControllerTextFieldRow(
+                        fieldId = "meta_genre_${game.id}",
+                        label = "Genre",
+                        value = genreDraft,
+                        onValueChange = { genreDraft = it },
+                        activeTextEditId = activeTextEditId,
+                        onBeginEdit = onBeginTextEdit,
+                        onEndEdit = onEndTextEdit,
+                        isFocused = activeTextEditId == "meta_genre_${game.id}",
+                        buttonGlyphStyle = buttonGlyphStyle,
+                        placeholder = "RPG, Action...",
+                        onTouchInput = onTouchInput
+                    )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        ControllerTextFieldRow(
-                            fieldId = "meta_dev_${game.id}",
-                            label = "Developer",
-                            value = devDraft,
-                            onValueChange = { devDraft = it },
-                            activeTextEditId = activeTextEditId,
-                            onBeginEdit = onBeginTextEdit,
-                            onEndEdit = onEndTextEdit,
-                            isFocused = activeTextEditId == "meta_dev_${game.id}",
-                            buttonGlyphStyle = buttonGlyphStyle,
-                            onTouchInput = onTouchInput
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        ControllerTextFieldRow(
-                            fieldId = "meta_region_${game.id}",
-                            label = "Region",
-                            value = regionDraft,
-                            onValueChange = { regionDraft = it },
-                            activeTextEditId = activeTextEditId,
-                            onBeginEdit = onBeginTextEdit,
-                            onEndEdit = onEndTextEdit,
-                            isFocused = activeTextEditId == "meta_region_${game.id}",
-                            buttonGlyphStyle = buttonGlyphStyle,
-                            placeholder = "USA, JPN, Hack...",
-                            onTouchInput = onTouchInput
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    ConsoleOsActionButton(
-                        label = "Save Metadata",
-                        accent = InfinityColors.EnabledGreen,
-                        primary = true,
-                        compact = true,
-                        onClick = {
-                            onSaveCustomMetadata(
-                                titleDraft,
-                                sortTitleDraft,
-                                genreDraft.ifBlank { null },
-                                yearDraft.ifBlank { null },
-                                devDraft.ifBlank { null },
-                                regionDraft.ifBlank { null }
-                            )
-                            showMetadataEditor = false
-                        },
-                        modifier = Modifier.testTag("detail_save_metadata_button")
+                Box(modifier = Modifier.weight(1f)) {
+                    ControllerTextFieldRow(
+                        fieldId = "meta_year_${game.id}",
+                        label = "Release Year",
+                        value = yearDraft,
+                        onValueChange = { yearDraft = it },
+                        activeTextEditId = activeTextEditId,
+                        onBeginEdit = onBeginTextEdit,
+                        onEndEdit = onEndTextEdit,
+                        isFocused = activeTextEditId == "meta_year_${game.id}",
+                        buttonGlyphStyle = buttonGlyphStyle,
+                        placeholder = "1998",
+                        onTouchInput = onTouchInput
                     )
                 }
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    ControllerTextFieldRow(
+                        fieldId = "meta_dev_${game.id}",
+                        label = "Developer",
+                        value = devDraft,
+                        onValueChange = { devDraft = it },
+                        activeTextEditId = activeTextEditId,
+                        onBeginEdit = onBeginTextEdit,
+                        onEndEdit = onEndTextEdit,
+                        isFocused = activeTextEditId == "meta_dev_${game.id}",
+                        buttonGlyphStyle = buttonGlyphStyle,
+                        onTouchInput = onTouchInput
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    ControllerTextFieldRow(
+                        fieldId = "meta_region_${game.id}",
+                        label = "Region",
+                        value = regionDraft,
+                        onValueChange = { regionDraft = it },
+                        activeTextEditId = activeTextEditId,
+                        onBeginEdit = onBeginTextEdit,
+                        onEndEdit = onEndTextEdit,
+                        isFocused = activeTextEditId == "meta_region_${game.id}",
+                        buttonGlyphStyle = buttonGlyphStyle,
+                        placeholder = "USA, JPN, Hack...",
+                        onTouchInput = onTouchInput
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                ConsoleOsActionButton(
+                    label = "Save Metadata",
+                    accent = InfinityColors.EnabledGreen,
+                    primary = true,
+                    compact = true,
+                    onClick = {
+                        onSaveCustomMetadata(
+                            titleDraft,
+                            sortTitleDraft,
+                            genreDraft.ifBlank { null },
+                            yearDraft.ifBlank { null },
+                            devDraft.ifBlank { null },
+                            regionDraft.ifBlank { null }
+                        )
+                        showMetadataEditor = false
+                    },
+                    modifier = Modifier.testTag("detail_save_metadata_button")
+                )
+            }
+            FramelessHairlineDivider(alpha = 0.07f)
         }
     }
 }

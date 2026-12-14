@@ -102,118 +102,53 @@ internal fun KidsStatsHeaderTabStrip(
         }
     }
 
-    Row(
-        modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .testTag("kids_stats_tabs_strip"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        ShoulderBumperStepCap(
-            isLeft = true,
-            canStep = selectedTab > 0,
-            accent = pageAccent,
-            onStep = {
-                actions.onTouchInput()
-                stepTabClamped(-1)
-            },
-            testTag = "kids_stats_tab_lb"
-        )
-
-        val allSelected = selectedTab == 0
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(
-                    if (allSelected) Color(0xFF38BDF8).copy(alpha = 0.24f)
-                    else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
+    val tabItems = remember(profiles) {
+        buildList {
+            add(
+                com.infinityfe.app.ui.components.FramelessTabItem(
+                    id = 0,
+                    label = "All Kids",
+                    icon = Icons.Rounded.FamilyRestroom,
+                    testTag = "kids_stats_tab_0"
                 )
-                .border(
-                    width = if (allSelected) 1.6.dp else 1.dp,
-                    color = if (allSelected) Color(0xFF38BDF8) else InfinityColors.BorderSubtle,
-                    shape = RoundedCornerShape(10.dp)
-                )
-                .clickable {
-                    actions.onTouchInput()
-                    actions.onSelectKidsStatsTab(0)
-                }
-                .padding(horizontal = 9.dp, vertical = 5.dp)
-                .testTag("kids_stats_tab_0"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.FamilyRestroom,
-                contentDescription = null,
-                tint = if (allSelected) Color(0xFF38BDF8) else InfinityColors.TextSecondary,
-                modifier = Modifier.size(14.dp)
             )
-            Text(
-                text = "All Kids",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (allSelected) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (allSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                maxLines = 1
-            )
-        }
-
-        profiles.forEachIndexed { idx, child ->
-            val tabIdx = idx + 1
-            val isSelected = selectedTab == tabIdx
-            val tabAccent = DynamicPaletteExtractor.parseColorSafe(
-                child.accentHex,
-                Color(0xFF38BDF8)
-            )
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (isSelected) tabAccent.copy(alpha = 0.24f)
-                        else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
+            profiles.forEachIndexed { idx, child ->
+                val tabIdx = idx + 1
+                add(
+                    com.infinityfe.app.ui.components.FramelessTabItem(
+                        id = tabIdx,
+                        label = child.name,
+                        icon = childProfileIconVector(child.resolvedIcon),
+                        testTag = "kids_stats_tab_$tabIdx"
                     )
-                    .border(
-                        width = if (isSelected) 1.6.dp else 1.dp,
-                        color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable {
-                        actions.onTouchInput()
-                        actions.onSelectKidsStatsTab(tabIdx)
-                    }
-                    .padding(horizontal = 9.dp, vertical = 5.dp)
-                    .testTag("kids_stats_tab_$tabIdx"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = childProfileIconVector(child.resolvedIcon),
-                    contentDescription = null,
-                    tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = child.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 82.dp)
                 )
             }
         }
-
-        ShoulderBumperStepCap(
-            isLeft = false,
-            canStep = selectedTab < maxTabIndex,
-            accent = pageAccent,
-            onStep = {
-                actions.onTouchInput()
-                stepTabClamped(1)
-            },
-            testTag = "kids_stats_tab_rb"
-        )
     }
+
+    com.infinityfe.app.ui.components.FramelessUnderlineTabBar(
+        tabs = tabItems,
+        selectedId = selectedTab,
+        onSelect = { idx ->
+            actions.onTouchInput()
+            actions.onSelectKidsStatsTab(idx)
+        },
+        accent = pageAccent,
+        secondaryAccent = pageAccent,
+        showShoulderBumpers = true,
+        onStepPrevious = {
+            actions.onTouchInput()
+            stepTabClamped(-1)
+        },
+        onStepNext = {
+            actions.onTouchInput()
+            stepTabClamped(1)
+        },
+        lbTestTag = "kids_stats_tab_lb",
+        rbTestTag = "kids_stats_tab_rb",
+        compact = true,
+        modifier = modifier.testTag("kids_stats_tabs_strip")
+    )
 }
 
 /**

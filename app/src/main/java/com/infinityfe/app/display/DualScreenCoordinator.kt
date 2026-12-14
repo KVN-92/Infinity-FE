@@ -46,7 +46,7 @@ class DualScreenCoordinator(
             } else {
                 current.copy(
                     isPageDrawerOpen = true,
-                    pageDrawerFocusIndex = current.activeSection.ordinal.coerceIn(0, 5),
+                    pageDrawerFocusIndex = current.activeSection.ordinal.coerceIn(0, 4),
                     activeTextEditId = null,
                     textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
                     pageSearchBarFocused = false,
@@ -75,7 +75,7 @@ class DualScreenCoordinator(
         }
     }
 
-    fun setPageDrawerFocusIndex(index: Int, itemCount: Int = 7, minIndex: Int = 0) {
+    fun setPageDrawerFocusIndex(index: Int, itemCount: Int = 6, minIndex: Int = 0) {
         val safeMax = (itemCount.coerceAtLeast(1) - 1).coerceAtLeast(minIndex)
         val clamped = index.coerceIn(minIndex, safeMax)
         _state.update { current ->
@@ -86,7 +86,7 @@ class DualScreenCoordinator(
 
     fun movePageDrawerFocus(
         delta: Int,
-        itemCount: Int = 7,
+        itemCount: Int = 6,
         minIndex: Int = 0
     ): com.infinityfe.app.ui.input.ClampedStepOutcome {
         val safeMax = (itemCount.coerceAtLeast(1) - 1).coerceAtLeast(minIndex)
@@ -1596,7 +1596,6 @@ class DualScreenCoordinator(
         emulatorUsesDualScreen: Boolean,
         companionEnabled: Boolean,
         autoYieldDualScreenEmulators: Boolean,
-        initialBlackout: Boolean = false,
         childProfileIndex: Int = -1,
         androidPackageName: String? = null,
         nowMs: Long = Long.MIN_VALUE,
@@ -1630,7 +1629,6 @@ class DualScreenCoordinator(
                 gameSwitchPrompt = null,
                 gameSwitchPromptFocusIndex = 2,
                 secondarySuppressedForSession = shouldYield,
-                isCompanionBlackout = initialBlackout,
                 lastExternalLaunchElapsedMs = elapsed,
                 externalLaunchGraceUntilElapsedMs = elapsed + DEFAULT_EXTERNAL_LAUNCH_GRACE_MS,
                 userDismissedSecondary = if (!shouldYield) false else it.userDismissedSecondary
@@ -1739,7 +1737,6 @@ class DualScreenCoordinator(
             it.copy(
                 activeSession = null,
                 secondarySuppressedForSession = false,
-                isCompanionBlackout = false,
                 lastExternalLaunchElapsedMs = 0L,
                 externalLaunchGraceUntilElapsedMs = 0L
             )
@@ -1761,14 +1758,6 @@ class DualScreenCoordinator(
             val session = current.activeSession ?: return@update current
             current.copy(activeSession = session.copy(notes = notes))
         }
-    }
-
-    fun toggleCompanionBlackout() {
-        _state.update { it.copy(isCompanionBlackout = !it.isCompanionBlackout) }
-    }
-
-    fun setCompanionBlackout(blackout: Boolean) {
-        _state.update { it.copy(isCompanionBlackout = blackout) }
     }
 
     fun setSecondaryAlive(alive: Boolean) {
@@ -1939,8 +1928,6 @@ class DualScreenCoordinator(
                 appDrawerAssigningDockSlot = null,
                 isBottomDockEditMode = false,
                 favoriteHoldOverlay = null,
-                isCompanionBlackout = false,
-                isManualCompanionBlackoutActive = false,
                 quickCollectionPickerGameId = null,
                 rommOptionsRomId = null,
                 isHiddenGamesModalOpen = false,
@@ -1982,8 +1969,6 @@ class DualScreenCoordinator(
                 appDrawerActionMenuSlotIndex = if (!it.appDrawerOnPrimaryTop) null else it.appDrawerActionMenuSlotIndex,
                 appDrawerAssigningDockSlot = if (closeBottomDrawer) null else it.appDrawerAssigningDockSlot,
                 isBottomDockEditMode = false,
-                isCompanionBlackout = false,
-                isManualCompanionBlackoutActive = false,
                 secondarySuppressedForSession = false,
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
@@ -2697,16 +2682,6 @@ class DualScreenCoordinator(
     fun setAmoledBlackoutActive(active: Boolean) {
         if (_state.value.isAmoledBlackoutActive != active) {
             _state.update { it.copy(isAmoledBlackoutActive = active) }
-        }
-    }
-
-    fun toggleManualCompanionBlackout() {
-        _state.update { it.copy(isManualCompanionBlackoutActive = !it.isManualCompanionBlackoutActive) }
-    }
-
-    fun setManualCompanionBlackout(active: Boolean) {
-        if (_state.value.isManualCompanionBlackoutActive != active) {
-            _state.update { it.copy(isManualCompanionBlackoutActive = active) }
         }
     }
 

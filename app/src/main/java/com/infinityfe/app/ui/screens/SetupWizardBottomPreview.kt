@@ -110,7 +110,7 @@ fun SetupWizardBottomPreview(
             when {
                 settings.hasSecondaryRomRoot -> "2 Game Folders Ready (Primary + Folder 2)"
                 hasCustomStorage -> "Custom Folders Selected"
-                else -> "Default Infinity FE Folders"
+                else -> "Default Infinity Launcher Folders"
             }
         )
         if (wiz.createConsoleSubfolders) {

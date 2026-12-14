@@ -250,7 +250,7 @@ fun InfinityStylizedWordmark(
     letterHeight: Dp = 12.dp,
     color: Color = Color.White,
     @Suppress("UNUSED_PARAMETER") glowColor: Color = InfinityColors.SteamWhite,
-    contentDescriptionText: String? = "Infinity"
+    contentDescriptionText: String? = "Infinity Launcher"
 ) {
     val density = LocalDensity.current
     val fontSizeSp = with(density) { (letterHeight * 1.08f).toSp() }
@@ -263,7 +263,7 @@ fun InfinityStylizedWordmark(
         }
     ) {
         Text(
-            text = "Infinity",
+            text = "Infinity Launcher",
             maxLines = 1,
             softWrap = false,
             style = TextStyle(

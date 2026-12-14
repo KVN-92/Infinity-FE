@@ -1,28 +1,26 @@
 package com.infinityfe.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,18 +33,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.infinityfe.app.R
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.components.ConnectionTestPhase
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
-import com.infinityfe.app.ui.components.InfinityIconBadge
-import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessHairlineStatStrip
+import com.infinityfe.app.ui.components.FramelessVerticalHairline
 import com.infinityfe.app.ui.components.InlineServiceConnectBar
 import com.infinityfe.app.ui.components.ServiceConnectionStatus
+import com.infinityfe.app.ui.components.StudioVignetteIllustration
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+
+private val RaSignInGold = InfinityColors.TrophyGold
+private val RaSignInAmber = Color(0xFFF59E0B)
 
 @Composable
 internal fun RaLoginCard(
@@ -102,7 +110,7 @@ internal fun RaLoginCard(
         )
         else -> ServiceConnectionStatus(
             phase = ConnectionTestPhase.IDLE,
-            message = "Saves right away and syncs your RetroAchievements profile"
+            message = "Saves immediately and syncs your Hardcore mastery profile"
         )
     }
 
@@ -110,209 +118,174 @@ internal fun RaLoginCard(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 12.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 30.dp, bottom = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         val isSplitLayout = maxWidth >= 560.dp
 
         @Composable
-        fun RaTrophyShowcasePanel(panelModifier: Modifier) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = InfinityColors.ObsidianContainer,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = panelModifier
+        fun RaEditorialIllustrationZone(zoneModifier: Modifier) {
+            Column(
+                modifier = zoneModifier,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(if (isSplitLayout) 18.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                StudioVignetteIllustration(
+                    drawableRes = R.drawable.img_studio_ra_trophy_monolith,
+                    accent = RaSignInGold,
+                    secondaryAccent = RaSignInAmber,
+                    imageAlpha = 0.88f,
+                    tintStrength = 0.20f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isSplitLayout) 156.dp else 132.dp)
+                )
+
+                Text(
+                    text = "HARDCORE MASTERY & TROPHIES",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = InfinityMonoFont,
+                        letterSpacing = 0.9.sp
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = RaSignInGold
+                )
+
+                Text(
+                    text = "RetroAchievements",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = InfinityDisplayFont
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary
+                )
+
+                Text(
+                    text = "Track Hardcore completions, flag missable trophies before launch, and spotlight focused achievements live on the companion screen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary
+                )
+
+                FramelessHairlineDivider(alpha = 0.08f)
+
+                FramelessHairlineStatStrip(
+                    compact = true,
+                    stats = listOf(
+                        Triple("PORTAL", "RetroAchievements.org", null),
+                        Triple("KEY PATH", "Settings → Web API Key", RaSignInGold)
+                    )
+                )
+
+                val statusTint = when (liveStatus.phase) {
+                    ConnectionTestPhase.CONNECTING -> accent
+                    ConnectionTestPhase.ERROR -> InfinityColors.Danger
+                    else -> RaSignInGold
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 2.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        InfinityIconBadge(
-                            icon = Icons.Rounded.EmojiEvents,
-                            accent = InfinityColors.TextPrimary,
-                            size = if (isSplitLayout) 48.dp else 42.dp,
-                            iconSize = if (isSplitLayout) 24.dp else 20.dp,
-                            cornerRadius = 10.dp
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            color = accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(12.dp)
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Achievement tracker",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = InfinityColors.TextSecondary
-                            )
-                            Text(
-                                text = "RetroAchievements",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf("Hardcore Mastery", "Missables", "Want to Play").forEach { tag ->
-                            InfinityPillBadge(
-                                text = tag,
-                                accent = InfinityColors.TextSecondary,
-                                filled = false,
-                                compact = true
-                            )
-                        }
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = InfinityColors.ObsidianBase,
-                        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "How to get your Web API key",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InfinityColors.TextSecondary
-                            )
-                            Text(
-                                text = "1. Sign in at RetroAchievements.org → Settings",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextPrimary
-                            )
-                            Text(
-                                text = "2. Copy your Web API Key under the Keys section",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary
-                            )
-                        }
-                    }
-
-                    val statusTint = when (liveStatus.phase) {
-                        ConnectionTestPhase.CONNECTING -> accent
-                        ConnectionTestPhase.ERROR -> InfinityColors.Danger
-                        else -> InfinityColors.TextMuted
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(statusTint.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                color = accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(statusTint)
-                            )
-                        }
-                        Text(
-                            text = when {
-                                isLoading -> "Verifying key and loading achievements..."
-                                !errorMessage.isNullOrBlank() -> "Sign-in failed — check username and Web API Key"
-                                else -> "Encrypted locally on device via Android Keystore"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (!errorMessage.isNullOrBlank()) InfinityColors.Danger else InfinityColors.TextSecondary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusTint)
                         )
                     }
+                    Text(
+                        text = when {
+                            isLoading -> "Verifying key and loading achievements..."
+                            !errorMessage.isNullOrBlank() -> "Sign-in failed — check username and Web API Key"
+                            else -> "Encrypted locally via Android Keystore"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        color = if (!errorMessage.isNullOrBlank()) InfinityColors.Danger else InfinityColors.TextMuted,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
 
         @Composable
-        fun RaGoldGlassForm(formModifier: Modifier) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = InfinityColors.ObsidianContainer,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = formModifier
+        fun RaFramelessFormZone(zoneModifier: Modifier) {
+            Column(
+                modifier = zoneModifier,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(if (isSplitLayout) 18.dp else 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Player sign-in",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary
-                        )
-                        InfinityPillBadge(
-                            text = "Web API Key",
-                            accent = InfinityColors.TextSecondary,
-                            filled = false,
-                            compact = true
-                        )
-                    }
-
-                    ControllerTextFieldRow(
-                        fieldId = "ra_login_user",
-                        label = "RetroAchievements Username",
-                        value = username,
-                        onValueChange = { username = it },
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode && safeFocus == 0,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        leadingIcon = Icons.Rounded.Person,
-                        placeholder = "Enter RA username",
-                        nextFieldId = "ra_login_key",
-                        onTouchInput = onTouchInput
+                    Text(
+                        text = "Player Sign-In",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = InfinityDisplayFont
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary
                     )
-
-                    ControllerTextFieldRow(
-                        fieldId = "ra_login_key",
-                        label = "Personal Web API Key",
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        activeTextEditId = activeTextEditId,
-                        onBeginEdit = onBeginTextEdit,
-                        onEndEdit = onEndTextEdit,
-                        isFocused = isControllerMode && safeFocus == 1,
-                        buttonGlyphStyle = buttonGlyphStyle,
-                        leadingIcon = Icons.Rounded.VpnKey,
-                        isPassword = true,
-                        placeholder = "Paste 32-character web key",
-                        onDone = { onLogin(username, apiKey) },
-                        onTouchInput = onTouchInput
-                    )
-
-                    InlineServiceConnectBar(
-                        buttonLabel = "Sign In",
-                        status = liveStatus,
-                        isFocused = isControllerMode && safeFocus == 2,
-                        accent = accent,
-                        onTouchInput = onTouchInput,
-                        onConnect = { onLogin(username, apiKey) }
+                    Text(
+                        text = "WEB API KEY",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.SemiBold,
+                        color = RaSignInGold
                     )
                 }
+
+                FramelessHairlineDivider(accent = RaSignInGold, alpha = 0.09f)
+
+                ControllerTextFieldRow(
+                    fieldId = "ra_login_user",
+                    label = "RetroAchievements Username",
+                    value = username,
+                    onValueChange = { username = it },
+                    activeTextEditId = activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && safeFocus == 0,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    leadingIcon = Icons.Rounded.Person,
+                    placeholder = "Enter RA username",
+                    nextFieldId = "ra_login_key",
+                    onTouchInput = onTouchInput
+                )
+
+                ControllerTextFieldRow(
+                    fieldId = "ra_login_key",
+                    label = "Personal Web API Key",
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    activeTextEditId = activeTextEditId,
+                    onBeginEdit = onBeginTextEdit,
+                    onEndEdit = onEndTextEdit,
+                    isFocused = isControllerMode && safeFocus == 1,
+                    buttonGlyphStyle = buttonGlyphStyle,
+                    leadingIcon = Icons.Rounded.VpnKey,
+                    isPassword = true,
+                    placeholder = "Paste 32-character web key",
+                    onDone = { onLogin(username, apiKey) },
+                    onTouchInput = onTouchInput
+                )
+
+                InlineServiceConnectBar(
+                    buttonLabel = "Sign In",
+                    status = liveStatus,
+                    isFocused = isControllerMode && safeFocus == 2,
+                    accent = accent,
+                    onTouchInput = onTouchInput,
+                    onConnect = { onLogin(username, apiKey) }
+                )
             }
         }
 
@@ -320,20 +293,23 @@ internal fun RaLoginCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 1040.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    .widthIn(max = 1040.dp)
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RaTrophyShowcasePanel(Modifier.weight(0.42f))
-                RaGoldGlassForm(Modifier.weight(0.58f))
+                RaEditorialIllustrationZone(Modifier.weight(0.42f))
+                FramelessVerticalHairline(alpha = 0.10f)
+                RaFramelessFormZone(Modifier.weight(0.58f))
             }
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                RaTrophyShowcasePanel(Modifier.fillMaxWidth())
-                RaGoldGlassForm(Modifier.fillMaxWidth())
+                RaEditorialIllustrationZone(Modifier.fillMaxWidth())
+                FramelessHairlineDivider(alpha = 0.10f)
+                RaFramelessFormZone(Modifier.fillMaxWidth())
             }
         }
     }

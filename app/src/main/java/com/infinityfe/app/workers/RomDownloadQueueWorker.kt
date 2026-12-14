@@ -19,7 +19,7 @@ class RomDownloadQueueWorker(
                 TransferNotificationHelper.createForegroundInfo(
                     context = applicationContext,
                     notificationId = TransferNotificationHelper.NOTIFICATION_ID_DOWNLOADS,
-                    title = "Infinity FE Downloads",
+                    title = "Infinity Launcher Downloads",
                     text = "Preparing ROM download queue...",
                     indeterminate = true
                 )

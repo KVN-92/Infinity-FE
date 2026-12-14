@@ -313,7 +313,7 @@ internal fun SettingsMusicSourceSection(
     val customFolderRaw = uiState.settings.customMusicFolderPath
     val customFolderDisplay = remember(customFolderRaw) {
         if (customFolderRaw.isNullOrBlank()) {
-            "Not selected (uses /Infinity FE/Music if present)"
+            "Not selected (uses /Infinity Launcher/Music if present)"
         } else if (customFolderRaw.startsWith("content://")) {
             formatReadableStoragePath(null, customFolderRaw, "Custom Music Folder")
         } else {
@@ -692,7 +692,7 @@ internal fun SettingsLibraryHealthDoctorSection(
                     meta = FocusedSettingsItemMeta(
                         key = "lib_health_clean_missing",
                         title = "Clean Missing ROM Entries",
-                        description = "Removes broken library entries whose ROM files were deleted outside Infinity FE.",
+                        description = "Removes broken library entries whose ROM files were deleted outside Infinity Launcher.",
                         currentValue = "${report.missingRomGames.size} missing",
                         kind = SettingsControlKind.ACTION,
                         confirmLabel = "Clean"

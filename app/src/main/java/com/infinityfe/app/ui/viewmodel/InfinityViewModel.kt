@@ -2592,9 +2592,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
     fun setRaGridColumns(columns: Int) = coordinator.setRaGridColumns(columns)
     fun setDownloadsActionFocusIndex(index: Int?) = coordinator.setDownloadsActionFocusIndex(index)
-    fun toggleCompanionBlackout() = coordinator.toggleCompanionBlackout()
-    fun toggleManualCompanionBlackout() = coordinator.toggleManualCompanionBlackout()
-    fun wakeManualCompanionBlackout() = coordinator.setManualCompanionBlackout(false)
 
     fun setButtonGlyphStyle(style: ButtonGlyphStyle) {
         viewModelScope.launch { settingsRepo.setButtonGlyphStyle(style) }
@@ -2745,7 +2742,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun resetAndRerunSetupWizard() = resetAndRerunSetupWizardImpl()
 
     companion object {
-        const val DEFAULT_INFINITY_BASE_DIR = "/storage/emulated/0/Infinity FE"
+        const val DEFAULT_INFINITY_BASE_DIR = "/storage/emulated/0/Infinity Launcher"
         const val DEFAULT_ROM_ROOT_PATH = "$DEFAULT_INFINITY_BASE_DIR/ROMs"
         const val DEFAULT_MEDIA_ROOT_PATH = "$DEFAULT_INFINITY_BASE_DIR/Media"
         val INFINITY_SUBFOLDERS = listOf("ROMs", "Media", "Saves", "BIOS", "Config", "Logs")

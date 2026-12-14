@@ -22,7 +22,7 @@ import java.io.File
 internal suspend fun InfinityViewModel.ensureInfinityDirectoryTreeInternal() {
     withContext(Dispatchers.IO) {
         runCatching {
-            val base = File(Environment.getExternalStorageDirectory(), "Infinity FE")
+            val base = File(Environment.getExternalStorageDirectory(), "Infinity Launcher")
             if (!base.exists()) base.mkdirs()
             InfinityViewModel.INFINITY_SUBFOLDERS.forEach { folder ->
                 val sub = File(base, folder)
@@ -47,10 +47,10 @@ internal fun InfinityViewModel.resetWizardStoragePathImpl(isRom: Boolean) {
         }
         if (isRom) {
             settingsRepo.setRomRoot(InfinityViewModel.DEFAULT_ROM_ROOT_PATH, null)
-            coordinator.postStatus("ROMs folder reset to Infinity FE/ROMs")
+            coordinator.postStatus("ROMs folder reset to Infinity Launcher/ROMs")
         } else {
             settingsRepo.setMediaRoot(InfinityViewModel.DEFAULT_MEDIA_ROOT_PATH, null)
-            coordinator.postStatus("Scraped Media folder reset to Infinity FE/Media")
+            coordinator.postStatus("Scraped Media folder reset to Infinity Launcher/Media")
         }
     }
 }
@@ -226,10 +226,10 @@ internal fun InfinityViewModel.stepBackWizardImpl() {
 private suspend fun InfinityViewModel.writeWizardConfigBackupToDefaultFolder(): Boolean = withContext(Dispatchers.IO) {
     val jsonText = container.backupManager.exportBackupJson().getOrNull() ?: return@withContext false
     runCatching {
-        val base = File(Environment.getExternalStorageDirectory(), "Infinity FE")
+        val base = File(Environment.getExternalStorageDirectory(), "Infinity Launcher")
         val configDir = File(base, "Config")
         if (!configDir.exists()) configDir.mkdirs()
-        File(configDir, "infinity-fe-backup.json").writeText(jsonText, Charsets.UTF_8)
+        File(configDir, "infinity-launcher-backup.json").writeText(jsonText, Charsets.UTF_8)
         true
     }.getOrDefault(false)
 }
@@ -237,12 +237,12 @@ private suspend fun InfinityViewModel.writeWizardConfigBackupToDefaultFolder(): 
 internal fun InfinityViewModel.saveConfigBackupToDefaultFolderNowImpl() {
     viewModelScope.launch {
         if (!uiState.value.systemPermissions.allFilesAccess) {
-            coordinator.postStatus("All Files Access required to write Infinity FE/Config")
+            coordinator.postStatus("All Files Access required to write Infinity Launcher/Config")
             return@launch
         }
         val ok = writeWizardConfigBackupToDefaultFolder()
         val msg = if (ok) {
-            "Saved backup to Infinity FE/Config/infinity-fe-backup.json"
+            "Saved backup to Infinity Launcher/Config/infinity-launcher-backup.json"
         } else {
             "Unable to write config backup file"
         }

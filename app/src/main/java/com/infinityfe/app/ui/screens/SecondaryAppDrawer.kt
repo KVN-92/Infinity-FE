@@ -4,12 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import com.infinityfe.app.ui.components.rememberAppIconBitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
@@ -18,6 +13,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -37,12 +36,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -59,17 +58,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,7 +70,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -123,12 +115,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import androidx.compose.ui.zIndex
-import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
-import com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
-import com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
-import com.infinityfe.app.data.prefs.BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlots
 import com.infinityfe.app.data.prefs.swapBottomDockSlots
 import com.infinityfe.app.data.repository.AndroidAppInfo
@@ -138,10 +125,12 @@ import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
 import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
 import com.infinityfe.app.ui.components.HeaderShortcutIconButton
-import com.infinityfe.app.ui.components.InfinityIconBadge
-import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.LazyLayoutKeys
+import com.infinityfe.app.ui.components.companionHingeBridgedBackdrop
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.components.rememberAppIconBitmap
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -150,14 +139,13 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.UiTokens
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.AppQuickActionItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.appDisplayModeLabel
 import com.infinityfe.app.ui.viewmodel.buildAppQuickActions
-import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 fun drawableToImageBitmap(drawable: Drawable): ImageBitmap {
     if (drawable is BitmapDrawable && drawable.bitmap != null) {
@@ -254,6 +242,11 @@ private suspend fun AwaitPointerEventScope.trackDockSlotDrag(
     }
 }
 
+/**
+ * Floating frosted-glass shortcut dock capsule centered near the bottom edge of Display 1
+ * with clean bare app icons, swipe-up All Apps trigger, swipe-down hide, and 550ms long-press
+ * wiggle drag-to-swap editing.
+ */
 @Composable
 fun SecondaryBottomDock(
     dockPackages: List<String>,
@@ -264,7 +257,6 @@ fun SecondaryBottomDock(
     onOpenAppDrawerSwipeUp: () -> Unit,
     onLaunchAppSmart: (String) -> Unit,
     onOpenDockSlotAssign: (Int) -> Unit,
-    onOpenAppActionMenu: (packageName: String, slotIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
     slotCount: Int = UiTokens.DEFAULT_DOCK_SLOTS,
     isEditMode: Boolean = false,
@@ -276,6 +268,7 @@ fun SecondaryBottomDock(
     onHideDock: (() -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val activeSlotCount = slotCount.coerceIn(UiTokens.MIN_DOCK_SLOTS, UiTokens.MAX_DOCK_SLOTS)
@@ -291,9 +284,9 @@ fun SecondaryBottomDock(
         UiTokens.BottomDockIconSizeCompact
     }
     val baseAppIconInnerSize = if (activeSlotCount <= 5) {
-        UiTokens.BottomDockInnerIconSize
+        UiTokens.BottomDockInnerIconSize + 4.dp
     } else {
-        UiTokens.BottomDockInnerIconSizeCompact
+        UiTokens.BottomDockInnerIconSizeCompact + 3.dp
     }
 
     var holdingSlotIdx by remember { mutableIntStateOf(-1) }
@@ -390,6 +383,8 @@ fun SecondaryBottomDock(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .then(
                 if (isEditMode) {
                     Modifier.pointerInput(isEditMode) {
@@ -414,15 +409,14 @@ fun SecondaryBottomDock(
                     }
                 }
             )
-            .padding(0.dp)
     ) {
         AnimatedVisibility(visible = isEditMode) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = InfinityColors.ObsidianElevated.copy(alpha = 0.96f),
+                color = InfinityColors.ObsidianElevated.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
                 modifier = Modifier
-                    .padding(bottom = 4.dp)
+                    .padding(bottom = 5.dp)
                     .clickable { onExitEditMode() }
                     .testTag("dock_edit_mode_banner")
             ) {
@@ -431,7 +425,7 @@ fun SecondaryBottomDock(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = accent,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.5.dp)
                 )
             }
         }
@@ -440,103 +434,69 @@ fun SecondaryBottomDock(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.BottomCenter
         ) {
-            val fullDockWidth = maxWidth
-            val maxSlotIcon = ((fullDockWidth - UiTokens.BottomDockHorizontalPadding * 2 - 17.dp) / (activeSlotCount + 1) - 6.dp)
-                .coerceAtLeast(30.dp)
+            val maxCapsuleWidth = minOf(maxWidth, (activeSlotCount * 58 + 86).dp)
+            val maxSlotIcon = ((maxCapsuleWidth - 28.dp - 17.dp) / (activeSlotCount + 1) - 4.dp)
+                .coerceAtLeast(32.dp)
             val iconSize = minOf(baseIconSize, maxSlotIcon)
             val iconSizePx = with(density) { iconSize.toPx() }
-            val appIconInnerSize = minOf(baseAppIconInnerSize, (iconSize - 12.dp).coerceAtLeast(18.dp))
+            val appIconInnerSize = minOf(baseAppIconInnerSize, (iconSize - 6.dp).coerceAtLeast(22.dp))
 
-            val dockShape = androidx.compose.ui.graphics.RectangleShape
-            val appsBtnShape = RoundedCornerShape(11.dp)
+            val dockShape = RoundedCornerShape(26.dp)
             Surface(
                 shape = dockShape,
                 color = Color.Transparent,
+                border = BorderStroke(
+                    width = if (isEditMode) 1.3.dp else 1.dp,
+                    brush = Brush.verticalGradient(
+                        if (isEditMode) {
+                            listOf(accent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.55f))
+                        } else {
+                            listOf(
+                                Color.White.copy(alpha = 0.16f),
+                                accent.copy(alpha = 0.24f),
+                                Color.White.copy(alpha = 0.07f)
+                            )
+                        }
+                    )
+                ),
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .testTag("secondary_bottom_dock_bar")
-                    .fillMaxWidth()
+                    .width(maxCapsuleWidth)
                     .height(UiTokens.BottomDockHeight)
+                    .clip(dockShape)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.SmokedGlassTop.copy(alpha = 0.90f),
-                                InfinityColors.SmokedGlassBottom.copy(alpha = 0.96f)
+                                InfinityColors.SmokedGlassTop.copy(alpha = 0.88f),
+                                InfinityColors.SmokedGlassBottom.copy(alpha = 0.94f)
                             )
                         )
                     )
                     .pointerInput(isEditMode) {
                         if (isEditMode) {
-                            detectTapGestures { /* absorb taps inside dock background */ }
+                            detectTapGestures { /* absorb taps inside capsule */ }
                         }
                     }
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // Whisper-thin top-lit glass hairline edge flush along the dock top
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Bare All Apps Grid Trigger Icon
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (isEditMode) 1.4.dp else 0.85.dp)
-                            .align(Alignment.TopCenter)
-                            .background(
-                                Brush.horizontalGradient(
-                                    if (isEditMode) {
-                                        listOf(accent, InfinityColors.TopLitGlassEdge, accent)
-                                    } else {
-                                        listOf(
-                                            InfinityColors.TopLitGlassEdgeBottom,
-                                            InfinityColors.TopLitGlassEdge,
-                                            accent.copy(alpha = 0.42f),
-                                            InfinityColors.TopLitGlassEdge,
-                                            InfinityColors.TopLitGlassEdgeBottom
-                                        )
-                                    }
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(
-                                horizontal = UiTokens.BottomDockHorizontalPadding,
-                                vertical = UiTokens.BottomDockVerticalPadding
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                    // Left smoked obsidian Apps drawer squircle button
-                    Surface(
-                        shape = appsBtnShape,
-                        color = Color.Transparent,
-                        border = BorderStroke(
-                            width = if (isDrawerOpen) 1.5.dp else 1.dp,
-                            brush = Brush.linearGradient(
-                                if (isDrawerOpen) {
-                                    listOf(accent, InfinityColors.HolographicViolet)
-                                } else {
-                                    listOf(
-                                        accent.copy(alpha = 0.54f),
-                                        InfinityColors.HolographicViolet.copy(alpha = 0.34f)
-                                    )
-                                }
-                            )
-                        ),
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(iconSize)
-                            .clip(appsBtnShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = if (isDrawerOpen) {
-                                        listOf(
-                                            accent.copy(alpha = 0.24f),
-                                            InfinityColors.ObsidianElevated
-                                        )
-                                    } else {
-                                        listOf(
-                                            InfinityColors.ObsidianElevated,
-                                            InfinityColors.ObsidianContainer
-                                        )
-                                    }
-                                )
+                            .clip(CircleShape)
+                            .then(
+                                if (isDrawerOpen) {
+                                    Modifier.background(accent.copy(alpha = 0.18f))
+                                } else {
+                                    Modifier
+                                }
                             )
                             .focusProperties { canFocus = false }
                             .clickable {
@@ -549,26 +509,23 @@ fun SecondaryBottomDock(
                             }
                             .testTag("dock_apps_button")
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = Icons.Rounded.GridView,
-                                contentDescription = "App Drawer",
-                                tint = if (isDrawerOpen) accent else InfinityColors.TextPrimary,
-                                modifier = Modifier.size((appIconInnerSize - 3.dp).coerceAtLeast(22.dp))
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.GridView,
+                            contentDescription = "App Drawer",
+                            tint = if (isDrawerOpen) accent else InfinityColors.TextPrimary,
+                            modifier = Modifier.size((appIconInnerSize - 8.dp).coerceAtLeast(20.dp))
+                        )
                     }
 
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 8.dp)
+                            .padding(horizontal = 7.dp)
                             .width(1.dp)
-                            .height(30.dp)
-                            .background(InfinityColors.HairlineBorder)
+                            .height(24.dp)
+                            .background(Color.White.copy(alpha = 0.11f))
                     )
 
-                    // Configurable circular app shortcut slots (2..6, default 5) distributed evenly across fixed dock bar width.
-                    // Pointer input runs on this stationary Row so slot hit-testing bounds never drift with icon translation.
+                    // Stationary slot Row for stable drag-swap hit-testing with bare floating app icons
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -716,12 +673,11 @@ fun SecondaryBottomDock(
                             val app = pkg.takeIf { it.isNotBlank() }?.let { appsByPkg[it] }
                             val targetCueColor = if (app != null && isDualScreenActive) {
                                 val onBottom = resolveAppLaunchOnBottomScreen(app)
-                                if (onBottom) accent else InfinityColors.Success
+                                if (onBottom) accent else InfinityColors.DownloadsSecondary
                             } else null
                             val isDraggingThis = isEditMode && draggingSlotIdx == slotIdx
                             val isHoldingThis = !isEditMode && holdingSlotIdx == slotIdx && holdProgress > 0.02f
 
-                            // Stationary anchor Box: records true resting bounds in the Row without drag offset.
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -733,37 +689,23 @@ fun SecondaryBottomDock(
                             ) {
                                 val slotShape = RoundedCornerShape(14.dp)
 
-                                // Subtle slot drop target ring visible underneath the dragged icon
                                 if (isDraggingThis) {
                                     Box(
                                         modifier = Modifier
                                             .size(iconSize)
                                             .clip(slotShape)
                                             .border(
-                                                width = 1.5.dp,
+                                                width = 1.4.dp,
                                                 color = accent.copy(alpha = 0.55f),
                                                 shape = slotShape
                                             )
                                     )
                                 }
 
-                                val squircleBorderColor = when {
-                                    isHoldingThis || isDraggingThis -> accent
-                                    targetCueColor != null -> targetCueColor.copy(alpha = 0.45f)
-                                    app != null -> InfinityColors.HairlineBorderFocus
-                                    else -> InfinityColors.HairlineBorder
-                                }
-
-                                Surface(
-                                    shape = slotShape,
-                                    color = Color.Transparent,
-                                    border = BorderStroke(
-                                        width = when {
-                                            isHoldingThis || isDraggingThis -> 1.5.dp
-                                            else -> 1.dp
-                                        },
-                                        color = squircleBorderColor
-                                    ),
+                                // Bare app icons at rest; subtle dashed/hairline slot ring strictly when empty or editing
+                                val showSlotFrame = isEditMode || isHoldingThis || isDraggingThis || app == null
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(iconSize)
                                         .graphicsLayer {
@@ -801,20 +743,22 @@ fun SecondaryBottomDock(
                                             scaleY = dragScale
                                         }
                                         .clip(slotShape)
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = if (app != null) {
-                                                    listOf(
-                                                        InfinityColors.ObsidianElevated,
-                                                        InfinityColors.ObsidianContainer
+                                        .then(
+                                            if (showSlotFrame) {
+                                                Modifier
+                                                    .background(Color.White.copy(alpha = if (app == null) 0.03f else 0.06f))
+                                                    .border(
+                                                        width = if (isHoldingThis || isDraggingThis) 1.4.dp else 0.9.dp,
+                                                        color = if (isHoldingThis || isDraggingThis) {
+                                                            accent
+                                                        } else {
+                                                            Color.White.copy(alpha = 0.11f)
+                                                        },
+                                                        shape = slotShape
                                                     )
-                                                } else {
-                                                    listOf(
-                                                        InfinityColors.GlassSurfaceTop,
-                                                        InfinityColors.GlassSurfaceBottom
-                                                    )
-                                                }
-                                            )
+                                            } else {
+                                                Modifier
+                                            }
                                         )
                                         .focusProperties { canFocus = false }
                                         .then(
@@ -830,51 +774,40 @@ fun SecondaryBottomDock(
                                         .testTag("dock_slot_$slotIdx")
                                 ) {
                                     if (app != null) {
-                                        Box(
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
-                                            if (iconBitmap != null) {
-                                                Image(
-                                                    bitmap = iconBitmap,
-                                                    contentDescription = app.label,
-                                                    modifier = Modifier
-                                                        .size(appIconInnerSize)
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.SportsEsports,
-                                                    contentDescription = app.label,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size((appIconInnerSize - 6.dp).coerceAtLeast(16.dp))
-                                                )
-                                            }
-                                            if (targetCueColor != null && !isEditMode) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.BottomEnd)
-                                                        .padding(3.5.dp)
-                                                        .size(7.dp)
-                                                        .clip(CircleShape)
-                                                        .background(targetCueColor)
-                                                        .border(1.dp, InfinityColors.ObsidianBase, CircleShape)
-                                                )
-                                            }
-                                        }
-                                    } else if (isEditMode) {
-                                        Box(
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentAlignment = Alignment.Center
-                                        ) {
+                                        val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
+                                        if (iconBitmap != null) {
+                                            Image(
+                                                bitmap = iconBitmap,
+                                                contentDescription = app.label,
+                                                modifier = Modifier
+                                                    .size(appIconInnerSize)
+                                                    .clip(RoundedCornerShape(11.dp))
+                                            )
+                                        } else {
                                             Icon(
-                                                imageVector = Icons.Rounded.Add,
-                                                contentDescription = "Pin App to Slot ${slotIdx + 1}",
-                                                tint = InfinityColors.TextSecondary,
-                                                modifier = Modifier.size(20.dp)
+                                                imageVector = Icons.Rounded.SportsEsports,
+                                                contentDescription = app.label,
+                                                tint = Color.White,
+                                                modifier = Modifier.size((appIconInnerSize - 6.dp).coerceAtLeast(18.dp))
                                             )
                                         }
+                                        if (targetCueColor != null && !isEditMode) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .padding(bottom = 1.dp)
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(targetCueColor)
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "Pin App to Slot ${slotIdx + 1}",
+                                            tint = InfinityColors.TextMuted.copy(alpha = if (isEditMode) 0.90f else 0.45f),
+                                            modifier = Modifier.size(17.dp)
+                                        )
                                     }
                                 }
 
@@ -918,12 +851,15 @@ fun SecondaryBottomDock(
                         }
                     }
                 }
-                }
             }
         }
     }
 }
 
+/**
+ * Flush 100% full-screen smoked-glass All Apps drawer with borderless underline search,
+ * hairline Pinned & Favorites ribbon, and clean bare-icon grid tiles.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppDrawerSheetContent(
@@ -979,35 +915,22 @@ fun AppDrawerSheetContent(
     }
 
     val isFullScreenOverlay = coord.appDrawerOnPrimaryTop
-    val drawerShape = androidx.compose.ui.graphics.RectangleShape
     var headerSwipeDownAccumPx by remember { mutableFloatStateOf(0f) }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(drawerShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        InfinityColors.SmokedGlassTop.copy(alpha = 0.94f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.97f)
-                    )
-                )
+            .companionHingeBridgedBackdrop(
+                accent = accent,
+                secondaryAccent = secondaryAccent,
+                topGlowStrength = 0.16f
             )
             .testTag("app_drawer_sheet")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Slim Smoked-Glass Header (supports top swipe-down close + top-right X button)
+            // Minimalist Borderless Header (supports swipe-down close + top-right X)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                InfinityColors.SmokedGlassTop.copy(alpha = 0.76f),
-                                Color.Transparent
-                            )
-                        )
-                    )
                     .pointerInput(onCloseDrawer) {
                         val closeThresholdPx = 36.dp.toPx()
                         detectVerticalDragGestures(
@@ -1026,59 +949,49 @@ fun AppDrawerSheetContent(
                         start = 16.dp,
                         end = if (isFullScreenOverlay) 156.dp else 14.dp,
                         top = if (isFullScreenOverlay) 12.dp else 10.dp,
-                        bottom = 10.dp
+                        bottom = 8.dp
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                InfinityIconBadge(
-                    icon = Icons.Rounded.Apps,
-                    accent = accent,
-                    size = 34.dp,
-                    iconSize = 18.dp
+                Icon(
+                    imageVector = Icons.Rounded.Apps,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(22.dp)
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = if (assignSlot != null) {
-                                "Pin App to Shortcut ${assignSlot + 1}"
-                            } else {
-                                "All Apps"
-                            },
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = InfinityDisplayFont,
-                                letterSpacing = 0.3.sp
-                            ),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        InfinityPillBadge(
-                            text = "${visibleApps.size}",
-                            accent = accent
-                        )
-                    }
                     Text(
                         text = if (assignSlot != null) {
-                            "Select an app to pin it to your bottom dock"
+                            "Pin App to Shortcut ${assignSlot + 1}"
                         } else {
-                            "Long-press an app for screen & dock options"
+                            "All Apps"
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InfinityColors.TextSecondary,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = InfinityDisplayFont,
+                            fontSize = 19.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = "${visibleApps.size}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
+                    )
                 }
 
-                // Top-Right Search Shortcut Icon Button (replaces always-visible search bar)
                 HeaderShortcutIconButton(
                     icon = Icons.Rounded.Search,
                     contentDescription = "Search Installed Apps",
@@ -1102,14 +1015,12 @@ fun AppDrawerSheetContent(
                     }
                 )
 
-                // Smoked-Glass Circular Close Button
-                Surface(
-                    shape = CircleShape,
-                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.80f),
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorderFocus.copy(alpha = 0.72f)),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
                         .focusProperties { canFocus = false }
                         .clickable {
                             onTouchInput()
@@ -1117,35 +1028,18 @@ fun AppDrawerSheetContent(
                         }
                         .testTag("app_drawer_close_button")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close App Drawer",
-                            tint = InfinityColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close App Drawer",
+                        tint = InfinityColors.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
-            // Luminous Glass Divider Hairline
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                accent.copy(alpha = 0.34f),
-                                secondaryAccent.copy(alpha = 0.24f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
+            FramelessHairlineDivider(accent = accent, alpha = 0.09f)
 
-            // Expandable Search Bar (shown on demand via top-right icon or [Y])
+            // Expandable Borderless Underline Search Bar
             AnimatedVisibility(
                 visible = searchVisible,
                 enter = expandVertically(animationSpec = tween(160)) + fadeIn(animationSpec = tween(140)),
@@ -1169,84 +1063,52 @@ fun AppDrawerSheetContent(
                     onTouchInput = onTouchInput,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
 
-            // Compact Smoked-Glass Pinned & Favorites Strip
+            // Frameless Hairline Pinned & Favorites Ribbon
             if (pinnedOrFavApps.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = InfinityColors.GlassSurfaceTop.copy(alpha = 0.62f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        brush = Brush.horizontalGradient(
-                            listOf(
-                                accent.copy(alpha = 0.28f),
-                                secondaryAccent.copy(alpha = 0.18f),
-                                InfinityColors.HairlineBorder.copy(alpha = 0.35f)
-                            )
-                        )
-                    ),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
                         .testTag("app_drawer_pinned_strip")
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = "PINNED & FAVORITES",
                             style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
                                 fontSize = 9.5.sp,
-                                letterSpacing = 1.1.sp
+                                letterSpacing = 0.9.sp
                             ),
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = accent.copy(alpha = 0.88f)
                         )
                         val deduplicatedPinned = remember(pinnedOrFavApps) {
                             pinnedOrFavApps.distinctBy { it.packageName }
                         }
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusProperties { canFocus = false }
                         ) {
                             items(
                                 items = deduplicatedPinned,
-                                key = { com.infinityfe.app.ui.components.LazyLayoutKeys.pinnedAppPill(it.packageName) },
+                                key = { LazyLayoutKeys.pinnedAppPill(it.packageName) },
                                 contentType = { "pinned_app" }
                             ) { app ->
                                 val dockSlot = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
-                                val pillShape = RoundedCornerShape(11.dp)
-                                Box(
+                                Row(
                                     modifier = Modifier
-                                        .widthIn(min = 96.dp, max = 148.dp)
-                                        .clip(pillShape)
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    InfinityColors.GlassSurfaceTop.copy(alpha = 0.90f),
-                                                    InfinityColors.GlassSurfaceBottom.copy(alpha = 0.94f)
-                                                )
-                                            )
-                                        )
-                                        .border(
-                                            width = 1.dp,
-                                            brush = Brush.linearGradient(
-                                                listOf(
-                                                    accent.copy(alpha = 0.50f),
-                                                    secondaryAccent.copy(alpha = 0.30f)
-                                                )
-                                            ),
-                                            shape = pillShape
-                                        )
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White.copy(alpha = 0.055f))
                                         .focusProperties { canFocus = false }
                                         .combinedClickable(
                                             onClick = {
@@ -1262,47 +1124,45 @@ fun AppDrawerSheetContent(
                                                 onOpenAppActionMenu(app.packageName, dockSlot)
                                             }
                                         )
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
-                                        if (iconBitmap != null) {
-                                            Image(
-                                                bitmap = iconBitmap,
-                                                contentDescription = app.label,
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                            )
-                                        } else {
-                                            Icon(
-                                                imageVector = Icons.Rounded.SportsEsports,
-                                                contentDescription = null,
-                                                tint = accent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Text(
-                                            text = app.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = InfinityColors.TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
+                                    val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
+                                    if (iconBitmap != null) {
+                                        Image(
+                                            bitmap = iconBitmap,
+                                            contentDescription = app.label,
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SportsEsports,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
+                                    Text(
+                                        text = app.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InfinityColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 112.dp)
+                                    )
                                 }
                             }
                         }
                     }
+                    FramelessHairlineDivider(alpha = 0.07f)
                 }
             }
 
-            // Glowing Smoked-Glass App Grid
+            // Flush Smoked-Glass Bare-Icon App Grid
             if (visibleApps.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -1335,7 +1195,7 @@ fun AppDrawerSheetContent(
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(gridColumns.coerceIn(4, 7)),
                         state = gridState,
-                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 26.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 26.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
@@ -1344,7 +1204,7 @@ fun AppDrawerSheetContent(
                     ) {
                         items(
                             items = deduplicatedVisible,
-                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.drawerAppTile(it.packageName) },
+                            key = { LazyLayoutKeys.drawerAppTile(it.packageName) },
                             contentType = { "drawer_app" }
                         ) { app ->
                             val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
@@ -1357,8 +1217,10 @@ fun AppDrawerSheetContent(
                                 accent = accent,
                                 shape = RoundedCornerShape(14.dp),
                                 focusedScale = 1.06f,
-                                containerColor = InfinityColors.GlassSurfaceTop.copy(alpha = 0.84f),
-                                focusedContainerColor = InfinityColors.GlassSurfaceFocusedTop.copy(alpha = 0.96f),
+                                containerColor = Color.Transparent,
+                                containerBottomColor = Color.Transparent,
+                                restingBorderColor = Color.Transparent,
+                                focusedContainerColor = InfinityColors.GlassSurfaceFocusedTop.copy(alpha = 0.78f),
                                 canAutoRequestFocus = false,
                                 bringIntoViewOnFocus = true,
                                 onFocused = { onSelectPackage(app.packageName) },
@@ -1384,23 +1246,6 @@ fun AppDrawerSheetContent(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .drawBehind {
-                                            if (isSelected) {
-                                                drawCircle(
-                                                    brush = Brush.radialGradient(
-                                                        colors = listOf(
-                                                            accent.copy(alpha = 0.22f),
-                                                            secondaryAccent.copy(alpha = 0.08f),
-                                                            Color.Transparent
-                                                        ),
-                                                        center = Offset(size.width * 0.5f, size.height * 0.36f),
-                                                        radius = size.minDimension * 0.65f
-                                                    ),
-                                                    radius = size.minDimension * 0.65f,
-                                                    center = Offset(size.width * 0.5f, size.height * 0.36f)
-                                                )
-                                            }
-                                        }
                                         .padding(horizontal = 6.dp, vertical = 8.dp)
                                 ) {
                                     Column(
@@ -1408,45 +1253,22 @@ fun AppDrawerSheetContent(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(RoundedCornerShape(11.dp))
-                                                .background(
-                                                    if (isSelected) {
-                                                        accent.copy(alpha = 0.16f)
-                                                    } else {
-                                                        Color(0xFF0A0D16).copy(alpha = 0.72f)
-                                                    }
-                                                )
-                                                .border(
-                                                    width = 1.dp,
-                                                    color = if (isSelected) {
-                                                        accent.copy(alpha = 0.55f)
-                                                    } else {
-                                                        InfinityColors.HairlineBorder.copy(alpha = 0.55f)
-                                                    },
-                                                    shape = RoundedCornerShape(11.dp)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
-                                            if (iconBitmap != null) {
-                                                Image(
-                                                    bitmap = iconBitmap,
-                                                    contentDescription = app.label,
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.SportsEsports,
-                                                    contentDescription = null,
-                                                    tint = accent,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
+                                        val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
+                                        if (iconBitmap != null) {
+                                            Image(
+                                                bitmap = iconBitmap,
+                                                contentDescription = app.label,
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SportsEsports,
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(28.dp)
+                                            )
                                         }
 
                                         Text(
@@ -1460,19 +1282,13 @@ fun AppDrawerSheetContent(
                                         )
 
                                         if (dockSlotIdx != null) {
-                                            Surface(
-                                                shape = RoundedCornerShape(4.dp),
-                                                color = InfinityColors.Warning.copy(alpha = 0.16f)
-                                            ) {
-                                                Text(
-                                                    text = "D${dockSlotIdx + 1}",
-                                                    fontSize = 8.5.sp,
-                                                    fontFamily = InfinityMonoFont,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = InfinityColors.Warning,
-                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                )
-                                            }
+                                            Text(
+                                                text = "D${dockSlotIdx + 1}",
+                                                fontSize = 8.5.sp,
+                                                fontFamily = InfinityMonoFont,
+                                                fontWeight = FontWeight.Bold,
+                                                color = accent.copy(alpha = 0.85f)
+                                            )
                                         }
                                     }
 
@@ -1483,7 +1299,7 @@ fun AppDrawerSheetContent(
                                             tint = Color(0xFFF43F5E),
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .size(12.dp)
+                                                .size(11.dp)
                                         )
                                     }
                                 }
@@ -1543,7 +1359,7 @@ fun AppQuickActionOverlay(
             exit = ConsoleMotion.modalExitTransition()
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = InfinityColors.ObsidianElevated,
                 border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = Modifier
@@ -1552,190 +1368,187 @@ fun AppQuickActionOverlay(
                     .clickable(enabled = false) {}
                     .focusProperties { canFocus = false }
             ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // App Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
-                    if (iconBitmap != null) {
-                        Image(
-                            bitmap = iconBitmap,
-                            contentDescription = app.label,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                        )
-                    } else {
-                        Icon(Icons.Rounded.Apps, contentDescription = null, tint = accent, modifier = Modifier.size(32.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = app.label,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = appDisplayModeLabel(app),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .focusProperties { canFocus = false }
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextSecondary)
-                    }
-                }
-
-                // Direct Dock Slot Picker Pills (Dual-Screen mode only)
-                if (isDualScreenActive) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "Shortcuts:",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextSecondary
-                        )
-                        for (slot in 0 until safeSlotCount) {
-                            val isAssignedHere = dockSlots.getOrNull(slot) == app.packageName
-                            val slotOccupiedByOther = !isAssignedHere && !dockSlots.getOrNull(slot).isNullOrBlank()
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = when {
-                                    isAssignedHere -> accent
-                                    slotOccupiedByOther -> InfinityColors.SurfaceCard
-                                    else -> InfinityColors.SurfaceElevated
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isAssignedHere) accent else InfinityColors.BorderSubtle
-                                ),
+                        val iconBitmap = rememberAppIconBitmap(app.packageName, app.icon)
+                        if (iconBitmap != null) {
+                            Image(
+                                bitmap = iconBitmap,
+                                contentDescription = app.label,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .focusProperties { canFocus = false }
-                                    .clickable {
-                                        if (isAssignedHere) {
-                                            onSetDockSlot(slot, null)
-                                        } else {
-                                            onSetDockSlot(slot, app.packageName)
-                                        }
-                                        onDismiss()
-                                    }
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "${slot + 1}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isAssignedHere) InfinityColors.OledBlack else InfinityColors.TextPrimary
-                                    )
-                                }
-                            }
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                            )
+                        } else {
+                            Icon(Icons.Rounded.Apps, contentDescription = null, tint = accent, modifier = Modifier.size(32.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = appDisplayModeLabel(app),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextSecondary)
                         }
                     }
 
-                    HorizontalDivider(color = InfinityColors.BorderSubtle)
-                }
-
-                // Quick Action Rows
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    actions.forEachIndexed { idx, action ->
-                        val isFocused = isControllerFocused && idx == focusedIndex.coerceIn(0, actions.lastIndex)
-                        val leadingIcon = when (action.id) {
-                            "launch_top", "launch_bottom" -> Icons.AutoMirrored.Rounded.OpenInNew
-                            "toggle_favorite" -> if (app.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder
-                            "close" -> Icons.Rounded.Close
-                            else -> Icons.Rounded.Apps
+                    if (isDualScreenActive) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Shortcuts:",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextSecondary
+                            )
+                            for (slot in 0 until safeSlotCount) {
+                                val isAssignedHere = dockSlots.getOrNull(slot) == app.packageName
+                                val slotOccupiedByOther = !isAssignedHere && !dockSlots.getOrNull(slot).isNullOrBlank()
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = when {
+                                        isAssignedHere -> accent
+                                        slotOccupiedByOther -> InfinityColors.SurfaceCard
+                                        else -> InfinityColors.SurfaceElevated
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isAssignedHere) accent else InfinityColors.BorderSubtle
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .focusProperties { canFocus = false }
+                                        .clickable {
+                                            if (isAssignedHere) {
+                                                onSetDockSlot(slot, null)
+                                            } else {
+                                                onSetDockSlot(slot, app.packageName)
+                                            }
+                                            onDismiss()
+                                        }
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "${slot + 1}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isAssignedHere) InfinityColors.OledBlack else InfinityColors.TextPrimary
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        val rowScaleState = animateFloatAsState(
-                            targetValue = if (isFocused) 1.015f else 1f,
-                            animationSpec = ConsoleMotion.FocusSpring,
-                            label = "quickActionRowScale"
-                        )
-                        val rowFocusState = animateFloatAsState(
-                            targetValue = if (isFocused) 1f else 0f,
-                            animationSpec = ConsoleMotion.MicroFloatSpec,
-                            label = "quickActionRowFocus"
-                        )
-                        val actionShape = RoundedCornerShape(10.dp)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    val s = rowScaleState.value
-                                    scaleX = s
-                                    scaleY = s
-                                }
-                                .clip(actionShape)
-                                .drawBehind {
-                                    val p = rowFocusState.value.coerceIn(0f, 1f)
-                                    drawRect(color = lerp(InfinityColors.SurfaceElevated, accent.copy(alpha = 0.22f), p))
-                                }
-                                .drawWithContent {
-                                    drawContent()
-                                    val p = rowFocusState.value.coerceIn(0f, 1f)
-                                    val outline = actionShape.createOutline(size, layoutDirection, this)
-                                    drawOutline(
-                                        outline = outline,
-                                        color = lerp(InfinityColors.BorderSubtle, accent, p),
-                                        style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
+
+                        HorizontalDivider(color = InfinityColors.BorderSubtle)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        actions.forEachIndexed { idx, action ->
+                            val isFocused = isControllerFocused && idx == focusedIndex.coerceIn(0, actions.lastIndex)
+                            val leadingIcon = when (action.id) {
+                                "launch_top", "launch_bottom" -> Icons.AutoMirrored.Rounded.OpenInNew
+                                "toggle_favorite" -> if (app.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder
+                                "close" -> Icons.Rounded.Close
+                                else -> Icons.Rounded.Apps
+                            }
+                            val rowScaleState = animateFloatAsState(
+                                targetValue = if (isFocused) 1.015f else 1f,
+                                animationSpec = ConsoleMotion.FocusSpring,
+                                label = "quickActionRowScale"
+                            )
+                            val rowFocusState = animateFloatAsState(
+                                targetValue = if (isFocused) 1f else 0f,
+                                animationSpec = ConsoleMotion.MicroFloatSpec,
+                                label = "quickActionRowFocus"
+                            )
+                            val actionShape = RoundedCornerShape(10.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        val s = rowScaleState.value
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                    .clip(actionShape)
+                                    .drawBehind {
+                                        val p = rowFocusState.value.coerceIn(0f, 1f)
+                                        drawRect(color = lerp(InfinityColors.SurfaceElevated, accent.copy(alpha = 0.22f), p))
+                                    }
+                                    .drawWithContent {
+                                        drawContent()
+                                        val p = rowFocusState.value.coerceIn(0f, 1f)
+                                        val outline = actionShape.createOutline(size, layoutDirection, this)
+                                        drawOutline(
+                                            outline = outline,
+                                            color = lerp(InfinityColors.BorderSubtle, accent, p),
+                                            style = Stroke(width = lerpFloat(1.dp.toPx(), 1.5.dp.toPx(), p))
+                                        )
+                                    }
+                                    .focusProperties { canFocus = false }
+                                    .clickable { onExecuteAction(app, action) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = leadingIcon,
+                                        contentDescription = null,
+                                        tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = action.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
+                                        color = InfinityColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                .focusProperties { canFocus = false }
-                                .clickable { onExecuteAction(app, action) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = leadingIcon,
-                                    contentDescription = null,
-                                    tint = if (isFocused) accent else InfinityColors.TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = action.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }
                 }
             }
-        }
         }
     }
 }

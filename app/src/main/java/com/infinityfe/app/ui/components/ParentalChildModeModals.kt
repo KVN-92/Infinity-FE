@@ -453,7 +453,7 @@ fun ChildModeHandoffHostModal(
                                     color = InfinityColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Set Infinity FE as Default Home so pressing Home stays inside Child Mode.",
+                                    text = "Set Infinity Launcher as Default Home so pressing Home stays inside Child Mode.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = InfinityColors.TextSecondary
                                 )

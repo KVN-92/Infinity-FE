@@ -301,7 +301,7 @@ fun ButtonGlyphCap(
                                                 dish
                                             ),
                                             center = Offset(size.width * 0.5f, size.height * 0.44f),
-                                            radius = size.minDimension * 0.52f
+                                            radius = (size.minDimension * 0.52f).coerceAtLeast(1f)
                                         )
                                     )
                                 }
@@ -327,7 +327,7 @@ fun ButtonGlyphCap(
                                     brush = Brush.radialGradient(
                                         colors = listOf(radialTint, Color.Transparent),
                                         center = Offset(size.width * 0.5f, size.height * 0.52f),
-                                        radius = size.minDimension * 0.5f
+                                        radius = (size.minDimension * 0.5f).coerceAtLeast(1f)
                                     )
                                 )
                                 spec.sheenHighlightColor?.let { sheen ->

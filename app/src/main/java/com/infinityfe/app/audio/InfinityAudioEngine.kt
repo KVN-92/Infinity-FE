@@ -162,7 +162,7 @@ class InfinityAudioEngine(
         uiSoundPlayer.setKidBubblyMode(kidBubblySfx)
 
         val externalGameRunning = coord.activeSession != null && !anyActivityForeground
-        val mutedByBlackout = coord.isAmoledBlackoutActive || coord.isManualCompanionBlackoutActive
+        val mutedByBlackout = coord.isAmoledBlackoutActive
         val fadeMult = idleFadeMultiplier.coerceIn(0f, 1f)
         val fadedOutByIdle = fadeMult <= 0.005f
         val soften = coord.shouldSoftenHomeMusicToWarmPads()

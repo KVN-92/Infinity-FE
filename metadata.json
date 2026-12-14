@@ -1,0 +1,6 @@
+{
+  "name": "Infinity Launcher",
+  "description": "Dual-screen and controller-first Android gaming ROM and emulator launcher",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

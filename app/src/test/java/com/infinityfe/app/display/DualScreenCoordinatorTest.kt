@@ -88,7 +88,7 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun enablesCompanionAndInitialBlackoutForSingleScreenGame() {
+    fun enablesCompanionForSingleScreenGame() {
         val coordinator = DualScreenCoordinator()
         coordinator.startGameSession(
             gameId = 20L,
@@ -102,14 +102,9 @@ class DualScreenCoordinatorTest {
             emulatorUsesDualScreen = false,
             companionEnabled = true,
             autoYieldDualScreenEmulators = true,
-            initialBlackout = true,
             nowMs = 5_000L
         )
         assertFalse(coordinator.state.value.secondarySuppressedForSession)
-        assertTrue(coordinator.state.value.isCompanionBlackout)
-
-        coordinator.toggleCompanionBlackout()
-        assertFalse(coordinator.state.value.isCompanionBlackout)
     }
 
     @Test
@@ -1849,8 +1844,7 @@ class DualScreenCoordinatorTest {
             emulatorName = "Azahar Dual",
             emulatorUsesDualScreen = true,
             companionEnabled = true,
-            autoYieldDualScreenEmulators = true,
-            initialBlackout = true
+            autoYieldDualScreenEmulators = true
         )
         coordinator.openAppDrawer(controllerFocused = true, showOnPrimaryTop = true)
         coordinator.setBottomDockEditMode(true)
@@ -1888,7 +1882,6 @@ class DualScreenCoordinatorTest {
         assertFalse(after.appDrawerControllerFocused)
         assertFalse(after.appDrawerOnPrimaryTop)
         assertFalse(after.isBottomDockEditMode)
-        assertFalse(after.isCompanionBlackout)
         assertFalse(after.secondarySuppressedForSession)
         assertFalse(after.userDismissedSecondary)
         assertFalse(after.secondaryHiddenForBackground)

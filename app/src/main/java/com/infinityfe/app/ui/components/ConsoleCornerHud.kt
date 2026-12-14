@@ -98,7 +98,7 @@ fun HudGlowingInfinityMark(
                 height = 12.dp,
                 accent = accent,
                 showAmbientHalo = true,
-                contentDescriptionText = "Infinity FE"
+                contentDescriptionText = "Infinity Launcher"
             )
         }
     }

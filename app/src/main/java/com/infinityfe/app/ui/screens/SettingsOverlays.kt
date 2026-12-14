@@ -276,8 +276,8 @@ internal fun SettingsSearchOverlay(
     ) {
         Surface(
             color = InfinityColors.ModalSurfaceTop,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.2.dp, accent.copy(alpha = 0.65f)),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(0.9.dp, InfinityColors.TopLitRimWhite),
             modifier = Modifier
                 .widthIn(min = 340.dp, max = 620.dp)
                 .heightIn(min = 260.dp, max = 460.dp)
@@ -296,12 +296,11 @@ internal fun SettingsSearchOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    InfinityIconBadge(
-                        icon = Icons.Rounded.Search,
-                        accent = accent,
-                        size = 30.dp,
-                        iconSize = 17.dp,
-                        shape = RoundedCornerShape(8.dp)
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -311,15 +310,16 @@ internal fun SettingsSearchOverlay(
                             color = InfinityColors.TextPrimary
                         )
                         Text(
-                            text = "${results.size} of ${SettingsSubcategory.entries.size} menus • Press ${glyphs.search} to type",
+                            text = "${results.size} of ${SettingsSubcategory.entries.size} menus · Press ${glyphs.search} to type",
                             style = MaterialTheme.typography.bodySmall,
                             color = InfinityColors.TextSecondary
                         )
                     }
-                    InfinityPillBadge(
-                        text = "${glyphs.confirm} OPEN  •  ${glyphs.back} CLOSE",
-                        accent = accent,
-                        filled = false
+                    Text(
+                        text = "${glyphs.confirm} OPEN · ${glyphs.back} CLOSE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
                     )
                 }
 
@@ -336,7 +336,7 @@ internal fun SettingsSearchOverlay(
                     onTouchInput = actions.onTouchInput
                 )
 
-                HorizontalDivider(color = InfinityColors.HairlineBorder)
+                com.infinityfe.app.ui.components.FramelessHairlineDivider(alpha = 0.09f)
 
                 if (results.isEmpty()) {
                     Box(
@@ -354,8 +354,8 @@ internal fun SettingsSearchOverlay(
                 } else {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(top = 2.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -366,50 +366,45 @@ internal fun SettingsSearchOverlay(
                             key = { _, sub -> com.infinityfe.app.ui.components.LazyLayoutKeys.settingsSearchResult(sub.name) }
                         ) { index, sub ->
                             val parentCat = SettingsCategory.parentOf(sub)
+                            val catAccent = settingsCategoryAccentColor(parentCat)
                             val isSelected = index == focusIndex
-                            val border = if (isSelected) {
-                                BorderStroke(1.5.dp, accent)
-                            } else {
-                                BorderStroke(1.dp, InfinityColors.HairlineBorder)
-                            }
-                            Surface(
-                                color = if (isSelected) InfinityColors.GlassSurfaceFocusedTop else InfinityColors.GlassSurfaceTop,
-                                shape = RoundedCornerShape(10.dp),
-                                border = border,
+                            com.infinityfe.app.ui.components.FramelessHairlineFocusRow(
+                                focusKey = "settings_search_${sub.name}",
+                                isSelected = isSelected,
+                                isControllerMode = true,
+                                accent = catAccent,
+                                canAutoRequestFocus = false,
+                                minHeight = 48.dp,
+                                onClick = {
+                                    actions.onTouchInput()
+                                    actions.onJumpToSettingsSearchSubcategory(sub)
+                                },
                                 modifier = Modifier
-                                    .fillMaxWidth()
                                     .focusProperties { canFocus = false }
-                                    .clickable {
-                                        actions.onTouchInput()
-                                        actions.onJumpToSettingsSearchSubcategory(sub)
-                                    }
                                     .testTag("settings_search_row_${sub.name.lowercase()}")
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    InfinityIconBadge(
-                                        icon = settingsSubcategoryIcon(sub),
-                                        accent = accent,
-                                        size = 28.dp,
-                                        iconSize = 15.dp,
-                                        shape = RoundedCornerShape(7.dp)
+                                    Icon(
+                                        imageVector = settingsSubcategoryIcon(sub),
+                                        contentDescription = null,
+                                        tint = catAccent,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = sub.label,
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                             color = InfinityColors.TextPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${parentCat.label} • ${sub.description}",
+                                            text = "${parentCat.label} · ${sub.description}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = InfinityColors.TextSecondary,
                                             maxLines = 1,
@@ -419,7 +414,7 @@ internal fun SettingsSearchOverlay(
                                     if (isSelected) {
                                         ConsoleActionBadge(
                                             text = glyphs.confirm,
-                                            accent = accent,
+                                            accent = catAccent,
                                             solid = true
                                         )
                                     }

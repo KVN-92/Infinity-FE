@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,20 +17,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,9 +40,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
-import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import java.io.File
 
 data class DownloadSpeedSummary(
@@ -247,7 +241,8 @@ fun readAllStorageVolumes(
 }
 
 /**
- * Live rolling download speed sparkline graph for the Downloads Bottom Companion.
+ * Frameless full-width Cyan-to-Mint speed / scrape waveform canvas spanning edge-to-edge on the
+ * Downloads Bottom Companion, paired with crisp tabular `JetBrains Mono` telemetry columns.
  */
 @Composable
 fun LiveDownloadSpeedGraphCard(
@@ -255,6 +250,7 @@ fun LiveDownloadSpeedGraphCard(
     currentBytesPerSec: Long,
     isActive: Boolean,
     accent: Color,
+    modifier: Modifier = Modifier,
     compact: Boolean = false,
     etaSeconds: Long? = null,
     downloadedBytes: Long = 0L,
@@ -262,10 +258,8 @@ fun LiveDownloadSpeedGraphCard(
     isScraping: Boolean = false,
     scrapeRateSamples: List<Int> = emptyList(),
     scrapeCompleted: Int = 0,
-    scrapeTotal: Int = 0,
-    modifier: Modifier = Modifier
+    scrapeTotal: Int = 0
 ) {
-    val secondaryAccent = LocalSecondaryAccentColor.current
     val scrapeMode = isScraping && !isActive && currentBytesPerSec <= 0L
 
     val plotSamples: List<Long> = if (scrapeMode) {
@@ -291,393 +285,307 @@ fun LiveDownloadSpeedGraphCard(
         maxOf(effectivePeak, 1024L * 1024L).toFloat()
     }
     val activeGlow = isActive || scrapeMode
-    val cardAccent = if (scrapeMode) InfinityColors.DownloadsSecondary else accent
+    val waveCyan = InfinityColors.DownloadsPrimary
+    val waveMint = InfinityColors.DownloadsSecondary
     val hasLiveSamples = scrapeMode || effectiveCurrent > 0L || effectivePeak > 0L
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(
-            width = if (activeGlow) 1.4.dp else 1.dp,
-            brush = Brush.linearGradient(
-                colors = if (activeGlow) {
-                    listOf(cardAccent.copy(alpha = 0.85f), secondaryAccent.copy(alpha = 0.80f))
-                } else {
-                    listOf(cardAccent.copy(alpha = 0.44f), secondaryAccent.copy(alpha = 0.24f))
-                }
-            )
-        ),
+    val headlineRate = when {
+        scrapeMode -> "${effectiveCurrent} / min"
+        effectiveCurrent > 0L -> "${formatBytes(effectiveCurrent)}/s"
+        isActive -> "STARTING…"
+        else -> "0 B/s"
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        InfinityColors.tintedGlassTop(cardAccent, focused = activeGlow),
-                        InfinityColors.tintedGlassBottom(cardAccent, secondaryAccent, focused = activeGlow)
-                    )
-                )
-            )
-            .testTag("companion_download_speed_graph")
+            .testTag("companion_download_speed_graph"),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(if (compact) 9.dp else 11.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Speed,
                         contentDescription = null,
-                        tint = if (activeGlow) cardAccent else InfinityColors.BrushedSilverMid,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (activeGlow) waveMint else accent,
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = if (scrapeMode) "Live Artwork Scraping" else "Live Download Speed",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val statusBadgeText = when {
-                        scrapeMode -> "SCRAPING • ${effectiveCurrent}/min"
-                        effectiveCurrent > 0L -> "${formatBytes(effectiveCurrent)}/s"
-                        isActive -> "STARTING…"
-                        else -> "IDLE"
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (activeGlow || effectiveCurrent > 0L) {
-                            cardAccent.copy(alpha = 0.18f)
-                        } else {
-                            InfinityColors.GlassSurfaceTop
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (activeGlow || effectiveCurrent > 0L) {
-                                cardAccent.copy(alpha = 0.68f)
-                            } else {
-                                InfinityColors.HairlineBorder
-                            }
-                        )
-                    ) {
-                        Text(
-                            text = statusBadgeText,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        text = if (scrapeMode) "ARTWORK SCRAPER STREAM" else "LIVE TRANSFER STREAM",
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = if (activeGlow || effectiveCurrent > 0L) cardAccent else InfinityColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (compact) 50.dp else 74.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(InfinityColors.ObsidianBase.copy(alpha = 0.85f))
-                    .padding(horizontal = 6.dp, vertical = if (compact) 4.dp else 6.dp)
-            ) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(if (compact) 42.dp else 62.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    if (w <= 1f || h <= 1f) return@Canvas
-
-                    val gridColor = InfinityColors.TrackGraphite.copy(alpha = 0.85f)
-                    listOf(0.25f, 0.5f, 0.75f, 1.0f).forEach { frac ->
-                        val y = h * frac
-                        drawLine(
-                            color = gridColor,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-                    val vCols = 8
-                    for (c in 1 until vCols) {
-                        val x = w * (c.toFloat() / vCols.toFloat())
-                        drawLine(
-                            color = gridColor,
-                            start = Offset(x, 0f),
-                            end = Offset(x, h),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
-
-                    val stepX = w / (plotSamples.size - 1).coerceAtLeast(1)
-                    val points = plotSamples.mapIndexed { idx, value ->
-                        val norm = if (hasLiveSamples) {
-                            (value.toFloat() / scaleCeiling).coerceIn(0f, 1f)
-                        } else {
-                            val t = idx.toFloat() / (plotSamples.size - 1).coerceAtLeast(1).toFloat()
-                            val wave = kotlin.math.sin(t * Math.PI * 2.4).toFloat() * 0.10f +
-                                kotlin.math.cos(t * Math.PI * 1.2).toFloat() * 0.06f
-                            (0.26f + wave).coerceIn(0.10f, 0.48f)
-                        }
-                        val x = idx * stepX
-                        val y = h - (norm * (h - 4.dp.toPx())) - 2.dp.toPx()
-                        Offset(x, y)
-                    }
-
-                    val linePath = Path().apply {
-                        moveTo(points.first().x, points.first().y)
-                        for (i in 1 until points.size) {
-                            val prev = points[i - 1]
-                            val curr = points[i]
-                            val midX = (prev.x + curr.x) / 2f
-                            cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
-                        }
-                    }
-
-                    val fillPath = Path().apply {
-                        addPath(linePath)
-                        lineTo(points.last().x, h)
-                        lineTo(points.first().x, h)
-                        close()
-                    }
-
-                    val waveColor = if (hasLiveSamples) cardAccent else cardAccent.copy(alpha = 0.62f)
-                    val waveSecondary = if (hasLiveSamples) secondaryAccent else secondaryAccent.copy(alpha = 0.50f)
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                waveColor.copy(alpha = if (hasLiveSamples) 0.34f else 0.16f),
-                                waveSecondary.copy(alpha = if (hasLiveSamples) 0.10f else 0.04f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = h
-                        )
-                    )
-                    drawPath(
-                        path = linePath,
-                        brush = Brush.horizontalGradient(listOf(waveSecondary, waveColor)),
-                        style = Stroke(
-                            width = 2.2.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-
-                    val head = points.last()
-                    if (activeGlow || effectiveCurrent > 0L) {
-                        drawCircle(
-                            color = cardAccent.copy(alpha = 0.25f),
-                            radius = 5.5.dp.toPx(),
-                            center = head
-                        )
-                        drawCircle(
-                            color = cardAccent,
-                            radius = 3.dp.toPx(),
-                            center = head
-                        )
-                    }
-                }
-            }
-
-            // Bottom telemetry metrics strip: Peak • Avg • ETA • Progress
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (scrapeMode) {
-                    Text(
-                        text = "Peak ${effectivePeak}/m  •  Avg ${scrapeSummary.averageItemsPerMin}/m",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        fontFamily = InfinityMonoFont,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$scrapeCompleted / $scrapeTotal games",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        fontFamily = InfinityMonoFont,
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.8.sp
+                        ),
                         fontWeight = FontWeight.SemiBold,
-                        color = cardAccent,
-                        maxLines = 1
+                        color = InfinityColors.TextMuted
                     )
-                } else {
-                    val peakLabel = if (effectivePeak > 0L) "${formatBytes(effectivePeak)}/s" else "--"
-                    val avgLabel = if (effectiveAvg > 0L) "${formatBytes(effectiveAvg)}/s" else "--"
-                    val etaLabel = if (etaSeconds != null && etaSeconds > 0L) formatDurationTimer(etaSeconds) else "--:--"
-                    Text(
-                        text = "Peak $peakLabel • Avg $avgLabel • ETA $etaLabel",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        fontFamily = InfinityMonoFont,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (totalBytes > 0L) {
-                        Text(
-                            text = "${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cardAccent,
-                            maxLines = 1
-                        )
-                    }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Multi-volume storage headroom card showing Internal Storage and any inserted SD cards side-by-side.
- */
-@Composable
-fun MultiStorageVolumesCard(
-    volumes: List<StorageVolumeInfo>,
-    accent: Color,
-    compact: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    if (volumes.isEmpty()) return
-    val secondaryAccent = LocalSecondaryAccentColor.current
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.linearGradient(
-                listOf(accent.copy(alpha = 0.48f), secondaryAccent.copy(alpha = 0.26f))
-            )
-        ),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        InfinityColors.tintedGlassTop(accent),
-                        InfinityColors.tintedGlassBottom(accent, secondaryAccent)
-                    )
-                )
-            )
-            .testTag("companion_storage_volumes_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(if (compact) 9.dp else 11.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Storage,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(16.dp)
-                )
                 Text(
-                    text = "Storage Usage (Internal & SD)",
-                    style = MaterialTheme.typography.labelLarge,
+                    text = if (scrapeMode) "Live Artwork Scraping" else "Live Download Speed",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = InfinityDisplayFont,
+                        fontSize = if (compact) 16.sp else 18.sp
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary
                 )
             }
 
-            volumes.forEach { vol ->
-                val barColor = when (vol.healthLevel) {
-                    StorageHealthLevel.CRITICAL -> InfinityColors.Danger
-                    StorageHealthLevel.WARNING -> InfinityColors.Warning
-                    StorageHealthLevel.NORMAL -> accent
+            Text(
+                text = headlineRate,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = InfinityMonoFont,
+                    fontSize = if (compact) 18.sp else 21.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontWeight = FontWeight.Bold,
+                color = if (activeGlow || effectiveCurrent > 0L) waveMint else InfinityColors.TextSecondary,
+                maxLines = 1
+            )
+        }
+
+        // Full-width frameless edge-to-edge Cyan-to-Mint speed waveform canvas
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compact) 54.dp else 76.dp)
+        ) {
+            val w = size.width
+            val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
+
+            val hairlineColor = Color.White.copy(alpha = 0.055f)
+            listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                val y = h * frac
+                drawLine(
+                    color = hairlineColor,
+                    start = Offset(0f, y),
+                    end = Offset(w, y),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            val stepX = w / (plotSamples.size - 1).coerceAtLeast(1)
+            val points = plotSamples.mapIndexed { idx, value ->
+                val norm = if (hasLiveSamples) {
+                    (value.toFloat() / scaleCeiling).coerceIn(0f, 1f)
+                } else {
+                    val t = idx.toFloat() / (plotSamples.size - 1).coerceAtLeast(1).toFloat()
+                    val wave = kotlin.math.sin(t * Math.PI * 2.2).toFloat() * 0.07f +
+                        kotlin.math.cos(t * Math.PI * 1.1).toFloat() * 0.04f
+                    (0.18f + wave).coerceIn(0.08f, 0.36f)
                 }
-                val barEndColor = when (vol.healthLevel) {
-                    StorageHealthLevel.NORMAL -> secondaryAccent
-                    else -> lerp(barColor, InfinityColors.RaAccent, 0.30f)
+                val x = idx * stepX
+                val y = h - (norm * (h - 8.dp.toPx())) - 4.dp.toPx()
+                Offset(x, y)
+            }
+
+            val linePath = Path().apply {
+                moveTo(points.first().x, points.first().y)
+                for (i in 1 until points.size) {
+                    val prev = points[i - 1]
+                    val curr = points[i]
+                    val midX = (prev.x + curr.x) / 2f
+                    cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (vol.isRemovable) Icons.Rounded.SdStorage else Icons.Rounded.PhoneAndroid,
-                            contentDescription = null,
-                            tint = barColor,
-                            modifier = Modifier.size(15.dp)
-                        )
+            }
+
+            val fillPath = Path().apply {
+                addPath(linePath)
+                lineTo(points.last().x, h)
+                lineTo(points.first().x, h)
+                close()
+            }
+
+            val strokeAlpha = if (hasLiveSamples) 1f else 0.45f
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        waveMint.copy(alpha = if (hasLiveSamples) 0.28f else 0.10f),
+                        waveCyan.copy(alpha = if (hasLiveSamples) 0.10f else 0.03f),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = h
+                )
+            )
+            drawPath(
+                path = linePath,
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        waveCyan.copy(alpha = strokeAlpha),
+                        waveMint.copy(alpha = strokeAlpha)
+                    )
+                ),
+                style = Stroke(
+                    width = 2.2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+
+            val head = points.last()
+            if (activeGlow || effectiveCurrent > 0L) {
+                drawCircle(
+                    color = waveMint.copy(alpha = 0.30f),
+                    radius = 6.dp.toPx(),
+                    center = head
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 2.6.dp.toPx(),
+                    center = head
+                )
+            }
+        }
+
+        val stats = if (scrapeMode) {
+            listOf(
+                Triple("PEAK", "${effectivePeak}/min", null),
+                Triple("AVG", "${scrapeSummary.averageItemsPerMin}/min", null),
+                Triple("PROGRESS", "$scrapeCompleted / $scrapeTotal", waveMint)
+            )
+        } else {
+            val peakLabel = if (effectivePeak > 0L) "${formatBytes(effectivePeak)}/s" else "--"
+            val avgLabel = if (effectiveAvg > 0L) "${formatBytes(effectiveAvg)}/s" else "--"
+            val etaLabel = if (etaSeconds != null && etaSeconds > 0L) formatDurationTimer(etaSeconds) else "--:--"
+            buildList {
+                add(Triple("PEAK", peakLabel, null))
+                add(Triple("AVG", avgLabel, null))
+                add(Triple("ETA", etaLabel, if (etaSeconds != null && etaSeconds > 0L) waveMint else null))
+                if (totalBytes > 0L) {
+                    add(Triple("TRANSFERRED", "${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes)}", waveCyan))
+                }
+            }
+        }
+        FramelessHairlineStatStrip(
+            stats = stats,
+            compact = true,
+            modifier = Modifier.padding(horizontal = 14.dp)
+        )
+        FramelessHairlineDivider(accent = waveCyan, alpha = 0.08f)
+    }
+}
+
+/**
+ * Frameless full-width storage headroom meters showing Internal Storage and any inserted SD cards
+ * over slim glowing Cyan-to-Mint bars.
+ */
+@Composable
+fun MultiStorageVolumesCard(
+    volumes: List<StorageVolumeInfo>,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    if (volumes.isEmpty()) return
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .testTag("companion_storage_volumes_card"),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
+    ) {
+        Text(
+            text = "STORAGE VOLUMES",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = InfinityMonoFont,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.8.sp
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = InfinityColors.TextMuted
+        )
+
+        volumes.forEach { vol ->
+            val barStart = when (vol.healthLevel) {
+                StorageHealthLevel.CRITICAL -> InfinityColors.Danger
+                StorageHealthLevel.WARNING -> InfinityColors.Warning
+                StorageHealthLevel.NORMAL -> InfinityColors.DownloadsPrimary
+            }
+            val barEnd = when (vol.healthLevel) {
+                StorageHealthLevel.NORMAL -> InfinityColors.DownloadsSecondary
+                else -> lerp(barStart, Color.White, 0.22f)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (vol.isRemovable) Icons.Rounded.SdStorage else Icons.Rounded.PhoneAndroid,
+                        contentDescription = null,
+                        tint = barStart,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = vol.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (vol.isRomRoot) {
                         Text(
-                            text = vol.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (vol.isRomRoot) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = accent.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
-                            ) {
-                                Text(
-                                    text = "GAMES FOLDER",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accent,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                        Box(modifier = Modifier.weight(1f))
-                        Text(
-                            text = "${formatBytes(vol.freeBytes)} free / ${formatBytes(vol.totalBytes)}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontFamily = InfinityMonoFont,
-                            color = InfinityColors.TextSecondary,
-                            maxLines = 1
+                            text = "· GAMES",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontSize = 9.5.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = accent
                         )
                     }
+                    Box(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "${formatBytes(vol.freeBytes)} free / ${formatBytes(vol.totalBytes)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontFamily = InfinityMonoFont,
+                        color = InfinityColors.TextSecondary,
+                        maxLines = 1
+                    )
+                }
 
-                    // Graphite track + dual-tone neon storage bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
+                            .fillMaxWidth(vol.usedFraction.coerceIn(0.03f, 1f))
+                            .height(4.dp)
                             .clip(CircleShape)
-                            .background(InfinityColors.TrackGraphite)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(vol.usedFraction.coerceIn(0.03f, 1f))
-                                .height(7.dp)
-                                .clip(CircleShape)
-                                .background(Brush.horizontalGradient(listOf(barColor, barEndColor)))
-                        )
-                    }
+                            .background(Brush.horizontalGradient(listOf(barStart, barEnd)))
+                    )
+                }
 
-                    if (!compact) {
-                        Text(
-                            text = "${formatBytes(vol.usedBytes)} used (${vol.usedPercentInt}%)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                if (!compact) {
+                    Text(
+                        text = "${formatBytes(vol.usedBytes)} used (${vol.usedPercentInt}%)",
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            color = InfinityColors.TextMuted
-                        )
-                    }
+                            fontSize = 10.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = InfinityColors.TextMuted
+                    )
                 }
             }
         }

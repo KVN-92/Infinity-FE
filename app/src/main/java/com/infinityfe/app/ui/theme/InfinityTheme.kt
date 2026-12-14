@@ -377,10 +377,11 @@ data class PlatformGlassPalette(
  * while exposing the platform's signature brand [rimGlow] exclusively when focused.
  */
 fun platformGlassPalette(
-    @Suppress("UNUSED_PARAMETER") silhouetteId: String?,
+    silhouetteId: String?,
     accentHex: String? = null
 ): PlatformGlassPalette {
-    val brandGlow = InfinityColors.parseHexColorOrNull(accentHex) ?: InfinityColors.DefaultAccent
+    val resolvedHex = accentHex ?: silhouetteId?.takeIf { it.trim().startsWith("#") }
+    val brandGlow = InfinityColors.parseHexColorOrNull(resolvedHex) ?: InfinityColors.DefaultAccent
     return PlatformGlassPalette(
         topColor = Color(0xFF141A24),
         bottomColor = Color(0xFF0B0F16),

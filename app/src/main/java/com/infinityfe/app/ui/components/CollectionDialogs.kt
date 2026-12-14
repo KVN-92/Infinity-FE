@@ -1,11 +1,9 @@
 package com.infinityfe.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,9 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +24,6 @@ import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,12 +45,13 @@ import com.infinityfe.app.data.db.CollectionWithCount
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.ModalGamepadCommand
+import com.infinityfe.app.domain.isSmartCollectionId
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
-import com.infinityfe.app.ui.theme.smartCenterScrollToItem
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 
 @Composable
 fun CollectionEditorDialog(
@@ -145,13 +140,14 @@ fun CollectionEditorDialog(
                     }
                 }
             }
+            FramelessHairlineDivider(accent = accent, alpha = 0.08f)
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ControllerTextFieldRow(
@@ -250,172 +246,133 @@ fun CollectionsHeaderStrip(
     isEditLocked: Boolean = false
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     var showCreate by remember { mutableStateOf(false) }
     var editingTarget by remember { mutableStateOf<CollectionWithCount?>(null) }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-    ) {
-        if (!isEditLocked) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = accent.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .clip(RoundedCornerShape(10.dp))
-                    .focusProperties { canFocus = false }
-                    .clickable {
-                        onTouchInput()
-                        showCreate = true
-                    }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("New", style = MaterialTheme.typography.labelLarge, color = accent)
-                }
-            }
-        }
+    val deduplicatedCollections = remember(collections) { collections.distinctBy { it.collection.id } }
+    val selectedIndex = remember(deduplicatedCollections, selectedCollectionId) {
+        deduplicatedCollections.indexOfFirst { it.collection.id == selectedCollectionId }.coerceAtLeast(0)
+    }
+    val activeItem = deduplicatedCollections.getOrNull(selectedIndex)
+    val editableActiveItem = activeItem?.takeIf { !isEditLocked && !isSmartCollectionId(it.collection.id) }
 
-        val deduplicatedCollections = remember(collections) { collections.distinctBy { it.collection.id } }
-        val selectedIndex = remember(deduplicatedCollections, selectedCollectionId) {
-            deduplicatedCollections.indexOfFirst { it.collection.id == selectedCollectionId }.coerceAtLeast(0)
+    val tabs = remember(deduplicatedCollections) {
+        deduplicatedCollections.map { item ->
+            FramelessTabItem(
+                id = item.collection.id,
+                label = item.collection.name,
+                countText = "${item.gameCount}",
+                icon = Icons.Rounded.FolderSpecial,
+                testTag = "collection_pill_${item.collection.id}"
+            )
         }
-        val pillListState = rememberLazyListState()
-        LaunchedEffect(selectedIndex, deduplicatedCollections.size) {
-            if (deduplicatedCollections.isNotEmpty()) {
-                pillListState.smartCenterScrollToItem(selectedIndex)
-            }
-        }
+    }
 
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = if (!isEditLocked) 78.dp else 12.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (deduplicatedCollections.isNotEmpty()) {
-                ShoulderBumperStepCap(
-                    isLeft = true,
-                    canStep = selectedIndex > 0,
+            if (!isEditLocked) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(accent.copy(alpha = 0.12f))
+                        .focusProperties { canFocus = false }
+                        .clickable {
+                            onTouchInput()
+                            showCreate = true
+                        }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "New",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent
+                    )
+                }
+            }
+
+            if (tabs.isNotEmpty()) {
+                val effectiveSelectedId = activeItem?.collection?.id ?: tabs.first().id
+                FramelessUnderlineTabBar(
+                    tabs = tabs,
+                    selectedId = effectiveSelectedId,
+                    onSelect = { id ->
+                        onTouchInput()
+                        onSelectCollection(id)
+                    },
                     accent = accent,
-                    glyphStyle = buttonGlyphStyle,
-                    onStep = {
+                    secondaryAccent = secondaryAccent,
+                    showShoulderBumpers = true,
+                    onStepPrevious = {
                         if (selectedIndex > 0) {
                             onSelectCollection(deduplicatedCollections[selectedIndex - 1].collection.id)
                         }
                     },
-                    testTag = "collections_strip_lb"
-                )
-                Spacer(Modifier.width(6.dp))
-            }
-
-            LazyRow(
-                state = pillListState,
-                contentPadding = PaddingValues(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .focusProperties { canFocus = false }
-            ) {
-                items(deduplicatedCollections, key = { LazyLayoutKeys.collectionPill(it.collection.id) }, contentType = { "collection_pill" }) { item ->
-                    val selected = item.collection.id == selectedCollectionId
-                    val isSmart = com.infinityfe.app.domain.isSmartCollectionId(item.collection.id)
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (selected) accent.copy(alpha = 0.22f) else InfinityColors.SurfaceElevated,
-                        border = BorderStroke(
-                            if (selected) 1.5.dp else 1.dp,
-                            if (selected) accent else InfinityColors.BorderSubtle
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .focusProperties { canFocus = false }
-                            .clickable {
-                                onTouchInput()
-                                onSelectCollection(item.collection.id)
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FolderSpecial,
-                                contentDescription = null,
-                                tint = if (selected) accent else InfinityColors.TextSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "${item.collection.name} (${item.gameCount})",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = InfinityColors.TextPrimary,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                            if (selected && !isEditLocked && !isSmart) {
-                                Spacer(Modifier.width(4.dp))
-                                IconButton(
-                                    onClick = {
-                                        onTouchInput()
-                                        editingTarget = item
-                                    },
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .focusProperties { canFocus = false }
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Edit,
-                                        contentDescription = "Rename",
-                                        tint = InfinityColors.TextSecondary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        onTouchInput()
-                                        onDeleteCollection(item.collection.id)
-                                    },
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .focusProperties { canFocus = false }
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Delete,
-                                        contentDescription = "Delete",
-                                        tint = InfinityColors.Danger,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (deduplicatedCollections.isNotEmpty()) {
-                Spacer(Modifier.width(6.dp))
-                ShoulderBumperStepCap(
-                    isLeft = false,
-                    canStep = selectedIndex < deduplicatedCollections.lastIndex,
-                    accent = accent,
-                    glyphStyle = buttonGlyphStyle,
-                    onStep = {
+                    onStepNext = {
                         if (selectedIndex < deduplicatedCollections.lastIndex) {
                             onSelectCollection(deduplicatedCollections[selectedIndex + 1].collection.id)
                         }
                     },
-                    testTag = "collections_strip_rb"
+                    lbTestTag = "collections_strip_lb",
+                    rbTestTag = "collections_strip_rb",
+                    compact = true,
+                    modifier = Modifier.weight(1f)
                 )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            if (editableActiveItem != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            onTouchInput()
+                            editingTarget = editableActiveItem
+                        },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .focusProperties { canFocus = false }
+                    ) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = "Rename",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onTouchInput()
+                            onDeleteCollection(editableActiveItem.collection.id)
+                        },
+                        modifier = Modifier
+                            .size(28.dp)
+                            .focusProperties { canFocus = false }
+                    ) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Delete",
+                            tint = InfinityColors.Danger,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
             }
         }
+        FramelessHairlineDivider(alpha = 0.08f)
     }
 
     if (showCreate) {

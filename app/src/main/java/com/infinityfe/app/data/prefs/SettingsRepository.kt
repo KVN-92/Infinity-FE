@@ -1232,12 +1232,12 @@ class SettingsRepository(
     suspend fun resetWizardFactoryDefaults() {
         context.dataStore.edit { prefs ->
             Keys.LEGACY_PURGED_KEYS.forEach { prefs.remove(it) }
-            prefs[Keys.ROM_ROOT_PATH] = "/storage/emulated/0/Infinity FE/ROMs"
+            prefs[Keys.ROM_ROOT_PATH] = "/storage/emulated/0/Infinity Launcher/ROMs"
             prefs.remove(Keys.ROM_ROOT_TREE_URI)
             prefs.remove(Keys.SECONDARY_ROM_ROOT_PATH)
             prefs.remove(Keys.SECONDARY_ROM_ROOT_TREE_URI)
             prefs[Keys.ROMM_DOWNLOAD_TARGET_SLOT] = 1
-            prefs[Keys.MEDIA_ROOT_PATH] = "/storage/emulated/0/Infinity FE/Media"
+            prefs[Keys.MEDIA_ROOT_PATH] = "/storage/emulated/0/Infinity Launcher/Media"
             prefs.remove(Keys.MEDIA_ROOT_TREE_URI)
             prefs[Keys.SCREEN_MODE] = ScreenMode.AUTO_DUAL.name
             prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)

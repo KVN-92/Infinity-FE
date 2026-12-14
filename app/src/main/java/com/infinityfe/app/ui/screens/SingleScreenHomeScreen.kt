@@ -8,7 +8,6 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -35,12 +34,9 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -62,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import com.infinityfe.app.R
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.repository.AndroidAppInfo
@@ -70,11 +67,9 @@ import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
-import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.LocalLibraryViewMode
-import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.downloads.DownloadStatus
@@ -84,6 +79,10 @@ import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.ui.components.CollectionsHeaderStrip
 import com.infinityfe.app.ui.components.ConsoleCornerHud
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessHairlineStatStrip
+import com.infinityfe.app.ui.components.FramelessIllustratedEmptyState
+import com.infinityfe.app.ui.components.FramelessVerticalHairline
 import com.infinityfe.app.ui.components.HolographicGameCoverflowStage
 import com.infinityfe.app.ui.components.HolographicGamePosterGrid
 import com.infinityfe.app.ui.components.IdleRevealFloatingPromptBar
@@ -93,6 +92,7 @@ import com.infinityfe.app.ui.components.LOCKED_GRID_ROWS
 import com.infinityfe.app.ui.components.LeftEdgeDrawerSwipeZone
 import com.infinityfe.app.ui.components.LeftSlideOutPageDrawerOverlay
 import com.infinityfe.app.ui.components.LivingFullBleedArtworkBackdrop
+import com.infinityfe.app.ui.components.RommInstalledMintPip
 import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
 import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_ROWS
 import com.infinityfe.app.ui.components.artworkModel
@@ -102,10 +102,11 @@ import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
-import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 @Composable
@@ -113,7 +114,6 @@ fun SingleScreenHomeScreen(
     uiState: InfinityUiState,
     resolvedEmulator: ResolvedEmulator?,
     onSelectSection: (FrontendSection) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSelectLocalViewMode: (LocalLibraryViewMode) -> Unit,
     onHighlightConsole: (String) -> Unit,
     onOpenConsole: (String) -> Unit,
     onCloseOpenedConsole: () -> Unit,
@@ -122,16 +122,12 @@ fun SingleScreenHomeScreen(
     onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onCycleSortOrder: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onToggleFilterFavorites: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onSelectRegionFilter: (String?) -> Unit,
     onSelectCollection: (Long) -> Unit,
     onCreateCollection: (String, String) -> Unit,
     onRenameCollection: (Long, String, String) -> Unit,
     onDeleteCollection: (Long) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenRommServer: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onDismissStatus: () -> Unit,
     androidAppsContent: @Composable () -> Unit,
     rommContent: @Composable () -> Unit,
     raContent: @Composable () -> Unit,
@@ -139,8 +135,6 @@ fun SingleScreenHomeScreen(
     settingsContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onAndroidAppSearchQueryChange: (String) -> Unit = {},
-    onCycleRommSortOrder: () -> Unit = {},
-    onToggleAndroidAppSortOrder: () -> Unit = {},
     onCloseRommPlatform: () -> Unit = {},
     onSearchRommRoms: (String) -> Unit = {},
     onSelectRommCollection: (Int) -> Unit = {},
@@ -152,11 +146,7 @@ fun SingleScreenHomeScreen(
     onCycleConsoleBrowseLayoutMode: () -> Unit = {},
     onCycleGameBrowseLayoutMode: () -> Unit = {},
     rommDetailContent: (@Composable () -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") raDetailContent: (@Composable () -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") downloadsDetailContent: (@Composable () -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") settingsDetailContent: (@Composable () -> Unit)? = null,
     isDualScreenPrimary: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") onOpenAppDrawer: (() -> Unit)? = null,
     onOpenPageDrawer: () -> Unit = {},
     onClosePageDrawer: () -> Unit = {},
     onSetPageDrawerFocusIndex: (Int) -> Unit = {},
@@ -165,9 +155,6 @@ fun SingleScreenHomeScreen(
     onEndTextEdit: (String?) -> Unit = {},
     onSetActiveOverlayModal: (String?) -> Unit = {},
     onTouchInput: () -> Unit = {},
-    onOpenAzQuickJump: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onOpenSurpriseMe: () -> Unit = {},
-    onCycleCompletionStatusFilter: () -> Unit = {},
     onRequestParentUnlockPin: () -> Unit = {},
     onSelectKidShelfTab: (KidShelfTab) -> Unit = {},
     onStepKidShelfTab: (Int) -> Unit = {},
@@ -175,7 +162,6 @@ fun SingleScreenHomeScreen(
     onSpinKidMysteryGame: () -> Unit = {},
     onSelectKidAppIndex: (Int, Int) -> Unit = { _, _ -> },
     onLaunchKidAndroidApp: (AndroidAppInfo) -> Unit = {},
-    onOpenShortcutMap: () -> Unit = {},
     onOpenPageActions: (() -> Unit)? = null
 ) {
     val activeChildProfile = uiState.settings.activeChildProfile
@@ -200,6 +186,7 @@ fun SingleScreenHomeScreen(
     }
 
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
     val useTwoPane = metrics.useTwoPaneLandscape
     val showInlineSidePreview = useTwoPane && !isDualScreenPrimary
@@ -308,6 +295,7 @@ fun SingleScreenHomeScreen(
             artworkPath = livingBackdropLocalPath,
             customArtworkModel = livingBackdropRommModel,
             accent = accent,
+            secondaryAccent = secondaryAccent,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -396,13 +384,6 @@ fun SingleScreenHomeScreen(
                                         title = hudHeaderMeta.first.orEmpty(),
                                         subtitle = hudHeaderMeta.second,
                                         showInlineTitle = true,
-                                        stylizedConsoleId = romm.openedPlatform?.slug
-                                            ?: if (romm.openedPlatformId == ROMM_COLLECTIONS_ID) "collections_folder" else null,
-                                        stylizedConsoleKind = if (romm.openedPlatformId == ROMM_COLLECTIONS_ID) {
-                                            ConsoleTileKind.COLLECTIONS_FOLDER
-                                        } else {
-                                            ConsoleTileKind.ROM_PLATFORM
-                                        },
                                         isAtRoot = romm.openedPlatformId == null,
                                         isControllerMode = isControllerMode,
                                         onBack = onCloseRommPlatform,
@@ -431,10 +412,6 @@ fun SingleScreenHomeScreen(
                                         accentColor = accent,
                                         browseLayoutMode = coord.gameBrowseLayoutMode,
                                         onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode,
-                                        sortOrder = coord.rommSortOrder,
-                                        isSortActive = coord.rommSortOrder != GameSortOrder.TITLE_ASC,
-                                        onCycleSortOrder = onCycleRommSortOrder,
-                                        onOpenAzQuickJump = onOpenAzQuickJump,
                                         onOpenPageActions = onOpenPageActions
                                     )
 
@@ -478,19 +455,13 @@ fun SingleScreenHomeScreen(
                                                     Row(modifier = Modifier.fillMaxHeight()) {
                                                         Box(
                                                             modifier = Modifier
-                                                                .width(248.dp)
+                                                                .width(252.dp)
                                                                 .fillMaxHeight()
-                                                                .padding(start = 10.dp, top = 4.dp, bottom = 8.dp, end = 6.dp)
+                                                                .padding(horizontal = 12.dp, vertical = 6.dp)
                                                         ) {
                                                             rommDetailContent()
                                                         }
-                                                        VerticalDivider(
-                                                            thickness = 0.8.dp,
-                                                            color = InfinityColors.HairlineBorder,
-                                                            modifier = Modifier
-                                                                .fillMaxHeight()
-                                                                .width(0.8.dp)
-                                                        )
+                                                        FramelessVerticalHairline(alpha = 0.09f)
                                                     }
                                                 }
 
@@ -523,35 +494,38 @@ fun SingleScreenHomeScreen(
                                                     }
                                                     val isDownloading = activeDownload != null
 
-                                                    Surface(
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        color = Color(0xFF11151C),
-                                                        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                                                            .height(98.dp)
-                                                    ) {
+                                                    Column(modifier = Modifier.fillMaxWidth()) {
                                                         Row(
                                                             modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .padding(10.dp),
+                                                                .fillMaxWidth()
+                                                                .height(86.dp)
+                                                                .padding(horizontal = 14.dp, vertical = 8.dp),
                                                             verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                         ) {
                                                             val bgReq = remember(selectedRom.coverUrl, romm.authHeader) {
                                                                 rommImageRequest(context, selectedRom.coverUrl, romm.authHeader, 240, 180)
                                                             }
                                                             if (bgReq != null) {
-                                                                AsyncImage(
-                                                                    model = bgReq,
-                                                                    contentDescription = selectedRom.name,
-                                                                    contentScale = ContentScale.Crop,
-                                                                    modifier = Modifier
-                                                                        .fillMaxHeight()
-                                                                        .aspectRatio(0.70f)
-                                                                        .clip(RoundedCornerShape(8.dp))
-                                                                )
+                                                                Box {
+                                                                    AsyncImage(
+                                                                        model = bgReq,
+                                                                        contentDescription = selectedRom.name,
+                                                                        contentScale = ContentScale.Crop,
+                                                                        modifier = Modifier
+                                                                            .fillMaxHeight()
+                                                                            .aspectRatio(0.72f)
+                                                                            .clip(RoundedCornerShape(7.dp))
+                                                                    )
+                                                                    if (localMatch != null) {
+                                                                        RommInstalledMintPip(
+                                                                            compact = true,
+                                                                            modifier = Modifier
+                                                                                .align(Alignment.TopEnd)
+                                                                                .padding(3.dp)
+                                                                        )
+                                                                    }
+                                                                }
                                                             }
                                                             Column(modifier = Modifier.weight(1f)) {
                                                                 Text(
@@ -559,12 +533,16 @@ fun SingleScreenHomeScreen(
                                                                         selectedRom.platformSlug.uppercase()
                                                                     },
                                                                     style = MaterialTheme.typography.labelSmall,
-                                                                    color = InfinityColors.TextSecondary,
+                                                                    fontFamily = InfinityMonoFont,
+                                                                    color = accent,
                                                                     fontWeight = FontWeight.SemiBold
                                                                 )
                                                                 Text(
                                                                     text = selectedRom.name,
-                                                                    style = MaterialTheme.typography.titleMedium,
+                                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                                        fontFamily = InfinityDisplayFont
+                                                                    ),
+                                                                    fontWeight = FontWeight.Bold,
                                                                     color = InfinityColors.TextPrimary,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
@@ -574,9 +552,10 @@ fun SingleScreenHomeScreen(
                                                                         selectedRom.regions.firstOrNull()?.takeIf { it.isNotBlank() },
                                                                         selectedRom.releaseYear?.toString(),
                                                                         if (selectedRom.sizeBytes > 0L) formatBytes(selectedRom.sizeBytes) else null,
-                                                                        if (localMatch != null) "Installed" else null
-                                                                    ).joinToString(" • "),
+                                                                        if (localMatch != null) "On Device" else null
+                                                                    ).joinToString(" · "),
                                                                     style = MaterialTheme.typography.labelSmall,
+                                                                    fontFamily = InfinityMonoFont,
                                                                     color = InfinityColors.TextSecondary,
                                                                     maxLines = 1,
                                                                     overflow = TextOverflow.Ellipsis
@@ -615,6 +594,7 @@ fun SingleScreenHomeScreen(
                                                                 }
                                                             }
                                                         }
+                                                        FramelessHairlineDivider(alpha = 0.08f)
                                                     }
                                                 }
 
@@ -734,9 +714,7 @@ fun SingleScreenHomeScreen(
                                                 onSelectRommHit = { rom ->
                                                     (onOpenRommGameOptions ?: onDownloadRommRom).invoke(rom)
                                                 },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                                modifier = Modifier.fillMaxWidth()
                                             )
                                         }
                                         LocalLibraryGameListPane(
@@ -765,7 +743,6 @@ fun SingleScreenHomeScreen(
                                             activeBrandFilterId = coord.consoleBrandFilterId,
                                             onSelectBrandFilter = onSelectConsoleBrandFilter,
                                             layoutMode = coord.consoleBrowseLayoutMode,
-                                            allGamesCount = uiState.allGamesCount,
                                             isControllerMode = isControllerMode,
                                             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                                             inConsolesFolder = false,
@@ -809,9 +786,6 @@ fun SingleScreenHomeScreen(
                                         onTouchInput = onTouchInput,
                                         searchFieldId = "android_apps_search",
                                         searchPlaceholder = "Search ${folderTile.displayName}...",
-                                        sortOrder = if (coord.androidAppSortDescending) GameSortOrder.TITLE_DESC else GameSortOrder.TITLE_ASC,
-                                        isSortActive = coord.androidAppSortDescending,
-                                        onCycleSortOrder = onToggleAndroidAppSortOrder,
                                         onOpenPageActions = onOpenPageActions
                                     )
                                 }
@@ -821,13 +795,6 @@ fun SingleScreenHomeScreen(
                             } else {
                                 val openedTile = uiState.openedFolderTile?.takeIf { it.id == tier.openedConsoleId }
                                     ?: uiState.consoleTiles.firstOrNull { it.id == tier.openedConsoleId }
-                                val isRecentFolderUntouched = tier.openedConsoleId == RECENT_FOLDER_ID && !coord.recentFolderSortOverridden
-                                val effectiveLocalSortOrder = if (isRecentFolderUntouched) {
-                                    GameSortOrder.RECENTLY_PLAYED
-                                } else {
-                                    coord.sortOrder
-                                }
-                                val isLocalSortHighlighted = !isRecentFolderUntouched && coord.sortOrder != GameSortOrder.TITLE_ASC
                                 if (openedTile != null) {
                                     ConsoleDetailHeaderBar(
                                         console = openedTile,
@@ -855,12 +822,6 @@ fun SingleScreenHomeScreen(
                                         searchPlaceholder = "Search ${openedTile.shortName}...",
                                         browseLayoutMode = coord.gameBrowseLayoutMode,
                                         onCycleBrowseLayoutMode = onCycleGameBrowseLayoutMode,
-                                        sortOrder = effectiveLocalSortOrder,
-                                        isSortActive = isLocalSortHighlighted,
-                                        onCycleSortOrder = onCycleSortOrder,
-                                        onOpenAzQuickJump = if (uiState.displayedGames.size > 1) onOpenAzQuickJump else null,
-                                        activeCompletionFilterLabel = coord.filterCompletionStatus?.shortBadge,
-                                        onCycleCompletionFilter = if (!uiState.settings.isChildModeActive) onCycleCompletionStatusFilter else null,
                                         onOpenPageActions = onOpenPageActions
                                     )
                                 }
@@ -929,9 +890,9 @@ fun SingleScreenHomeScreen(
                                                 Row(modifier = Modifier.fillMaxHeight()) {
                                                     Box(
                                                         modifier = Modifier
-                                                            .width(248.dp)
+                                                            .width(252.dp)
                                                             .fillMaxHeight()
-                                                            .padding(start = 10.dp, top = 4.dp, bottom = 8.dp, end = 6.dp)
+                                                            .padding(horizontal = 12.dp, vertical = 6.dp)
                                                     ) {
                                                         SingleScreenLandscapeShowcasePane(
                                                             selectedGame = selectedGame,
@@ -940,18 +901,11 @@ fun SingleScreenHomeScreen(
                                                             isControllerMode = isControllerMode,
                                                             isChildMode = uiState.settings.isChildModeActive,
                                                             accent = accent,
-                                                            onLaunchGame = onLaunchGame,
                                                             onToggleFavorite = onToggleFavorite,
                                                             onOpenDetails = onOpenDetails
                                                         )
                                                     }
-                                                    VerticalDivider(
-                                                        thickness = 0.8.dp,
-                                                        color = InfinityColors.HairlineBorder,
-                                                        modifier = Modifier
-                                                            .fillMaxHeight()
-                                                            .width(0.8.dp)
-                                                    )
+                                                    FramelessVerticalHairline(alpha = 0.09f)
                                                 }
                                             }
 
@@ -983,21 +937,14 @@ fun SingleScreenHomeScreen(
                                                 .fillMaxWidth()
                                         ) {
                                             if (selectedGame != null) {
-                                                Surface(
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    color = Color(0xFF11151C),
-                                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                                                        .height(98.dp)
-                                                ) {
+                                                Column(modifier = Modifier.fillMaxWidth()) {
                                                     Row(
                                                         modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .padding(10.dp),
+                                                            .fillMaxWidth()
+                                                            .height(86.dp)
+                                                            .padding(horizontal = 14.dp, vertical = 8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                     ) {
                                                         val coverModel = artworkModel(selectedGame.coverArtPath ?: selectedGame.screenshotPath)
                                                         if (coverModel != null) {
@@ -1007,20 +954,24 @@ fun SingleScreenHomeScreen(
                                                                 contentScale = ContentScale.Crop,
                                                                 modifier = Modifier
                                                                     .fillMaxHeight()
-                                                                    .aspectRatio(0.70f)
-                                                                    .clip(RoundedCornerShape(8.dp))
+                                                                    .aspectRatio(0.72f)
+                                                                    .clip(RoundedCornerShape(7.dp))
                                                             )
                                                         }
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
                                                                 text = selectedPlatform?.displayName ?: selectedGame.platformId.uppercase(),
                                                                 style = MaterialTheme.typography.labelSmall,
-                                                                color = InfinityColors.TextSecondary,
+                                                                fontFamily = InfinityMonoFont,
+                                                                color = accent,
                                                                 fontWeight = FontWeight.SemiBold
                                                             )
                                                             Text(
                                                                 text = selectedGame.title,
-                                                                style = MaterialTheme.typography.titleMedium,
+                                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                                    fontFamily = InfinityDisplayFont
+                                                                ),
+                                                                fontWeight = FontWeight.Bold,
                                                                 color = InfinityColors.TextPrimary,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
@@ -1030,8 +981,9 @@ fun SingleScreenHomeScreen(
                                                                     selectedGame.region,
                                                                     formatPlaytime(selectedGame.playtimeSeconds),
                                                                     resolvedEmulator?.profile?.name
-                                                                ).joinToString(" • "),
+                                                                ).joinToString(" · "),
                                                                 style = MaterialTheme.typography.labelSmall,
+                                                                fontFamily = InfinityMonoFont,
                                                                 color = InfinityColors.TextSecondary,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
@@ -1063,6 +1015,7 @@ fun SingleScreenHomeScreen(
                                                             }
                                                         }
                                                     }
+                                                    FramelessHairlineDivider(alpha = 0.08f)
                                                 }
                                             }
 
@@ -1146,11 +1099,8 @@ fun SingleScreenHomeScreen(
             activeSection = coord.activeSection,
             focusedIndex = coord.pageDrawerFocusIndex,
             activeActivityCount = uiState.activeActivityCount,
-            isDualScreenActive = isDualScreenPrimary || uiState.isDualScreenActive,
             isControllerMode = isControllerMode,
-            continuePlayingGame = uiState.continuePlayingGame,
             pageBadgeCounts = drawerBadges,
-            onActivateContinuePlaying = onActivatePageDrawerSelection,
             onSelectSection = { section ->
                 onClosePageDrawer()
                 onSelectSection(section)
@@ -1159,8 +1109,6 @@ fun SingleScreenHomeScreen(
                 onSetPageDrawerFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
                 onActivatePageDrawerSelection()
             },
-            onOpenShortcutMap = onOpenShortcutMap,
-            onOpenPageActions = onOpenPageActions,
             onFocusIndex = onSetPageDrawerFocusIndex,
             onDismiss = onClosePageDrawer,
             modifier = Modifier.zIndex(10f)
@@ -1174,66 +1122,60 @@ private fun GlobalSearchRommMatchesStrip(
     onSelectRommHit: (RommRom) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF10141C).copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+    Column(
         modifier = modifier.testTag("global_search_romm_matches_strip")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.CloudDownload,
                 contentDescription = null,
-                tint = InfinityColors.TextSecondary,
-                modifier = Modifier.size(16.dp)
+                tint = InfinityColors.RommAccent,
+                modifier = Modifier.size(15.dp)
             )
             Text(
-                text = "RomM server (${hits.size})",
+                text = "RomM (${hits.size})",
                 style = MaterialTheme.typography.labelMedium,
+                fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.SemiBold,
-                color = InfinityColors.TextSecondary
+                color = InfinityColors.RommAccent
             )
             hits.take(10).forEach { rom ->
-                val chipShape = RoundedCornerShape(8.dp)
-                Surface(
-                    shape = chipShape,
-                    color = Color(0xFF171D27),
-                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                val chipShape = RoundedCornerShape(7.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .clip(chipShape)
+                        .background(Color.White.copy(alpha = 0.05f))
                         .clickable { onSelectRommHit(rom) }
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
                         .testTag("global_romm_hit_${rom.id}")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = rom.platformSlug.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            color = InfinityColors.TextMuted
-                        )
-                        Text(
-                            text = rom.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = rom.platformSlug.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        color = InfinityColors.TextMuted
+                    )
+                    Text(
+                        text = rom.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
+        FramelessHairlineDivider(alpha = 0.07f)
     }
 }
 
@@ -1253,7 +1195,6 @@ private fun SingleScreenLandscapeShowcasePane(
     isControllerMode: Boolean,
     isChildMode: Boolean = false,
     accent: Color,
-    onLaunchGame: (GameEntity) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit
 ) {
@@ -1275,130 +1216,134 @@ private fun SingleScreenLandscapeShowcasePane(
             return@AnimatedContent
         }
 
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF11151C),
-            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val bgModel = artworkModel(targetGame.screenshotPath ?: targetGame.heroArtPath ?: targetGame.coverArtPath)
-                if (bgModel != null) {
-                    AsyncImage(
-                        model = bgModel,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().alpha(0.18f)
-                    )
-                }
+        Box(modifier = Modifier.fillMaxSize()) {
+            val bgModel = artworkModel(targetGame.screenshotPath ?: targetGame.heroArtPath ?: targetGame.coverArtPath)
+            if (bgModel != null) {
+                AsyncImage(
+                    model = bgModel,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .alpha(0.20f)
+                )
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        .height(140.dp)
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xFF10141C).copy(alpha = 0.78f),
-                                    Color(0xFF0A0D12).copy(alpha = 0.96f)
+                                    Color.Transparent,
+                                    InfinityColors.ObsidianBase
                                 )
                             )
                         )
                 )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val coverModel = artworkModel(targetGame.coverArtPath ?: targetGame.screenshotPath)
+                    if (coverModel != null) {
+                        AsyncImage(
+                            model = coverModel,
+                            contentDescription = targetGame.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .height(96.dp)
+                                .aspectRatio(0.72f)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = selectedPlatform?.displayName ?: targetGame.platformId.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = InfinityMonoFont,
+                            color = accent,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = targetGame.title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = InfinityDisplayFont
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                FramelessHairlineDivider(alpha = 0.08f)
+
+                FramelessHairlineStatStrip(
+                    compact = true,
+                    stats = listOf(
+                        Triple("YEAR", targetGame.releaseDate?.take(4)?.ifBlank { "—" } ?: "—", null),
+                        Triple("PLAYTIME", formatPlaytime(targetGame.playtimeSeconds), accent),
+                        Triple("EMULATOR", resolvedEmulator?.profile?.name ?: "Auto", null)
+                    )
+                )
+
+                FramelessHairlineDivider(alpha = 0.08f)
+
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (!targetGame.synopsis.isNullOrBlank()) {
+                        Text(
+                            text = targetGame.synopsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InfinityColors.TextSecondary
+                        )
+                    }
+                }
+
+                if (!isControllerMode) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val coverModel = artworkModel(targetGame.coverArtPath ?: targetGame.screenshotPath)
-                        if (coverModel != null) {
-                            AsyncImage(
-                                model = coverModel,
-                                contentDescription = targetGame.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .height(104.dp)
-                                    .aspectRatio(0.70f)
-                                    .clip(RoundedCornerShape(8.dp))
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = selectedPlatform?.displayName ?: targetGame.platformId.uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = InfinityColors.TextSecondary,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = targetGame.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = listOfNotNull(
-                                    targetGame.region,
-                                    targetGame.releaseDate?.take(4),
-                                    formatPlaytime(targetGame.playtimeSeconds),
-                                    resolvedEmulator?.profile?.name
-                                ).joinToString(" • "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        if (!targetGame.synopsis.isNullOrBlank()) {
-                            Text(
-                                text = targetGame.synopsis,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = InfinityColors.TextSecondary
-                            )
-                        }
-                    }
-
-                    if (!isControllerMode) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        ConsoleOsActionButton(
+                            label = if (targetGame.isFavorite) "Favorited" else "Favorite",
+                            leadingIcon = if (targetGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            accent = if (targetGame.isFavorite) InfinityColors.Danger else accent,
+                            primary = targetGame.isFavorite,
+                            compact = true,
+                            onClick = { onToggleFavorite(targetGame.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (!isChildMode) {
                             ConsoleOsActionButton(
-                                label = if (targetGame.isFavorite) "Favorited" else "Favorite",
-                                leadingIcon = if (targetGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                accent = if (targetGame.isFavorite) InfinityColors.Danger else accent,
-                                primary = targetGame.isFavorite,
-                                onClick = { onToggleFavorite(targetGame.id) },
+                                label = "Details",
+                                leadingIcon = Icons.Rounded.Info,
+                                accent = accent,
+                                primary = false,
+                                compact = true,
+                                onClick = { onOpenDetails(targetGame.id) },
                                 modifier = Modifier.weight(1f)
                             )
-                            if (!isChildMode) {
-                                ConsoleOsActionButton(
-                                    label = "Details",
-                                    leadingIcon = Icons.Rounded.Info,
-                                    accent = accent,
-                                    primary = false,
-                                    onClick = { onOpenDetails(targetGame.id) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
                         }
                     }
                 }
@@ -1483,47 +1428,23 @@ private fun SingleScreenEmptyGamesState(
     accent: Color,
     onOpenSettings: () -> Unit
 ) {
+    val secondaryAccent = LocalSecondaryAccentColor.current
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(14.dp),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Color(0xFF11151C),
-            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-            modifier = Modifier.width(420.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SportsEsports,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.size(38.dp)
-                )
-                Text(
-                    text = if (allGamesCount == 0) EMPTY_GAMES_MESSAGE else "No matching games",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InfinityColors.TextPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = if (allGamesCount == 0) {
-                        "Select your ROM folder in Settings or press Select for options."
-                    } else {
-                        "Clear your search or active filter to see more games."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InfinityColors.TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                if (allGamesCount == 0 && !isControllerMode) {
+        FramelessIllustratedEmptyState(
+            drawableRes = R.drawable.img_studio_downloads_data_bay,
+            title = if (allGamesCount == 0) EMPTY_GAMES_MESSAGE else "No matching games",
+            subtitle = if (allGamesCount == 0) {
+                "Select your ROM folder in Settings or press Select for options."
+            } else {
+                "Clear your search or active filter to see more games."
+            },
+            accent = accent,
+            secondaryAccent = secondaryAccent,
+            actionContent = if (allGamesCount == 0 && !isControllerMode) {
+                {
                     ConsoleOsActionButton(
                         label = "Open Settings",
                         leadingIcon = Icons.Rounded.FolderOpen,
@@ -1532,7 +1453,7 @@ private fun SingleScreenEmptyGamesState(
                         onClick = onOpenSettings
                     )
                 }
-            }
-        }
+            } else null
+        )
     }
 }

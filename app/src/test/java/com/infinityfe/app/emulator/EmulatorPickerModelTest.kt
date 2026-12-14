@@ -414,7 +414,7 @@ class EmulatorPickerModelTest {
         )
 
         val installedApps = listOf(
-            fakeApp("com.infinityfe.app", "Infinity-FE"),
+            fakeApp("com.infinityfe.app", "Infinity Launcher"),
             fakeApp("io.github.azahar_emu.azahar", "Azahar"),
             fakeApp("org.dolphinemu.dolphinemu", "Dolphin Emulator"),
             fakeApp("com.google.android.youtube", "YouTube"),
@@ -422,7 +422,7 @@ class EmulatorPickerModelTest {
             fakeApp("com.swordfish.lemuroid", "Lemuroid")
         )
 
-        // Strict capable-only filter for 3DS ("n3ds"): Azahar + Lemuroid (excludes Dolphin, YouTube, Discord, Infinity-FE)
+        // Strict capable-only filter for 3DS ("n3ds"): Azahar + Lemuroid (excludes Dolphin, YouTube, Discord, Infinity Launcher)
         val filtered3ds = filterInstalledAppsForConsole(
             platformId = "n3ds",
             installedAndroidApps = installedApps,

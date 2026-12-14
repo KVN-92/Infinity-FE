@@ -299,26 +299,16 @@ internal fun InfinityViewModel.activatePageDrawerSelectionImpl(index: Int) {
         return
     }
     val sections = FrontendSection.entries
-    when {
-        index == -1 && state.continuePlayingGame != null -> {
-            val continueGame = state.continuePlayingGame
-            coordinator.closePageDrawer()
-            launchGame(continueGame)
-        }
-        index in sections.indices -> selectSection(sections[index])
-        index == com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX -> {
-            coordinator.closePageDrawer()
-            openThorShortcutMap()
-        }
-        else -> {
-            coordinator.closePageDrawer()
-            val isDual = state.isDualSimulatedOrActive
-            openAppDrawer(
-                controllerFocused = !isDual,
-                assignDockSlot = null,
-                showOnPrimaryTop = !isDual
-            )
-        }
+    if (index in sections.indices) {
+        selectSection(sections[index])
+    } else {
+        coordinator.closePageDrawer()
+        val isDual = state.isDualSimulatedOrActive
+        openAppDrawer(
+            controllerFocused = !isDual,
+            assignDockSlot = null,
+            showOnPrimaryTop = !isDual
+        )
     }
 }
 

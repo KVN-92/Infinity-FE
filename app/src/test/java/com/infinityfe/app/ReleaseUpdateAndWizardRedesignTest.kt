@@ -215,17 +215,17 @@ class ReleaseUpdateAndWizardRedesignTest {
 
         val primaryOnly = resolveEsdeFolderTargets(
             target = EsdeFolderTarget.PRIMARY,
-            primaryPath = "/storage/emulated/0/Infinity FE/Games",
+            primaryPath = "/storage/emulated/0/Infinity Launcher/Games",
             primaryTreeUri = null,
             secondaryPath = "/storage/SDCARD/ROMs",
             secondaryTreeUri = null
         )
         assertEquals(1, primaryOnly.size)
-        assertEquals("/storage/emulated/0/Infinity FE/Games", primaryOnly[0].first)
+        assertEquals("/storage/emulated/0/Infinity Launcher/Games", primaryOnly[0].first)
 
         val secondaryOnly = resolveEsdeFolderTargets(
             target = EsdeFolderTarget.SECONDARY,
-            primaryPath = "/storage/emulated/0/Infinity FE/Games",
+            primaryPath = "/storage/emulated/0/Infinity Launcher/Games",
             primaryTreeUri = null,
             secondaryPath = "/storage/SDCARD/ROMs",
             secondaryTreeUri = null
@@ -235,7 +235,7 @@ class ReleaseUpdateAndWizardRedesignTest {
 
         val bothTargets = resolveEsdeFolderTargets(
             target = EsdeFolderTarget.BOTH,
-            primaryPath = "/storage/emulated/0/Infinity FE/Games",
+            primaryPath = "/storage/emulated/0/Infinity Launcher/Games",
             primaryTreeUri = null,
             secondaryPath = "/storage/SDCARD/ROMs",
             secondaryTreeUri = null

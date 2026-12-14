@@ -383,8 +383,6 @@ data class DualScreenUiState(
     val downloadCompletionToastMessage: String? = null,
     val pinModalRequest: ParentalPinModalRequest? = null,
     val isAmoledBlackoutActive: Boolean = false,
-    val isManualCompanionBlackoutActive: Boolean = false,
-    val isCompanionBlackout: Boolean = false,
     val secondaryActivityAlive: Boolean = false,
     val secondaryActivityResumed: Boolean = false,
     val secondarySuppressedForSession: Boolean = false,

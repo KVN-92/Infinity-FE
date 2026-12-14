@@ -465,8 +465,7 @@ private fun InfinityViewModel.resumeSuspendedGameSession(
                 emulatorName = suspended.emulatorName,
                 emulatorUsesDualScreen = suspended.emulatorUsesDualScreen,
                 companionEnabled = state.settings.companionEnabled,
-                autoYieldDualScreenEmulators = state.settings.autoYieldDualScreenEmulators,
-                initialBlackout = false
+                autoYieldDualScreenEmulators = state.settings.autoYieldDualScreenEmulators
             )
             return
         }
@@ -678,7 +677,6 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
                 emulatorUsesDualScreen = effectiveDualYield,
                 companionEnabled = state.settings.companionEnabled,
                 autoYieldDualScreenEmulators = effectiveAutoYield,
-                initialBlackout = false,
                 childProfileIndex = activeChildIdx
             )
         }
@@ -795,7 +793,6 @@ internal fun InfinityViewModel.launchAndroidAppImpl(packageName: String, onBotto
                     emulatorUsesDualScreen = false,
                     companionEnabled = state.settings.companionEnabled,
                     autoYieldDualScreenEmulators = false,
-                    initialBlackout = false,
                     childProfileIndex = activeChildIdx,
                     androidPackageName = packageName
                 )

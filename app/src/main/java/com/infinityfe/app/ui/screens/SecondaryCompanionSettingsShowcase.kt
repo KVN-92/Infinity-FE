@@ -6,10 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,7 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,10 +44,13 @@ import com.infinityfe.app.display.DualScreenUiState
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
-import com.infinityfe.app.ui.components.InfinityIconBadge
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.companionHingeBridgedBackdrop
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 sealed interface CompanionBackdropArt {
@@ -61,6 +65,11 @@ fun resolveCompanionSettingsBackdropArt(coord: DualScreenUiState): CompanionBack
     return CompanionBackdropArt.CategoryArt(coord.selectedSettingsCategory ?: coord.focusedSettingsCategory)
 }
 
+/**
+ * Clean borderless manual page for Display 1 (3.92" Companion) while navigating the 7-tab
+ * Settings screen on Display 0, featuring seamless cross-hinge category glow, a subtle corner
+ * icon watermark, large editorial typography, and a glowing live-value pill.
+ */
 @Composable
 fun SettingsTopShowcasePane(
     uiState: InfinityUiState,
@@ -72,6 +81,9 @@ fun SettingsTopShowcasePane(
     val meta = coord.focusedSettingsItemMeta
     val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
     val isEditingText = coord.activeTextEditId != null && meta?.fieldId == coord.activeTextEditId
+    val categoryAccent = settingsCategoryAccentColor(focusedCategory)
+    val guideAccent = if (isEditingText) InfinityColors.Success else categoryAccent
+
     val backdropArt = remember(
         coord.selectedSettingsCategory,
         coord.selectedSettingsSubcategory,
@@ -84,10 +96,13 @@ fun SettingsTopShowcasePane(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(InfinityColors.ObsidianBase)
+            .companionHingeBridgedBackdrop(
+                accent = guideAccent,
+                secondaryAccent = InfinityColors.SteamSteel
+            )
             .focusProperties { canFocus = false }
     ) {
-        // Layer 1: Clean subtle monochrome SteamOS watermark icon backdrop
+        // Layer 1: Subtle borderless corner category icon watermark
         AnimatedContent(
             targetState = backdropArt,
             transitionSpec = { ConsoleMotion.crossfadeTransition() },
@@ -101,290 +116,244 @@ fun SettingsTopShowcasePane(
                 is CompanionBackdropArt.CategoryArt -> settingsCategoryIcon(targetArt.category)
                 is CompanionBackdropArt.SubcategoryArt -> settingsSubcategoryIcon(targetArt.subcategory)
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                InfinityColors.SteamCoolBlue.copy(alpha = 0.10f),
-                                InfinityColors.ObsidianBase
-                            )
-                        )
-                    )
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 Icon(
                     imageVector = watermarkIcon,
                     contentDescription = null,
-                    tint = InfinityColors.TextPrimary,
+                    tint = guideAccent,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 18.dp, bottom = 12.dp)
-                        .size(168.dp)
-                        .alpha(0.045f)
+                        .padding(end = 16.dp, bottom = 10.dp)
+                        .size(164.dp)
+                        .alpha(0.055f)
                 )
             }
         }
 
-        // Layer 2: Full-Height Editorial Settings Guide with clean SteamOS typography and standard Material icons
+        // Layer 2: Clean Borderless Editorial Manual Page with Glowing Live-Value Pill
+        val emulatorTarget = coord.emulatorPickerTarget
+        val targetStateKey = Triple(
+            emulatorTarget != null,
+            coord.focusedEmulatorPickerTitle ?: "",
+            Triple(focusedCategory, activeSubpage, meta?.key ?: "")
+        )
+        val guideIcon = when {
+            emulatorTarget != null -> Icons.Rounded.SportsEsports
+            activeSubpage != null -> settingsSubcategoryIcon(activeSubpage)
+            else -> settingsCategoryIcon(focusedCategory)
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 6.dp, vertical = 4.dp)
+                .testTag("companion_settings_plain_english_guide")
         ) {
-            val emulatorTarget = coord.emulatorPickerTarget
-            val targetStateKey = Triple(
-                emulatorTarget != null,
-                coord.focusedEmulatorPickerTitle ?: "",
-                Triple(focusedCategory, activeSubpage, meta?.key ?: "")
-            )
-            val guideAccent = if (isEditingText) InfinityColors.Success else InfinityColors.SteamCoolBlue
-            val guideSecondary = InfinityColors.SteamSteel
-            val guideIcon = when {
-                emulatorTarget != null -> Icons.Rounded.SportsEsports
-                activeSubpage != null -> settingsSubcategoryIcon(activeSubpage)
-                else -> settingsCategoryIcon(focusedCategory)
-            }
-            val guideShape = RoundedCornerShape(14.dp)
-
-            Surface(
-                shape = guideShape,
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(guideShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                InfinityColors.SmokedGlassTop,
-                                InfinityColors.SmokedGlassBottom
-                            )
-                        )
+            AnimatedContent(
+                targetState = targetStateKey,
+                transitionSpec = { ConsoleMotion.crossfadeTransition() },
+                modifier = Modifier.fillMaxSize(),
+                label = "companionSettingsInspector"
+            ) { (_, _, _) ->
+                val guide = if (emulatorTarget != null) {
+                    friendlyExplanationForEmulator(
+                        title = coord.focusedEmulatorPickerTitle ?: "Emulator Choice",
+                        subtitle = coord.focusedEmulatorPickerSubtitle ?: ""
                     )
-                    .testTag("companion_settings_plain_english_guide")
-            ) {
-                AnimatedContent(
-                    targetState = targetStateKey,
-                    transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                    modifier = Modifier.fillMaxSize(),
-                    label = "companionSettingsInspector"
-                ) { (_, _, _) ->
-                    val guide = if (emulatorTarget != null) {
-                        friendlyExplanationForEmulator(
-                            title = coord.focusedEmulatorPickerTitle ?: "Emulator Choice",
-                            subtitle = coord.focusedEmulatorPickerSubtitle ?: ""
-                        )
-                    } else {
-                        plainEnglishGuideFor(
-                            category = focusedCategory,
-                            subcategory = activeSubpage,
-                            focusedMeta = meta,
-                            isDetailFocused = coord.settingsDetailFocused,
-                            isEditingText = isEditingText,
-                            glyphs = glyphs
-                        )
+                } else {
+                    plainEnglishGuideFor(
+                        category = focusedCategory,
+                        subcategory = activeSubpage,
+                        focusedMeta = meta,
+                        isDetailFocused = coord.settingsDetailFocused,
+                        isEditingText = isEditingText,
+                        glyphs = glyphs
+                    )
+                }
+                val breadcrumb = if (emulatorTarget != null) {
+                    "CHOOSE EMULATOR"
+                } else {
+                    buildString {
+                        append(focusedCategory.label.uppercase())
+                        if (activeSubpage != null && activeSubpage.label != focusedCategory.label) {
+                            append("  ›  ${activeSubpage.label.uppercase()}")
+                        }
                     }
-                    val breadcrumb = if (emulatorTarget != null) {
-                        "Choose Emulator"
-                    } else {
-                        buildString {
-                            append(focusedCategory.label)
-                            if (activeSubpage != null && activeSubpage.label != focusedCategory.label) {
-                                append("  ›  ${activeSubpage.label}")
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    // Header zone with bare colored category icon, headline, and glowing live-value pill
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = guideIcon,
+                            contentDescription = null,
+                            tint = guideAccent,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = breadcrumb,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = InfinityMonoFont,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.9.sp
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = guideAccent.copy(alpha = 0.90f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = guide.headline.ifBlank { focusedCategory.label },
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 21.sp,
+                                    lineHeight = 25.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        val livePillText = when {
+                            emulatorTarget != null -> "Emulator"
+                            isEditingText -> "Typing…"
+                            coord.settingsDetailFocused && meta != null && meta.currentValue.isNotBlank() -> meta.currentValue
+                            coord.settingsDetailFocused && meta != null -> when {
+                                meta.opensSubpage -> "Subpage"
+                                meta.kind == SettingsControlKind.TEXT_FIELD -> "Input"
+                                meta.kind == SettingsControlKind.STEPPER -> "Option"
+                                meta.kind == SettingsControlKind.TOGGLE -> "Toggle"
+                                meta.kind == SettingsControlKind.ACTION -> "Action"
+                                else -> null
+                            }
+                            else -> null
+                        }
+                        if (!livePillText.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = guideAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    brush = Brush.horizontalGradient(
+                                        listOf(
+                                            guideAccent.copy(alpha = 0.78f),
+                                            guideAccent.copy(alpha = 0.36f)
+                                        )
+                                    )
+                                ),
+                                modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                            ) {
+                                Text(
+                                    text = livePillText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = InfinityMonoFont,
+                                        fontSize = 11.5.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                )
                             }
                         }
                     }
 
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            guideAccent,
-                                            guideSecondary.copy(alpha = 0.45f)
-                                        )
-                                    )
-                                )
+                    FramelessHairlineDivider(accent = guideAccent, alpha = 0.10f)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = guide.explanation,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 16.sp,
+                                lineHeight = 23.sp
+                            ),
+                            color = InfinityColors.TextPrimary.copy(alpha = 0.95f)
                         )
 
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
+                        val whyHelps = guide.whyItHelps
+                        if (!whyHelps.isNullOrBlank()) {
+                            FramelessHairlineDivider(alpha = 0.07f)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(2.5.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(guideAccent)
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = guideAccent,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(16.dp)
+                                )
+                                Text(
+                                    text = "Why it helps: $whyHelps",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp
+                                    ),
+                                    color = InfinityColors.TextSecondary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        val tipLine = guide.tip
+                        if (!tipLine.isNullOrBlank()) {
+                            FramelessHairlineDivider(alpha = 0.07f)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
-                                InfinityIconBadge(
-                                    icon = guideIcon,
-                                    accent = InfinityColors.TextPrimary,
-                                    isFocused = false,
-                                    size = 42.dp,
-                                    iconSize = 22.dp
+                                Icon(
+                                    imageVector = Icons.Rounded.Lightbulb,
+                                    contentDescription = null,
+                                    tint = guideAccent,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp)
+                                        .size(16.dp)
                                 )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = breadcrumb,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = InfinityColors.TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = guide.headline.ifBlank { focusedCategory.label },
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontSize = 21.sp,
-                                            lineHeight = 25.sp
-                                        ),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = InfinityColors.TextPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (emulatorTarget != null) {
-                                    CompanionBadge(text = "Emulator", color = guideSecondary, filled = false)
-                                } else if (coord.settingsDetailFocused && meta != null) {
-                                    val badgeLabel = when {
-                                        isEditingText -> "Typing"
-                                        meta.opensSubpage -> "Page"
-                                        meta.kind == SettingsControlKind.TEXT_FIELD -> "Text"
-                                        meta.kind == SettingsControlKind.STEPPER -> "Option"
-                                        meta.kind == SettingsControlKind.TOGGLE -> "Toggle"
-                                        meta.kind == SettingsControlKind.ACTION -> "Action"
-                                        else -> "Info"
-                                    }
-                                    CompanionBadge(
-                                        text = badgeLabel,
-                                        color = if (isEditingText) InfinityColors.Success else guideSecondary,
-                                        filled = isEditingText
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = guide.explanation,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 17.sp,
-                                    lineHeight = 24.sp
-                                ),
-                                color = InfinityColors.TextPrimary.copy(alpha = 0.96f)
-                            )
-
-                            val whyHelps = guide.whyItHelps
-                            if (!whyHelps.isNullOrBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(11.dp),
-                                    color = InfinityColors.ObsidianElevated,
-                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.Top,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = guideAccent,
-                                            modifier = Modifier
-                                                .padding(top = 3.dp)
-                                                .size(17.dp)
-                                        )
-                                        Text(
-                                            text = "Why it helps: $whyHelps",
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = 14.5.sp,
-                                                lineHeight = 20.5.sp
-                                            ),
-                                            color = InfinityColors.TextPrimary.copy(alpha = 0.93f)
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (coord.settingsDetailFocused && meta != null && meta.currentValue.isNotBlank()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = "Current Setting:",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = InfinityColors.TextSecondary
-                                    )
-                                    CompanionBadge(
-                                        text = meta.currentValue,
-                                        color = guideAccent,
-                                        filled = true
-                                    )
-                                }
-                            }
-
-                            val tipLine = guide.tip
-                            if (!tipLine.isNullOrBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(11.dp),
-                                    color = InfinityColors.ObsidianBase.copy(alpha = 0.84f),
-                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.Top,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = InfinityColors.ObsidianElevated,
-                                            modifier = Modifier.padding(top = 1.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Lightbulb,
-                                                    contentDescription = null,
-                                                    tint = guideAccent,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                                Text(
-                                                    text = "Tip",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = InfinityColors.TextPrimary
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = tipLine,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = 14.sp,
-                                                lineHeight = 19.5.sp
-                                            ),
-                                            color = InfinityColors.TextSecondary,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = tipLine,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 19.5.sp
+                                    ),
+                                    color = InfinityColors.TextMuted,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }

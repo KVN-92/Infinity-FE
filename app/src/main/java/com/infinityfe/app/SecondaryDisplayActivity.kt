@@ -444,19 +444,19 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 }
             },
             onExportBackup = {
-                launchExternalActivityResult(exportBackupLauncher, "infinity-fe-backup.json")
+                launchExternalActivityResult(exportBackupLauncher, "infinity-launcher-backup.json")
             },
             onImportBackup = {
                 launchExternalActivityResult(importBackupLauncher, arrayOf("application/json", "text/plain", "*/*"))
             },
             onExportDiagnosticsLog = {
-                launchExternalActivityResult(exportDiagnosticsLauncher, "infinity-fe-diagnostics.txt")
+                launchExternalActivityResult(exportDiagnosticsLauncher, "infinity-launcher-diagnostics.txt")
             },
             onPickCustomMusicFolder = {
                 launchExternalActivityResult(pickCustomMusicFolderLauncher, null)
             },
             onExportSaveVaultZip = {
-                launchExternalActivityResult(exportSaveVaultLauncher, "infinity-fe-saves-vault.zip")
+                launchExternalActivityResult(exportSaveVaultLauncher, "infinity-launcher-saves-vault.zip")
             },
             onRestoreSaveVaultZip = {
                 launchExternalActivityResult(restoreSaveVaultLauncher, arrayOf("application/zip", "application/octet-stream", "*/*"))

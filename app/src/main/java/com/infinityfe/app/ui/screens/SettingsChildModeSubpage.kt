@@ -119,78 +119,40 @@ internal fun ChildProfileHeaderTabStrip(
         }
     }
 
-    Row(
-        modifier = modifier
-            .horizontalScroll(rememberScrollState())
-            .testTag("child_profile_tabs_strip"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        ShoulderBumperStepCap(
-            isLeft = true,
-            canStep = selectedTab > 0,
-            accent = profileAccent,
-            onStep = {
-                actions.onTouchInput()
-                stepTabClamped(-1)
-            },
-            testTag = "child_profile_tab_lb"
-        )
-        profiles.forEachIndexed { idx, child ->
-            val isSelected = idx == selectedTab
-            val tabAccent = DynamicPaletteExtractor.parseColorSafe(
-                child.accentHex,
-                Color(0xFF38BDF8)
+    val tabItems = remember(profiles) {
+        profiles.mapIndexed { idx, child ->
+            com.infinityfe.app.ui.components.FramelessTabItem(
+                id = idx,
+                label = child.name,
+                icon = childProfileIconVector(child.resolvedIcon),
+                testTag = "child_profile_tab_$idx"
             )
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (isSelected) tabAccent.copy(alpha = 0.24f)
-                        else InfinityColors.SurfaceElevated.copy(alpha = 0.65f)
-                    )
-                    .border(
-                        width = if (isSelected) 1.6.dp else 1.dp,
-                        color = if (isSelected) tabAccent else InfinityColors.BorderSubtle,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .clickable {
-                        actions.onTouchInput()
-                        actions.onSelectChildSettingsTab(idx)
-                    }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                    .testTag("child_profile_tab_$idx"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = childProfileIconVector(child.resolvedIcon),
-                    contentDescription = null,
-                    tint = if (isSelected) tabAccent else InfinityColors.TextSecondary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = child.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 92.dp)
-                )
-            }
         }
-        ShoulderBumperStepCap(
-            isLeft = false,
-            canStep = selectedTab < profiles.lastIndex,
-            accent = profileAccent,
-            onStep = {
-                actions.onTouchInput()
-                stepTabClamped(1)
-            },
-            testTag = "child_profile_tab_rb"
-        )
     }
+
+    com.infinityfe.app.ui.components.FramelessUnderlineTabBar(
+        tabs = tabItems,
+        selectedId = selectedTab,
+        onSelect = { idx ->
+            actions.onTouchInput()
+            actions.onSelectChildSettingsTab(idx)
+        },
+        accent = profileAccent,
+        secondaryAccent = profileAccent,
+        showShoulderBumpers = true,
+        onStepPrevious = {
+            actions.onTouchInput()
+            stepTabClamped(-1)
+        },
+        onStepNext = {
+            actions.onTouchInput()
+            stepTabClamped(1)
+        },
+        lbTestTag = "child_profile_tab_lb",
+        rbTestTag = "child_profile_tab_rb",
+        compact = true,
+        modifier = modifier.testTag("child_profile_tabs_strip")
+    )
 }
 
 @Composable

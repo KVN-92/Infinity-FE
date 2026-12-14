@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Infinity-FE</string>
-    <string name="secondary_display_title">Infinity-FE Companion</string>
-    <string name="crash_recovery_title">Infinity-FE Crash Recovery</string>
+    <string name="app_name">Infinity Launcher</string>
+    <string name="secondary_display_title">Infinity Launcher Companion</string>
+    <string name="crash_recovery_title">Infinity Launcher Crash Recovery</string>
     <string name="crash_recovery_badge">CRASH RECOVERY</string>
-    <string name="crash_recovery_heading">Infinity-FE hit an unexpected error</string>
+    <string name="crash_recovery_heading">Infinity Launcher hit an unexpected error</string>
     <string name="crash_recovery_subheading">Your library database, favorites, collections, and playtime remain safe. Review diagnostics below, clear temporary cache, or relaunch.</string>
     <string name="crash_recovery_show_trace">Show Redacted Stack Trace</string>
     <string name="crash_recovery_hide_trace">Hide Stack Trace</string>

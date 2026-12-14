@@ -19,8 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -605,22 +606,12 @@ fun HolographicRommCoverflowStage(
                                     modifier = Modifier.carouselStageBlur(stageBlurDp)
                                 )
                             }
-                            if (localMatch != null && isCentered) {
-                                Box(
+                            if (localMatch != null) {
+                                RommInstalledMintPip(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF080A0E).copy(alpha = 0.80f))
-                                        .padding(3.5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = "Installed on device",
-                                        tint = InfinityColors.EnabledGreen,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -928,22 +919,13 @@ fun HolographicRommPosterGrid(
                                 compact = true
                             )
                         }
-                        if (localMatch != null && selected) {
-                            Box(
+                        if (localMatch != null) {
+                            RommInstalledMintPip(
+                                compact = true,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(5.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF080A0E).copy(alpha = 0.80f))
-                                    .padding(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "Installed on device",
-                                    tint = InfinityColors.EnabledGreen,
-                                    modifier = Modifier.size(10.5.dp)
-                                )
-                            }
+                            )
                         }
                         if (dl != null) {
                             Box(
@@ -1004,5 +986,33 @@ fun HolographicRommPosterGrid(
                     .size(16.dp)
             )
         }
+    }
+}
+
+/**
+ * Minimalist Cyber Mint (`#10B981`) top-corner check pip marking RomM cloud covers already on device.
+ */
+@Composable
+fun RommInstalledMintPip(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val mint = InfinityColors.DownloadsSecondary
+    val pipSize = if (compact) 15.dp else 17.dp
+    val iconSize = if (compact) 9.5.dp else 10.5.dp
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(pipSize)
+            .clip(CircleShape)
+            .background(Color(0xFF080A0E).copy(alpha = 0.86f))
+            .border(0.9.dp, mint.copy(alpha = 0.72f), CircleShape)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = "Installed on device",
+            tint = mint,
+            modifier = Modifier.size(iconSize)
+        )
     }
 }

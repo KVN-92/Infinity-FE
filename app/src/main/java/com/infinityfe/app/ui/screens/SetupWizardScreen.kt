@@ -1032,7 +1032,7 @@ private fun WizardWelcomeStep(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Welcome to Infinity",
+                    text = "Welcome to Infinity Launcher",
                     style = if (compact) {
                         MaterialTheme.typography.headlineSmall.copy(
                             fontSize = 22.sp,
@@ -1442,7 +1442,7 @@ private fun DefaultHomeLauncherOptionCard(
                     )
                 }
                 Text(
-                    text = "Set Infinity FE as your launcher so Home always returns cleanly and Dual-Screen & quick-resume features stay reliable.",
+                    text = "Set Infinity Launcher as your launcher so Home always returns cleanly and Dual-Screen & quick-resume features stay reliable.",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = if (compact) 9.5.sp else 10.sp,
                         lineHeight = if (compact) 12.sp else 13.sp
@@ -1557,9 +1557,9 @@ private fun WizardPermissionsStep(
             )
             Text(
                 text = if (allFilesGranted) {
-                    "Folders ready at /storage/emulated/0/Infinity FE"
+                    "Folders ready at /storage/emulated/0/Infinity Launcher"
                 } else {
-                    "Allow Full Folder Access so Infinity FE can read and create your game folders"
+                    "Allow Full Folder Access so Infinity Launcher can read and create your game folders"
                 },
                 style = MaterialTheme.typography.labelSmall.copy(lineHeight = 13.sp),
                 color = if (allFilesGranted) InfinityColors.Success else InfinityColors.Danger,

@@ -46,7 +46,7 @@ internal fun SetupWizardResetMenu(
 ) {
     ConsoleSettingsSectionHeader(
         title = "Startup Setup Guide",
-        subtitle = "Re-run the 8-step setup guide or restore the starting Infinity FE folders"
+        subtitle = "Re-run the 8-step setup guide or restore the starting Infinity Launcher folders"
     )
     val confirmWizardReset = {
         onRequestConfirm(
@@ -64,7 +64,7 @@ internal fun SetupWizardResetMenu(
         meta = FocusedSettingsItemMeta(
             key = "disp_reset_wizard",
             title = "Reset & Re-run Setup Guide",
-            description = "Resets Setup Guide choices back to the starting defaults (/storage/emulated/0/Infinity FE) and opens Step 1.",
+            description = "Resets Setup Guide choices back to the starting defaults (/storage/emulated/0/Infinity Launcher) and opens Step 1.",
             currentValue = "8-Step Guide",
             kind = SettingsControlKind.ACTION,
             confirmLabel = "Re-run"
@@ -72,7 +72,7 @@ internal fun SetupWizardResetMenu(
     ) { confirmWizardReset() }
     ConsoleActionRow(
         title = "Reset & Re-run Setup Guide",
-        subtitle = "Restore default folders (/storage/emulated/0/Infinity FE) and start Step 1",
+        subtitle = "Restore default folders (/storage/emulated/0/Infinity Launcher) and start Step 1",
         valueBadge = "Steps 1–8",
         icon = Icons.Rounded.RestartAlt,
         isFocused = fResetWizard,
@@ -120,7 +120,7 @@ internal fun AboutOverviewSummaryCard(
                     height = 28.dp,
                     accent = Color.White,
                     showAmbientHalo = false,
-                    contentDescriptionText = "Infinity FE Mark"
+                    contentDescriptionText = "Infinity Launcher Mark"
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -131,7 +131,7 @@ internal fun AboutOverviewSummaryCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Infinity FE",
+                            text = "Infinity Launcher",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary

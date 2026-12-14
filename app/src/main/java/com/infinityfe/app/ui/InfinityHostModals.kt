@@ -134,7 +134,6 @@ fun GameDetailHostModal(
             prompts = contextButtonPromptsFor(uiState, inDetailModal = true),
             onTouchInput = viewModel::onTouchInput,
             onDismiss = viewModel::closeDetails,
-            onLaunch = { viewModel.launchGame(detailGame) },
             onToggleFavorite = { viewModel.toggleFavorite(detailGame.id) },
             onToggleHidden = { viewModel.toggleHidden(detailGame.id) },
             onUpdateNotes = { notes -> viewModel.updateNotes(detailGame.id, notes) },

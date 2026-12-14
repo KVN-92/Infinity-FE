@@ -252,7 +252,7 @@ fun friendlyExplanationForSettingKey(key: String): String? = when {
     key == "sys_save_vault_add_folder" ->
         "Adds an extra custom save directory via Android's folder picker on top of the auto-detected emulator save paths."
     key == "sys_home_settings" ->
-        "Opens Android's Default Home App chooser so pressing the physical Home button returns straight to Infinity FE."
+        "Opens Android's Default Home App chooser so pressing the physical Home button returns straight to Infinity Launcher."
     key.startsWith("emu_console_") ->
         "Press Confirm to pick the default game player for this console, or press X to set a Custom ROM Folder or reset."
     else -> null

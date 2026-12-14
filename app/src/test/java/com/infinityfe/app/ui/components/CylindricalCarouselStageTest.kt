@@ -12,13 +12,10 @@ class CylindricalCarouselStageTest {
     fun heroSpotlightScaleRatioDimming3DSpineAndPerspectiveRotationMatch7CardStage() {
         val stageWidthPx = 1920f
         val heroSlotWidthPx = stageWidthPx * 0.324f
-        val maxSpinePx = 18f
-
         fun proj(offset: Float) = evaluateCylindricalSlotProjection(
             signedOffset = offset,
             stageWidthPx = stageWidthPx,
-            heroSlotWidthPx = heroSlotWidthPx,
-            maxSpinePx = maxSpinePx
+            heroSlotWidthPx = heroSlotWidthPx
         )
 
         val pNeg3 = proj(-3f)

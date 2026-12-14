@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,33 +25,37 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +70,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,19 +88,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
-import com.infinityfe.app.display.CompanionHardwareTelemetry
-import com.infinityfe.app.display.CompanionTelemetryMask
-import com.infinityfe.app.display.DeviceTelemetryMonitor
 import com.infinityfe.app.display.FrontendSection
-import com.infinityfe.app.display.LocalDeviceTelemetryMonitor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
@@ -104,12 +102,11 @@ import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 
 /**
- * Total items in the left slide-out page drawer:
- * indices 0..4 = FrontendSection.entries, index 5 = All Apps, index 6 = Controller Map.
+ * Pure 1D vertical items in the minimalist full-height Left Slide-Out Page Drawer:
+ * indices 0..4 = FrontendSection.entries, index 5 = All Apps.
  */
 const val LEFT_DRAWER_ALL_APPS_INDEX: Int = 5
-const val LEFT_DRAWER_SHORTCUT_MAP_INDEX: Int = 6
-const val LEFT_DRAWER_TOTAL_ITEMS: Int = 7
+const val LEFT_DRAWER_TOTAL_ITEMS: Int = 6
 
 fun pageDrawerSectionForIndex(index: Int): FrontendSection? =
     FrontendSection.entries.getOrNull(index)
@@ -120,14 +117,6 @@ fun pageDrawerIconFor(section: FrontendSection): ImageVector = when (section) {
     FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
     FrontendSection.DOWNLOADS -> Icons.Rounded.Downloading
     FrontendSection.SETTINGS -> Icons.Rounded.Settings
-}
-
-fun pageDrawerSubtitleFor(section: FrontendSection): String = when (section) {
-    FrontendSection.LOCAL_LIBRARY -> "Consoles, ROMs & collections"
-    FrontendSection.ROMM_SERVER -> "Browse & download from server"
-    FrontendSection.RETRO_ACHIEVEMENTS -> "Achievements & mastery"
-    FrontendSection.DOWNLOADS -> "Active transfers & artwork queue"
-    FrontendSection.SETTINGS -> "Display, emulators & controls"
 }
 
 /**
@@ -237,11 +226,39 @@ fun LivingFullBleedArtworkBackdrop(
                                         radius = maxDim * 0.82f
                                     )
                                 )
+                                // Cross-hinge downward glow pool at bottom edge pouring into Display 1
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accent.copy(alpha = 0.22f),
+                                            secondaryAccent.copy(alpha = 0.10f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.50f, size.height * 1.03f),
+                                        radius = (size.width * 0.64f).coerceAtLeast(1f)
+                                    )
+                                )
                             }
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.fillMaxSize())
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        accent.copy(alpha = 0.18f),
+                                        secondaryAccent.copy(alpha = 0.08f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(size.width * 0.50f, size.height * 1.03f),
+                                    radius = (size.width * 0.62f).coerceAtLeast(1f)
+                                )
+                            )
+                        }
+                )
             }
         }
     }
@@ -292,83 +309,6 @@ fun FloatingCornerCircleIconButton(
                 tint = if (active) accent else Color.White.copy(alpha = 0.92f),
                 modifier = Modifier.size(iconSize)
             )
-        }
-    }
-}
-
-/**
- * Sleek smoked-glass pill holding console/folder name + subtle game count badge (e.g. `PS2 · 42`).
- */
-@Composable
-fun FloatingConsoleTitlePill(
-    title: String,
-    subtitle: String? = null,
-    accent: Color = LocalAccentColor.current,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    testTag: String? = null
-) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = Color.Transparent,
-        border = BorderStroke(
-            width = 0.8.dp,
-            brush = Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
-        ),
-        modifier = modifier
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .height(32.dp)
-            .clip(RoundedCornerShape(999.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(InfinityColors.GlassSurfaceTop, InfinityColors.GlassSurfaceBottom)
-                )
-            )
-            .then(
-                if (onClick != null) {
-                    Modifier
-                        .focusProperties { canFocus = false }
-                        .clickable {
-                            InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
-                            onClick()
-                        }
-                } else Modifier
-            )
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            modifier = Modifier.padding(horizontal = 12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(accent)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = InfinityColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 180.dp)
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFeatureSettings = "tnum",
-                        fontSize = 11.sp
-                    ),
-                    fontFamily = InfinityMonoFont,
-                    fontWeight = FontWeight.Medium,
-                    color = InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
         }
     }
 }
@@ -433,12 +373,13 @@ fun Modifier.drawerBackdropBlur(active: Boolean): Modifier {
 }
 
 /**
- * Full-height edge-anchored deep smoked-glass Left Slide-Out Page Drawer (~1/3 screen width).
- * - Top crest: minimal ∞ symbol + `INFINITY FE`
- * - Middle: 5 core pages (`Local Library`, `RomM Server`, `RetroAchievements`, `Downloads`, `Settings`)
- *   with soft glowing glass pill + thin left accent bar on the highlighted/active page
- * - Single-Screen live telemetry strip above divider (polled strictly while drawer is open)
- * - Bottom: hairline divider + `All Apps` entry
+ * Minimalist full-height flush Left Slide-Out Page Drawer (~27% width, 220dp–284dp):
+ * - Spans 100% top-to-bottom flush against the left display edge with zero top/left/bottom borders
+ *   and only a subtle 1dp vertical hairline along the right edge
+ * - Top header: glowing ∞ mark + `INFINITY LAUNCHER` title (no Options pill clutter)
+ * - Middle: 5 core pages with bare signature-colored icons, larger single-line titles,
+ *   plain unboxed monospace count numbers, and a soft borderless fill + slim left accent bar
+ * - Bottom: subtle hairline divider + full-width vertical `All Apps` row for pure 1D Up/Down navigation
  */
 @Composable
 fun LeftSlideOutPageDrawerOverlay(
@@ -446,20 +387,16 @@ fun LeftSlideOutPageDrawerOverlay(
     activeSection: FrontendSection,
     focusedIndex: Int,
     activeActivityCount: Int,
-    isDualScreenActive: Boolean,
     isControllerMode: Boolean,
     onSelectSection: (FrontendSection) -> Unit,
     onOpenAllApps: () -> Unit,
     onFocusIndex: (Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    pageBadgeCounts: Map<FrontendSection, String> = emptyMap(),
-    onOpenShortcutMap: () -> Unit = {},
-    onOpenPageActions: (() -> Unit)? = null,
-    continuePlayingGame: com.infinityfe.app.data.db.GameEntity? = null,
-    onActivateContinuePlaying: (() -> Unit)? = null
+    pageBadgeCounts: Map<FrontendSection, String> = emptyMap()
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
 
     AnimatedVisibility(
@@ -478,13 +415,13 @@ fun LeftSlideOutPageDrawerOverlay(
                 .fillMaxSize()
                 .testTag("left_page_drawer_overlay")
         ) {
-            val drawerWidth = (maxWidth * 0.34f).coerceIn(248.dp, 328.dp)
+            val drawerWidth = (maxWidth * 0.27f).coerceIn(220.dp, 284.dp)
 
             var scrimSwipeDrag by remember { mutableFloatStateOf(0f) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.64f))
+                    .background(Color.Black.copy(alpha = 0.62f))
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { scrimSwipeDrag = 0f },
@@ -511,45 +448,47 @@ fun LeftSlideOutPageDrawerOverlay(
             )
 
             var sheetSwipeDrag by remember { mutableFloatStateOf(0f) }
-            val bladeInset = if (metrics.isCompactHeight) 8.dp else 10.dp
-            val bladeShape = RoundedCornerShape(18.dp)
-            Surface(
-                shape = bladeShape,
-                color = Color.Transparent,
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            lerp(InfinityColors.HairlineTopRim, accent, 0.35f),
-                            InfinityColors.HairlineBottomRim
-                        )
-                    )
-                ),
+            Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = bladeInset, top = bladeInset, bottom = bladeInset)
                     .fillMaxHeight()
                     .width(drawerWidth)
                     .animateEnterExit(
                         enter = slideInHorizontally(
                             animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
-                            initialOffsetX = { -it - 24 }
+                            initialOffsetX = { -it }
                         ),
                         exit = slideOutHorizontally(
                             animationSpec = tween(150),
-                            targetOffsetX = { -it - 24 }
+                            targetOffsetX = { -it }
                         )
                     )
                     .testTag("left_page_drawer_sheet")
-                    .clip(bladeShape)
+                    .clip(RectangleShape)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                lerp(InfinityColors.DrawerSheetTop, accent, 0.06f),
+                                lerp(InfinityColors.DrawerSheetTop, accent, 0.04f),
                                 InfinityColors.DrawerSheetBottom
                             )
                         )
                     )
+                    .drawBehind {
+                        val strokePx = 1.dp.toPx()
+                        val edgeX = (size.width - strokePx * 0.5f).coerceAtLeast(0f)
+                        drawLine(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.16f),
+                                    Color.White.copy(alpha = 0.11f),
+                                    Color.White.copy(alpha = 0.07f)
+                                )
+                            ),
+                            start = Offset(edgeX, 0f),
+                            end = Offset(edgeX, size.height),
+                            strokeWidth = strokePx
+                        )
+                    }
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { sheetSwipeDrag = 0f },
@@ -572,92 +511,56 @@ fun LeftSlideOutPageDrawerOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Vertical + WindowInsetsSides.Start
+                            )
+                        )
                         .padding(
-                            horizontal = if (metrics.isCompactDisplay) 10.dp else 12.dp,
-                            vertical = if (metrics.isCompactHeight) 10.dp else 13.dp
+                            horizontal = if (metrics.isCompactDisplay) 10.dp else 14.dp,
+                            vertical = if (metrics.isCompactHeight) 12.dp else 18.dp
                         ),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 5.dp else 7.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 10.dp else 16.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                                 .testTag("left_drawer_brand_header")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                InfinityBrandMark(
-                                    width = 30.dp,
-                                    height = 15.dp,
-                                    accent = accent,
-                                    showAmbientHalo = true,
-                                    contentDescriptionText = "Infinity"
-                                )
-                                Text(
-                                    text = "INFINITY FE",
-                                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.1.sp),
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary
-                                )
-                            }
-                            if (onOpenPageActions != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = lerp(InfinityColors.GlassSurfaceTop, accent, 0.14f),
-                                    border = BorderStroke(0.85.dp, accent.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .focusProperties { canFocus = false }
-                                        .clickable {
-                                            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
-                                            onDismiss()
-                                            onOpenPageActions()
-                                        }
-                                        .testTag("left_drawer_page_actions_pill")
-                                ) {
-                                    Text(
-                                        text = "Options",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = accent,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
+                            InfinityBrandMark(
+                                width = 28.dp,
+                                height = 14.dp,
+                                accent = accent,
+                                showAmbientHalo = true,
+                                contentDescriptionText = "Infinity Launcher"
+                            )
+                            Text(
+                                text = "INFINITY LAUNCHER",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = InfinityDisplayFont,
+                                    fontSize = 12.2.sp,
+                                    letterSpacing = 0.85.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        HorizontalDivider(
-                            color = InfinityColors.HairlineBorder,
-                            thickness = 0.75.dp
-                        )
-
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 4.dp else 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 3.dp else 4.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState())
                         ) {
-                            if (continuePlayingGame != null && onActivateContinuePlaying != null) {
-                                LeftDrawerContinuePlayingCard(
-                                    game = continuePlayingGame,
-                                    isFocused = isControllerMode && focusedIndex == -1,
-                                    accent = accent,
-                                    compact = metrics.isCompactHeight,
-                                    onClick = {
-                                        onFocusIndex(-1)
-                                        onActivateContinuePlaying()
-                                    }
-                                )
-                            }
-
                             FrontendSection.entries.forEachIndexed { idx, section ->
                                 val isCurrentPage = section == activeSection
                                 val isRowFocused = isControllerMode && focusedIndex == idx
@@ -665,13 +568,16 @@ fun LeftSlideOutPageDrawerOverlay(
                                     ?: if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
                                         "$activeActivityCount"
                                     } else null
-                                LeftDrawerSteamPageCard(
-                                    section = section,
-                                    subtitle = pageDrawerSubtitleFor(section),
-                                    badgeText = dynamicBadge,
+                                val sectionPrimary = InfinityColors.sectionSignatureColor(section)
+                                val sectionSecondary = InfinityColors.sectionSecondaryColor(section)
+                                LeftDrawerMinimalNavRow(
+                                    icon = pageDrawerIconFor(section),
+                                    label = section.label,
+                                    countText = dynamicBadge,
+                                    rowAccent = sectionPrimary,
+                                    rowSecondary = sectionSecondary,
                                     isActivePage = isCurrentPage,
                                     isFocused = isRowFocused,
-                                    accent = accent,
                                     compact = metrics.isCompactHeight,
                                     onClick = {
                                         onFocusIndex(idx)
@@ -683,51 +589,30 @@ fun LeftSlideOutPageDrawerOverlay(
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!isDualScreenActive) {
-                            DrawerSingleScreenTelemetryStrip(
-                                accent = accent,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 6.dp else 8.dp)
+                    ) {
                         HorizontalDivider(
-                            color = InfinityColors.HairlineBorder,
-                            thickness = 0.75.dp
+                            color = Color.White.copy(alpha = 0.08f),
+                            thickness = 0.75.dp,
+                            modifier = Modifier.padding(horizontal = 6.dp)
                         )
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            LeftDrawerQuickToolTile(
-                                icon = Icons.Rounded.Apps,
-                                label = "All Apps",
-                                badgeText = null,
-                                isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
-                                accent = accent,
-                                onClick = {
-                                    onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
-                                    onOpenAllApps()
-                                },
-                                modifier = Modifier.weight(1f),
-                                testTag = "left_drawer_item_all_apps"
-                            )
-                            LeftDrawerQuickToolTile(
-                                icon = Icons.Rounded.Gamepad,
-                                label = "Controls Map",
-                                badgeText = null,
-                                isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_SHORTCUT_MAP_INDEX,
-                                accent = accent,
-                                onClick = {
-                                    onFocusIndex(LEFT_DRAWER_SHORTCUT_MAP_INDEX)
-                                    onDismiss()
-                                    onOpenShortcutMap()
-                                },
-                                modifier = Modifier.weight(1f),
-                                testTag = "left_drawer_item_shortcut_map"
-                            )
-                        }
+                        LeftDrawerMinimalNavRow(
+                            icon = Icons.Rounded.Apps,
+                            label = "All Apps",
+                            countText = null,
+                            rowAccent = InfinityColors.SteamCoolBlue,
+                            rowSecondary = secondaryAccent,
+                            isActivePage = false,
+                            isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
+                            compact = metrics.isCompactHeight,
+                            onClick = {
+                                onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
+                                onOpenAllApps()
+                            },
+                            testTag = "left_drawer_item_all_apps"
+                        )
                     }
                 }
             }
@@ -736,392 +621,108 @@ fun LeftSlideOutPageDrawerOverlay(
 }
 
 @Composable
-private fun LeftDrawerContinuePlayingCard(
-    game: com.infinityfe.app.data.db.GameEntity,
-    isFocused: Boolean,
-    accent: Color,
-    compact: Boolean,
-    onClick: () -> Unit
-) {
-    val context = LocalContext.current
-    val shape = RoundedCornerShape(10.dp)
-    val art = game.coverArtPath ?: game.screenshotPath
-    val req = remember(context, art) { artworkImageRequest(context, art, 120, 120) }
-    Surface(
-        shape = shape,
-        color = if (isFocused) {
-            InfinityColors.GlassSurfaceFocusedTop
-        } else {
-            InfinityColors.GlassSurfaceTop.copy(alpha = 0.72f)
-        },
-        border = BorderStroke(
-            width = if (isFocused) 1.75.dp else 0.8.dp,
-            color = if (isFocused) accent else InfinityColors.HairlineTopRim
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .testTag("left_drawer_continue_playing")
-            .focusProperties { canFocus = false }
-            .clickable {
-                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
-                onClick()
-            }
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 8.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(if (compact) 32.dp else 36.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(InfinityColors.ObsidianElevated)
-            ) {
-                if (req != null) {
-                    AsyncImage(
-                        model = req,
-                        contentDescription = game.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.SportsEsports,
-                        contentDescription = null,
-                        tint = InfinityColors.TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Continue playing",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = InfinityColors.TextSecondary,
-                    maxLines = 1
-                )
-                Text(
-                    text = game.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LeftDrawerSteamPageCard(
-    section: FrontendSection,
-    subtitle: String,
-    badgeText: String?,
+private fun LeftDrawerMinimalNavRow(
+    icon: ImageVector,
+    label: String,
+    countText: String?,
+    rowAccent: Color,
+    rowSecondary: Color,
     isActivePage: Boolean,
     isFocused: Boolean,
-    @Suppress("UNUSED_PARAMETER") accent: Color,
     compact: Boolean,
     onClick: () -> Unit,
     testTag: String
 ) {
-    val sectionAccent = InfinityColors.sectionSignatureColor(section)
-    val sectionSecondary = InfinityColors.sectionSecondaryColor(section)
     val highlighted = isFocused || isActivePage
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.018f else 1.0f,
-        animationSpec = ConsoleMotion.FocusSpring,
-        label = "drawerCardScale"
-    )
     val bgColor by animateColorAsState(
         targetValue = when {
-            isFocused -> lerp(InfinityColors.GlassSurfaceFocusedTop, sectionAccent, 0.20f)
-            isActivePage -> lerp(InfinityColors.GlassSurfaceTop, sectionAccent, 0.14f)
+            isFocused -> lerp(InfinityColors.GlassSurfaceFocusedTop, rowAccent, 0.18f).copy(alpha = 0.74f)
+            isActivePage -> rowAccent.copy(alpha = 0.09f)
             else -> Color.Transparent
         },
         animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "drawerCardBg"
+        label = "drawerRowBg"
     )
     val barHeight by animateDpAsState(
         targetValue = when {
             isFocused -> 22.dp
-            isActivePage -> 16.dp
+            isActivePage -> 15.dp
             else -> 0.dp
         },
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
-        label = "drawerActiveBarHeight"
+        label = "drawerRowBarHeight"
     )
-    val shape = RoundedCornerShape(12.dp)
+    val rowShape = RoundedCornerShape(10.dp)
 
-    Surface(
-        shape = shape,
-        color = bgColor,
-        border = when {
-            isFocused -> BorderStroke(
-                width = 1.75.dp,
-                brush = Brush.linearGradient(listOf(sectionAccent, sectionSecondary))
-            )
-            isActivePage -> BorderStroke(
-                width = 1.05.dp,
-                brush = Brush.linearGradient(
-                    listOf(sectionAccent.copy(alpha = 0.70f), sectionSecondary.copy(alpha = 0.45f))
-                )
-            )
-            else -> null
-        },
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
+            .heightIn(min = 48.dp)
+            .clip(rowShape)
+            .background(bgColor)
             .testTag(testTag)
             .semantics {
                 role = Role.Tab
                 selected = isActivePage
-                contentDescription = section.label
+                contentDescription = label
             }
             .focusProperties { canFocus = false }
             .clickable {
                 InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
                 onClick()
             }
+            .padding(start = 6.dp, end = 12.dp, top = if (compact) 6.dp else 8.dp, bottom = if (compact) 6.dp else 8.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = if (compact) 7.dp else 9.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(barHeight)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (highlighted) {
-                            Brush.verticalGradient(listOf(sectionAccent, sectionSecondary))
-                        } else {
-                            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                        }
-                    )
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(if (compact) 28.dp else 30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (highlighted) sectionAccent.copy(alpha = 0.22f)
-                        else sectionAccent.copy(alpha = 0.11f)
-                    )
-            ) {
-                Icon(
-                    imageVector = pageDrawerIconFor(section),
-                    contentDescription = null,
-                    tint = if (isFocused) InfinityColors.TextPrimary else sectionAccent,
-                    modifier = Modifier.size(if (compact) 16.dp else 18.dp)
+                .width(3.dp)
+                .height(barHeight)
+                .clip(RoundedCornerShape(999.dp))
+                .background(
+                    if (highlighted) {
+                        Brush.verticalGradient(listOf(rowAccent, rowSecondary))
+                    } else {
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                    }
                 )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = section.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!compact) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                        color = InfinityColors.TextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            if (!badgeText.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = sectionAccent.copy(alpha = if (highlighted) 0.24f else 0.14f),
-                    border = BorderStroke(
-                        width = 0.85.dp,
-                        color = sectionAccent.copy(alpha = if (highlighted) 0.78f else 0.42f)
-                    )
-                ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.Bold,
-                        color = if (highlighted) InfinityColors.TextPrimary else sectionAccent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
-                    )
-                }
-            }
-        }
-    }
-}
+        )
 
-@Composable
-private fun LeftDrawerQuickToolTile(
-    icon: ImageVector,
-    label: String,
-    badgeText: String?,
-    isFocused: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    testTag: String
-) {
-    val shape = RoundedCornerShape(12.dp)
-    Surface(
-        shape = shape,
-        color = if (isFocused) {
-            lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.22f)
-        } else {
-            InfinityColors.GlassSurfaceTop.copy(alpha = 0.56f)
-        },
-        border = BorderStroke(
-            width = if (isFocused) 1.4.dp else 0.8.dp,
-            color = if (isFocused) accent.copy(alpha = 0.92f) else InfinityColors.HairlineBorder
-        ),
-        modifier = modifier
-            .clip(shape)
-            .testTag(testTag)
-            .focusProperties { canFocus = false }
-            .clickable {
-                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
-                onClick()
-            }
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (isFocused) accent else InfinityColors.TextSecondary,
-                modifier = Modifier.size(17.dp)
-            )
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (highlighted) rowAccent else rowAccent.copy(alpha = 0.84f),
+            modifier = Modifier.size(21.dp)
+        )
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = InfinityDisplayFont,
+                fontSize = if (compact) 15.sp else 16.sp,
+                letterSpacing = 0.15.sp
+            ),
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        if (!countText.isNullOrBlank()) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-                color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                text = countText,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                fontFamily = InfinityMonoFont,
+                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (isFocused) rowAccent else InfinityColors.TextMuted,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                softWrap = false
             )
-            if (!badgeText.isNullOrBlank()) {
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                    fontFamily = InfinityMonoFont,
-                    color = accent
-                )
-            }
-        }
-    }
-}
-
-/**
- * Compact live hardware telemetry strip shown inside the Left Slide-Out Drawer in Single-Screen
- * mode only. Starts polling when the drawer opens and stops immediately when closed.
- */
-@Composable
-private fun DrawerSingleScreenTelemetryStrip(
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val sharedMonitor = LocalDeviceTelemetryMonitor.current
-    val monitor = remember(sharedMonitor, context) {
-        sharedMonitor ?: DeviceTelemetryMonitor(context.applicationContext)
-    }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var sample by remember { mutableStateOf(CompanionHardwareTelemetry()) }
-
-    LaunchedEffect(monitor, lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            monitor.observeCompanionHardwareStrip(
-                activeIntervalMs = 1500L,
-                idleIntervalMs = 3000L,
-                mask = CompanionTelemetryMask()
-            ).collect { sample = it }
-        }
-    }
-
-    val chips = remember(sample) {
-        buildList<Pair<String, String>> {
-            sample.tempCelsius?.let { add("TEMP" to "${it.toInt()}°") }
-            sample.cpuClockGhz?.let { add("CPU" to String.format(java.util.Locale.US, "%.1fG", it)) }
-            sample.gpuClockMhz?.let { add("GPU" to "${it}M") }
-            val ramUsed = sample.ramUsedGb
-            val ramTotal = sample.ramTotalGb
-            if (ramUsed != null && ramTotal != null && ramTotal > 0.1f) {
-                add("RAM" to "${((ramUsed / ramTotal) * 100f).toInt()}%")
-            }
-        }
-    }
-    if (chips.isEmpty()) return
-    val isHot = (sample.tempCelsius ?: 0f) >= 70f
-
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = InfinityColors.GlassInnerChamberTop.copy(alpha = 0.72f),
-        border = BorderStroke(0.75.dp, InfinityColors.HairlineBorder),
-        modifier = modifier.testTag("single_screen_drawer_telemetry")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            chips.forEach { (k, v) ->
-                val chipColor = when {
-                    k == "TEMP" && isHot -> InfinityColors.Danger
-                    k == "TEMP" -> Color(0xFF22D3EE)
-                    k == "CPU" -> Color(0xFF60A5FA)
-                    k == "GPU" -> Color(0xFF2DD4BF)
-                    k == "RAM" -> Color(0xFF818CF8)
-                    else -> accent
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = k,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                        fontFamily = InfinityMonoFont,
-                        color = chipColor.copy(alpha = 0.85f)
-                    )
-                    Text(
-                        text = v,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (k == "TEMP" && isHot) InfinityColors.Danger else chipColor
-                    )
-                }
-            }
         }
     }
 }

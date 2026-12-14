@@ -22,7 +22,7 @@ class BatchScrapeWorker(
                 TransferNotificationHelper.createForegroundInfo(
                     context = applicationContext,
                     notificationId = TransferNotificationHelper.NOTIFICATION_ID_SCRAPE,
-                    title = "Infinity FE Media Scraper",
+                    title = "Infinity Launcher Media Scraper",
                     text = "Preparing batch metadata scrape...",
                     indeterminate = true
                 )
@@ -62,7 +62,7 @@ class BatchScrapeWorker(
                                 TransferNotificationHelper.createForegroundInfo(
                                     context = applicationContext,
                                     notificationId = TransferNotificationHelper.NOTIFICATION_ID_SCRAPE,
-                                    title = "Infinity FE Media Scraper",
+                                    title = "Infinity Launcher Media Scraper",
                                     text = statusText,
                                     progress = pct,
                                     max = 100,

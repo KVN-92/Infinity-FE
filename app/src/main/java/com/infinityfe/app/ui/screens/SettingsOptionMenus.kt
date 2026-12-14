@@ -1970,7 +1970,7 @@ private fun SystemTabMenu(
         ) { confirmWizardReset() }
         ConsoleActionRow(
             title = "Reset & Re-run Setup Guide",
-            subtitle = "Restore default folders (/storage/emulated/0/Infinity FE) and start Step 1",
+            subtitle = "Restore default folders (/storage/emulated/0/Infinity Launcher) and start Step 1",
             valueBadge = "Steps 1–8",
             icon = Icons.Rounded.RestartAlt,
             isFocused = fResetWizard,

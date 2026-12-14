@@ -43,10 +43,6 @@ internal fun InfinityViewModel.handleCompanionGamepadActionImpl(action: GamepadA
         return true
     }
 
-    if (coord.isCompanionBlackout) {
-        coordinator.setCompanionBlackout(false)
-        return true
-    }
     if (action == GamepadAction.TOGGLE_APP_DRAWER) {
         coordinator.toggleAppDrawerFromController()
         return true
@@ -446,15 +442,14 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 6b. Left Slide-Out Page Menu & App Drawer controller navigation
+    // 6b. Left Slide-Out Page Menu pure 1D vertical controller navigation (0..4 = 5 core pages, 5 = All Apps)
     if (state.coordinator.isPageDrawerOpen) {
-        val minDrawerIdx = if (state.continuePlayingGame != null) -1 else 0
         return when (action) {
             GamepadAction.UP -> {
                 if (coordinator.movePageDrawerFocus(
                         delta = -1,
                         itemCount = com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS,
-                        minIndex = minDrawerIdx
+                        minIndex = 0
                     ) == ClampedStepOutcome.AT_BOUNDARY
                 ) {
                     recordBoundaryBump()
@@ -465,31 +460,16 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
                 if (coordinator.movePageDrawerFocus(
                         delta = 1,
                         itemCount = com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS,
-                        minIndex = minDrawerIdx
+                        minIndex = 0
                     ) == ClampedStepOutcome.AT_BOUNDARY
                 ) {
                     recordBoundaryBump()
                 }
                 true
             }
-            GamepadAction.LEFT -> {
-                if (state.coordinator.pageDrawerFocusIndex == com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX) {
-                    coordinator.setPageDrawerFocusIndex(
-                        com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX,
-                        minIndex = minDrawerIdx
-                    )
-                } else {
-                    recordBoundaryBump()
-                }
-                true
-            }
+            GamepadAction.LEFT,
             GamepadAction.RIGHT -> {
-                if (state.coordinator.pageDrawerFocusIndex == com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX) {
-                    coordinator.setPageDrawerFocusIndex(
-                        com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX,
-                        minIndex = minDrawerIdx
-                    )
-                }
+                recordBoundaryBump()
                 true
             }
             GamepadAction.CONFIRM -> {
@@ -1374,7 +1354,7 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
         }.orEmpty()
         val selectedAch = filtered.firstOrNull { it.id == state.coordinator.selectedRaAchievementId }
             ?: filtered.firstOrNull()
-        val trophyCols = 2
+        val trophyCols = 1
         return when (action) {
             GamepadAction.LEFT -> {
                 if (filtered.isEmpty()) {

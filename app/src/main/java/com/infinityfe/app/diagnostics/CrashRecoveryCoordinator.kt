@@ -70,7 +70,7 @@ class CrashSnapshotStorage(
                 setProperty("processName", snapshot.processName)
             }
             val writer = StringWriter()
-            props.store(writer, "Infinity-FE Crash Snapshot")
+            props.store(writer, "Infinity Launcher Crash Snapshot")
             val serialized = writer.toString()
             val tempFile = File(crashDir, "$SNAPSHOT_FILE_NAME.tmp")
             tempFile.writeText(serialized, Charsets.UTF_8)
@@ -191,7 +191,7 @@ class CrashSnapshotStorage(
             }.getOrDefault(snapshot.timestampMs.toString())
 
             return buildString {
-                appendLine("Infinity-FE Crash Report")
+                appendLine("Infinity Launcher Crash Report")
                 appendLine("============================================================")
                 appendLine("Report ID      : ${snapshot.id}")
                 appendLine("Timestamp (UTC): $timestamp")

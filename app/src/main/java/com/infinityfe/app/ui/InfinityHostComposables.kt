@@ -81,16 +81,12 @@ import com.infinityfe.app.ui.screens.AppDrawerSheetContent
 import com.infinityfe.app.ui.screens.AppQuickActionOverlay
 import com.infinityfe.app.ui.screens.EmulatorPickerScreen
 import com.infinityfe.app.ui.screens.DownloadsNavigatorPane
-import com.infinityfe.app.ui.screens.DownloadsTopShowcasePane
 import com.infinityfe.app.ui.screens.RaNavigatorPane
-import com.infinityfe.app.ui.screens.RaTopDetailPane
 import com.infinityfe.app.ui.screens.RommNavigatorPane
 import com.infinityfe.app.ui.screens.RommTopShowcasePane
 import com.infinityfe.app.ui.screens.SecondaryCompanionHost
 import com.infinityfe.app.ui.screens.SettingsActions
 import com.infinityfe.app.ui.screens.SettingsCategoryNavigatorPane
-import com.infinityfe.app.ui.screens.SettingsSubcategoryDetailPane
-import com.infinityfe.app.ui.screens.SettingsTopShowcasePane
 import com.infinityfe.app.ui.screens.SetupWizardBottomPreview
 import com.infinityfe.app.ui.screens.SetupWizardScreen
 import com.infinityfe.app.ui.screens.SingleScreenHomeScreen
@@ -107,11 +103,9 @@ import com.infinityfe.app.ui.viewmodel.cleanMissingRomsFromAudit
 import com.infinityfe.app.ui.viewmodel.clearCustomMusicFolder
 import com.infinityfe.app.ui.viewmodel.clearRommBatchSelection
 import com.infinityfe.app.ui.viewmodel.clearWalkthroughGuide
-import com.infinityfe.app.ui.viewmodel.cycleFilterCompletionStatus
 import com.infinityfe.app.ui.viewmodel.enqueueSelectedRommBatchDownloads
 import com.infinityfe.app.ui.viewmodel.exportEsdeGamelistsNow
 import com.infinityfe.app.ui.viewmodel.importRommFavoritesAndCollections
-import com.infinityfe.app.ui.viewmodel.openAzQuickJump
 import com.infinityfe.app.ui.viewmodel.openChildBatchAllowlistModal
 import com.infinityfe.app.ui.viewmodel.openChildModeHandoffSheet
 import com.infinityfe.app.ui.viewmodel.openLibraryStatsModal
@@ -124,13 +118,11 @@ import com.infinityfe.app.ui.viewmodel.requestChangeParentPinModal
 import com.infinityfe.app.ui.viewmodel.requestParentPinToExitChildMode
 import com.infinityfe.app.ui.viewmodel.resetChildProfileActivityStats
 import com.infinityfe.app.ui.viewmodel.resetChildProfileRemainingTimeNow
-import com.infinityfe.app.ui.viewmodel.resumeLastPlayedGame
 import com.infinityfe.app.ui.viewmodel.runLibraryHealthAudit
 import com.infinityfe.app.ui.viewmodel.selectChildSettingsTab
 import com.infinityfe.app.ui.viewmodel.selectKidAppIndex
 import com.infinityfe.app.ui.viewmodel.setAmoledSaverTimeoutMinutes
 import com.infinityfe.app.ui.viewmodel.setChildAutoMidnightResetEnabled
-import com.infinityfe.app.ui.viewmodel.setCompanionOverviewShowStats
 import com.infinityfe.app.ui.viewmodel.setGuestModeLocked
 import com.infinityfe.app.ui.viewmodel.setHomeMusicSource
 import com.infinityfe.app.ui.viewmodel.setInGameCompanionTabIndex
@@ -202,7 +194,6 @@ fun TopRoleContent(
         } else null
     }
     val settingsActions = rememberSettingsActions(viewModel, callbacks)
-    val metrics = LocalThorDisplayMetrics.current
     val topRootFocusRequester = remember { FocusRequester() }
     var topHasFocus by remember { mutableStateOf(false) }
     var hasPlayedInitialWizardIntro by remember { mutableStateOf(false) }
@@ -255,7 +246,6 @@ fun TopRoleContent(
                     uiState = uiState,
                     resolvedEmulator = resolvedEmu,
                     onSelectSection = viewModel::selectSection,
-                    onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
                     onHighlightConsole = viewModel::highlightConsole,
                     onOpenConsole = viewModel::openConsole,
                     onCloseOpenedConsole = viewModel::closeOpenedConsole,
@@ -265,11 +255,6 @@ fun TopRoleContent(
                     onOpenDetails = viewModel::openDetails,
                     onSearchQueryChange = viewModel::setSearchQuery,
                     onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
-                    onCycleSortOrder = viewModel::cycleSortOrder,
-                    onCycleRommSortOrder = viewModel::cycleRommSortOrder,
-                    onToggleAndroidAppSortOrder = viewModel::toggleAndroidAppSortOrder,
-                    onToggleFilterFavorites = viewModel::toggleFilterFavorites,
-                    onSelectRegionFilter = viewModel::setFilterRegion,
                     onSelectCollection = viewModel::selectCollection,
                     onCreateCollection = viewModel::createCollection,
                     onRenameCollection = viewModel::renameCollection,
@@ -286,15 +271,12 @@ fun TopRoleContent(
                     onSelectRommBrandFilter = viewModel::setRommBrandFilter,
                     onCycleConsoleBrowseLayoutMode = viewModel::cycleConsoleBrowseLayoutMode,
                     onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
-                    onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
                     rommContent = {
                         SharedRommNavigatorContent(
                             uiState = uiState,
                             viewModel = viewModel,
-                            singleClickOpensPlatform = true,
-                            filterHorizontalPadding = 14.dp,
-                            showSortIcon = false
+                            singleClickOpensPlatform = true
                         )
                     },
                     raContent = {
@@ -305,11 +287,7 @@ fun TopRoleContent(
                         SharedSettingsNavigatorContent(uiState, settingsActions)
                     },
                     rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
-                    raDetailContent = { SharedRaTopContent(uiState, viewModel) },
-                    downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
-                    settingsDetailContent = { SettingsTopShowcasePane(uiState) },
                     isDualScreenPrimary = true,
-                    onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
                     onOpenPageDrawer = viewModel::openPageDrawer,
                     onClosePageDrawer = viewModel::closePageDrawer,
                     onSetPageDrawerFocusIndex = viewModel::setPageDrawerFocusIndex,
@@ -318,8 +296,6 @@ fun TopRoleContent(
                     onEndTextEdit = viewModel::endTextEdit,
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
                     onTouchInput = viewModel::onTouchInput,
-                    onOpenAzQuickJump = viewModel::openAzQuickJump,
-                    onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
                     onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                     onSelectKidShelfTab = viewModel::setKidShelfTab,
                     onStepKidShelfTab = { delta -> viewModel.stepKidShelfTabClamped(delta) },
@@ -327,7 +303,6 @@ fun TopRoleContent(
                     onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
                     onSelectKidAppIndex = viewModel::selectKidAppIndex,
                     onLaunchKidAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
-                    onOpenShortcutMap = viewModel::openThorShortcutMap,
                     onOpenPageActions = {
                         viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
                     },
@@ -406,7 +381,6 @@ fun BottomRoleContent(
             SecondaryCompanionHost(
                 uiState = uiState,
                 resolvedEmulator = resolvedEmu,
-                onToggleBlackout = viewModel::toggleCompanionBlackout,
                 onSaveNotes = viewModel::updateNotes,
                 onEndSession = viewModel::endActiveSession,
                 onTogglePause = viewModel::toggleActiveSessionPaused,
@@ -424,14 +398,12 @@ fun BottomRoleContent(
                 onOpenAppActionMenu = viewModel::openAppDrawerActionMenu,
                 onCloseAppActionMenu = viewModel::closeAppDrawerActionMenu,
                 onExecuteAppQuickAction = viewModel::executeAppQuickAction,
-                onSelectSection = viewModel::selectSection,
                 onOpenConsole = viewModel::openConsole,
                 onSelectGame = viewModel::selectGame,
                 onLaunchGame = viewModel::launchGame,
                 onToggleFavorite = viewModel::toggleFavorite,
                 onOpenDetails = viewModel::openDetails,
                 onLaunchAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
-                onDismissStatus = viewModel::dismissStatus,
                 rommNavigatorContent = null,
                 raNavigatorContent = null,
                 downloadsNavigatorContent = null,
@@ -444,11 +416,6 @@ fun BottomRoleContent(
                 onPickWalkthroughGuide = viewModel::setWalkthroughGuideFromUri,
                 onClearWalkthroughGuide = viewModel::clearWalkthroughGuide,
                 onUpdateWalkthroughScroll = viewModel::updateWalkthroughGuideScroll,
-                onToggleManualBlackout = viewModel::toggleManualCompanionBlackout,
-                onWakeManualBlackout = viewModel::wakeManualCompanionBlackout,
-                onSetOverviewShowStats = viewModel::setCompanionOverviewShowStats,
-                onOpenLibraryStatsModal = viewModel::openLibraryStatsModal,
-                onResumeLastGame = viewModel::resumeLastPlayedGame,
                 onOpenMatchedRaSet = viewModel::openMatchedRaGameInAchievementsTab,
                 onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                 onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
@@ -554,7 +521,6 @@ fun SingleScreenRootHost(
                     uiState = uiState,
                     resolvedEmulator = resolvedEmu,
                     onSelectSection = viewModel::selectSection,
-                    onSelectLocalViewMode = viewModel::setLocalLibraryViewMode,
                     onHighlightConsole = viewModel::highlightConsole,
                     onOpenConsole = viewModel::openConsole,
                     onCloseOpenedConsole = viewModel::closeOpenedConsole,
@@ -564,11 +530,6 @@ fun SingleScreenRootHost(
                     onOpenDetails = viewModel::openDetails,
                     onSearchQueryChange = viewModel::setSearchQuery,
                     onAndroidAppSearchQueryChange = viewModel::setAndroidAppSearchQuery,
-                    onCycleSortOrder = viewModel::cycleSortOrder,
-                    onCycleRommSortOrder = viewModel::cycleRommSortOrder,
-                    onToggleAndroidAppSortOrder = viewModel::toggleAndroidAppSortOrder,
-                    onToggleFilterFavorites = viewModel::toggleFilterFavorites,
-                    onSelectRegionFilter = viewModel::setFilterRegion,
                     onSelectCollection = viewModel::selectCollection,
                     onCreateCollection = viewModel::createCollection,
                     onRenameCollection = viewModel::renameCollection,
@@ -585,15 +546,12 @@ fun SingleScreenRootHost(
                     onSelectRommBrandFilter = viewModel::setRommBrandFilter,
                     onCycleConsoleBrowseLayoutMode = viewModel::cycleConsoleBrowseLayoutMode,
                     onCycleGameBrowseLayoutMode = viewModel::cycleGameBrowseLayoutMode,
-                    onDismissStatus = viewModel::dismissStatus,
                     androidAppsContent = { SharedAndroidAppsContent(uiState, viewModel) },
                     rommContent = {
                         SharedRommNavigatorContent(
                             uiState = uiState,
                             viewModel = viewModel,
-                            singleClickOpensPlatform = !metrics.useTwoPaneLandscape,
-                            filterHorizontalPadding = if (metrics.useTwoPaneLandscape) 10.dp else 14.dp,
-                            showSortIcon = !metrics.useTwoPaneLandscape
+                            singleClickOpensPlatform = !metrics.useTwoPaneLandscape
                         )
                     },
                     raContent = {
@@ -604,11 +562,7 @@ fun SingleScreenRootHost(
                         SharedSettingsNavigatorContent(uiState, settingsActions)
                     },
                     rommDetailContent = { SharedRommTopContent(uiState, viewModel) },
-                    raDetailContent = { SharedRaTopContent(uiState, viewModel) },
-                    downloadsDetailContent = { SharedDownloadsTopContent(uiState, viewModel) },
-                    settingsDetailContent = { SharedSettingsTopContent(uiState, settingsActions) },
                     isDualScreenPrimary = false,
-                    onOpenAppDrawer = { viewModel.openAppDrawer(controllerFocused = false) },
                     onOpenPageDrawer = viewModel::openPageDrawer,
                     onClosePageDrawer = viewModel::closePageDrawer,
                     onSetPageDrawerFocusIndex = viewModel::setPageDrawerFocusIndex,
@@ -617,8 +571,6 @@ fun SingleScreenRootHost(
                     onEndTextEdit = viewModel::endTextEdit,
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
                     onTouchInput = viewModel::onTouchInput,
-                    onOpenAzQuickJump = viewModel::openAzQuickJump,
-                    onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
                     onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                     onSelectKidShelfTab = viewModel::setKidShelfTab,
                     onStepKidShelfTab = { delta -> viewModel.stepKidShelfTabClamped(delta) },
@@ -626,7 +578,6 @@ fun SingleScreenRootHost(
                     onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
                     onSelectKidAppIndex = viewModel::selectKidAppIndex,
                     onLaunchKidAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
-                    onOpenShortcutMap = viewModel::openThorShortcutMap,
                     onOpenPageActions = {
                         viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
                     },
@@ -1097,15 +1048,11 @@ fun SharedRommNavigatorContent(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
     singleClickOpensPlatform: Boolean,
-    filterHorizontalPadding: androidx.compose.ui.unit.Dp = 10.dp,
-    showSortIcon: Boolean = false,
     showCollectionsStrip: Boolean = false
 ) {
     RommNavigatorPane(
         uiState = uiState,
         singleClickOpensPlatform = singleClickOpensPlatform,
-        filterHorizontalPadding = filterHorizontalPadding,
-        showSortIcon = showSortIcon,
         showCollectionsStrip = showCollectionsStrip,
         onConnect = viewModel::connectRomm,
         onDisconnect = viewModel::disconnectRomm,
@@ -1114,9 +1061,6 @@ fun SharedRommNavigatorContent(
         onOpenPlatform = viewModel::openRommPlatform,
         onClosePlatform = viewModel::closeOpenedRommPlatform,
         onSearchRoms = viewModel::searchRommRoms,
-        onCycleSortOrder = viewModel::cycleRommSortOrder,
-        onToggleFilterLocal = viewModel::toggleRommFilterLocal,
-        onSelectRegionFilter = viewModel::setRommFilterRegion,
         onClearFilters = viewModel::clearRommFilters,
         onLoadMoreRoms = viewModel::loadMoreRommRoms,
         onSelectRom = viewModel::selectRommRom,
@@ -1169,30 +1113,10 @@ fun SharedRaNavigatorContent(
         onSetAchievementFilter = viewModel::setRaAchievementFilter,
         onSetAchievementSort = viewModel::setRaAchievementSort,
         onTogglePlan = viewModel::togglePlanAchievement,
-        onUpdatePlanPriority = viewModel::updatePlannedPriority,
-        onUpdatePlanNote = viewModel::updatePlannedNote,
-        onRemovePlan = viewModel::removePlannedAchievement,
         onUpdateGridColumns = viewModel::setRaGridColumns,
         onBeginTextEdit = viewModel::beginTextEdit,
         onEndTextEdit = viewModel::endTextEdit,
-        onTouchInput = viewModel::onTouchInput,
-        onOpenPageActions = {
-            viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
-        }
-    )
-}
-
-@Composable
-fun SharedRaTopContent(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel
-) {
-    RaTopDetailPane(
-        uiState = uiState,
-        onSelectGame = viewModel::selectRaGame,
-        onSetAchievementFilter = viewModel::setRaAchievementFilter,
-        onSetAchievementSort = viewModel::setRaAchievementSort,
-        onTogglePlan = viewModel::togglePlanAchievement
+        onTouchInput = viewModel::onTouchInput
     )
 }
 
@@ -1216,23 +1140,7 @@ fun SharedDownloadsNavigatorContent(
         onPauseDownload = viewModel::pauseDownload,
         onResumeDownload = viewModel::resumeDownload,
         onSelectScrapeItem = viewModel::selectScrapeItem,
-        onRemoveScrapeItem = viewModel::removeScrapeItem,
-        onOpenPageActions = {
-            viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
-        }
-    )
-}
-
-@Composable
-fun SharedDownloadsTopContent(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel
-) {
-    DownloadsTopShowcasePane(
-        uiState = uiState,
-        onCancelDownload = viewModel::cancelDownload,
-        onRetryDownload = viewModel::retryDownload,
-        onLaunchLocalGame = viewModel::launchLocalGameById
+        onRemoveScrapeItem = viewModel::removeScrapeItem
     )
 }
 
@@ -1409,17 +1317,6 @@ fun SharedSettingsNavigatorContent(
     settingsActions: SettingsActions
 ) {
     SettingsCategoryNavigatorPane(
-        uiState = uiState,
-        actions = settingsActions
-    )
-}
-
-@Composable
-fun SharedSettingsTopContent(
-    uiState: InfinityUiState,
-    settingsActions: SettingsActions
-) {
-    SettingsSubcategoryDetailPane(
         uiState = uiState,
         actions = settingsActions
     )

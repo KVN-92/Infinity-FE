@@ -181,7 +181,7 @@ class CrashRecoveryActivity : ComponentActivity() {
                     onCopyReport = { copyReportToClipboard(snap) },
                     onShareReport = { shareReport(snap) },
                     onExportReport = {
-                        exportReportLauncher.launch("infinity-fe-crash-${snap.id.lowercase()}.txt")
+                        exportReportLauncher.launch("infinity-launcher-crash-${snap.id.lowercase()}.txt")
                     },
                     onClearCache = { clearCachesSafely() },
                     onRequestResetUiPrefs = { showResetConfirm = true },
@@ -216,7 +216,7 @@ class CrashRecoveryActivity : ComponentActivity() {
         val text = CrashRecoveryCoordinator.buildExportText(this, snapshot)
         val ok = runCatching {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            cm?.setPrimaryClip(ClipData.newPlainText("Infinity-FE Crash Report", text))
+            cm?.setPrimaryClip(ClipData.newPlainText("Infinity Launcher Crash Report", text))
             cm != null
         }.getOrDefault(false)
         statusBanner = if (ok) {
@@ -230,7 +230,7 @@ class CrashRecoveryActivity : ComponentActivity() {
         val text = CrashRecoveryCoordinator.buildExportText(this, snapshot)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Infinity-FE Crash Report (${snapshot.id})")
+            putExtra(Intent.EXTRA_SUBJECT, "Infinity Launcher Crash Report (${snapshot.id})")
             putExtra(Intent.EXTRA_TEXT, text)
         }
         runCatching {
@@ -408,7 +408,7 @@ private fun CrashRecoveryScreen(
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.28f, size.height * 0.14f),
-                        radius = maxOf(size.width, size.height) * 0.80f
+                        radius = (maxOf(size.width, size.height) * 0.80f).coerceAtLeast(1f)
                     )
                 )
             }
